@@ -9,10 +9,12 @@ import type {
   PeopleGroupSiteRef,
   PeopleGroupTerritoryEntry,
   PeopleGroupTerritoryGrid,
+  WorldScopeId,
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { cohortMatchesEpoch } from './solver.js';
 import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
+import { filterAncientByScope, filterModernByScope } from './worldScopes.js';
 
 function nowMs(): number {
   const perf = (globalThis as { readonly performance?: { readonly now?: () => number } }).performance;
@@ -78,7 +80,36 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   'Medieval Italic': { color: '#c2410c', ink: '#ffffff' },
   'Medieval Balkan & Byzantine': { color: '#7e22ce', ink: '#ffffff' },
   'Medieval Baltic & Finnic': { color: '#0e7490', ink: '#ffffff' },
-  // Global macro-groups (extended corpus)
+  // Modern closed-union parent groups (all WCAG AA >= 4.5:1 vs #ffffff)
+  'Celtic & Insular': { color: '#15803d', ink: '#ffffff' },
+  Romance: { color: '#b45309', ink: '#ffffff' },
+  'Finno-Ugric & Uralic': { color: '#0e7490', ink: '#ffffff' },
+  'Hellenic & Paleo-Balkan': { color: '#7e22ce', ink: '#ffffff' },
+  'Anatolian & Turkic': { color: '#be123c', ink: '#ffffff' },
+  Caucasian: { color: '#6b21a8', ink: '#ffffff' },
+  'Levantine & Mesopotamian': { color: '#a21caf', ink: '#ffffff' },
+  Arabian: { color: '#9a3412', ink: '#ffffff' },
+  'Iranic & Pamir': { color: '#0f766e', ink: '#ffffff' },
+  'North African & Egyptian': { color: '#166534', ink: '#ffffff' },
+  'Indo-Aryan & Dardic': { color: '#b45309', ink: '#ffffff' },
+  'Dravidian & Peninsular': { color: '#9f1239', ink: '#ffffff' },
+  'Himalayan & Munda': { color: '#0e7490', ink: '#ffffff' },
+  Sinitic: { color: '#1d4ed8', ink: '#ffffff' },
+  'Japonic & Koreanic': { color: '#be123c', ink: '#ffffff' },
+  'Tibetic & Highland': { color: '#4f46e5', ink: '#ffffff' },
+  'Steppe Mongolic & Turkic': { color: '#0369a1', ink: '#ffffff' },
+  'Siberian & Arctic': { color: '#334155', ink: '#ffffff' },
+  'Mainland Southeast Asian': { color: '#0f766e', ink: '#ffffff' },
+  'Austronesian & Island SEA': { color: '#0369a1', ink: '#ffffff' },
+  'Oceanian & Papuan': { color: '#6d28d9', ink: '#ffffff' },
+  'West African': { color: '#166534', ink: '#ffffff' },
+  'Central & Southern Bantu': { color: '#15803d', ink: '#ffffff' },
+  'East African (Cushitic & Nilotic)': { color: '#b45309', ink: '#ffffff' },
+  'Southern African Forager': { color: '#713f12', ink: '#ffffff' },
+  'North American & Arctic': { color: '#4338ca', ink: '#ffffff' },
+  Mesoamerican: { color: '#15803d', ink: '#ffffff' },
+  'Andean & South American': { color: '#9f1239', ink: '#ffffff' },
+  // Global macro-groups (regional ancient presets)
   'East & Central Asian': { color: '#0369a1', ink: '#ffffff' },
   'South Asian': { color: '#b45309', ink: '#ffffff' },
   'North & Sub-Saharan African': { color: '#15803d', ink: '#ffffff' },
@@ -123,9 +154,11 @@ function getTerritoryLandMask(region: MapRegionId, cols: number, rows: number, b
   const indexed = indexPolygons(polygonsForRegion(region));
   const mask = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) {
-    const lat = bounds.maxLat - (r / (rows - 1)) * (bounds.maxLat - bounds.minLat);
+    const latFrac = rows > 1 ? r / (rows - 1) : 0;
+    const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
     for (let c = 0; c < cols; c++) {
-      const lon = bounds.minLon + (c / (cols - 1)) * (bounds.maxLon - bounds.minLon);
+      const lonFrac = cols > 1 ? c / (cols - 1) : 0;
+      const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
       mask[r * cols + c] = isPointOnLand(lon, lat, indexed) ? 1 : 0;
     }
   }
@@ -157,7 +190,7 @@ function collectTerritoryPoints(
     return modern.map(p => ({
       id: p.id,
       display: p.display,
-      groupKey: granularity === 'subgroup' ? p.country : p.macroGroup,
+      groupKey: granularity === 'subgroup' ? (p.subgroup ?? p.macroGroup) : p.macroGroup,
       lon: p.lon,
       lat: p.lat,
       n: p.n ?? 25,
@@ -188,6 +221,7 @@ export function computePeopleGroupTerritories(
   region: MapRegionId,
   options: {
     readonly gridSize?: { readonly cols: number; readonly rows: number };
+    readonly worldScope?: WorldScopeId;
     readonly cohorts?: readonly AncientCohort[];
     readonly populations?: readonly ModernPopulation[];
     readonly extraAncient?: readonly AncientCohort[];
@@ -199,15 +233,23 @@ export function computePeopleGroupTerritories(
   const bounds = MAP_REGION_BOUNDS[safeRegion];
   const { cols, rows } = options.gridSize ?? { cols: 168, rows: 108 };
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
-  const cohorts =
+  const combinedCohorts =
     options.extraAncient && options.extraAncient.length > 0
       ? [...baseCohorts, ...options.extraAncient]
       : baseCohorts;
+  const cohorts =
+    options.worldScope && options.worldScope !== 'global'
+      ? filterAncientByScope(combinedCohorts, options.worldScope)
+      : combinedCohorts;
   const baseModern = options.populations ?? MODERN_POPULATIONS;
-  const modern =
+  const combinedModern =
     options.extraModern && options.extraModern.length > 0
       ? [...baseModern, ...options.extraModern]
       : baseModern;
+  const modern =
+    options.worldScope && options.worldScope !== 'global'
+      ? filterModernByScope(combinedModern, options.worldScope)
+      : combinedModern;
 
   const landMask = getTerritoryLandMask(safeRegion, cols, rows, bounds);
   const allPts = collectTerritoryPoints(epoch, granularity, cohorts, modern);
@@ -306,11 +348,13 @@ export function computePeopleGroupTerritories(
   }
 
   for (let r = 0; r < rows; r++) {
-    const lat = bounds.maxLat - (r / (rows - 1)) * (bounds.maxLat - bounds.minLat);
+    const latFrac = rows > 1 ? r / (rows - 1) : 0;
+    const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
     for (let c = 0; c < cols; c++) {
       const cellIdx = r * cols + c;
       if (!landMask[cellIdx]) continue;
-      const lon = bounds.minLon + (c / (cols - 1)) * (bounds.maxLon - bounds.minLon);
+      const lonFrac = cols > 1 ? c / (cols - 1) : 0;
+      const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
 
       scores.fill(0);
       groupSum.fill(0);
@@ -375,8 +419,8 @@ export function computePeopleGroupTerritories(
         const gRight = groupIndexGrid[idx + 1];
         if (gRight >= 0 && gRight !== gHere) {
           const x = (c + 0.5) / (cols - 1);
-          const y1 = Math.max(0, (r - 0.5) / (rows - 1));
-          const y2 = Math.min(1, (r + 0.5) / (rows - 1));
+          const y1 = rows > 1 ? Math.max(0, (r - 0.5) / (rows - 1)) : 0;
+          const y2 = rows > 1 ? Math.min(1, (r + 0.5) / (rows - 1)) : 1;
           boundaries.push({ x1: x, y1, x2: x, y2, groupA: gHere, groupB: gRight });
         }
       }
@@ -386,8 +430,8 @@ export function computePeopleGroupTerritories(
         const gDown = groupIndexGrid[idx + cols];
         if (gDown >= 0 && gDown !== gHere) {
           const y = (r + 0.5) / (rows - 1);
-          const x1 = Math.max(0, (c - 0.5) / (cols - 1));
-          const x2 = Math.min(1, (c + 0.5) / (cols - 1));
+          const x1 = cols > 1 ? Math.max(0, (c - 0.5) / (cols - 1)) : 0;
+          const x2 = cols > 1 ? Math.min(1, (c + 0.5) / (cols - 1)) : 1;
           boundaries.push({ x1, y1: y, x2, y2: y, groupA: gHere, groupB: gDown });
         }
       }

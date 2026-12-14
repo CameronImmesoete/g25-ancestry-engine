@@ -15,6 +15,16 @@ export type G25Vector = readonly [
 
 export type GranularityMode = 'parent' | 'subgroup';
 
+export type WorldScopeId =
+  | 'europe'
+  | 'mena'
+  | 'south_asia'
+  | 'east_asia'
+  | 'southeast_asia'
+  | 'sub_saharan_africa'
+  | 'americas'
+  | 'global';
+
 export type ModelPresetId =
   | 'european_iron_age'
   | 'germanic_celtic_contact'
@@ -22,11 +32,137 @@ export type ModelPresetId =
   | 'balkan_mediterranean_ia'
   | 'copper_bronze_europe'
   | 'migration_period_europe'
-  | 'medieval_europe';
+  | 'medieval_europe'
+  | 'mena_copper_bronze'
+  | 'mena_iron_age'
+  | 'mena_migration'
+  | 'mena_medieval'
+  | 'south_asia_bronze'
+  | 'south_asia_iron_age'
+  | 'south_asia_medieval'
+  | 'east_asia_bronze'
+  | 'east_asia_iron_age'
+  | 'east_asia_migration'
+  | 'east_asia_medieval'
+  | 'southeast_asia_ancient'
+  | 'sub_saharan_africa_ancient'
+  | 'americas_ancient'
+  | 'global_macro_ancient';
 
 export type AdcPenalty = 0 | 0.25 | 0.5 | 1 | 2;
 
-export type MapRegionId = 'europe' | 'mediterranean' | 'world';
+export type MapRegionId =
+  | 'europe'
+  | 'mediterranean'
+  | 'mena'
+  | 'south_asia'
+  | 'east_asia'
+  | 'southeast_asia'
+  | 'sub_saharan_africa'
+  | 'americas'
+  | 'world';
+
+export type ModernParentGroup =
+  | 'Germanic'
+  | 'Celtic & Insular'
+  | 'Romance'
+  | 'Slavic'
+  | 'Baltic'
+  | 'Finno-Ugric & Uralic'
+  | 'Hellenic & Paleo-Balkan'
+  | 'Anatolian & Turkic'
+  | 'Caucasian'
+  | 'Levantine & Mesopotamian'
+  | 'Arabian'
+  | 'Iranic & Pamir'
+  | 'North African & Egyptian'
+  | 'Indo-Aryan & Dardic'
+  | 'Dravidian & Peninsular'
+  | 'Himalayan & Munda'
+  | 'Sinitic'
+  | 'Japonic & Koreanic'
+  | 'Tibetic & Highland'
+  | 'Steppe Mongolic & Turkic'
+  | 'Siberian & Arctic'
+  | 'Mainland Southeast Asian'
+  | 'Austronesian & Island SEA'
+  | 'Oceanian & Papuan'
+  | 'West African'
+  | 'Central & Southern Bantu'
+  | 'East African (Cushitic & Nilotic)'
+  | 'Southern African Forager'
+  | 'North American & Arctic'
+  | 'Mesoamerican'
+  | 'Andean & South American';
+
+export type ModernSubgroup =
+  | 'North Germanic (Scandinavian)'
+  | 'Northwest Germanic (North Sea)'
+  | 'Continental West Germanic (Central & Alpine)'
+  | 'East-Contact Germanic (Elbe-Oder)'
+  | 'Gaelic (Irish & Scottish)'
+  | 'Brittonic (Welsh, Cornish & Breton)'
+  | 'Gallo-Romance (French & Walloon)'
+  | 'Ibero-Romance & Basque'
+  | 'Italo-Romance & Sardinian'
+  | 'West Slavic'
+  | 'East Slavic'
+  | 'South Slavic'
+  | 'Baltic (Lithuanian & Latvian)'
+  | 'Baltic-Finnic & Saami'
+  | 'Hungarian & Volga-Uralic'
+  | 'Hellenic (Greek & Aegean)'
+  | 'Albanian & Eastern Romance'
+  | 'Anatolian Turkish & Cypriot'
+  | 'South Caucasian (Kartvelian & Armenian)'
+  | 'North Caucasian'
+  | 'Levantine & Jewish Diaspora'
+  | 'Mesopotamian & Assyrian'
+  | 'Arabian Peninsula'
+  | 'Western Iranic & Kurdish'
+  | 'Eastern Iranic & Pamir'
+  | 'Egyptian & Coptic'
+  | 'Maghrebi & Amazigh (Berber)'
+  | 'Northwest Indo-Aryan & Dardic'
+  | 'Gangetic & Eastern Indo-Aryan'
+  | 'Dravidian (South Indian & Sri Lankan)'
+  | 'Tibeto-Burman & Austroasiatic South Asia'
+  | 'Northern Sinitic'
+  | 'Southern Sinitic'
+  | 'Japonic'
+  | 'Koreanic'
+  | 'Tibetic & Qiangic'
+  | 'Mongolic & Tungusic'
+  | 'Central Asian Turkic'
+  | 'Siberian & Paleo-Siberian'
+  | 'Austroasiatic (Mainland SEA)'
+  | 'Kra-Dai & Hmong-Mien'
+  | 'Austronesian (Taiwan & Island SEA)'
+  | 'Papuan & Melanesian'
+  | 'Polynesian & Micronesian'
+  | 'West African (Niger-Congo)'
+  | 'Central & East Bantu'
+  | 'Southern Bantu'
+  | 'Horn of Africa (Cushitic & Ethiosemitic)'
+  | 'Nilotic & East African Pastoralist'
+  | 'Khoisan & Central Forager'
+  | 'North American & Beringian'
+  | 'Mesoamerican & Caribbean'
+  | 'Andean'
+  | 'Amazonian & Southern Cone';
+
+export interface WorldScopeMeta {
+  readonly id: WorldScopeId;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly defaultRegion: MapRegionId;
+  readonly defaultPresetId: ModelPresetId;
+  readonly presetIds: readonly ModelPresetId[];
+  readonly epochPresetIds: Readonly<Partial<Record<Exclude<MapEpoch, 'modern'>, ModelPresetId>>>;
+  readonly modernParentOrder: readonly ModernParentGroup[];
+  readonly defaultTargetIds: readonly string[];
+  readonly description: string;
+}
 
 export type MapEpoch = 'modern' | 'medieval' | 'migration' | 'iron_age' | 'copper_bronze';
 
@@ -72,6 +208,7 @@ export interface AncientCohort {
   readonly lon: number;
   readonly citationId: string;
   readonly epoch?: Exclude<MapEpoch, 'modern'>;
+  readonly worldScope?: WorldScopeId;
   readonly yHaplogroups: readonly string[];
   readonly ySubcladeShares?: Readonly<Record<string, number>>;
   readonly models: readonly string[];
@@ -83,7 +220,9 @@ export interface ModernPopulation {
   readonly rawKey: string;
   readonly display: string;
   readonly country: string;
-  readonly macroGroup: string;
+  readonly macroGroup: ModernParentGroup;
+  readonly subgroup?: ModernSubgroup;
+  readonly worldScope?: WorldScopeId;
   readonly lat: number;
   readonly lon: number;
   readonly n?: number;

@@ -22,10 +22,21 @@ import {
   type ModernPopulation,
   type ReferenceEntry,
   type SourceSample,
+  type WorldScopeId,
 } from './types.js';
 import { ANCIENT_COHORTS, G25_MODEL_PRESETS, MODERN_POPULATIONS } from './datasets.js';
 import { averageVectors, foldSearchText, formatG25Line } from './parser.js';
 import { MAP_REGION_BOUNDS } from './worldGeo.js';
+import {
+  epochToPresetIdForScope,
+  filterAncientByScope,
+  filterModernByScope,
+  listModernGroups,
+  MODERN_PARENT_GROUP_ORDER,
+  MODERN_SUBGROUP_ORDER,
+} from './worldScopes.js';
+
+export { listModernGroups };
 
 const SLOT_COUNT = 500;
 const ENSEMBLE_RUNS = 16;
@@ -546,33 +557,6 @@ export function compareAdmixtureFits(
   };
 }
 
-/**
- * List distinct modern macro-groups (e.g. Northwestern Europe, Southern Europe, Balkan & Aegean)
- * with population counts for Modern-basis ancestry pies and custom group mixes.
- */
-export function listModernGroups(
-  modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
-): readonly GroupCatalogEntry[] {
-  const byGroup = new Map<string, { cohortCount: number; sampleCount: number }>();
-  for (let i = 0; i < modern.length; i++) {
-    const m = modern[i];
-    const prev = byGroup.get(m.macroGroup);
-    const nVal = m.n ?? 1;
-    if (prev) {
-      prev.cohortCount += 1;
-      prev.sampleCount += nVal;
-    } else {
-      byGroup.set(m.macroGroup, { cohortCount: 1, sampleCount: nVal });
-    }
-  }
-  return Array.from(byGroup.entries()).map(([group, stats]) => ({
-    group,
-    parentGroup: group,
-    cohortCount: stats.cohortCount,
-    sampleCount: stats.sampleCount,
-  }));
-}
-
 /** Ordered metadata for all five supported geographic map epochs. */
 export const MAP_EPOCH_METADATA: readonly MapEpochMeta[] = [
   { id: 'modern', label: 'Modern (~2000 CE)', approxDate: '~2000 CE', defaultPresetId: null },
@@ -582,18 +566,26 @@ export const MAP_EPOCH_METADATA: readonly MapEpochMeta[] = [
   { id: 'copper_bronze', label: 'Copper & Bronze Age (~3600 to 1200 BCE)', approxDate: '~3600 to 1200 BCE', defaultPresetId: 'copper_bronze_europe' },
 ];
 
-/** Map any historical MapEpoch to its canonical ModelPresetId. */
-export function epochToPresetId(epoch: Exclude<MapEpoch, 'modern'>): ModelPresetId {
-  switch (epoch) {
-    case 'copper_bronze':
-      return 'copper_bronze_europe';
-    case 'migration':
-      return 'migration_period_europe';
-    case 'medieval':
-      return 'medieval_europe';
-    case 'iron_age':
+/** Map any historical MapEpoch to its canonical ModelPresetId within a WorldScopeId (default: Europe). */
+export function epochToPresetId(
+  epoch: Exclude<MapEpoch, 'modern'>,
+  worldScope: WorldScopeId = 'europe',
+): ModelPresetId {
+  return epochToPresetIdForScope(epoch, worldScope);
+}
+
+/** Infer an explicit regional WorldScopeId when a dedicated regional MapRegionId is passed. */
+function inferRegionalScopeFromMapRegion(region: MapRegionId): WorldScopeId | undefined {
+  switch (region) {
+    case 'mena':
+    case 'south_asia':
+    case 'east_asia':
+    case 'southeast_asia':
+    case 'sub_saharan_africa':
+    case 'americas':
+      return region;
     default:
-      return 'european_iron_age';
+      return undefined;
   }
 }
 
@@ -629,18 +621,22 @@ export function cohortMatchesEpoch(
   return cohort.models.includes(presetId);
 }
 
-/** List distinct groups available inside a specific MapEpoch (Modern or any historical era). */
+/** List distinct groups available inside a specific MapEpoch (Modern or any historical era), optionally scoped to a WorldScopeId. */
 export function listEpochGroups(
   epoch: MapEpoch,
   granularity: GranularityMode = 'parent',
   cohorts: readonly AncientCohort[] = ANCIENT_COHORTS,
   modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
+  worldScope?: WorldScopeId,
 ): readonly GroupCatalogEntry[] {
-  if (epoch === 'modern') return listModernGroups(modern);
-  const presetId = epochToPresetId(epoch);
+  if (epoch === 'modern') return listModernGroups(granularity, modern, worldScope ?? 'global');
+  const effectiveScope = worldScope ?? 'europe';
+  const presetId = epochToPresetId(epoch, effectiveScope);
   const preset = G25_MODEL_PRESETS.find(p => p.id === presetId);
   const order = preset ? (granularity === 'parent' ? preset.parentOrder : preset.subgroupOrder) : [];
-  const subset = cohorts.filter(c => cohortMatchesEpoch(c, epoch));
+  const scopedCohorts =
+    effectiveScope === 'global' ? cohorts : filterAncientByScope(cohorts, effectiveScope);
+  const subset = scopedCohorts.filter(c => cohortMatchesEpoch(c, epoch));
   const raw = listAvailableGroups(granularity, subset);
   const byName = new Map(raw.map(item => [item.group, item]));
   const ordered: GroupCatalogEntry[] = [];
@@ -670,6 +666,7 @@ export function buildGroupCentroids(
   granularity: GranularityMode,
   options: {
     readonly presetId?: ModelPresetId;
+    readonly worldScope?: WorldScopeId;
     readonly excludedGroups?: ReadonlySet<string> | readonly string[];
     readonly addedGroups?: readonly string[];
     readonly extraModern?: readonly ModernPopulation[];
@@ -684,20 +681,41 @@ export function buildGroupCentroids(
       : new Set(options.excludedGroups ?? []);
 
   if (sourceEpoch === 'modern') {
-    const effectiveModern =
+    const combinedModern =
       options.extraModern && options.extraModern.length > 0
         ? [...modern, ...options.extraModern]
         : modern;
+    const effectiveModern =
+      options.worldScope && options.worldScope !== 'global'
+        ? filterModernByScope(combinedModern, options.worldScope)
+        : combinedModern;
     const grouped = new Map<string, G25Vector[]>();
     for (let i = 0; i < effectiveModern.length; i++) {
       const m = effectiveModern[i];
-      if (excludedSet.has(m.macroGroup)) continue;
-      const list = grouped.get(m.macroGroup);
+      const groupKey = granularity === 'subgroup' ? (m.subgroup ?? m.macroGroup) : m.macroGroup;
+      if (excludedSet.has(groupKey) || excludedSet.has(m.macroGroup)) continue;
+      const list = grouped.get(groupKey);
       if (list) list.push(m.coords);
-      else grouped.set(m.macroGroup, [m.coords]);
+      else grouped.set(groupKey, [m.coords]);
     }
+    const order: readonly string[] =
+      granularity === 'subgroup' ? MODERN_SUBGROUP_ORDER : MODERN_PARENT_GROUP_ORDER;
     const out: SourceSample[] = [];
+    const seen = new Set<string>();
+    for (let i = 0; i < order.length; i++) {
+      const group = order[i];
+      const vecs = grouped.get(group);
+      if (!vecs || vecs.length === 0) continue;
+      seen.add(group);
+      out.push({
+        id: `mod_centroid_${group}`,
+        label: `${group}:Centroid`,
+        group,
+        coords: averageVectors(vecs),
+      });
+    }
     for (const [group, vecs] of grouped.entries()) {
+      if (seen.has(group)) continue;
       out.push({
         id: `mod_centroid_${group}`,
         label: `${group}:Centroid`,
@@ -708,7 +726,7 @@ export function buildGroupCentroids(
     return out;
   }
 
-  const presetId = options.presetId ?? epochToPresetId(sourceEpoch);
+  const presetId = options.presetId ?? epochToPresetId(sourceEpoch, options.worldScope ?? 'europe');
   const bundle = buildCustomPresetSources(
     presetId,
     granularity,
@@ -742,7 +760,8 @@ export function buildGroupCentroids(
 
 /**
  * Construct an exact normalized 25D synthetic G25 target vector from any user-defined
- * percentage combination of Copper/Bronze, Iron Age, Migration, Medieval, or Modern groups.
+ * percentage combination of Copper/Bronze, Iron Age, Migration, Medieval, or Modern groups
+ * (supporting both `parent` and `subgroup` granularity on all 5 epochs, including Modern).
  */
 export function buildCompositeGroupVector(
   entries: readonly GroupMixEntry[],
@@ -756,15 +775,26 @@ export function buildCompositeGroupVector(
 
   const vectorByGroup = new Map<string, G25Vector>();
   if (sourceEpoch === 'modern') {
-    const grouped = new Map<string, G25Vector[]>();
+    const parentGrouped = new Map<string, G25Vector[]>();
+    const subgroupGrouped = new Map<string, G25Vector[]>();
     for (const m of modern) {
-      const list = grouped.get(m.macroGroup);
-      if (list) list.push(m.coords);
-      else grouped.set(m.macroGroup, [m.coords]);
+      const pList = parentGrouped.get(m.macroGroup);
+      if (pList) pList.push(m.coords);
+      else parentGrouped.set(m.macroGroup, [m.coords]);
+      if (m.subgroup) {
+        const sList = subgroupGrouped.get(m.subgroup);
+        if (sList) sList.push(m.coords);
+        else subgroupGrouped.set(m.subgroup, [m.coords]);
+      }
       vectorByGroup.set(m.display, m.coords);
       vectorByGroup.set(m.id, m.coords);
     }
-    for (const [group, vecs] of grouped.entries()) {
+    const primary = granularity === 'subgroup' ? subgroupGrouped : parentGrouped;
+    const secondary = granularity === 'subgroup' ? parentGrouped : subgroupGrouped;
+    for (const [group, vecs] of secondary.entries()) {
+      vectorByGroup.set(group, averageVectors(vecs));
+    }
+    for (const [group, vecs] of primary.entries()) {
       vectorByGroup.set(group, averageVectors(vecs));
     }
   } else {
@@ -826,7 +856,7 @@ export function buildCompositeGroupVector(
 /**
  * Compute deterministic ancestry pie breakdowns for every visible geographic point in any
  * of the 5 map epochs (`modern`, `medieval`, `migration`, `iron_age`, `copper_bronze`),
- * decomposed against any chosen reference epoch.
+ * decomposed against any chosen reference epoch (supporting parent/subgroup granularity on Modern too).
  * Uses group centroids + deterministic 4-run simplex optimization so 100+ points run in <80 ms.
  */
 export function computeMapAncestryPies(
@@ -836,6 +866,7 @@ export function computeMapAncestryPies(
   options: {
     readonly granularity?: GranularityMode;
     readonly presetId?: ModelPresetId;
+    readonly worldScope?: WorldScopeId;
     readonly excludedGroups?: ReadonlySet<string> | readonly string[];
     readonly addedGroups?: readonly string[];
     readonly adcPenalty?: AdcPenalty;
@@ -849,6 +880,7 @@ export function computeMapAncestryPies(
   const bounds = MAP_REGION_BOUNDS[safeRegion];
   const granularity = options.granularity ?? 'parent';
   const adcPenalty = options.adcPenalty ?? 0;
+  const resolvedScope = options.worldScope ?? inferRegionalScopeFromMapRegion(safeRegion);
   const effectiveModern =
     options.extraModern && options.extraModern.length > 0
       ? [...modern, ...options.extraModern]
@@ -862,7 +894,10 @@ export function computeMapAncestryPies(
     sourceBasis,
     granularity,
     {
-      presetId: options.presetId ?? (sourceBasis === 'modern' ? undefined : epochToPresetId(sourceBasis)),
+      presetId:
+        options.presetId ??
+        (sourceBasis === 'modern' ? undefined : epochToPresetId(sourceBasis, resolvedScope ?? 'europe')),
+      worldScope: resolvedScope,
       excludedGroups: options.excludedGroups,
       addedGroups: options.addedGroups,
     },
@@ -913,7 +948,7 @@ export function computeMapAncestryPies(
         rawKey: m.rawKey,
         coords: m.coords,
         n: m.n,
-        groupLabel: m.macroGroup,
+        groupLabel: granularity === 'subgroup' ? (m.subgroup ?? m.macroGroup) : m.macroGroup,
         distance: res.distance,
         slices: res.slices,
       });
