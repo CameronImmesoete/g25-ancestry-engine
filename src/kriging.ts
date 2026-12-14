@@ -1,14 +1,17 @@
 import type {
+  AncientCohort,
   ColorRampId,
   ContourSegment,
   G25Vector,
   GeoBounds,
+  GranularityMode,
   KrigingAnchor,
   KrigingGridResult,
+  MapEpoch,
   MapRegionId,
   ModernPopulation,
 } from './types.js';
-import { MODERN_POPULATIONS } from './datasets.js';
+import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { euclideanDistance } from './solver.js';
 import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
 
@@ -39,7 +42,11 @@ function sphericalVariogram(h: number, params: VariogramParams): number {
 }
 
 /** Estimate stable spherical variogram parameters from anchor pairwise distances and values. */
-function estimateVariogram(anchors: readonly KrigingAnchor[], cosMidLat: number, bounds: GeoBounds): VariogramParams {
+function estimateVariogram(
+  anchors: readonly { readonly distance: number }[],
+  cosMidLat: number,
+  bounds: GeoBounds,
+): VariogramParams {
   const n = anchors.length;
   let mean = 0;
   for (let i = 0; i < n; i++) mean += anchors[i].distance;
@@ -208,51 +215,96 @@ function nowMs(): number {
   return typeof perf?.now === 'function' ? perf.now() : Date.now();
 }
 
-export function computeKrigingHeatmap(
-  target: G25Vector,
+/**
+ * Deduplicate coincident geographic anchors (e.g. multiple cohorts from one cemetery)
+ * by averaging their scalar values so the Ordinary Kriging covariance matrix stays well-conditioned.
+ */
+function deduplicateScalarAnchors(
+  points: readonly { readonly lon: number; readonly lat: number; readonly value: number }[],
+): { readonly lon: number; readonly lat: number; readonly distance: number }[] {
+  const buckets = new Map<string, { lonSum: number; latSum: number; valSum: number; count: number }>();
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    const key = `${Math.round(p.lon * 25)},${Math.round(p.lat * 25)}`;
+    const prev = buckets.get(key);
+    if (prev) {
+      prev.lonSum += p.lon;
+      prev.latSum += p.lat;
+      prev.valSum += p.value;
+      prev.count += 1;
+    } else {
+      buckets.set(key, { lonSum: p.lon, latSum: p.lat, valSum: p.value, count: 1 });
+    }
+  }
+  const out: { readonly lon: number; readonly lat: number; readonly distance: number }[] = [];
+  for (const b of buckets.values()) {
+    out.push({
+      lon: b.lonSum / b.count,
+      lat: b.latSum / b.count,
+      distance: b.valSum / b.count,
+    });
+  }
+  return out;
+}
+
+/**
+ * Shared dual Ordinary Kriging grid solver for any positive scalar field (genetic distance
+ * or Y-DNA clade frequency) over Natural Earth 1:50m land-masked coastlines.
+ */
+export function solveScalarKrigingGrid(
+  scalarAnchors: readonly { readonly lon: number; readonly lat: number; readonly value: number }[],
   region: MapRegionId,
-  maxDistanceScale = 0.1,
-  populations: readonly ModernPopulation[] = MODERN_POPULATIONS,
-  gridSize: { readonly cols: number; readonly rows: number } = { cols: 168, rows: 108 },
-): KrigingGridResult {
-  const t0 = nowMs();
+  options: {
+    readonly maxScale?: number;
+    readonly clampMax?: number;
+    readonly gridSize?: { readonly cols: number; readonly rows: number };
+    readonly contourStepOverride?: number;
+  } = {},
+): {
+  readonly region: MapRegionId;
+  readonly bounds: GeoBounds;
+  readonly cols: number;
+  readonly rows: number;
+  readonly values: Float32Array;
+  readonly landMask: Uint8Array;
+  readonly minVal: number;
+  readonly maxVal: number;
+  readonly contours: readonly ContourSegment[];
+  readonly contourStep: number;
+} {
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
   const bounds = MAP_REGION_BOUNDS[safeRegion];
-  const padLon = (bounds.maxLon - bounds.minLon) * 0.18;
-  const padLat = (bounds.maxLat - bounds.minLat) * 0.18;
+  const { cols, rows } = options.gridSize ?? { cols: 168, rows: 108 };
+  const maxScale = options.maxScale ?? 0.1;
+  const clampMax = options.clampMax ?? Number.POSITIVE_INFINITY;
 
-  // Include populations inside padded region bounds so edge interpolation never rings artificially
-  const selected = populations.filter(
-    p =>
-      safeRegion === 'world' ||
-      (p.lon >= bounds.minLon - padLon &&
-        p.lon <= bounds.maxLon + padLon &&
-        p.lat >= bounds.minLat - padLat &&
-        p.lat <= bounds.maxLat + padLat),
-  );
-
-  const anchors: KrigingAnchor[] = (selected.length >= 6 ? selected : populations)
-    .map(p => ({
-      id: p.id,
-      display: p.display,
-      country: p.country,
-      lat: p.lat,
-      lon: p.lon,
-      distance: euclideanDistance(target, p.coords),
-      rawKey: p.rawKey,
-      coords: p.coords,
-    }))
-    .sort((a, b) => a.distance - b.distance);
-
+  const anchors = deduplicateScalarAnchors(scalarAnchors);
   const n = anchors.length;
+  const values = new Float32Array(cols * rows);
+  const landMask = new Uint8Array(cols * rows);
+  const indexedPolys = indexPolygons(polygonsForRegion(safeRegion));
+
+  if (n === 0) {
+    values.fill(Number.NaN);
+    return {
+      region: safeRegion,
+      bounds,
+      cols,
+      rows,
+      values,
+      landMask,
+      minVal: 0,
+      maxVal: 0,
+      contours: [],
+      contourStep: maxScale / 10,
+    };
+  }
+
   const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
   const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
   const variogram = estimateVariogram(anchors, cosMidLat, bounds);
   const totalSill = variogram.nugget + variogram.sill;
 
-  // Dual Ordinary Kriging covariance system:
-  // [ C_ij   1 ] [ alpha ]   [ z ]
-  // [  1^T   0 ] [  mu   ] = [ 0 ]
   const m = n + 1;
   const mat = new Float64Array(m * m);
   const rhs = new Float64Array(m);
@@ -274,17 +326,11 @@ export function computeKrigingHeatmap(
     }
   }
 
-  // Solve once for dual weights alpha (length n) + Lagrange mean mu
   const dual = solveLinearSystem(mat, rhs, m);
   const mu = dual[n];
 
-  const { cols, rows } = gridSize;
-  const values = new Float32Array(cols * rows);
-  const landMask = new Uint8Array(cols * rows);
-  const indexedPolys = indexPolygons(polygonsForRegion(safeRegion));
-
-  let minDist = Infinity;
-  let maxDist = 0;
+  let minVal = Infinity;
+  let maxVal = 0;
 
   for (let r = 0; r < rows; r++) {
     const lat = bounds.maxLat - (r / (rows - 1)) * (bounds.maxLat - bounds.minLat);
@@ -305,24 +351,68 @@ export function computeKrigingHeatmap(
         const cov = h <= 1e-9 ? totalSill : totalSill - sphericalVariogram(h, variogram);
         est += dual[i] * cov;
       }
-      const clamped = Math.max(0, est);
+      const clamped = Math.min(clampMax, Math.max(0, est));
       values[cellIdx] = clamped;
-      if (clamped < minDist) minDist = clamped;
-      if (clamped > maxDist) maxDist = clamped;
+      if (clamped < minVal) minVal = clamped;
+      if (clamped > maxVal) maxVal = clamped;
     }
   }
 
-  if (!Number.isFinite(minDist)) minDist = anchors[0]?.distance ?? 0;
+  if (!Number.isFinite(minVal)) minVal = anchors[0]?.distance ?? 0;
   const { segments: contours, step: contourStep } = extractContours(
     values,
     landMask,
     cols,
     rows,
-    maxDistanceScale,
+    options.contourStepOverride ? options.contourStepOverride * 10 : maxScale,
   );
 
-  // Return anchors that lie inside the visible region box for map pin markers
-  const visibleAnchors = anchors.filter(
+  return {
+    region: safeRegion,
+    bounds,
+    cols,
+    rows,
+    values,
+    landMask,
+    minVal,
+    maxVal,
+    contours,
+    contourStep,
+  };
+}
+
+function runDistanceKrigingFromAnchors(
+  allAnchors: readonly KrigingAnchor[],
+  region: MapRegionId,
+  epoch: MapEpoch,
+  maxDistanceScale: number,
+  gridSize: { readonly cols: number; readonly rows: number },
+): KrigingGridResult {
+  const t0 = nowMs();
+  const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
+  const bounds = MAP_REGION_BOUNDS[safeRegion];
+  const padLon = (bounds.maxLon - bounds.minLon) * 0.18;
+  const padLat = (bounds.maxLat - bounds.minLat) * 0.18;
+
+  const selected = allAnchors.filter(
+    p =>
+      safeRegion === 'world' ||
+      (p.lon >= bounds.minLon - padLon &&
+        p.lon <= bounds.maxLon + padLon &&
+        p.lat >= bounds.minLat - padLat &&
+        p.lat <= bounds.maxLat + padLat),
+  );
+  const active = (selected.length >= 6 ? selected : allAnchors)
+    .slice()
+    .sort((a, b) => a.distance - b.distance);
+
+  const solved = solveScalarKrigingGrid(
+    active.map(a => ({ lon: a.lon, lat: a.lat, value: a.distance })),
+    safeRegion,
+    { maxScale: maxDistanceScale, gridSize },
+  );
+
+  const visibleAnchors = active.filter(
     a =>
       a.lon >= bounds.minLon &&
       a.lon <= bounds.maxLon &&
@@ -332,19 +422,105 @@ export function computeKrigingHeatmap(
 
   const t1 = nowMs();
   return {
-    region: safeRegion,
-    bounds,
-    cols,
-    rows,
-    values,
-    landMask,
-    minDist,
-    maxDist,
-    anchors: visibleAnchors.length > 0 ? visibleAnchors : anchors,
-    contours,
-    contourStep,
+    region: solved.region,
+    epoch,
+    bounds: solved.bounds,
+    cols: solved.cols,
+    rows: solved.rows,
+    values: solved.values,
+    landMask: solved.landMask,
+    minDist: solved.minVal,
+    maxDist: solved.maxVal,
+    anchors: visibleAnchors.length > 0 ? visibleAnchors : active,
+    contours: solved.contours,
+    contourStep: solved.contourStep,
     elapsedMs: Math.max(1, Math.round(t1 - t0)),
   };
+}
+
+export function computeKrigingHeatmap(
+  target: G25Vector,
+  region: MapRegionId,
+  maxDistanceScale = 0.1,
+  populations: readonly ModernPopulation[] = MODERN_POPULATIONS,
+  gridSize: { readonly cols: number; readonly rows: number } = { cols: 168, rows: 108 },
+): KrigingGridResult {
+  const allAnchors: KrigingAnchor[] = populations.map(p => ({
+    id: p.id,
+    display: p.display,
+    country: p.country,
+    lat: p.lat,
+    lon: p.lon,
+    distance: euclideanDistance(target, p.coords),
+    rawKey: p.rawKey,
+    coords: p.coords,
+    n: p.n,
+    group: p.macroGroup,
+  }));
+  return runDistanceKrigingFromAnchors(allAnchors, region, 'modern', maxDistanceScale, gridSize);
+}
+
+/**
+ * Compute an Ordinary Kriging genetic distance heatmap across either Modern populations
+ * or geolocated Iron Age (~0 CE) ancient DNA cohorts, honoring Parent/Subgroup granularity
+ * and optional group exclusion filters.
+ */
+export function computeEpochKrigingHeatmap(
+  target: G25Vector,
+  epoch: MapEpoch,
+  region: MapRegionId,
+  maxDistanceScale = 0.1,
+  options: {
+    readonly granularity?: GranularityMode;
+    readonly excludedGroups?: ReadonlySet<string> | readonly string[];
+    readonly includePrehistoric?: boolean;
+    readonly populations?: readonly ModernPopulation[];
+    readonly cohorts?: readonly AncientCohort[];
+    readonly gridSize?: { readonly cols: number; readonly rows: number };
+  } = {},
+): KrigingGridResult {
+  const gridSize = options.gridSize ?? { cols: 168, rows: 108 };
+  const excludedSet =
+    options.excludedGroups instanceof Set
+      ? options.excludedGroups
+      : new Set(options.excludedGroups ?? []);
+
+  if (epoch === 'modern') {
+    const pops = (options.populations ?? MODERN_POPULATIONS).filter(
+      p => !excludedSet.has(p.macroGroup),
+    );
+    return computeKrigingHeatmap(target, region, maxDistanceScale, pops, gridSize);
+  }
+
+  const granularity = options.granularity ?? 'parent';
+  const sourceCohorts = options.cohorts ?? ANCIENT_COHORTS;
+  const filtered = sourceCohorts.filter(c => {
+    if (!options.includePrehistoric && !c.models.includes('european_iron_age')) return false;
+    const grp = granularity === 'parent' ? c.parentGroup : c.subgroup;
+    if (excludedSet.has(grp) || excludedSet.has(c.parentGroup)) return false;
+    return true;
+  });
+  const pool = filtered.length >= 6 ? filtered : sourceCohorts.filter(c => c.models.includes('european_iron_age'));
+
+  const allAnchors: KrigingAnchor[] = pool.map(c => ({
+    id: c.id,
+    display: c.display,
+    country: c.region,
+    lat: c.lat,
+    lon: c.lon,
+    distance: euclideanDistance(target, c.coords),
+    rawKey: c.rawKey,
+    coords: c.coords,
+    n: c.n,
+    group: granularity === 'parent' ? c.parentGroup : c.subgroup,
+    parentGroup: c.parentGroup,
+    subgroup: c.subgroup,
+    dateRange: c.dateRange,
+    citationId: c.citationId,
+    yHaplogroups: c.yHaplogroups,
+  }));
+
+  return runDistanceKrigingFromAnchors(allAnchors, region, 'iron_age', maxDistanceScale, gridSize);
 }
 
 /** Helper exposed for unit-testing exactness at anchor locations (with zero nugget). */

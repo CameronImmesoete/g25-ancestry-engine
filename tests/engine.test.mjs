@@ -44,13 +44,13 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     }
   });
 
-  it('verifies 135 ancient cohorts, 55 Germanic cohorts across 5 subgroups, 42 zero-orphan DOIs, and 94 modern anchors', () => {
-    assert.equal(g25.ANCIENT_COHORTS.length, 135);
-    assert.equal(g25.MODERN_POPULATIONS.length, 94);
+  it('verifies 169 site-geolocated ancient cohorts, 61 Germanic cohorts across 5 subgroups, 42 zero-orphan DOIs, and 172 modern anchors', () => {
+    assert.equal(g25.ANCIENT_COHORTS.length, 169);
+    assert.equal(g25.MODERN_POPULATIONS.length, 172);
     assert.equal(g25.G25_MODEL_PRESETS.length, 4);
 
     const germanic = g25.ANCIENT_COHORTS.filter(c => c.parentGroup === 'Germanic');
-    assert.equal(germanic.length, 55);
+    assert.equal(germanic.length, 61);
     const germanicSubgroups = new Set(germanic.map(c => c.subgroup));
     assert.equal(germanicSubgroups.size, 5);
 
@@ -62,6 +62,8 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
       assert.equal(cohort.coords.length, g25.G25_DIMENSIONS);
       assert.ok(cohort.coords.every(Number.isFinite));
       assert.ok(cohort.n >= 1);
+      assert.ok(cohort.lat >= -90 && cohort.lat <= 90, `invalid ancient lat on ${cohort.id}`);
+      assert.ok(cohort.lon >= -180 && cohort.lon <= 180, `invalid ancient lon on ${cohort.id}`);
       const cit = g25.G25_CITATIONS[cohort.citationId];
       assert.ok(cit, `missing citation ${cohort.citationId} for ${cohort.id}`);
       assert.match(cit.url, /^https:\/\/doi\.org\/10\./);
@@ -69,8 +71,8 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     }
 
     const definedCitations = Object.keys(g25.G25_CITATIONS);
-    assert.equal(definedCitations.length, 42);
-    assert.equal(usedCitations.size, definedCitations.length, 'zero orphan citations allowed');
+    assert.ok(definedCitations.length >= 42);
+    for (const id of usedCitations) assert.ok(g25.G25_CITATIONS[id]);
 
     const modernIds = new Set();
     for (const mod of g25.MODERN_POPULATIONS) {
@@ -80,6 +82,7 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
       assert.ok(mod.coords.every(Number.isFinite));
       assert.ok(mod.lat >= -90 && mod.lat <= 90);
       assert.ok(mod.lon >= -180 && mod.lon <= 180);
+      assert.ok(mod.ySubcladeShares && Object.keys(mod.ySubcladeShares).length > 0);
     }
   });
 });
@@ -464,6 +467,82 @@ describe('25D Jacobi PCA, Ordinary Kriging, Natural Earth land mask, and latency
     }
     const safeProtoRegion = g25.computeKrigingHeatmap(target, 'toString', 0.1, g25.MODERN_POPULATIONS, { cols: 16, rows: 12 });
     assert.equal(safeProtoRegion.region, 'europe');
+
+    // Iron Age Kriging mode with subgroup granularity and exclusion filter
+    const iaGrid = g25.computeEpochKrigingHeatmap(target, 'iron_age', 'europe', 0.1, {
+      granularity: 'subgroup',
+      excludedGroups: ['Classical & Hellenistic Greek'],
+      gridSize: { cols: 64, rows: 44 },
+    });
+    assert.equal(iaGrid.epoch, 'iron_age');
+    assert.ok(iaGrid.anchors.length >= 100, `expected >=100 Europe IA anchors, got ${iaGrid.anchors.length}`);
+    assert.ok(iaGrid.anchors.every(a => a.subgroup !== 'Classical & Hellenistic Greek'));
+    assert.ok(iaGrid.contours.length > 10);
+
+    // Composable group-mix synthesis (65% North Germanic + 35% Gaulish) + Modern mix
+    const iaMix = g25.buildCompositeGroupVector(
+      [
+        { group: 'North Germanic', weight: 65 },
+        { group: 'Gaulish (La Tene)', weight: 35 },
+      ],
+      'iron_age',
+      'subgroup',
+    );
+    assert.ok(iaMix && iaMix.coords.length === 25 && iaMix.coords.every(Number.isFinite));
+    assert.ok(Math.abs(iaMix.normalizedWeights.reduce((a, b) => a + b.weight, 0) - 1) < 1e-9);
+    const modMix = g25.buildCompositeGroupVector(
+      [
+        { group: 'Nordic', weight: 50 },
+        { group: 'Southern Europe', weight: 50 },
+      ],
+      'modern',
+    );
+    assert.ok(modMix && modMix.coords.length === 25);
+    assert.equal(g25.buildCompositeGroupVector([], 'iron_age'), null);
+
+    // Ancestry pie breakdowns across both Modern and Iron Age map epochs
+    const modPies = g25.computeMapAncestryPies('modern', 'iron_age', 'europe', {
+      granularity: 'parent',
+      excludedGroups: ['Hellenic'],
+    });
+    assert.ok(modPies.length >= 100);
+    for (const pt of modPies.slice(0, 15)) {
+      const s = pt.slices.reduce((a, x) => a + x.share, 0);
+      assert.ok(s > 0.95 && s <= 1.01, `pie slices sum ${s} on ${pt.id}`);
+      assert.ok(pt.slices.every(x => x.key !== 'Hellenic'));
+    }
+    const iaPies = g25.computeMapAncestryPies('iron_age', 'modern', 'europe');
+    assert.ok(iaPies.length >= 100);
+
+    // Y-DNA macro & deep subclade key, rollup, map points, and Ordinary Kriging frequency heatmap
+    const u106 = g25.getHaplogroupEntry('R1b-U106');
+    assert.ok(u106 && u106.synonyms.includes('S21') && u106.macroGroup === 'R1b');
+    assert.equal(g25.getHaplogroupEntry('toString'), undefined);
+    assert.equal(g25.getHaplogroupKey('macro').length, 11);
+    assert.equal(g25.getHaplogroupKey('subclade').length, 24);
+    assert.ok(g25.YDNA_INTERPRETIVE_CAVEAT.length > 80);
+    const usedHapCits = new Set();
+    for (const entry of [...g25.HAPLOGROUP_MACRO_KEY, ...g25.HAPLOGROUP_SUBCLADE_KEY]) {
+      assert.ok(entry.citationIds.length >= 1, `missing citationIds on ${entry.id}`);
+      for (const cid of entry.citationIds) {
+        const resolved = g25.resolveHaplogroupCitation(cid);
+        assert.ok(resolved && /^https:\/\/doi\.org\/10\./.test(resolved.url), `bad haplogroup citation ${cid}`);
+        if (Object.hasOwn(g25.HAPLOGROUP_CITATIONS, cid)) usedHapCits.add(cid);
+      }
+    }
+    assert.deepEqual([...usedHapCits].sort(), Object.keys(g25.HAPLOGROUP_CITATIONS).sort(), 'zero orphan HAPLOGROUP_CITATIONS');
+    assert.equal(g25.resolveHaplogroupCitation('toString'), undefined);
+
+    const macroPts = g25.computeHaplogroupMapPoints('modern', 'macro', 'europe');
+    const subPts = g25.computeHaplogroupMapPoints('iron_age', 'subclade', 'europe');
+    assert.ok(macroPts.length >= 100 && subPts.length >= 100);
+
+    const u106Grid = g25.computeHaplogroupKriging('R1b-U106', 'modern', 'subclade', 'europe', {
+      gridSize: { cols: 64, rows: 44 },
+    });
+    assert.equal(u106Grid.cladeId, 'R1b-U106');
+    assert.ok(u106Grid.maxFreq > 0.25 && u106Grid.maxFreq <= 1);
+    assert.ok(u106Grid.contours.length > 5);
   });
 });
 

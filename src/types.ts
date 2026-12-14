@@ -25,6 +25,12 @@ export type AdcPenalty = 0 | 0.25 | 0.5 | 1 | 2;
 
 export type MapRegionId = 'europe' | 'mediterranean' | 'world';
 
+export type MapEpoch = 'modern' | 'iron_age';
+
+export type HaplogroupGranularity = 'macro' | 'subclade';
+
+export type MapExploreMode = 'ancestry_pies' | 'mix_heatmap' | 'haplogroups';
+
 export type ColorRampId = 'standard' | 'bold' | 'viridis';
 
 export interface CitationRecord {
@@ -47,8 +53,11 @@ export interface AncientCohort {
   readonly period: string;
   readonly dateRange: string;
   readonly n: number;
+  readonly lat: number;
+  readonly lon: number;
   readonly citationId: string;
   readonly yHaplogroups: readonly string[];
+  readonly ySubcladeShares?: Readonly<Record<string, number>>;
   readonly models: readonly string[];
   readonly coords: G25Vector;
 }
@@ -61,6 +70,8 @@ export interface ModernPopulation {
   readonly macroGroup: string;
   readonly lat: number;
   readonly lon: number;
+  readonly n?: number;
+  readonly ySubcladeShares?: Readonly<Record<string, number>>;
   readonly coords: G25Vector;
 }
 
@@ -213,6 +224,13 @@ export interface KrigingAnchor {
   readonly distance: number;
   readonly rawKey: string;
   readonly coords: G25Vector;
+  readonly n?: number;
+  readonly group?: string;
+  readonly parentGroup?: string;
+  readonly subgroup?: string;
+  readonly dateRange?: string;
+  readonly citationId?: string;
+  readonly yHaplogroups?: readonly string[];
 }
 
 export interface ContourSegment {
@@ -225,6 +243,7 @@ export interface ContourSegment {
 
 export interface KrigingGridResult {
   readonly region: MapRegionId;
+  readonly epoch?: MapEpoch;
   readonly bounds: GeoBounds;
   readonly cols: number;
   readonly rows: number;
@@ -233,6 +252,87 @@ export interface KrigingGridResult {
   readonly minDist: number;
   readonly maxDist: number;
   readonly anchors: readonly KrigingAnchor[];
+  readonly contours: readonly ContourSegment[];
+  readonly contourStep: number;
+  readonly elapsedMs: number;
+}
+
+export interface HaplogroupKeyEntry {
+  readonly id: string;
+  readonly label: string;
+  readonly macroGroup: string;
+  readonly isMacro: boolean;
+  readonly synonyms: readonly string[];
+  readonly associatedLabel: string;
+  readonly geographicPeak: string;
+  readonly horizon: string;
+  readonly color: string;
+  readonly ink: string;
+  readonly explanation: string;
+  readonly citationIds: readonly string[];
+}
+
+export interface GroupMixEntry {
+  readonly group: string;
+  readonly weight: number;
+}
+
+export interface CompositeVectorResult {
+  readonly coords: G25Vector;
+  readonly normalizedWeights: readonly GroupMixEntry[];
+  readonly label: string;
+}
+
+export interface MapPieSlice {
+  readonly key: string;
+  readonly share: number;
+}
+
+export interface MapAncestryPiePoint {
+  readonly id: string;
+  readonly display: string;
+  readonly country: string;
+  readonly lat: number;
+  readonly lon: number;
+  readonly rawKey: string;
+  readonly coords: G25Vector;
+  readonly n?: number;
+  readonly groupLabel: string;
+  readonly dateRange?: string;
+  readonly citationId?: string;
+  readonly yHaplogroups?: readonly string[];
+  readonly distance: number;
+  readonly slices: readonly MapPieSlice[];
+}
+
+export interface HaplogroupMapPoint {
+  readonly id: string;
+  readonly display: string;
+  readonly country: string;
+  readonly lat: number;
+  readonly lon: number;
+  readonly n?: number;
+  readonly groupLabel: string;
+  readonly dateRange?: string;
+  readonly citationId?: string;
+  readonly slices: readonly MapPieSlice[];
+  readonly dominantClade: string;
+  readonly dominantShare: number;
+}
+
+export interface HaplogroupKrigingResult {
+  readonly cladeId: string;
+  readonly epoch: MapEpoch;
+  readonly granularity: HaplogroupGranularity;
+  readonly region: MapRegionId;
+  readonly bounds: GeoBounds;
+  readonly cols: number;
+  readonly rows: number;
+  readonly values: Float32Array;
+  readonly landMask: Uint8Array;
+  readonly minFreq: number;
+  readonly maxFreq: number;
+  readonly points: readonly HaplogroupMapPoint[];
   readonly contours: readonly ContourSegment[];
   readonly contourStep: number;
   readonly elapsedMs: number;

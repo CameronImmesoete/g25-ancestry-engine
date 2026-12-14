@@ -10,3 +10,4 @@ export * from './solver.js';
 export * from './pca.js';
 export * from './worldGeo.js';
 export * from './kriging.js';
+export * from './haplogroups.js';

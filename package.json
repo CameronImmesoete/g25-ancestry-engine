@@ -1,6 +1,6 @@
 {
   "name": "g25-ancestry-engine",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics engine: cited ancient/modern corpus, deterministic simplex admixture solver, ghost subtraction, 25D Jacobi PCA, and Ordinary Kriging heatmaps.",
   "type": "module",
   "repository": {
@@ -53,6 +53,10 @@
     "./kriging": {
       "types": "./dist/kriging.d.ts",
       "import": "./dist/kriging.js"
+    },
+    "./haplogroups": {
+      "types": "./dist/haplogroups.d.ts",
+      "import": "./dist/haplogroups.js"
     }
   },
   "files": [
