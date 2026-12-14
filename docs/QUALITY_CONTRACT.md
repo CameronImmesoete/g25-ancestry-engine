@@ -31,9 +31,9 @@ All dimensions below run inside `npm run check:all`:
 | Dimension | Enforcement | Minimum Floor |
 |---|---|---|
 | Static analysis & SAST | `scripts/check-code-hygiene.mjs` + `tsc --noEmit` | `0` forbidden patterns, `0` explicit `any`, `0` circular imports, `0` TS errors |
-| Unit & integration | `tests/engine.test.mjs` against compiled `dist/` | All 9 modules + barrel + end-to-end parse -> fit -> ghost -> PCA -> Kriging pipeline |
+| Unit & integration | `tests/engine.test.mjs` against compiled `dist/` | All `14` modules + barrel + end-to-end parse -> fit -> ghost -> PCA -> Kriging -> Migration -> GEDmatch -> Local Genome -> CLI & STDIO MCP pipeline |
 | Empirical benchmark parity | `tests/engine.test.mjs` | Exact parity across all `18` `WP-2026-02` benchmark rows (13 real cohorts + 5 synthetic Bell Beaker sweep rows) |
-| Contract & schema | `tests/engine.test.mjs` | `209` site-geolocated ancient cohorts across `5` epochs, `61` Germanic cohorts across `5` subgroups, `51` ancient DNA DOIs + `14` modern Y-DNA DOIs (`65` unique DOIs, zero orphans), `172` modern anchors, `7` model presets, `11` macro + `25` subclade Y-DNA key entries (WCAG `>= 4.5:1`), `package.json` subpath exports |
+| Contract & schema | `tests/engine.test.mjs` | `209` site-geolocated ancient cohorts across `5` epochs, `61` Germanic cohorts across `5` subgroups, `51` aDNA + `14` Y-DNA + `13` genomics DOIs (`78` unique DOIs, zero orphans), `172` modern anchors, `7` model presets, `11` macro + `25` subclade Y-DNA key entries (WCAG `>= 4.5:1`), `93` AIMs (`chr1..chr22`), `28` `chrY` Y-SNPs, `45` public-domain traits, `package.json` subpath & `bin` exports |
 | Property-based & fuzz | `tests/engine.test.mjs` | ReDoS 40k-quote guard, payload caps, prototype-pollution keys, randomized simplex conservation (`w_i >= 0`, `sum = 1`), ADC penalty monotonicity |
 | Determinism & idempotency | `tests/engine.test.mjs` | Bit-identical repeated runs of parser, simplex solver, ghost subtraction, Jacobi PCA, and Ordinary Kriging |
 | Mutation / false-green | `tests/engine.test.mjs` | Injected faults verified to fail `check-code-hygiene.mjs`, `check-repo-policy.mjs`, and `check-public-leaks.mjs` |

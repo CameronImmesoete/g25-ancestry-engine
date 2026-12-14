@@ -1,7 +1,7 @@
 {
   "name": "g25-ancestry-engine",
-  "version": "1.2.0",
-  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics engine: cited ancient/modern corpus, deterministic simplex admixture solver, ghost subtraction, 25D Jacobi PCA, and Ordinary Kriging heatmaps.",
+  "version": "1.3.0",
+  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: cited 5-epoch corpus, deterministic simplex solver, ghost subtraction, 25D Jacobi PCA, Ordinary Kriging heatmaps, first-derivative migration flow vectors, GEDmatch K13/K15/K36 conversion, 22-chromosome AIM HMM painting, public-domain traits, CLI, and STDIO MCP server.",
   "type": "module",
   "repository": {
     "type": "git",
@@ -10,6 +10,10 @@
   "homepage": "https://immesoete.cam/tools/g25/",
   "engines": {
     "node": ">=22.18.0"
+  },
+  "bin": {
+    "g25-engine": "./bin/g25-cli.mjs",
+    "g25-mcp": "./bin/g25-mcp.mjs"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -57,11 +61,29 @@
     "./haplogroups": {
       "types": "./dist/haplogroups.d.ts",
       "import": "./dist/haplogroups.js"
+    },
+    "./migration": {
+      "types": "./dist/migration.d.ts",
+      "import": "./dist/migration.js"
+    },
+    "./gedmatch": {
+      "types": "./dist/gedmatch.d.ts",
+      "import": "./dist/gedmatch.js"
+    },
+    "./traitsCatalog": {
+      "types": "./dist/traitsCatalog.d.ts",
+      "import": "./dist/traitsCatalog.js"
+    },
+    "./genome": {
+      "types": "./dist/genome.d.ts",
+      "import": "./dist/genome.js"
     }
   },
   "files": [
+    "bin",
     "dist",
     "src",
+    "docs/AGENT_CONTROL.md",
     "README.md"
   ],
   "scripts": {

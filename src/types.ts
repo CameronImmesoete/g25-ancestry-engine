@@ -348,3 +348,188 @@ export interface HaplogroupKrigingResult {
   readonly contourStep: number;
   readonly elapsedMs: number;
 }
+
+/** Target specification for first-derivative temporal migration flow analysis (t1 -> t2). */
+export type MigrationFlowTarget =
+  | {
+      readonly kind: 'ancestry';
+      readonly sourceBasis: MapEpoch;
+      readonly group: string;
+      readonly granularity?: GranularityMode;
+    }
+  | {
+      readonly kind: 'ydna';
+      readonly cladeIds: readonly string[];
+      readonly granularity: HaplogroupGranularity;
+    };
+
+export interface MigrationVector {
+  readonly id: string;
+  readonly fromLabel: string;
+  readonly fromLon: number;
+  readonly fromLat: number;
+  readonly fromShare: number;
+  readonly toLabel: string;
+  readonly toLon: number;
+  readonly toLat: number;
+  readonly toShare: number;
+  readonly deltaShare: number;
+  readonly ctrlLon: number;
+  readonly ctrlLat: number;
+  readonly magnitude: number;
+}
+
+export interface MigrationFlowResult {
+  readonly fromEpoch: MapEpoch;
+  readonly toEpoch: MapEpoch;
+  readonly targetLabel: string;
+  readonly targetColor: string;
+  readonly region: MapRegionId;
+  readonly bounds: GeoBounds;
+  readonly cols: number;
+  readonly rows: number;
+  readonly fromValues: Float32Array;
+  readonly toValues: Float32Array;
+  readonly deltaValues: Float32Array;
+  readonly landMask: Uint8Array;
+  readonly minDelta: number;
+  readonly maxDelta: number;
+  readonly maxAbsDelta: number;
+  readonly vectors: readonly MigrationVector[];
+  readonly sourceCores: readonly { readonly label: string; readonly lon: number; readonly lat: number; readonly share: number }[];
+  readonly elapsedMs: number;
+}
+
+export type GedmatchCalculatorId = 'eurogenes_k13' | 'eurogenes_k15' | 'eurogenes_k36';
+
+export interface GedmatchParseResult {
+  readonly ok: true;
+  readonly calculator: GedmatchCalculatorId;
+  readonly kitNumber: string;
+  readonly label: string;
+  readonly rawSum: number;
+  readonly components: Readonly<Record<string, number>>;
+  readonly orderedValues: readonly number[];
+}
+
+export interface GedmatchParseError {
+  readonly ok: false;
+  readonly reason: 'empty' | 'unrecognized_format' | 'invalid_sum';
+  readonly detail: string;
+}
+
+export type GedmatchParseOutcome = GedmatchParseResult | GedmatchParseError;
+
+export interface GedmatchG25SimulationResult {
+  readonly calculator: GedmatchCalculatorId;
+  readonly kitNumber: string;
+  readonly label: string;
+  readonly isSimulatedG25: true;
+  readonly coords: G25Vector;
+  readonly g25Line: string;
+  readonly topComponents: readonly { readonly name: string; readonly pct: number }[];
+  readonly disclaimer: string;
+}
+
+export type RawGenomeVendor = '23andme' | 'ancestrydna' | 'myheritage_ftdna' | 'generic_tsv' | 'unknown';
+
+export interface ParsedRawGenome {
+  readonly vendor: RawGenomeVendor;
+  readonly totalLines: number;
+  readonly parsedSnps: number;
+  readonly calledSnps: number;
+  readonly noCallSnps: number;
+  readonly hasYChromosome: boolean;
+  readonly hasMtDna: boolean;
+  readonly truncated: boolean;
+  readonly panelGenotypes: Readonly<Record<string, string>>;
+}
+
+export type ContinentalAncestryId = 'EUR_NFE' | 'EUR_FIN' | 'AFR' | 'EAS' | 'SAS' | 'AMR';
+
+export interface PaintedChromosomeSegment {
+  readonly startBp: number;
+  readonly endBp: number;
+  readonly ancestry: ContinentalAncestryId;
+  readonly confidence: number;
+  readonly markerCount: number;
+}
+
+export interface PaintedChromosome {
+  readonly chrom: number;
+  readonly lengthBp: number;
+  readonly centromereBp: number;
+  readonly markerCount: number;
+  readonly segments: readonly PaintedChromosomeSegment[];
+}
+
+export interface ChromosomePaintingResult {
+  readonly matchedAimCount: number;
+  readonly totalPanelAims: number;
+  readonly genomeWideShares: readonly { readonly ancestry: ContinentalAncestryId; readonly label: string; readonly color: string; readonly share: number }[];
+  readonly chromosomes: readonly PaintedChromosome[];
+  readonly methodologyNote: string;
+}
+
+export interface YdnaSnpEvidence {
+  readonly rsid: string;
+  readonly snpName: string;
+  readonly cladeId: string;
+  readonly genotype: string;
+  readonly derivedAllele: string;
+  readonly status: 'derived' | 'ancestral' | 'ambiguous';
+}
+
+export interface GenomeYdnaScanResult {
+  readonly detected: boolean;
+  readonly deepestCladeId: string | null;
+  readonly deepestCladeLabel: string | null;
+  readonly matchedMarkers: number;
+  readonly derivedMarkers: number;
+  readonly evidence: readonly YdnaSnpEvidence[];
+  readonly note: string;
+}
+
+export type TraitCategoryId = 'physical' | 'nutrition_fitness' | 'sleep_neuro' | 'pharmacogenomics' | 'health_awareness';
+
+export interface TraitMarkerDefinition {
+  readonly rsid: string;
+  readonly gene: string;
+  readonly chrom: string;
+  readonly posHg19: number;
+  readonly ref: string;
+  readonly alt: string;
+  readonly category: TraitCategoryId;
+  readonly title: string;
+  readonly effectAllele: string;
+  readonly genotypes: Readonly<Record<string, { readonly label: string; readonly summary: string; readonly impact: 'typical' | 'notable' | 'elevated' }>>;
+  readonly citationId: string;
+  readonly sourceDatabase: string;
+}
+
+export interface TraitCallResult {
+  readonly rsid: string;
+  readonly gene: string;
+  readonly chrom: string;
+  readonly category: TraitCategoryId;
+  readonly title: string;
+  readonly genotype: string;
+  readonly label: string;
+  readonly summary: string;
+  readonly impact: 'typical' | 'notable' | 'elevated';
+  readonly citationId: string;
+  readonly sourceDatabase: string;
+  readonly ncbiUrl: string;
+  readonly snpediaUrl: string;
+}
+
+export interface FullGenomeAnalysisResult {
+  readonly qc: Omit<ParsedRawGenome, 'panelGenotypes'>;
+  readonly painting: ChromosomePaintingResult;
+  readonly ydna: GenomeYdnaScanResult;
+  readonly traits: readonly TraitCallResult[];
+  readonly totalCatalogTraits: number;
+  readonly privacyDisclaimer: string;
+  readonly medicalDisclaimer: string;
+  readonly elapsedMs: number;
+}

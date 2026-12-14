@@ -1,0 +1,1234 @@
+#!/usr/bin/env node
+/**
+ * Zero-dependency CLI for g25-ancestry-engine.
+ * Uses only Node built-ins (node:fs, node:path, node:url) and ../dist/index.js.
+ */
+
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import * as g25 from '../dist/index.js';
+
+export const CLI_VERSION = '1.3.0';
+export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
+export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+
+const VALID_EPOCHS = new Set(['modern', 'medieval', 'migration', 'iron_age', 'copper_bronze']);
+const VALID_REGIONS = new Set(['europe', 'mediterranean', 'world']);
+const VALID_GRANULARITIES = new Set(['parent', 'subgroup']);
+const VALID_HAPLO_GRANULARITIES = new Set(['macro', 'subclade']);
+const VALID_PERIODS = new Set(['all', 'modern', 'ancient']);
+const VALID_ADC = new Set([0, 0.25, 0.5, 1, 2]);
+const VALID_DEMO_PROFILES = new Set([
+  'nw_european_m223',
+  'balkan_ev13',
+  'admixed_eur_eas',
+  'admixed_eur_afr',
+]);
+const VALID_TRAIT_CATEGORIES = new Set([
+  'physical',
+  'nutrition_fitness',
+  'sleep_neuro',
+  'pharmacogenomics',
+  'health_awareness',
+]);
+
+const BOOLEAN_FLAGS = new Set([
+  'json',
+  'help',
+  'h',
+  'version',
+  'v',
+  'include-grid',
+  'include-prehistoric',
+]);
+
+class CliError extends Error {
+  constructor(message, code = 'INVALID_ARGUMENT', details = undefined) {
+    super(message);
+    this.name = 'CliError';
+    this.code = code;
+    this.details = details;
+  }
+}
+
+function requireEngineExport(name) {
+  const val = g25[name];
+  if (val === undefined) {
+    throw new CliError(
+      `Engine dist/index.js does not export "${name}". Rebuild with "npm run build".`,
+      'MISSING_EXPORT',
+    );
+  }
+  return val;
+}
+
+function parseArgv(argv) {
+  const args = Array.isArray(argv) ? argv.map(String) : [];
+  let command = '';
+  const flags = Object.create(null);
+  const positionals = [];
+
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (!command && !token.startsWith('-')) {
+      command = token;
+      continue;
+    }
+    if (token === '-h' || token === '--help') {
+      flags.help = true;
+      continue;
+    }
+    if (token === '-v' || token === '--version') {
+      flags.version = true;
+      continue;
+    }
+    if (token.startsWith('--')) {
+      const eqIdx = token.indexOf('=');
+      if (eqIdx > 2) {
+        const key = token.slice(2, eqIdx);
+        const val = token.slice(eqIdx + 1);
+        flags[key] = BOOLEAN_FLAGS.has(key) ? val !== 'false' && val !== '0' : val;
+      } else {
+        const key = token.slice(2);
+        if (BOOLEAN_FLAGS.has(key)) {
+          flags[key] = true;
+        } else {
+          if (i + 1 >= args.length) {
+            throw new CliError(`Flag "--${key}" requires a value.`, 'MISSING_FLAG_VALUE');
+          }
+          flags[key] = args[++i];
+        }
+      }
+      continue;
+    }
+    positionals.push(token);
+  }
+
+  return { command: command || (flags.help ? 'help' : ''), flags, positionals };
+}
+
+function parseCsvList(raw) {
+  if (!raw || typeof raw !== 'string') return [];
+  return raw
+    .split(',')
+    .map(item => item.trim())
+    .filter(item => item.length > 0);
+}
+
+function validateEnum(value, allowedSet, flagName) {
+  if (!allowedSet.has(value)) {
+    throw new CliError(
+      `Invalid value "${value}" for ${flagName}. Allowed: ${Array.from(allowedSet).join(', ')}.`,
+      'INVALID_ENUM',
+    );
+  }
+  return value;
+}
+
+function parsePositiveInt(raw, fallback, min, max, flagName) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const num = Number(raw);
+  if (!Number.isInteger(num) || num < min || num > max) {
+    throw new CliError(
+      `Invalid value "${raw}" for ${flagName}. Expected an integer between ${min} and ${max}.`,
+      'INVALID_NUMBER',
+    );
+  }
+  return num;
+}
+
+function parseAdc(raw) {
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || !VALID_ADC.has(num)) {
+    throw new CliError(
+      `Invalid value "${raw}" for --adc. Allowed: ${Array.from(VALID_ADC).join(', ')}.`,
+      'INVALID_ADC',
+    );
+  }
+  return num;
+}
+
+function parseMaxDist(raw) {
+  if (raw === undefined || raw === null || raw === '') return 0.1;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0 || num > 2) {
+    throw new CliError(
+      `Invalid value "${raw}" for --max-dist. Expected a number in (0, 2].`,
+      'INVALID_NUMBER',
+    );
+  }
+  return num;
+}
+
+function validatePreset(raw) {
+  const presetId = raw || 'european_iron_age';
+  const valid = new Set(g25.G25_MODEL_PRESETS.map(p => p.id));
+  if (!valid.has(presetId)) {
+    throw new CliError(
+      `Invalid preset "${presetId}". Allowed: ${Array.from(valid).join(', ')}.`,
+      'INVALID_PRESET',
+    );
+  }
+  return presetId;
+}
+
+function readLocalFileSafe(filePath, maxBytes, label) {
+  if (!filePath || typeof filePath !== 'string') {
+    throw new CliError(`Missing file path for ${label}.`, 'MISSING_FILE');
+  }
+  if (filePath.includes('\0')) {
+    throw new CliError('File path must not contain NUL bytes.', 'INVALID_PATH');
+  }
+  const resolved = path.resolve(filePath);
+  let stats;
+  try {
+    stats = statSync(resolved);
+  } catch {
+    throw new CliError(`Cannot read ${label} file: "${filePath}" does not exist or is inaccessible.`, 'FILE_NOT_FOUND');
+  }
+  if (!stats.isFile()) {
+    throw new CliError(`Target path "${filePath}" is not a regular file.`, 'NOT_A_FILE');
+  }
+  if (stats.size > maxBytes) {
+    const capMb = (maxBytes / (1024 * 1024)).toFixed(0);
+    const actualMb = (stats.size / (1024 * 1024)).toFixed(2);
+    throw new CliError(
+      `File "${path.basename(resolved)}" is ${actualMb} MB, exceeding the ${capMb} MB safety cap for ${label}.`,
+      'FILE_TOO_LARGE',
+      { sizeBytes: stats.size, maxBytes },
+    );
+  }
+  return {
+    fileName: path.basename(resolved),
+    sizeBytes: stats.size,
+    text: readFileSync(resolved, 'utf8'),
+  };
+}
+
+function resolveTarget(rawTarget) {
+  if (!rawTarget || typeof rawTarget !== 'string' || !rawTarget.trim()) {
+    throw new CliError(
+      'Missing required --target <g25-line-or-modern-id> (for example --target mod_de_ni or a 25D G25 CSV line).',
+      'MISSING_TARGET',
+    );
+  }
+  const needle = rawTarget.trim();
+  const lower = needle.toLowerCase();
+
+  const modExact = g25.MODERN_POPULATIONS.find(
+    p =>
+      p.id.toLowerCase() === lower ||
+      p.rawKey.toLowerCase() === lower ||
+      p.display.toLowerCase() === lower,
+  );
+  if (modExact) {
+    return {
+      label: modExact.display,
+      coords: modExact.coords,
+      sourceKind: 'modern',
+      id: modExact.id,
+      looksUnscaled: false,
+    };
+  }
+
+  const ancExact = g25.ANCIENT_COHORTS.find(
+    c =>
+      c.id.toLowerCase() === lower ||
+      c.rawKey.toLowerCase() === lower ||
+      c.display.toLowerCase() === lower,
+  );
+  if (ancExact) {
+    return {
+      label: ancExact.display,
+      coords: ancExact.coords,
+      sourceKind: 'ancient',
+      id: ancExact.id,
+      looksUnscaled: false,
+    };
+  }
+
+  const parsed = g25.parseG25Coordinates(needle);
+  if (parsed.samples.length === 0) {
+    const errDetail = parsed.errors.map(e => `line ${e.line}: ${e.code}`).join('; ');
+    throw new CliError(
+      `Could not resolve --target "${needle.slice(0, 60)}" as a population ID or valid 25D G25 line (${errDetail || 'invalid input'}).`,
+      'INVALID_TARGET',
+    );
+  }
+  if (parsed.samples.length === 1) {
+    const s = parsed.samples[0];
+    return {
+      label: s.label,
+      coords: s.coords,
+      sourceKind: 'g25',
+      id: null,
+      looksUnscaled: s.looksUnscaled,
+    };
+  }
+  const avg = g25.averageVectors(parsed.samples.map(s => s.coords));
+  return {
+    label: `${parsed.samples[0].label} (avg n=${parsed.samples.length})`,
+    coords: avg,
+    sourceKind: 'g25',
+    id: null,
+    looksUnscaled: parsed.unscaledWarning,
+  };
+}
+
+function inferHaploGranularity(cladeIds, explicitGranularity) {
+  if (explicitGranularity) {
+    return validateEnum(explicitGranularity, VALID_HAPLO_GRANULARITIES, '--granularity');
+  }
+  if (!cladeIds || cladeIds.length === 0) return 'subclade';
+  const macroIds = new Set(g25.HAPLOGROUP_MACRO_KEY.map(k => k.id));
+  const subIds = new Set(g25.HAPLOGROUP_SUBCLADE_KEY.map(k => k.id));
+  const hasSubOnly = cladeIds.some(id => subIds.has(id) && !macroIds.has(id));
+  if (hasSubOnly) return 'subclade';
+  const allMacro = cladeIds.every(id => macroIds.has(id));
+  return allMacro ? 'macro' : 'subclade';
+}
+
+function validateCladeIds(cladeIds, granularity) {
+  const allowed = new Set(g25.getHaplogroupKey(granularity).map(k => k.id));
+  const invalid = cladeIds.filter(id => !allowed.has(id));
+  if (invalid.length > 0) {
+    throw new CliError(
+      `Unknown ${granularity} Y-DNA clade(s): ${invalid.join(', ')}. Run "list-haplogroups --granularity ${granularity}" to see valid IDs.`,
+      'INVALID_CLADE',
+    );
+  }
+  return cladeIds;
+}
+
+function summarizeGridField(values, landMask) {
+  let landCells = 0;
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    if (landMask[i] && Number.isFinite(values[i])) {
+      landCells += 1;
+      sum += values[i];
+    }
+  }
+  return {
+    landCells,
+    meanLandValue: landCells > 0 ? Number((sum / landCells).toFixed(6)) : null,
+  };
+}
+
+function buildUsageText() {
+  return [
+    `g25-ancestry-engine CLI v${CLI_VERSION} (zero-dependency, 100% local)`,
+    '',
+    'Usage:',
+    '  g25-engine <command> [options] [--json]',
+    '  node bin/g25-cli.mjs <command> [options] [--json]',
+    '',
+    'Commands:',
+    '  help                              Show this usage summary',
+    '  list-epochs                       List all 5 map epochs with cohort/population counts',
+    '  list-groups                       List comparison groups [--epoch iron_age|all] [--granularity parent|subgroup]',
+    '  list-haplogroups                  List Y-DNA key entries [--granularity macro|subclade]',
+    '  list-traits                       List verified trait markers [--category physical|nutrition_fitness|sleep_neuro|pharmacogenomics|health_awareness]',
+    '  admixture                         Run 16-run simplex admixture fit (--target <id|g25> [--preset ...] [--granularity ...] [--adc 0] [--exclude ...] [--add ...])',
+    '  ghost                             Subtract one component group (--target <id|g25> --subtract <group> [--preset ...] [--granularity ...] [--adc 0])',
+    '  closest                           Rank closest populations (--target <id|g25> [--period all|modern|ancient] [--limit 10] [--query ...])',
+    '  kriging                           Run Ordinary Kriging heatmap summary (--target <id|g25> [--epoch modern] [--region europe] [--max-dist 0.1] [--include-grid])',
+    '  pies                              Compute geographic ancestry pies ([--epoch modern] [--basis iron_age] [--region europe] [--granularity parent|subgroup] [--limit 25])',
+    '  ydna                              Compute single/multi-clade Y-DNA heatmap ([--clades I1-M253,R1b-U106] [--epoch modern] [--granularity macro|subclade] [--region europe])',
+    '  migration                         Compute temporal migration flow (--from <epoch> --to <epoch> (--group <name> [--basis <epoch>] | --clades <csv>) [--region europe])',
+    '  gedmatch                          Convert GEDmatch Eurogenes K13/K15/K36 to simulated G25 ((--input <text> | --file <path>) [--kit A123456])',
+    '  genome                            Run 100% local full-genome analysis ((--file <path> | --demo nw_european_m223|balkan_ev13|admixed_eur_eas|admixed_eur_afr))',
+    '',
+    'Global flags:',
+    '  --json                            Emit structured JSON output',
+    '  --help, -h                        Show usage help',
+    '  --version, -v                     Show CLI version',
+  ].join('\n');
+}
+
+function cmdListEpochs() {
+  const epochs = g25.MAP_EPOCH_METADATA.map(meta => {
+    const count =
+      meta.id === 'modern'
+        ? g25.MODERN_POPULATIONS.length
+        : g25.ANCIENT_COHORTS.filter(c => c.models.includes(g25.epochToPresetId(meta.id))).length;
+    const parentGroups = g25.listEpochGroups(meta.id, 'parent').length;
+    const subgroupCount = g25.listEpochGroups(meta.id, 'subgroup').length;
+    return {
+      id: meta.id,
+      label: meta.label,
+      approxDate: meta.approxDate,
+      defaultPresetId: meta.defaultPresetId,
+      cohortCount: count,
+      parentGroupCount: parentGroups,
+      subgroupCount,
+    };
+  });
+  const data = { count: epochs.length, epochs };
+  const lines = [
+    'Epochs (5):',
+    ...epochs.map(
+      e =>
+        `  ${e.id.padEnd(14)} ${e.label.padEnd(42)} cohorts=${String(e.cohortCount).padStart(3)}  preset=${e.defaultPresetId ?? 'none'}`,
+    ),
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdListGroups(flags) {
+  const epochRaw = flags.epoch ?? 'iron_age';
+  const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
+  let groups;
+  if (epochRaw === 'all') {
+    groups = g25.listAvailableGroups(granularity);
+  } else {
+    const epoch = validateEnum(epochRaw, VALID_EPOCHS, '--epoch');
+    groups = g25.listEpochGroups(epoch, granularity);
+  }
+  const data = {
+    epoch: epochRaw,
+    granularity,
+    count: groups.length,
+    groups,
+  };
+  const lines = [
+    `Comparison groups (epoch=${epochRaw}, granularity=${granularity}, total=${groups.length}):`,
+    ...groups.map(
+      g =>
+        `  ${g.group.padEnd(32)} parent=${g.parentGroup.padEnd(24)} cohorts=${String(g.cohortCount).padStart(3)}  n=${g.sampleCount}`,
+    ),
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdListHaplogroups(flags) {
+  const granularity = validateEnum(flags.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, '--granularity');
+  const entries = g25.getHaplogroupKey(granularity).map(e => ({
+    id: e.id,
+    label: e.label,
+    macroGroup: e.macroGroup,
+    isMacro: e.isMacro,
+    synonyms: e.synonyms,
+    associatedLabel: e.associatedLabel,
+    geographicPeak: e.geographicPeak,
+    horizon: e.horizon,
+    color: e.color,
+    ink: e.ink,
+  }));
+  const data = {
+    granularity,
+    count: entries.length,
+    caveat: g25.YDNA_INTERPRETIVE_CAVEAT,
+    haplogroups: entries,
+  };
+  const lines = [
+    `Y-DNA Haplogroups (granularity=${granularity}, total=${entries.length}):`,
+    ...entries.map(
+      e =>
+        `  ${e.id.padEnd(14)} ${e.color}  ${e.label.padEnd(28)} [${e.synonyms.slice(0, 3).join(', ')}]`,
+    ),
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdListTraits(flags) {
+  const catalog = requireEngineExport('TRAITS_CATALOG');
+  const category = flags.category
+    ? validateEnum(flags.category, VALID_TRAIT_CATEGORIES, '--category')
+    : null;
+  const filtered = category ? catalog.filter(t => t.category === category) : catalog;
+  const traits = filtered.map(t => ({
+    rsid: t.rsid,
+    gene: t.gene,
+    chrom: t.chrom,
+    posHg19: t.posHg19,
+    ref: t.ref,
+    alt: t.alt,
+    category: t.category,
+    title: t.title,
+    effectAllele: t.effectAllele,
+    citationId: t.citationId,
+    sourceDatabase: t.sourceDatabase,
+  }));
+  const data = {
+    category: category ?? 'all',
+    count: traits.length,
+    traits,
+  };
+  const lines = [
+    `Traits catalog (category=${category ?? 'all'}, total=${traits.length}):`,
+    ...traits.map(
+      t =>
+        `  ${t.rsid.padEnd(13)} ${t.gene.padEnd(12)} ${t.category.padEnd(18)} ${t.title}`,
+    ),
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdAdmixture(flags) {
+  const target = resolveTarget(flags.target);
+  const preset = validatePreset(flags.preset);
+  const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
+  const adc = parseAdc(flags.adc);
+  const excludedGroups = parseCsvList(flags.exclude);
+  const addedGroups = parseCsvList(flags.add);
+
+  const bundle = g25.buildCustomPresetSources(preset, granularity, {
+    excludedGroups,
+    addedGroups,
+  });
+  if (bundle.sources.length === 0) {
+    throw new CliError(
+      'No source cohorts remain after applying --exclude / --add filters.',
+      'EMPTY_SOURCES',
+    );
+  }
+
+  const fit = g25.fitAdmixture(bundle.sources, target.coords, target.label, adc, bundle.groupOrder);
+  const sortedShares = [...fit.shares].sort((a, b) => b.share - a.share);
+
+  let diff = null;
+  if (bundle.removedGroups.length > 0 || bundle.addedGroups.length > 0) {
+    const baseBundle = g25.buildPresetSources(preset, granularity);
+    const baseFit = g25.fitAdmixture(
+      baseBundle.sources,
+      target.coords,
+      target.label,
+      adc,
+      baseBundle.groupOrder,
+    );
+    diff = g25.compareAdmixtureFits(baseFit, fit);
+  }
+
+  const data = {
+    target: {
+      label: target.label,
+      sourceKind: target.sourceKind,
+      id: target.id,
+      looksUnscaled: target.looksUnscaled,
+    },
+    preset,
+    granularity,
+    adc,
+    activeGroups: bundle.activeGroups,
+    removedGroups: bundle.removedGroups,
+    addedGroups: bundle.addedGroups,
+    distance: Number(fit.distance.toFixed(6)),
+    distancePct: Number((fit.distance * 100).toFixed(4)),
+    shares: sortedShares.map(s => ({
+      group: s.group,
+      share: Number(s.share.toFixed(6)),
+      pct: Number((s.share * 100).toFixed(2)),
+      sampleCount: s.sampleCount,
+    })),
+    topSamples: fit.sampleWeights.slice(0, 10).map(item => ({
+      id: item.sample.id,
+      label: item.sample.label,
+      group: item.sample.group,
+      weight: Number(item.weight.toFixed(6)),
+    })),
+    ...(diff ? { diff } : {}),
+  };
+
+  const lines = [
+    `Target: ${target.label}${target.looksUnscaled ? ' [WARNING: coordinates look unscaled]' : ''}`,
+    `Model: ${preset} (${granularity}, ADC=${adc}x)`,
+    `Distance: ${(fit.distance * 100).toFixed(4)}% (${fit.distance.toFixed(6)})`,
+    ...sortedShares
+      .filter(s => s.share >= 0.0005)
+      .map(s => `  ${(s.share * 100).toFixed(1).padStart(5)}%  ${s.group}`),
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdGhost(flags) {
+  const target = resolveTarget(flags.target);
+  const subtractGroup = typeof flags.subtract === 'string' ? flags.subtract.trim() : '';
+  if (!subtractGroup) {
+    throw new CliError('Missing required --subtract <group> flag.', 'MISSING_SUBTRACT_GROUP');
+  }
+  const preset = validatePreset(flags.preset);
+  const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
+  const adc = parseAdc(flags.adc);
+  const excludedGroups = parseCsvList(flags.exclude);
+  const addedGroups = parseCsvList(flags.add);
+
+  const bundle = g25.buildCustomPresetSources(preset, granularity, {
+    excludedGroups,
+    addedGroups,
+  });
+  if (bundle.sources.length === 0) {
+    throw new CliError('No source cohorts available for ghost calculation.', 'EMPTY_SOURCES');
+  }
+
+  const baseFit = g25.fitAdmixture(bundle.sources, target.coords, target.label, adc, bundle.groupOrder);
+  const outcome = g25.computeGhostProfile(bundle.sources, baseFit, target.coords, subtractGroup, adc);
+
+  if (!outcome.ok) {
+    throw new CliError(
+      `Ghost subtraction failed for "${subtractGroup}": ${outcome.reason} (share=${(outcome.share * 100).toFixed(2)}%).`,
+      `GHOST_${outcome.reason.toUpperCase()}`,
+      { reason: outcome.reason, share: outcome.share, availableGroups: bundle.activeGroups },
+    );
+  }
+
+  const ghostG25Line = g25.formatG25Line(outcome.ghostLabel, outcome.ghostCoords, 6);
+  const ghostShares = [...outcome.ghostFit.shares]
+    .sort((a, b) => b.share - a.share)
+    .map(s => ({
+      group: s.group,
+      share: Number(s.share.toFixed(6)),
+      pct: Number((s.share * 100).toFixed(2)),
+      sampleCount: s.sampleCount,
+    }));
+
+  const data = {
+    ok: true,
+    target: target.label,
+    preset,
+    granularity,
+    adc,
+    subtractedGroup: outcome.subtractedGroup,
+    subtractedShare: Number(outcome.subtractedShare.toFixed(6)),
+    subtractedPct: Number((outcome.subtractedShare * 100).toFixed(2)),
+    baseDistance: Number(baseFit.distance.toFixed(6)),
+    ghostLabel: outcome.ghostLabel,
+    ghostDistance: Number(outcome.ghostFit.distance.toFixed(6)),
+    ghostG25Line,
+    ghostCoords: outcome.ghostCoords,
+    ghostShares,
+  };
+
+  const lines = [
+    `Target: ${target.label}`,
+    `Subtracted: ${outcome.subtractedGroup} (${(outcome.subtractedShare * 100).toFixed(1)}%)`,
+    `Ghost Label: ${outcome.ghostLabel}`,
+    `Ghost Distance: ${(outcome.ghostFit.distance * 100).toFixed(4)}% (${outcome.ghostFit.distance.toFixed(6)})`,
+    ...ghostShares
+      .filter(s => s.share >= 0.0005)
+      .map(s => `  ${s.pct.toFixed(1).padStart(5)}%  ${s.group}`),
+    '',
+    ghostG25Line,
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdClosest(flags) {
+  const target = resolveTarget(flags.target);
+  const period = validateEnum(flags.period ?? 'all', VALID_PERIODS, '--period');
+  const limit = parsePositiveInt(flags.limit, 10, 1, 500, '--limit');
+  const query = typeof flags.query === 'string' ? flags.query.trim() : '';
+
+  const references = g25.buildDefaultReferenceList();
+  const matches = g25.computeClosestPopulations(target.coords, references, {
+    period,
+    query: query || undefined,
+    limit,
+  });
+
+  const rows = matches.map((m, idx) => ({
+    rank: idx + 1,
+    distance: Number(m.distance.toFixed(6)),
+    id: m.entry.id,
+    display: m.entry.display,
+    country: m.entry.country,
+    kind: m.entry.kind,
+    period: m.entry.period,
+    dateRange: m.entry.dateRange,
+    groupLabel: m.entry.groupLabel,
+    citationId: m.entry.citationId ?? null,
+    yHaplogroups: m.entry.yHaplogroups ?? null,
+  }));
+
+  const data = {
+    target: target.label,
+    period,
+    query: query || null,
+    limit,
+    count: rows.length,
+    matches: rows,
+  };
+
+  const lines = [
+    `Closest populations for ${target.label} (period=${period}${query ? `, query="${query}"` : ''}):`,
+    ...rows.map(
+      r =>
+        `  ${String(r.rank).padStart(2)}. ${r.distance.toFixed(6)}  ${r.display} [${r.country}, ${r.kind}]`,
+    ),
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdKriging(flags) {
+  const target = resolveTarget(flags.target);
+  const epoch = validateEnum(flags.epoch ?? 'modern', VALID_EPOCHS, '--epoch');
+  const region = validateEnum(flags.region ?? 'europe', VALID_REGIONS, '--region');
+  const maxDist = parseMaxDist(flags['max-dist']);
+  const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
+  const excludedGroups = parseCsvList(flags.exclude);
+  const includeGrid = Boolean(flags['include-grid']);
+  const includePrehistoric = Boolean(flags['include-prehistoric']);
+
+  const grid = g25.computeEpochKrigingHeatmap(target.coords, epoch, region, maxDist, {
+    granularity,
+    excludedGroups,
+    includePrehistoric,
+  });
+
+  const stats = summarizeGridField(grid.values, grid.landMask);
+  const nearestAnchors = [...grid.anchors]
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, 12)
+    .map(a => ({
+      id: a.id,
+      display: a.display,
+      country: a.country,
+      lat: a.lat,
+      lon: a.lon,
+      distance: Number(a.distance.toFixed(6)),
+      group: a.group ?? null,
+      dateRange: a.dateRange ?? null,
+      citationId: a.citationId ?? null,
+    }));
+
+  const data = {
+    target: target.label,
+    epoch,
+    region: grid.region,
+    maxDist,
+    granularity,
+    bounds: grid.bounds,
+    cols: grid.cols,
+    rows: grid.rows,
+    landCells: stats.landCells,
+    minDist: Number(grid.minDist.toFixed(6)),
+    maxDistObserved: Number(grid.maxDist.toFixed(6)),
+    meanLandDist: stats.meanLandValue,
+    contourCount: grid.contours.length,
+    contourStep: grid.contourStep,
+    totalAnchors: grid.anchors.length,
+    nearestAnchors,
+    elapsedMs: grid.elapsedMs,
+    ...(includeGrid
+      ? {
+          values: Array.from(grid.values, v => (Number.isFinite(v) ? Number(v.toFixed(6)) : null)),
+          landMask: Array.from(grid.landMask),
+        }
+      : {}),
+  };
+
+  const lines = [
+    `Kriging summary for ${target.label} (epoch=${epoch}, region=${grid.region}, ${grid.cols}x${grid.rows}, ${grid.elapsedMs} ms)`,
+    `Distance range: min=${grid.minDist.toFixed(6)}, max=${grid.maxDist.toFixed(6)}, contours=${grid.contours.length} (step=${grid.contourStep})`,
+    'Nearest 12 anchors:',
+    ...nearestAnchors.map(
+      (a, idx) =>
+        `  ${String(idx + 1).padStart(2)}. ${a.distance.toFixed(6)}  ${a.display} (${a.country}) [${a.lat.toFixed(2)}, ${a.lon.toFixed(2)}]`,
+    ),
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdPies(flags) {
+  const epoch = validateEnum(flags.epoch ?? flags['map-epoch'] ?? 'modern', VALID_EPOCHS, '--epoch');
+  const basis = validateEnum(flags.basis ?? flags['source-basis'] ?? 'iron_age', VALID_EPOCHS, '--basis');
+  const region = validateEnum(flags.region ?? 'europe', VALID_REGIONS, '--region');
+  const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
+  const limit = parsePositiveInt(flags.limit, 25, 1, 500, '--limit');
+  const adcPenalty = parseAdc(flags.adc);
+  const excludedGroups = parseCsvList(flags.exclude);
+  const addedGroups = parseCsvList(flags.add);
+
+  const allPoints = g25.computeMapAncestryPies(epoch, basis, region, {
+    granularity,
+    excludedGroups,
+    addedGroups,
+    adcPenalty,
+  });
+
+  const points = allPoints.slice(0, limit).map(p => ({
+    id: p.id,
+    display: p.display,
+    country: p.country,
+    lat: p.lat,
+    lon: p.lon,
+    groupLabel: p.groupLabel,
+    dateRange: p.dateRange ?? null,
+    citationId: p.citationId ?? null,
+    distance: Number(p.distance.toFixed(6)),
+    slices: p.slices.map(s => ({
+      key: s.key,
+      share: Number(s.share.toFixed(4)),
+      pct: Number((s.share * 100).toFixed(1)),
+    })),
+  }));
+
+  const data = {
+    mapEpoch: epoch,
+    sourceBasis: basis,
+    region,
+    granularity,
+    totalPoints: allPoints.length,
+    returnedPoints: points.length,
+    points,
+  };
+
+  const lines = [
+    `Ancestry pies (epoch=${epoch}, basis=${basis}, region=${region}, granularity=${granularity}, showing ${points.length}/${allPoints.length}):`,
+    ...points.map(p => {
+      const top = p.slices
+        .slice(0, 3)
+        .map(s => `${s.key} ${s.pct.toFixed(1)}%`)
+        .join(', ');
+      return `  ${p.display.padEnd(36)} dist=${p.distance.toFixed(4)}  ${top}`;
+    }),
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdYdna(flags) {
+  const epoch = validateEnum(flags.epoch ?? 'modern', VALID_EPOCHS, '--epoch');
+  const region = validateEnum(flags.region ?? 'europe', VALID_REGIONS, '--region');
+  const rawClades = parseCsvList(flags.clades);
+  const granularity = inferHaploGranularity(rawClades, flags.granularity);
+  const defaultClades =
+    granularity === 'macro'
+      ? ['R1b']
+      : ['I1-M253', 'R1b-U106', 'I2a2a-M223', 'R1a-Z284'];
+  const cladeIds = validateCladeIds(rawClades.length > 0 ? rawClades : defaultClades, granularity);
+  const includeGrid = Boolean(flags['include-grid']);
+  const includePrehistoric = Boolean(flags['include-prehistoric']);
+
+  const res = g25.computeMultiHaplogroupKriging(cladeIds, epoch, granularity, region, {
+    includePrehistoric,
+  });
+  const cladeSet = new Set(res.cladeIds);
+  const stats = summarizeGridField(res.values, res.landMask);
+
+  const rankedPoints = res.points
+    .map(p => {
+      let combinedShare = 0;
+      for (const s of p.slices) {
+        if (cladeSet.has(s.key)) combinedShare += s.share;
+      }
+      return {
+        id: p.id,
+        display: p.display,
+        country: p.country,
+        lat: p.lat,
+        lon: p.lon,
+        groupLabel: p.groupLabel,
+        dateRange: p.dateRange ?? null,
+        combinedShare: Number(Math.min(1, combinedShare).toFixed(4)),
+        combinedPct: Number((Math.min(1, combinedShare) * 100).toFixed(1)),
+        dominantClade: p.dominantClade,
+        dominantShare: Number(p.dominantShare.toFixed(4)),
+      };
+    })
+    .sort((a, b) => b.combinedShare - a.combinedShare);
+
+  const topPoints = rankedPoints.slice(0, 15);
+  const data = {
+    cladeId: res.cladeId,
+    cladeIds: res.cladeIds,
+    epoch: res.epoch,
+    granularity: res.granularity,
+    region: res.region,
+    bounds: res.bounds,
+    cols: res.cols,
+    rows: res.rows,
+    landCells: stats.landCells,
+    minFreq: Number(res.minFreq.toFixed(4)),
+    maxFreq: Number(res.maxFreq.toFixed(4)),
+    meanLandFreq: stats.meanLandValue,
+    contourCount: res.contours.length,
+    contourStep: res.contourStep,
+    totalPoints: res.points.length,
+    topPoints,
+    caveat: g25.YDNA_INTERPRETIVE_CAVEAT,
+    elapsedMs: res.elapsedMs,
+    ...(includeGrid
+      ? {
+          values: Array.from(res.values, v => (Number.isFinite(v) ? Number(v.toFixed(5)) : null)),
+          landMask: Array.from(res.landMask),
+        }
+      : {}),
+  };
+
+  const lines = [
+    `Y-DNA heatmap: ${res.cladeId} (epoch=${res.epoch}, granularity=${res.granularity}, region=${res.region}, ${res.elapsedMs} ms)`,
+    `Frequency range: ${(res.minFreq * 100).toFixed(1)}% to ${(res.maxFreq * 100).toFixed(1)}%, contours=${res.contours.length}`,
+    'Top 15 points by combined share:',
+    ...topPoints.map(
+      (p, idx) =>
+        `  ${String(idx + 1).padStart(2)}. ${p.combinedPct.toFixed(1).padStart(5)}%  ${p.display} (${p.country})`,
+    ),
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdMigration(flags) {
+  const computeMigrationFlow = requireEngineExport('computeMigrationFlow');
+  if (!flags.from || !flags.to) {
+    throw new CliError(
+      'Missing required --from <epoch> and --to <epoch> flags.',
+      'MISSING_EPOCHS',
+    );
+  }
+  const fromEpoch = validateEnum(flags.from, VALID_EPOCHS, '--from');
+  const toEpoch = validateEnum(flags.to, VALID_EPOCHS, '--to');
+  const region = validateEnum(flags.region ?? 'europe', VALID_REGIONS, '--region');
+  const maxVectors = parsePositiveInt(flags['max-vectors'], 12, 3, 24, '--max-vectors');
+  const includeGrid = Boolean(flags['include-grid']);
+
+  const groupName = typeof flags.group === 'string' ? flags.group.trim() : '';
+  const cladesList = parseCsvList(flags.clades);
+
+  if ((groupName && cladesList.length > 0) || (!groupName && cladesList.length === 0)) {
+    throw new CliError(
+      'Provide exactly one migration target: either --group <name> [--basis <epoch>] OR --clades <csv>.',
+      'INVALID_MIGRATION_TARGET',
+    );
+  }
+
+  let target;
+  if (groupName) {
+    const sourceBasis = validateEnum(flags.basis ?? fromEpoch, VALID_EPOCHS, '--basis');
+    let granularity;
+    if (flags.granularity) {
+      granularity = validateEnum(flags.granularity, VALID_GRANULARITIES, '--granularity');
+    } else {
+      const parentSet = new Set(g25.listEpochGroups(sourceBasis, 'parent').map(g => g.group));
+      const subSet = new Set(g25.listEpochGroups(sourceBasis, 'subgroup').map(g => g.group));
+      if (parentSet.has(groupName)) granularity = 'parent';
+      else if (subSet.has(groupName)) granularity = 'subgroup';
+      else {
+        throw new CliError(
+          `Unknown group "${groupName}" for basis epoch "${sourceBasis}". Run "list-groups --epoch ${sourceBasis} --granularity subgroup" to inspect valid groups.`,
+          'INVALID_GROUP',
+        );
+      }
+    }
+    const validGroups = new Set(g25.listEpochGroups(sourceBasis, granularity).map(g => g.group));
+    if (!validGroups.has(groupName)) {
+      throw new CliError(
+        `Group "${groupName}" is not present in basis epoch "${sourceBasis}" at granularity "${granularity}".`,
+        'INVALID_GROUP',
+      );
+    }
+    target = { kind: 'ancestry', sourceBasis, group: groupName, granularity };
+  } else {
+    const granularity = inferHaploGranularity(cladesList, flags.granularity);
+    const validated = validateCladeIds(cladesList, granularity);
+    target = { kind: 'ydna', cladeIds: validated, granularity };
+  }
+
+  const res = computeMigrationFlow(fromEpoch, toEpoch, target, region, { maxVectors });
+  const data = {
+    fromEpoch: res.fromEpoch,
+    toEpoch: res.toEpoch,
+    targetKind: target.kind,
+    targetLabel: res.targetLabel,
+    targetColor: res.targetColor,
+    region: res.region,
+    bounds: res.bounds,
+    cols: res.cols,
+    rows: res.rows,
+    minDelta: Number(res.minDelta.toFixed(4)),
+    maxDelta: Number(res.maxDelta.toFixed(4)),
+    maxAbsDelta: Number(res.maxAbsDelta.toFixed(4)),
+    sourceCores: res.sourceCores.map(c => ({
+      label: c.label,
+      lon: c.lon,
+      lat: c.lat,
+      share: Number(c.share.toFixed(4)),
+    })),
+    vectorCount: res.vectors.length,
+    vectors: res.vectors.map(v => ({
+      id: v.id,
+      fromLabel: v.fromLabel,
+      fromLon: v.fromLon,
+      fromLat: v.fromLat,
+      fromShare: Number(v.fromShare.toFixed(4)),
+      toLabel: v.toLabel,
+      toLon: v.toLon,
+      toLat: v.toLat,
+      toShare: Number(v.toShare.toFixed(4)),
+      deltaShare: Number(v.deltaShare.toFixed(4)),
+      magnitude: Number(v.magnitude.toFixed(4)),
+    })),
+    elapsedMs: res.elapsedMs,
+    ...(includeGrid
+      ? {
+          deltaValues: Array.from(res.deltaValues, v => (Number.isFinite(v) ? Number(v.toFixed(5)) : null)),
+          landMask: Array.from(res.landMask),
+        }
+      : {}),
+  };
+
+  const lines = [
+    `Migration flow: ${res.targetLabel} (${res.fromEpoch} -> ${res.toEpoch}, region=${res.region}, ${res.elapsedMs} ms)`,
+    `Delta range: ${(res.minDelta * 100).toFixed(1)}% to +${(res.maxDelta * 100).toFixed(1)}%, vectors=${res.vectors.length}`,
+    'Source cores:',
+    ...res.sourceCores.map(c => `  ${(c.share * 100).toFixed(1).padStart(5)}%  ${c.label}`),
+    'Expansion vectors:',
+    ...res.vectors.map(
+      v =>
+        `  ${v.fromLabel} -> ${v.toLabel} (delta +${(v.deltaShare * 100).toFixed(1)}%, to ${(v.toShare * 100).toFixed(1)}%)`,
+    ),
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdGedmatch(flags) {
+  const parseGedmatchAdmixture = requireEngineExport('parseGedmatchAdmixture');
+  const convertGedmatchToSimulatedG25 = requireEngineExport('convertGedmatchToSimulatedG25');
+
+  const hasInput = typeof flags.input === 'string' && flags.input.length > 0;
+  const hasFile = typeof flags.file === 'string' && flags.file.length > 0;
+  if ((hasInput && hasFile) || (!hasInput && !hasFile)) {
+    throw new CliError(
+      'Provide exactly one of --input <text> or --file <path> for gedmatch conversion.',
+      'INVALID_GEDMATCH_INPUT',
+    );
+  }
+
+  const rawText = hasFile
+    ? readLocalFileSafe(flags.file, MAX_TEXT_FILE_BYTES, 'GEDmatch admixture').text
+    : flags.input;
+  const kitNumber = typeof flags.kit === 'string' ? flags.kit : undefined;
+
+  const parsed = parseGedmatchAdmixture(rawText, kitNumber);
+  if (!parsed.ok) {
+    throw new CliError(parsed.detail, `GEDMATCH_${parsed.reason.toUpperCase()}`, {
+      reason: parsed.reason,
+    });
+  }
+
+  const sim = convertGedmatchToSimulatedG25(parsed);
+  const data = {
+    ok: true,
+    calculator: sim.calculator,
+    kitNumber: sim.kitNumber,
+    label: sim.label,
+    isSimulatedG25: sim.isSimulatedG25,
+    rawSum: parsed.rawSum,
+    topComponents: sim.topComponents,
+    g25Line: sim.g25Line,
+    coords: sim.coords,
+    disclaimer: sim.disclaimer,
+  };
+
+  const lines = [
+    `Calculator: ${sim.calculator} (sum=${parsed.rawSum}%)`,
+    `Label: ${sim.label} [SIMULATED G25]`,
+    `Top components: ${sim.topComponents.map(c => `${c.name} ${c.pct.toFixed(1)}%`).join(', ')}`,
+    '',
+    sim.g25Line,
+    '',
+    `Note: ${sim.disclaimer}`,
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+function cmdGenome(flags) {
+  const analyzeFullGenomeText = requireEngineExport('analyzeFullGenomeText');
+  const generateSyntheticDemoGenome = requireEngineExport('generateSyntheticDemoGenome');
+
+  const hasFile = typeof flags.file === 'string' && flags.file.length > 0;
+  const hasDemo = typeof flags.demo === 'string' && flags.demo.length > 0;
+  if ((hasFile && hasDemo) || (!hasFile && !hasDemo)) {
+    throw new CliError(
+      `Provide exactly one of --file <path> or --demo <${Array.from(VALID_DEMO_PROFILES).join('|')}>.`,
+      'INVALID_GENOME_INPUT',
+    );
+  }
+
+  let rawText;
+  let source;
+  if (hasDemo) {
+    const profile = validateEnum(flags.demo, VALID_DEMO_PROFILES, '--demo');
+    const demoOut = generateSyntheticDemoGenome(profile);
+    rawText = typeof demoOut === 'string' ? demoOut : demoOut?.text ?? '';
+    source = { kind: 'demo', profile };
+  } else {
+    const fileRes = readLocalFileSafe(flags.file, MAX_GENOME_FILE_BYTES, 'raw genome');
+    rawText = fileRes.text;
+    source = { kind: 'file', fileName: fileRes.fileName, sizeBytes: fileRes.sizeBytes };
+  }
+
+  const analysis = analyzeFullGenomeText(rawText);
+  const data = {
+    source,
+    ...analysis,
+  };
+
+  const sharesLine = analysis.painting.genomeWideShares
+    .filter(s => s.share >= 0.005)
+    .map(s => `${s.label} ${(s.share * 100).toFixed(1)}%`)
+    .join(', ');
+
+  const lines = [
+    `Local Genome Analysis (${source.kind === 'demo' ? `demo=${source.profile}` : `file=${source.fileName}`}, ${analysis.elapsedMs} ms)`,
+    `QC: vendor=${analysis.qc.vendor}, called=${analysis.qc.calledSnps}/${analysis.qc.parsedSnps} SNPs, noCall=${analysis.qc.noCallSnps}, Y=${analysis.qc.hasYChromosome}, mtDNA=${analysis.qc.hasMtDna}`,
+    `Chromosome Painting (${analysis.painting.matchedAimCount}/${analysis.painting.totalPanelAims} AIMs across ${analysis.painting.chromosomes.length} autosomes): ${sharesLine || 'none'}`,
+    `Y-DNA: ${analysis.ydna.detected ? `${analysis.ydna.deepestCladeLabel ?? analysis.ydna.deepestCladeId} (${analysis.ydna.derivedMarkers}/${analysis.ydna.matchedMarkers} derived)` : 'not detected'}`,
+    `Traits matched: ${analysis.traits.length}/${analysis.totalCatalogTraits}`,
+    ...analysis.traits.slice(0, 12).map(
+      t => `  ${t.rsid.padEnd(12)} ${t.gene.padEnd(10)} ${t.genotype.padEnd(4)} [${t.impact}] ${t.title}: ${t.label}`,
+    ),
+    '',
+    `Privacy: ${analysis.privacyDisclaimer}`,
+    `Scope: ${analysis.medicalDisclaimer}`,
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+/**
+ * Pure reusable CLI runner. Never calls process.exit or writes directly to process.stdout/stderr,
+ * returning { exitCode, stdout, stderr, data } so tests can invoke it directly.
+ */
+export function runCli(argv = []) {
+  let wantsJson = Array.isArray(argv) && argv.some(a => a === '--json' || a === '--json=true');
+  try {
+    const { command, flags } = parseArgv(argv);
+    wantsJson = Boolean(flags.json);
+
+    if (flags.version && !command) {
+      const data = { name: 'g25-ancestry-engine', version: CLI_VERSION };
+      return {
+        exitCode: 0,
+        stdout: wantsJson ? JSON.stringify(data, null, 2) : `g25-ancestry-engine v${CLI_VERSION}`,
+        stderr: '',
+        data,
+      };
+    }
+
+    if (!command || command === 'help' || flags.help) {
+      const text = buildUsageText();
+      const data = {
+        name: 'g25-ancestry-engine',
+        version: CLI_VERSION,
+        commands: [
+          'help',
+          'list-epochs',
+          'list-groups',
+          'list-haplogroups',
+          'list-traits',
+          'admixture',
+          'ghost',
+          'closest',
+          'kriging',
+          'pies',
+          'ydna',
+          'migration',
+          'gedmatch',
+          'genome',
+        ],
+      };
+      return {
+        exitCode: 0,
+        stdout: wantsJson ? JSON.stringify(data, null, 2) : text,
+        stderr: '',
+        data,
+      };
+    }
+
+    let result;
+    switch (command) {
+      case 'list-epochs':
+        result = cmdListEpochs();
+        break;
+      case 'list-groups':
+        result = cmdListGroups(flags);
+        break;
+      case 'list-haplogroups':
+        result = cmdListHaplogroups(flags);
+        break;
+      case 'list-traits':
+        result = cmdListTraits(flags);
+        break;
+      case 'admixture':
+        result = cmdAdmixture(flags);
+        break;
+      case 'ghost':
+        result = cmdGhost(flags);
+        break;
+      case 'closest':
+        result = cmdClosest(flags);
+        break;
+      case 'kriging':
+        result = cmdKriging(flags);
+        break;
+      case 'pies':
+        result = cmdPies(flags);
+        break;
+      case 'ydna':
+        result = cmdYdna(flags);
+        break;
+      case 'migration':
+        result = cmdMigration(flags);
+        break;
+      case 'gedmatch':
+        result = cmdGedmatch(flags);
+        break;
+      case 'genome':
+        result = cmdGenome(flags);
+        break;
+      default:
+        throw new CliError(
+          `Unknown command "${command}". Run "help" to see available commands.`,
+          'UNKNOWN_COMMAND',
+        );
+    }
+
+    return {
+      exitCode: 0,
+      stdout: wantsJson ? JSON.stringify(result.data, null, 2) : result.text,
+      stderr: '',
+      data: result.data,
+    };
+  } catch (err) {
+    const code = err instanceof CliError ? err.code : 'RUNTIME_ERROR';
+    const message = err instanceof Error ? err.message : String(err);
+    const details = err instanceof CliError && err.details !== undefined ? err.details : undefined;
+    const errorPayload = {
+      ok: false,
+      code,
+      error: message,
+      ...(details !== undefined ? { details } : {}),
+    };
+    return {
+      exitCode: 1,
+      stdout: '',
+      stderr: wantsJson ? JSON.stringify(errorPayload, null, 2) : `Error [${code}]: ${message}`,
+      data: errorPayload,
+    };
+  }
+}
+
+function isDirectExecution() {
+  if (!process.argv[1]) return false;
+  const selfPath = path.resolve(fileURLToPath(import.meta.url));
+  const invokedPath = path.resolve(process.argv[1]);
+  if (selfPath === invokedPath) return true;
+  try {
+    return realpathSync(selfPath) === realpathSync(invokedPath);
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectExecution()) {
+  const res = runCli(process.argv.slice(2));
+  if (res.stdout) {
+    process.stdout.write(res.stdout.endsWith('\n') ? res.stdout : `${res.stdout}\n`);
+  }
+  if (res.stderr) {
+    process.stderr.write(res.stderr.endsWith('\n') ? res.stderr : `${res.stderr}\n`);
+  }
+  process.exitCode = res.exitCode;
+}
