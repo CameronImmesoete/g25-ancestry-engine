@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as g25 from '../dist/index.js';
+import * as extCorpus from '../dist/extendedCorpus.js';
 import { runCli } from '../bin/g25-cli.mjs';
 import { handleMcpMessage } from '../bin/g25-mcp.mjs';
 import { auditCodeHygiene } from '../scripts/check-code-hygiene.mjs';
@@ -35,11 +36,14 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     );
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.4.0');
-    assert.equal(pkg.version, '1.4.0');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.5.0');
+    assert.equal(pkg.version, '1.5.0');
     assert.equal(pkg.bin['g25-engine'], './bin/g25-cli.mjs');
     assert.equal(pkg.bin['g25-mcp'], './bin/g25-mcp.mjs');
     assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
+    assert.equal('EXTENDED_MODERN_POPULATIONS' in g25, false, 'core index.ts must not re-export extended corpus');
+    assert.equal('EXTENDED_ANCIENT_COHORTS' in g25, false, 'core index.ts must not re-export extended corpus');
+    assert.ok(pkg.exports['./extendedCorpus'], 'package.json must export ./extendedCorpus subpath');
     for (const [subpath, target] of Object.entries(pkg.exports)) {
       const jsFull = path.join(REPO_ROOT, target.import);
       const dtsFull = path.join(REPO_ROOT, target.types);
@@ -122,8 +126,17 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
       }
     }
 
+    for (const c of extCorpus.EXTENDED_ANCIENT_COHORTS) {
+      assert.ok(g25.G25_CITATIONS[c.citationId], `missing extended ancient citation ${c.citationId} for ${c.id}`);
+      usedCitations.add(c.citationId);
+    }
+    for (const m of extCorpus.EXTENDED_MODERN_POPULATIONS) {
+      assert.ok(m.citationId && g25.G25_CITATIONS[m.citationId], `missing extended modern citation ${m.citationId} for ${m.id}`);
+      usedCitations.add(m.citationId);
+    }
+
     const definedCitations = Object.keys(g25.G25_CITATIONS);
-    assert.equal(definedCitations.length, 63);
+    assert.equal(definedCitations.length, 78);
     assert.deepEqual([...usedCitations].sort(), [...definedCitations].sort(), 'zero orphan G25_CITATIONS');
 
     // People Groups territorial horizons across all 5 epochs in parent & subgroup modes + non-erasure & WCAG AA >= 4.5:1
@@ -1042,16 +1055,22 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     assert.ok(emptyRes.painting.genomeWideShares.every(s => Number.isFinite(s.share)));
   });
 
-  it('verifies all 16 CLI commands (runCli) and all 11 STDIO MCP tools (handleMcpMessage)', async () => {
+  it('verifies all 17 CLI commands (runCli) and all 11 STDIO MCP tools (handleMcpMessage)', async () => {
     const helpJson = await runCli(['help', '--json']);
     assert.equal(helpJson.exitCode, 0);
-    assert.equal(helpJson.data.commands.length, 16);
+    assert.equal(helpJson.data.commands.length, 17);
+    assert.ok(helpJson.data.commands.includes('catalog'));
     assert.ok(helpJson.data.commands.includes('list-historical'));
     assert.ok(helpJson.data.commands.includes('territories'));
 
     const cliCases = [
       ['help'],
       ['--version'],
+      ['catalog', '--kind', 'epochs', '--json'],
+      ['catalog', '--kind', 'groups', '--epoch', 'iron_age', '--json'],
+      ['catalog', '--kind', 'modern_populations', '--query', 'German', '--limit', '5', '--json'],
+      ['catalog', '--kind', 'ancient_cohorts', '--epoch', 'iron_age', '--limit', '5', '--json'],
+      ['catalog', '--kind', 'stats', '--json'],
       ['list-epochs', '--json'],
       ['list-epochs'],
       ['list-groups', '--epoch', 'iron_age', '--granularity', 'subgroup', '--json'],
@@ -1118,7 +1137,7 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     // MCP JSON-RPC 2.0 protocol + all 11 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'g25-ancestry-engine');
-    assert.equal(initResp.result.serverInfo.version, '1.4.0');
+    assert.equal(initResp.result.serverInfo.version, '1.5.0');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
@@ -1272,5 +1291,348 @@ describe('Mutation / false-green tests for SAST hygiene, repo policy, and public
       assert.equal(res.ok, false);
       assert.ok(res.findings.some(f => f.rule === 'github-token'));
     });
+  });
+});
+
+describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra Corpus APIs, CLI --extended & MCP extended', () => {
+  it('validates extended corpus scale, strict zero-overlap epochs, zero duplicates/quality leaks, and 100% Crossref-verified citations', () => {
+    const extMod = extCorpus.EXTENDED_MODERN_POPULATIONS;
+    const extAnc = extCorpus.EXTENDED_ANCIENT_COHORTS;
+    const allMod = extCorpus.ALL_MODERN_POPULATIONS;
+    const allAnc = extCorpus.ALL_ANCIENT_COHORTS;
+    const stats = extCorpus.EXTENDED_CORPUS_STATS;
+
+    assert.ok(extMod.length >= 1000, `expected >= 1,000 extended modern, got ${extMod.length}`);
+    assert.ok(extAnc.length >= 1800, `expected >= 1,800 extended ancient, got ${extAnc.length}`);
+    assert.equal(allMod.length, g25.MODERN_POPULATIONS.length + extMod.length);
+    assert.equal(allAnc.length, g25.ANCIENT_COHORTS.length + extAnc.length);
+    assert.equal(stats.extendedModernCount, extMod.length);
+    assert.equal(stats.extendedAncientCount, extAnc.length);
+    assert.equal(stats.totalCombinedCount, allMod.length + allAnc.length);
+    assert.equal(stats.citationCoveragePct, 100);
+    assert.ok(stats.rejectedOutliers > 0);
+    assert.ok(stats.totalIndividuals > 20000);
+
+    const epochs = ['copper_bronze', 'iron_age', 'migration', 'medieval'];
+    const epochPresetMap = {
+      copper_bronze: 'copper_bronze_europe',
+      iron_age: 'european_iron_age',
+      migration: 'migration_period_europe',
+      medieval: 'medieval_europe',
+    };
+    const presetLookup = new Map(
+      g25.G25_MODEL_PRESETS.map(p => [p.id, { parents: new Set(p.parentOrder), subs: new Set(p.subgroupOrder) }]),
+    );
+
+    const extEpochCounts = { copper_bronze: 0, iron_age: 0, migration: 0, medieval: 0 };
+    const qualityTagRe =
+      /low_res|contaminated|questionable|uncertain|idiosyncratic|(?:^|[_\(\s])o\d*(?:$|[_\)\s])|outlier|mixed_profile|relative|simulated|unknown|unprovenanced|(?:^|_)dup(?:$|_)|(?:^|_)(?:brother|sister|son|daughter|mother|father|child)(?:$|_)/i;
+    const spanLeakRe = /(?:^|_)LBIA(?:$|_)|Early-Late_Medieval/i;
+
+    // Deduplicated unique DOI total across all 4 citation tables must equal 116
+    const allUniqueDois = new Set(
+      [
+        ...Object.values(g25.G25_CITATIONS),
+        ...Object.values(g25.HAPLOGROUP_CITATIONS),
+        ...Object.values(g25.GENOMICS_CITATIONS),
+        ...Object.values(g25.HISTORICAL_FIGURE_CITATIONS),
+      ].map(c => c.doi.toLowerCase()),
+    );
+    assert.equal(allUniqueDois.size, 116, `expected 116 deduplicated unique DOIs across 4 tables, got ${allUniqueDois.size}`);
+
+    const seenIds = new Set();
+    const seenRawKeys = new Set();
+
+    for (const m of allMod) {
+      assert.ok(!seenIds.has(m.id), `duplicate modern id ${m.id}`);
+      seenIds.add(m.id);
+      assert.ok(!seenRawKeys.has(m.rawKey), `duplicate modern rawKey ${m.rawKey}`);
+      seenRawKeys.add(m.rawKey);
+      assert.equal(m.coords.length, g25.G25_DIMENSIONS);
+      assert.ok(m.coords.every(Number.isFinite));
+      assert.ok(m.lat >= -90 && m.lat <= 90, `out-of-range lat on ${m.id}`);
+      assert.ok(m.lon >= -180 && m.lon <= 180, `out-of-range lon on ${m.id}`);
+    }
+
+    for (const m of extMod) {
+      assert.equal(qualityTagRe.test(m.rawKey), false, `quality tag leak in extended modern: ${m.rawKey}`);
+      assert.ok(m.citationId && g25.G25_CITATIONS[m.citationId], `unverified extended modern citation ${m.citationId} on ${m.id}`);
+    }
+
+    for (const c of allAnc) {
+      assert.ok(!seenIds.has(c.id), `duplicate ancient id ${c.id}`);
+      seenIds.add(c.id);
+      assert.ok(!seenRawKeys.has(c.rawKey), `duplicate ancient rawKey ${c.rawKey}`);
+      seenRawKeys.add(c.rawKey);
+      assert.equal(c.coords.length, g25.G25_DIMENSIONS);
+      assert.ok(c.coords.every(Number.isFinite));
+      assert.ok(c.n >= 1);
+      assert.ok(c.lat >= -90 && c.lat <= 90, `out-of-range lat on ${c.id}`);
+      assert.ok(c.lon >= -180 && c.lon <= 180, `out-of-range lon on ${c.id}`);
+      assert.ok(g25.G25_CITATIONS[c.citationId], `unverified ancient citation ${c.citationId} on ${c.id}`);
+
+      const matchedEpochs = epochs.filter(ep => g25.cohortMatchesEpoch(c, ep));
+      assert.equal(matchedEpochs.length, 1, `cohort ${c.id} matched ${matchedEpochs.length} epochs: ${JSON.stringify(matchedEpochs)}`);
+    }
+
+    // Build core parentGroup centroids per epoch for strict preset taxonomy purity check
+    const coreCentroidBuckets = new Map();
+    for (const c of g25.ANCIENT_COHORTS) {
+      const ep = epochs.find(e => g25.cohortMatchesEpoch(c, e));
+      if (!ep) continue;
+      const k = `${ep}|${c.parentGroup}`;
+      if (!coreCentroidBuckets.has(k)) coreCentroidBuckets.set(k, []);
+      coreCentroidBuckets.get(k).push(c.coords);
+    }
+    const coreCentroids = new Map();
+    for (const [k, vecs] of coreCentroidBuckets.entries()) {
+      coreCentroids.set(k, g25.averageVectors(vecs));
+    }
+
+    for (const c of extAnc) {
+      assert.equal(qualityTagRe.test(c.rawKey), false, `quality tag leak in extended ancient: ${c.rawKey}`);
+      assert.equal(spanLeakRe.test(c.rawKey), false, `cross-epoch span leak in extended ancient: ${c.rawKey}`);
+      assert.ok(c.epoch && epochs.includes(c.epoch), `extended ancient cohort ${c.id} must carry explicit epoch`);
+      extEpochCounts[c.epoch] += 1;
+      for (const m of c.models) {
+        assert.equal(m, epochPresetMap[c.epoch], `extended cohort ${c.id} preset ${m} disagrees with epoch ${c.epoch}`);
+        const pm = presetLookup.get(m);
+        assert.ok(pm && pm.parents.has(c.parentGroup) && pm.subs.has(c.subgroup), `extended cohort ${c.id} taxonomy mismatch ${c.parentGroup}/${c.subgroup}`);
+      }
+      if (c.models.length > 0) {
+        const assignedC = coreCentroids.get(`${c.epoch}|${c.parentGroup}`);
+        if (assignedC) {
+          const assignedD = g25.euclideanDistance(c.coords, assignedC);
+          if (assignedD > 0.085) {
+            for (const [k, otherC] of coreCentroids.entries()) {
+              if (!k.startsWith(`${c.epoch}|`)) continue;
+              const otherParent = k.slice(c.epoch.length + 1);
+              if (otherParent === c.parentGroup) continue;
+              const otherD = g25.euclideanDistance(c.coords, otherC);
+              assert.ok(
+                !(otherD < assignedD - 0.04),
+                `preset taxonomy purity violation on ${c.id} (${c.parentGroup} d=${assignedD.toFixed(4)} vs ${otherParent} d=${otherD.toFixed(4)})`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // Regression assertions for exact geocodes (no substring or parenthetical override bugs)
+    const kievan = extAnc.find(c => c.rawKey.includes("Kievan_Rus'_Chernigov"));
+    assert.ok(kievan && kievan.lat >= 47 && kievan.lat <= 52 && kievan.lon >= 24 && kievan.lon <= 38, 'Kievan Rus must geocode to Ukraine, not Van');
+    const ashkPol = extMod.find(m => m.rawKey === 'Ashkenazi_Jew_Poland_(n=35)');
+    assert.ok(ashkPol && ashkPol.lat >= 50 && ashkPol.lat <= 54 && ashkPol.lon >= 16 && ashkPol.lon <= 23, 'Ashkenazi_Jew_Poland must geocode to Poland, not Oland');
+    const southSud = extMod.find(m => m.rawKey === 'South_Sudanese_(n=10)');
+    assert.ok(southSud && southSud.country === 'South Sudan' && Math.abs(southSud.lat - 6.87) < 0.3 && Math.abs(southSud.lon - 31.31) < 0.3, 'South_Sudanese must geocode to South Sudan');
+    const bashkirArkh = extMod.find(m => m.rawKey === 'Bashkir_Arkhangelsk_(n=7)');
+    assert.ok(bashkirArkh && bashkirArkh.lat >= 52 && bashkirArkh.lat <= 56 && bashkirArkh.lon >= 53 && bashkirArkh.lon <= 59, 'Bashkir_Arkhangelsk must stay in Bashkortostan');
+    const romerhugel = extAnc.find(c => c.rawKey === 'Germany_EIA_Hallstatt_D_Romerhugel_(n=3)');
+    assert.ok(romerhugel && romerhugel.lat >= 48 && romerhugel.lat <= 53 && romerhugel.lon >= 8 && romerhugel.lon <= 13, 'Romerhugel must geocode to Germany, not Rome');
+    const ostergot = extMod.find(m => m.rawKey === 'Swedish_Ostergotland');
+    assert.ok(ostergot && Math.abs(ostergot.lat - 58.4) < 0.3 && Math.abs(ostergot.lon - 15.6) < 0.3, 'Swedish_Ostergotland must geocode to Ostergotland, not Gotland');
+    const saraswat = extMod.find(m => m.rawKey === 'Konkani_Brahmin_Gaud_Saraswat_(n=2)');
+    assert.ok(saraswat && saraswat.lat < 22 && saraswat.lon >= 72, 'Konkani Saraswat must geocode to India, not Swat Pakistan');
+    const kermanshah = extMod.find(m => m.rawKey === 'Kurdish_Iran_Kermanshah_(n=3)');
+    assert.ok(kermanshah && Math.abs(kermanshah.lat - 34.31) < 0.3 && Math.abs(kermanshah.lon - 47.06) < 0.3, 'Kurdish Kermanshah must geocode to Kermanshah, not Kerman');
+    const zachodnio = extMod.find(m => m.rawKey === 'Polish_Zachodniopomorskie');
+    assert.ok(zachodnio && Math.abs(zachodnio.lat - 53.5) < 0.3 && Math.abs(zachodnio.lon - 15.5) < 0.3, 'Polish_Zachodniopomorskie must geocode to Zachodniopomorskie');
+
+    // Regression assertions for explicit calendar dates and profile/culture taxonomy routing
+    const mursa260 = extAnc.filter(c => c.rawKey.includes('Battle_of_Mursa_260_CE'));
+    assert.ok(mursa260.length >= 2 && mursa260.every(c => c.epoch === 'iron_age'), '260 CE Battle of Mursa must route to iron_age');
+    const ephesus = extAnc.find(c => c.rawKey.includes('Ephesus_(Etruscan/Italic_Profile)'));
+    assert.equal(ephesus?.parentGroup, 'Italic');
+    const empuriesGr = extAnc.find(c => c.rawKey.includes('Empuries_(Classical_Greek_Profile)'));
+    assert.equal(empuriesGr?.parentGroup, 'Hellenic');
+    const bornholmUr = extAnc.find(c => c.rawKey.includes('Bornholm_(Uralic_Profile)'));
+    assert.equal(bornholmUr?.parentGroup, 'Finnic');
+    const kaldamaki = extAnc.find(c => c.rawKey.includes('Kaldamaki_(Baltic_Profile)'));
+    assert.equal(kaldamaki?.parentGroup, 'Baltic');
+    const fatyanovo = extAnc.find(c => c.rawKey.includes('Fatyanovo'));
+    assert.equal(fatyanovo?.parentGroup, 'Corded Ware');
+    const sredni = extAnc.find(c => c.rawKey.includes('Sredni_Stog'));
+    assert.equal(sredni?.parentGroup, 'Yamnaya Steppe');
+    const welsAlpine = extAnc.find(c => c.rawKey === 'Austria_Early_Medieval_Wels_(Alpine_Profile)_(n=2)');
+    assert.equal(welsAlpine?.parentGroup, 'Medieval Central Euro');
+    const albMed = extAnc.filter(c => c.rawKey.startsWith('Albania_Early_Medieval_'));
+    assert.ok(albMed.length >= 2 && albMed.every(c => c.parentGroup !== 'Medieval Slavic & Rus'), 'Medieval Albania must not route to Medieval Slavic & Rus');
+
+    for (const ep of epochs) {
+      assert.ok(extEpochCounts[ep] >= 300, `expected >= 300 extended cohorts in ${ep}, got ${extEpochCounts[ep]}`);
+      assert.equal(stats.byEpoch[ep].extended, extEpochCounts[ep]);
+    }
+  });
+
+  it('keeps Ordinary Kriging fast (< 500 ms) on full 2,400+ modern & ancient corpora via MAX_KRIGING_ANCHORS=180 spatial coarsening without cache collision', () => {
+    assert.equal(g25.MAX_KRIGING_ANCHORS, 180);
+    g25.clearKrigingCache();
+
+    const target = g25.MODERN_POPULATIONS[0].coords;
+    // Capture core baseline before extended calls
+    const coreBefore = g25.computeEpochKrigingHeatmap(target, 'modern', 'europe', 0.1, {
+      gridSize: { cols: 64, rows: 44 },
+    });
+
+    const tMod0 = performance.now();
+    const extModEu = g25.computeEpochKrigingHeatmap(target, 'modern', 'europe', 0.1, {
+      populations: extCorpus.ALL_MODERN_POPULATIONS,
+    });
+    const modEuMs = performance.now() - tMod0;
+    assert.ok(modEuMs < 500, `Extended Modern Europe Kriging took ${modEuMs.toFixed(1)} ms (ceiling 500 ms)`);
+    assert.ok(extModEu.anchors.length >= 800, `expected >= 800 visible Europe modern anchors, got ${extModEu.anchors.length}`);
+    assert.ok(extModEu.contours.length > 50);
+    assert.ok(Number.isFinite(extModEu.minDist) && Number.isFinite(extModEu.maxDist));
+
+    const tWorld0 = performance.now();
+    const extModWorld = g25.computeEpochKrigingHeatmap(target, 'modern', 'world', 0.2, {
+      extraModern: extCorpus.EXTENDED_MODERN_POPULATIONS,
+    });
+    const modWorldMs = performance.now() - tWorld0;
+    assert.ok(modWorldMs < 500, `Extended Modern World Kriging took ${modWorldMs.toFixed(1)} ms (ceiling 500 ms)`);
+    assert.ok(extModWorld.anchors.length >= 2000, `expected >= 2,000 world modern anchors, got ${extModWorld.anchors.length}`);
+
+    for (const ep of ['copper_bronze', 'iron_age', 'migration', 'medieval']) {
+      const tEp0 = performance.now();
+      const epGrid = g25.computeEpochKrigingHeatmap(target, ep, 'world', 0.15, {
+        extraAncient: extCorpus.EXTENDED_ANCIENT_COHORTS,
+      });
+      const epMs = performance.now() - tEp0;
+      assert.ok(epMs < 500, `Extended ${ep} World Kriging took ${epMs.toFixed(1)} ms (ceiling 500 ms)`);
+      assert.ok(epGrid.anchors.length >= 300, `expected >= 300 ${ep} anchors, got ${epGrid.anchors.length}`);
+      assert.ok(Number.isFinite(epGrid.minDist) && Number.isFinite(epGrid.maxDist));
+    }
+
+    // Core grid after extended runs must remain bit-for-bit identical (zero cache collision)
+    const coreAfter = g25.computeEpochKrigingHeatmap(target, 'modern', 'europe', 0.1, {
+      gridSize: { cols: 64, rows: 44 },
+    });
+    assert.deepEqual([...coreAfter.values], [...coreBefore.values]);
+    assert.equal(coreAfter.anchors.length, coreBefore.anchors.length);
+  });
+
+  it('supports extraModern/extraAncient seamlessly across solver, PCA, territories, migration, and haplogroups without mutating core exports', () => {
+    const sampleMod = extCorpus.EXTENDED_MODERN_POPULATIONS.slice(0, 20);
+    const sampleAnc = extCorpus.EXTENDED_ANCIENT_COHORTS.slice(0, 40);
+
+    const refs = g25.buildDefaultReferenceList(g25.MODERN_POPULATIONS, g25.ANCIENT_COHORTS, {
+      extraModern: sampleMod,
+      extraAncient: sampleAnc,
+    });
+    assert.equal(refs.length, g25.MODERN_POPULATIONS.length + g25.ANCIENT_COHORTS.length + 60);
+
+    const closestExt = g25.computeClosestPopulations(
+      g25.MODERN_POPULATIONS[0].coords,
+      g25.buildDefaultReferenceList(extCorpus.ALL_MODERN_POPULATIONS, extCorpus.ALL_ANCIENT_COHORTS),
+      { limit: 15 },
+    );
+    assert.equal(closestExt.length, 15);
+    assert.ok(closestExt[0].distance <= closestExt[14].distance);
+
+    const customBundle = g25.buildCustomPresetSources('european_iron_age', 'parent', {
+      extraAncient: extCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.ok(customBundle.sources.length > 200);
+
+    const pies = g25.computeMapAncestryPies('iron_age', 'iron_age', 'world', {
+      extraAncient: sampleAnc,
+      extraModern: sampleMod,
+    });
+    assert.ok(pies.length > 100);
+
+    const terr = g25.computePeopleGroupTerritories('iron_age', 'parent', 'world', {
+      gridSize: { cols: 48, rows: 32 },
+      extraAncient: extCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.ok(terr.groups.length >= 12);
+
+    const mig = g25.computeMigrationFlow(
+      'iron_age',
+      'modern',
+      { kind: 'ancestry', group: 'Germanic', sourceBasis: 'iron_age', granularity: 'parent' },
+      'europe',
+      { gridSize: { cols: 36, rows: 24 }, maxVectors: 6, extraAncient: sampleAnc, extraModern: sampleMod },
+    );
+    assert.equal(mig.fromEpoch, 'iron_age');
+
+    const hapPts = g25.computeHaplogroupMapPoints('modern', 'macro', 'europe', {
+      extraModern: sampleMod,
+    });
+    assert.ok(hapPts.length >= 100);
+
+    const pcaRes = g25.buildPcaPoints({
+      extraModern: sampleMod,
+      extraAncient: sampleAnc,
+      userSamples: [
+        {
+          label: 'DemoUser',
+          group: 'User',
+          coords: g25.MODERN_POPULATIONS[0].coords,
+          norm: g25.vectorNorm(g25.MODERN_POPULATIONS[0].coords),
+          looksUnscaled: false,
+        },
+      ],
+    });
+    assert.equal(pcaRes.points.length, g25.MODERN_POPULATIONS.length + g25.ANCIENT_COHORTS.length + 61);
+    assert.equal(pcaRes.model.components.length, 4);
+
+    // Core exports must remain completely unmutated
+    assert.equal(g25.MODERN_POPULATIONS.length, 172);
+    assert.equal(g25.ANCIENT_COHORTS.length, 298);
+  });
+
+  it('smoke-checks CLI --extended flags and MCP extended: true lazy-loading', async () => {
+    const cliExtCases = [
+      ['catalog', '--kind', 'epochs', '--extended', '--json'],
+      ['catalog', '--kind', 'modern_populations', '--query', 'Han', '--limit', '10', '--extended', '--json'],
+      ['catalog', '--kind', 'ancient_cohorts', '--epoch', 'copper_bronze', '--limit', '10', '--extended', '--json'],
+      ['list-epochs', '--extended', '--json'],
+      ['list-groups', '--epoch', 'iron_age', '--extended', '--json'],
+      ['closest', '--target', 'mod_de_ni', '--limit', '10', '--extended', '--json'],
+      ['kriging', '--target', 'mod_de_ni', '--epoch', 'modern', '--region', 'europe', '--extended', '--json'],
+      ['territories', '--epoch', 'iron_age', '--region', 'world', '--extended', '--json'],
+    ];
+    for (const argv of cliExtCases) {
+      const res = await runCli(argv);
+      assert.equal(res.exitCode, 0, `CLI --extended failed for ${argv.join(' ')}: ${res.stderr}`);
+      assert.equal(res.data.extended, true);
+    }
+
+    const cliClosest = await runCli(['closest', '--target', 'mod_de_ni', '--limit', '5', '--extended', '--json']);
+    assert.ok(cliClosest.data.corpusSize > 4000);
+    const cliKrig = await runCli(['kriging', '--target', 'mod_de_ni', '--epoch', 'modern', '--region', 'europe', '--extended', '--json']);
+    assert.ok(cliKrig.data.totalAnchors >= 800);
+
+    const mcpExtCalls = [
+      { name: 'g25_catalog', arguments: { kind: 'epochs', extended: true } },
+      { name: 'g25_catalog', arguments: { kind: 'groups', epoch: 'iron_age', extended: true } },
+      { name: 'g25_catalog', arguments: { kind: 'modern_populations', query: 'Han', limit: 15, extended: true } },
+      { name: 'g25_closest', arguments: { target: 'mod_de_ni', period: 'all', limit: 10, extended: true } },
+      { name: 'g25_kriging_summary', arguments: { target: 'mod_de_ni', epoch: 'modern', region: 'europe', extended: true } },
+    ];
+    let rid = 500;
+    for (const tc of mcpExtCalls) {
+      const resp = await handleMcpMessage({ jsonrpc: '2.0', id: rid++, method: 'tools/call', params: tc });
+      assert.equal(resp.result.isError, false, `MCP extended ${tc.name} failed: ${resp.result.content[0].text}`);
+      const payload = JSON.parse(resp.result.content[0].text);
+      assert.equal(payload.extended, true);
+      if (tc.name === 'g25_closest') assert.ok(payload.corpusSize > 4000);
+      if (tc.name === 'g25_kriging_summary') assert.ok(payload.totalAnchors >= 800);
+    }
+
+    // Fail-closed validation: CLI --kind ancient_cohorts rejects --epoch modern; MCP rejects non-boolean extended
+    const badEpochCli = await runCli(['catalog', '--kind', 'ancient_cohorts', '--epoch', 'modern', '--json']);
+    assert.equal(badEpochCli.exitCode, 1);
+    assert.equal(badEpochCli.data.code, 'INVALID_ENUM');
+
+    for (const badCall of [
+      { name: 'g25_catalog', arguments: { kind: 'epochs', extended: 'true' } },
+      { name: 'g25_closest', arguments: { target: 'mod_de_ni', extended: 1 } },
+      { name: 'g25_kriging_summary', arguments: { target: 'mod_de_ni', extended: 'yes' } },
+    ]) {
+      const badResp = await handleMcpMessage({ jsonrpc: '2.0', id: rid++, method: 'tools/call', params: badCall });
+      assert.equal(badResp.result.isError, true, `MCP ${badCall.name} must reject non-boolean extended`);
+    }
   });
 });

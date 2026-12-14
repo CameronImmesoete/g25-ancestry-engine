@@ -11,14 +11,8 @@ import type {
   PeopleGroupTerritoryGrid,
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
+import { cohortMatchesEpoch } from './solver.js';
 import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
-
-const EPOCH_PRESET_MAP: Readonly<Partial<Record<MapEpoch, string>>> = {
-  copper_bronze: 'copper_bronze_europe',
-  iron_age: 'european_iron_age',
-  migration: 'migration_period_europe',
-  medieval: 'medieval_europe',
-};
 
 function nowMs(): number {
   const perf = (globalThis as { readonly performance?: { readonly now?: () => number } }).performance;
@@ -84,6 +78,13 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   'Medieval Italic': { color: '#c2410c', ink: '#ffffff' },
   'Medieval Balkan & Byzantine': { color: '#7e22ce', ink: '#ffffff' },
   'Medieval Baltic & Finnic': { color: '#0e7490', ink: '#ffffff' },
+  // Global macro-groups (extended corpus)
+  'East & Central Asian': { color: '#0369a1', ink: '#ffffff' },
+  'South Asian': { color: '#b45309', ink: '#ffffff' },
+  'North & Sub-Saharan African': { color: '#15803d', ink: '#ffffff' },
+  'Indigenous Americas': { color: '#9f1239', ink: '#ffffff' },
+  'West Asian & Caucasus': { color: '#7e22ce', ink: '#ffffff' },
+  'Oceanian & Southeast Asian': { color: '#0f766e', ink: '#ffffff' },
 };
 
 // All fallback swatches pass WCAG AA (>= 4.5:1) against `#ffffff` text
@@ -164,8 +165,7 @@ function collectTerritoryPoints(
     }));
   }
 
-  const presetId = EPOCH_PRESET_MAP[epoch];
-  const filtered = presetId ? cohorts.filter(c => c.models.includes(presetId)) : cohorts;
+  const filtered = cohorts.filter(c => cohortMatchesEpoch(c, epoch));
   return filtered.map(c => ({
     id: c.id,
     display: c.display,
@@ -190,14 +190,24 @@ export function computePeopleGroupTerritories(
     readonly gridSize?: { readonly cols: number; readonly rows: number };
     readonly cohorts?: readonly AncientCohort[];
     readonly populations?: readonly ModernPopulation[];
+    readonly extraAncient?: readonly AncientCohort[];
+    readonly extraModern?: readonly ModernPopulation[];
   } = {},
 ): PeopleGroupTerritoryGrid {
   const t0 = nowMs();
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
   const bounds = MAP_REGION_BOUNDS[safeRegion];
   const { cols, rows } = options.gridSize ?? { cols: 168, rows: 108 };
-  const cohorts = options.cohorts ?? ANCIENT_COHORTS;
-  const modern = options.populations ?? MODERN_POPULATIONS;
+  const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
+  const cohorts =
+    options.extraAncient && options.extraAncient.length > 0
+      ? [...baseCohorts, ...options.extraAncient]
+      : baseCohorts;
+  const baseModern = options.populations ?? MODERN_POPULATIONS;
+  const modern =
+    options.extraModern && options.extraModern.length > 0
+      ? [...baseModern, ...options.extraModern]
+      : baseModern;
 
   const landMask = getTerritoryLandMask(safeRegion, cols, rows, bounds);
   const allPts = collectTerritoryPoints(epoch, granularity, cohorts, modern);
@@ -281,6 +291,20 @@ export function computePeopleGroupTerritories(
   const latSums = new Float64Array(gCount);
   const weightSums = new Float64Array(gCount);
 
+  // Precompute per-point group index, coordinates, and log-scaled weight for fast hot loops
+  const ptCount = activePts.length;
+  const ptLon = new Float64Array(ptCount);
+  const ptLat = new Float64Array(ptCount);
+  const ptGroupIdx = new Int32Array(ptCount);
+  const ptWeight = new Float64Array(ptCount);
+  for (let i = 0; i < ptCount; i++) {
+    const pt = activePts[i];
+    ptLon[i] = pt.lon;
+    ptLat[i] = pt.lat;
+    ptGroupIdx[i] = groupIndexByKey.get(pt.groupKey)!;
+    ptWeight[i] = 1 + Math.log1p(Math.max(1, pt.n)) * 0.12;
+  }
+
   for (let r = 0; r < rows; r++) {
     const lat = bounds.maxLat - (r / (rows - 1)) * (bounds.maxLat - bounds.minLat);
     for (let c = 0; c < cols; c++) {
@@ -292,18 +316,16 @@ export function computePeopleGroupTerritories(
       groupSum.fill(0);
       groupMax.fill(0);
       let minDistSq = Infinity;
-      for (let i = 0; i < activePts.length; i++) {
-        const pt = activePts[i];
-        const dx = (lon - pt.lon) * cosMidLat;
-        const dy = lat - pt.lat;
+      for (let i = 0; i < ptCount; i++) {
+        const dx = (lon - ptLon[i]) * cosMidLat;
+        const dy = lat - ptLat[i];
         const dSq = dx * dx + dy * dy;
         if (dSq < minDistSq) minDistSq = dSq;
         if (dSq > maxReachSq) continue;
-        const gIdx = groupIndexByKey.get(pt.groupKey)!;
+        const gIdx = ptGroupIdx[i];
         // Blend peak nearest-site affinity (prevents dense neighbors erasing sparse local groups at their own sites)
         // with site-count-normalized KDE so regional horizons remain smooth and balanced.
-        const siteWeight = 1 + Math.log1p(Math.max(1, pt.n)) * 0.12;
-        const kVal = siteWeight * Math.exp(-dSq * invTwoSigmaSq);
+        const kVal = ptWeight[i] * Math.exp(-dSq * invTwoSigmaSq);
         if (kVal > groupMax[gIdx]) groupMax[gIdx] = kVal;
         groupSum[gIdx] += kVal;
       }

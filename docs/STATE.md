@@ -16,21 +16,21 @@ Living summary of the shipped library architecture, verification gates, and gove
 flowchart LR
     subgraph Engine["src/ (Zero-Dependency Pure TypeScript ESM)"]
       types["types.ts & manifest.ts"]
-      corpus["citations.ts (63 aDNA DOIs) & datasets.ts (298 strict-epoch ancient + 172 modern)"]
+      corpus["citations.ts (78 DOIs), datasets.ts (470 core) & extendedCorpus.ts (+4,403 subpath)"]
       parser["parser.ts (Linear CSV / BOM / Euro comma / caps)"]
       solver["solver.ts (16-run simplex + ADC + Ghost + 5-epoch pies)"]
-      pca["pca.ts (25D cyclic Jacobi eigensolver)"]
-      kriging["kriging.ts & worldGeo.ts (5-epoch Kriging + LRU/Mask Cache)"]
+      pca["pca.ts (25D cyclic Jacobi eigensolver + buildPcaPoints)"]
+      kriging["kriging.ts & worldGeo.ts (5-epoch Kriging + MAX_KRIGING_ANCHORS=180 + LRU Cache)"]
       haplo["haplogroups.ts (11 macro + 25 subclades + multi-select Kriging)"]
       mig["migration.ts & territories.ts (deltaZ Flow Vectors + People Groups)"]
       ged["gedmatch.ts & historicalFigures.ts (GEDmatch K13/K15/K36 + 14 Figures)"]
       gen["traitsCatalog.ts & genome.ts (93 AIM HMM + 28 chrY + 45 Traits)"]
-      barrel["index.ts (Public ESM barrel & subpath exports)"]
+      barrel["index.ts (Lightweight public barrel; ./extendedCorpus tree-shakable subpath)"]
     end
 
     subgraph Agents["bin/ (Zero-Dependency Local Agent Control)"]
-      cli["g25-cli.mjs (16 --json CLI commands)"]
-      mcp["g25-mcp.mjs (STDIO JSON-RPC 2.0 MCP server, 11 tools)"]
+      cli["g25-cli.mjs (17 --json CLI commands + lazy --extended)"]
+      mcp["g25-mcp.mjs (STDIO JSON-RPC 2.0 MCP server, 11 tools + lazy extended)"]
     end
 
     subgraph Gates["Local Verification Gates (npm run check:all)"]
@@ -61,7 +61,7 @@ flowchart LR
 ## Current Shipped Posture
 
 - **Package & Runtime:** Pure TypeScript ESM package (`"type": "module"`, Node `>=22.18.0`, `.node-version`, `package-lock.json` only). Zero runtime dependencies (`dependencies: {}`). Compiles via strict `NodeNext` `tsc` into `dist/*.js` and `dist/*.d.ts` with zero source maps, and also supports direct TypeScript source consumption by bundlers via pinned Git submodule checkout.
-- **Cited Zero-Overlap Corpus, Historical Figures, Territories & Local Genomics (`v1.4.0`):** `298` strictly single-epoch site-geolocated ancient cohorts (`n = 4,022`, zero cross-epoch overlap: `59` Copper & Bronze Age incl. Lusatian/Urnfield & Sintashta, `117` Iron Age, `65` Migration Period, `57` Medieval) backed by `63` Crossref-verified aDNA DOIs + `15` modern Y-DNA DOIs (incl. `helgason2000` for Reykjavik `Icelandic`) + `13` genomics/traits DOIs + `11` unique historical-figure DOIs (`102` unique DOIs, zero orphans), `172` modern anchors (with widened Europe bounds including Iceland), `14` verified Historical Figures (`src/historicalFigures.ts`), People Groups territorial boundary solver (`src/territories.ts`), cached 5-epoch Ordinary Kriging, First-Derivative `deltaZ` Migration Flow Vectors (`src/migration.ts`, with `adcPenalty`), local GEDmatch K13/K15/K36 conversion (`src/gedmatch.ts`), 100% local 22-chromosome 93-AIM HMM painting + `28`-marker `chrY` ISOGG calling + `45`-marker clean-room public-domain Traits & Health catalog (`src/genome.ts`, `src/traitsCatalog.ts`), and zero-dependency local `16`-command CLI & `11`-tool STDIO MCP adapters (`bin/g25-cli.mjs`, `bin/g25-mcp.mjs`). Upstream coordinate provenance pinned to `MAKEDONAS/MAKEDONAS-G25` commit `4ff94ca6953b30257429405c1f1313372b09ad43` (`2026-12-08`).
+- **Cited Zero-Overlap Core + Tree-Shakable Extended Corpus (`v1.5.0`):** Lightweight core barrel retains `298` strictly single-epoch site-geolocated ancient cohorts (`n = 4,022`, zero cross-epoch overlap: `59` Copper & Bronze Age, `117` Iron Age, `65` Migration Period, `57` Medieval) and `172` modern anchors (Iceland inside Europe bounds). Optional tree-shakable subpath `g25-ancestry-engine/extendedCorpus` (`src/extendedCorpus.ts`, generated deterministically by `scripts/build-extended-corpus.mjs`) adds `2,264` modern populations and `2,139` strictly single-epoch ancient cohorts (`675` Copper & Bronze Age, `566` Iron Age, `412` Migration Period, `486` Medieval), scaling the combined corpus to `4,873` populations (`2,436` modern + `2,437` ancient, `n = 36,224`) with `242` statistical centroid outliers rejected, `100%` citation coverage across `78` Crossref-verified DOIs in `G25_CITATIONS` (`15` modern Y-DNA DOIs + `13` genomics/traits DOIs + `10` unique historical-figure DOIs = `116` unique DOIs, zero orphans), progressive Kriging spatial coarsening (`MAX_KRIGING_ANCHORS = 180`, `< 100 ms` across `2,400+` anchors with bit-identical `v1.4.0` core outputs), optional `extraModern`/`extraAncient` corpus hooks across all solver/map/PCA modules, `14` verified Historical Figures (`src/historicalFigures.ts`), People Groups territorial boundary solver (`src/territories.ts`), First-Derivative `deltaZ` Migration Flow Vectors (`src/migration.ts`), local GEDmatch K13/K15/K36 conversion (`src/gedmatch.ts`), 100% local 22-chromosome 93-AIM HMM painting + `28`-marker `chrY` ISOGG calling + `45`-marker clean-room Traits & Health catalog (`src/genome.ts`, `src/traitsCatalog.ts`), and zero-dependency local `17`-command CLI (`--extended`) & `11`-tool STDIO MCP (`extended: true`) adapters (`bin/g25-cli.mjs`, `bin/g25-mcp.mjs`). Upstream coordinate provenance pinned to `MAKEDONAS/MAKEDONAS-G25` commit `4ff94ca6953b30257429405c1f1313372b09ad43` (`2026-12-08`).
 - **Governance & Copyright:** All rights reserved; not open source; no license granted (no `LICENSE` file). Squash-only merges, hardened `main` branch protection, four-way Code/Tests/Docs/Plan-STATE contract.
 - **CI Policy:** Personal-local model. GitHub Actions is disabled; `npm run check:all` and `gitleaks protect --staged --no-banner` are the authoritative local gates.
 

@@ -1,4 +1,13 @@
-import { G25_DIMENSIONS, type G25Vector, type PcaModel } from './types.js';
+import {
+  G25_DIMENSIONS,
+  type AncientCohort,
+  type G25Vector,
+  type ModernPopulation,
+  type ParsedSample,
+  type PcaModel,
+  type PcaPoint,
+} from './types.js';
+import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 
 /**
  * Pure-TypeScript exact Jacobi symmetric eigendecomposition for the 25x25
@@ -143,4 +152,88 @@ export function projectG25ToPca(
     out[axis] = dot;
   }
   return out;
+}
+
+/**
+ * Fit (or reuse) a 4-axis Jacobi PCA model and project combined Modern, Ancient,
+ * and optional user samples without mutating core corpus exports.
+ */
+export function buildPcaPoints(
+  options: {
+    readonly model?: PcaModel;
+    readonly modern?: readonly ModernPopulation[];
+    readonly ancient?: readonly AncientCohort[];
+    readonly extraModern?: readonly ModernPopulation[];
+    readonly extraAncient?: readonly AncientCohort[];
+    readonly userSamples?: readonly ParsedSample[];
+    readonly includeModern?: boolean;
+    readonly includeAncient?: boolean;
+  } = {},
+): { readonly model: PcaModel; readonly points: readonly PcaPoint[] } {
+  const includeModern = options.includeModern ?? true;
+  const includeAncient = options.includeAncient ?? true;
+  const baseModern = options.modern ?? MODERN_POPULATIONS;
+  const baseAncient = options.ancient ?? ANCIENT_COHORTS;
+  const modernList = includeModern
+    ? options.extraModern && options.extraModern.length > 0
+      ? [...baseModern, ...options.extraModern]
+      : baseModern
+    : [];
+  const ancientList = includeAncient
+    ? options.extraAncient && options.extraAncient.length > 0
+      ? [...baseAncient, ...options.extraAncient]
+      : baseAncient
+    : [];
+  const userList = options.userSamples ?? [];
+
+  let model = options.model;
+  if (!model) {
+    const fitVecs: G25Vector[] = [];
+    for (let i = 0; i < modernList.length; i++) fitVecs.push(modernList[i].coords);
+    for (let i = 0; i < ancientList.length; i++) fitVecs.push(ancientList[i].coords);
+    if (fitVecs.length === 0) {
+      for (let i = 0; i < userList.length; i++) fitVecs.push(userList[i].coords);
+    }
+    model = fitPcaModel(fitVecs);
+  }
+
+  const points: PcaPoint[] = [];
+  for (let i = 0; i < modernList.length; i++) {
+    const m = modernList[i];
+    points.push({
+      id: m.id,
+      label: m.display,
+      subtitle: `${m.country} (Modern)`,
+      group: m.macroGroup,
+      kind: 'modern',
+      citationId: m.citationId,
+      projected: projectG25ToPca(m.coords, model),
+    });
+  }
+  for (let i = 0; i < ancientList.length; i++) {
+    const a = ancientList[i];
+    points.push({
+      id: a.id,
+      label: a.display,
+      subtitle: `${a.region} (${a.dateRange}, n=${a.n})`,
+      group: a.parentGroup,
+      kind: 'ancient',
+      citationId: a.citationId,
+      yHaplogroups: a.yHaplogroups,
+      projected: projectG25ToPca(a.coords, model),
+    });
+  }
+  for (let i = 0; i < userList.length; i++) {
+    const u = userList[i];
+    points.push({
+      id: `user_${i}_${u.label}`,
+      label: u.label,
+      subtitle: u.group || 'User Sample',
+      group: u.group || 'User Sample',
+      kind: 'user',
+      projected: projectG25ToPca(u.coords, model),
+    });
+  }
+
+  return { model, points };
 }

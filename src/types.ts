@@ -71,6 +71,7 @@ export interface AncientCohort {
   readonly lat: number;
   readonly lon: number;
   readonly citationId: string;
+  readonly epoch?: Exclude<MapEpoch, 'modern'>;
   readonly yHaplogroups: readonly string[];
   readonly ySubcladeShares?: Readonly<Record<string, number>>;
   readonly models: readonly string[];
@@ -86,8 +87,27 @@ export interface ModernPopulation {
   readonly lat: number;
   readonly lon: number;
   readonly n?: number;
+  readonly citationId?: string;
   readonly ySubcladeShares?: Readonly<Record<string, number>>;
   readonly coords: G25Vector;
+}
+
+export interface ExtendedCorpusStats {
+  readonly coreModernCount: number;
+  readonly extendedModernCount: number;
+  readonly totalModernCount: number;
+  readonly coreAncientCount: number;
+  readonly extendedAncientCount: number;
+  readonly totalAncientCount: number;
+  readonly totalCombinedCount: number;
+  readonly byEpoch: Readonly<Record<MapEpoch, { readonly core: number; readonly extended: number; readonly total: number }>>;
+  readonly totalIndividuals: number;
+  readonly rejectedQuality: number;
+  readonly rejectedEpoch: number;
+  readonly rejectedDedup: number;
+  readonly rejectedGeocode: number;
+  readonly rejectedOutliers: number;
+  readonly citationCoveragePct: number;
 }
 
 export interface ModelPreset {

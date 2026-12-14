@@ -13,7 +13,7 @@ import type {
 import { G25_CITATIONS } from './citations.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { solveScalarKrigingGrid } from './kriging.js';
-import { epochToPresetId } from './solver.js';
+import { cohortMatchesEpoch } from './solver.js';
 import { MAP_REGION_BOUNDS } from './worldGeo.js';
 
 /** Mandatory scientific caveat for uniparental Y-DNA geographic distributions. */
@@ -792,6 +792,8 @@ export function computeHaplogroupMapPoints(
     readonly includePrehistoric?: boolean;
     readonly populations?: readonly ModernPopulation[];
     readonly cohorts?: readonly AncientCohort[];
+    readonly extraModern?: readonly ModernPopulation[];
+    readonly extraAncient?: readonly AncientCohort[];
   } = {},
 ): readonly HaplogroupMapPoint[] {
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
@@ -801,7 +803,11 @@ export function computeHaplogroupMapPoints(
     (lon >= bounds.minLon && lon <= bounds.maxLon && lat >= bounds.minLat && lat <= bounds.maxLat);
 
   if (epoch === 'modern') {
-    const pops = options.populations ?? MODERN_POPULATIONS;
+    const basePops = options.populations ?? MODERN_POPULATIONS;
+    const pops =
+      options.extraModern && options.extraModern.length > 0
+        ? [...basePops, ...options.extraModern]
+        : basePops;
     const out: HaplogroupMapPoint[] = [];
     for (const m of pops) {
       if (!inBounds(m.lon, m.lat) || !m.ySubcladeShares) continue;
@@ -824,15 +830,15 @@ export function computeHaplogroupMapPoints(
     return out;
   }
 
-  const presetId = epochToPresetId(epoch);
-  const cohorts = options.cohorts ?? ANCIENT_COHORTS;
+  const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
+  const cohorts =
+    options.extraAncient && options.extraAncient.length > 0
+      ? [...baseCohorts, ...options.extraAncient]
+      : baseCohorts;
+  const includePrehistoric = Boolean(options.includePrehistoric);
   const out: HaplogroupMapPoint[] = [];
   for (const c of cohorts) {
-    const matchesEra =
-      epoch === 'iron_age' && options.includePrehistoric
-        ? c.models.includes('european_iron_age') || c.models.includes('prehistoric_trb_cw_bb')
-        : c.models.includes(presetId);
-    if (!matchesEra) continue;
+    if (!cohortMatchesEpoch(c, epoch, includePrehistoric)) continue;
     if (!inBounds(c.lon, c.lat) || !c.ySubcladeShares) continue;
     const raw = granularity === 'macro' ? rollupSubcladesToMacro(c.ySubcladeShares) : c.ySubcladeShares;
     const slices = sharesToSlices(raw);
@@ -869,6 +875,8 @@ export function computeMultiHaplogroupKriging(
     readonly includePrehistoric?: boolean;
     readonly populations?: readonly ModernPopulation[];
     readonly cohorts?: readonly AncientCohort[];
+    readonly extraModern?: readonly ModernPopulation[];
+    readonly extraAncient?: readonly AncientCohort[];
     readonly gridSize?: { readonly cols: number; readonly rows: number };
   } = {},
 ): HaplogroupKrigingResult {
@@ -956,6 +964,8 @@ export function computeHaplogroupKriging(
     readonly includePrehistoric?: boolean;
     readonly populations?: readonly ModernPopulation[];
     readonly cohorts?: readonly AncientCohort[];
+    readonly extraModern?: readonly ModernPopulation[];
+    readonly extraAncient?: readonly AncientCohort[];
     readonly gridSize?: { readonly cols: number; readonly rows: number };
   } = {},
 ): HaplogroupKrigingResult {
