@@ -4,21 +4,27 @@ import {
   type AdmixtureDiffResult,
   type AdmixtureFitResult,
   type AncientCohort,
+  type CompositeVectorResult,
   type CustomPresetSourcesResult,
   type DistanceMatch,
   type G25Vector,
   type GhostOutcome,
   type GranularityMode,
   type GroupCatalogEntry,
+  type GroupMixEntry,
   type GroupShare,
   type GroupShareDelta,
+  type MapAncestryPiePoint,
+  type MapEpoch,
+  type MapRegionId,
   type ModelPresetId,
   type ModernPopulation,
   type ReferenceEntry,
   type SourceSample,
 } from './types.js';
 import { ANCIENT_COHORTS, G25_MODEL_PRESETS, MODERN_POPULATIONS } from './datasets.js';
-import { foldSearchText, formatG25Line } from './parser.js';
+import { averageVectors, foldSearchText, formatG25Line } from './parser.js';
+import { MAP_REGION_BOUNDS } from './worldGeo.js';
 
 const SLOT_COUNT = 500;
 const ENSEMBLE_RUNS = 16;
@@ -516,6 +522,286 @@ export function compareAdmixtureFits(
     distanceDelta: customized.distance - baseline.distance,
     deltas,
   };
+}
+
+/**
+ * List distinct modern macro-groups (e.g. Northwestern Europe, Southern Europe, Balkan & Aegean)
+ * with population counts for Modern-basis ancestry pies and custom group mixes.
+ */
+export function listModernGroups(
+  modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
+): readonly GroupCatalogEntry[] {
+  const byGroup = new Map<string, { cohortCount: number; sampleCount: number }>();
+  for (let i = 0; i < modern.length; i++) {
+    const m = modern[i];
+    const prev = byGroup.get(m.macroGroup);
+    const nVal = m.n ?? 1;
+    if (prev) {
+      prev.cohortCount += 1;
+      prev.sampleCount += nVal;
+    } else {
+      byGroup.set(m.macroGroup, { cohortCount: 1, sampleCount: nVal });
+    }
+  }
+  return Array.from(byGroup.entries()).map(([group, stats]) => ({
+    group,
+    parentGroup: group,
+    cohortCount: stats.cohortCount,
+    sampleCount: stats.sampleCount,
+  }));
+}
+
+/**
+ * Build SourceSample centroids (one representative mean vector per group) for fast
+ * multi-point map ancestry pie computation or custom group-mix synthesis.
+ */
+export function buildGroupCentroids(
+  sourceEpoch: MapEpoch,
+  granularity: GranularityMode,
+  options: {
+    readonly presetId?: ModelPresetId;
+    readonly excludedGroups?: ReadonlySet<string> | readonly string[];
+    readonly addedGroups?: readonly string[];
+  } = {},
+  cohorts: readonly AncientCohort[] = ANCIENT_COHORTS,
+  modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
+): readonly SourceSample[] {
+  const excludedSet =
+    options.excludedGroups instanceof Set
+      ? options.excludedGroups
+      : new Set(options.excludedGroups ?? []);
+
+  if (sourceEpoch === 'modern') {
+    const grouped = new Map<string, G25Vector[]>();
+    for (let i = 0; i < modern.length; i++) {
+      const m = modern[i];
+      if (excludedSet.has(m.macroGroup)) continue;
+      const list = grouped.get(m.macroGroup);
+      if (list) list.push(m.coords);
+      else grouped.set(m.macroGroup, [m.coords]);
+    }
+    const out: SourceSample[] = [];
+    for (const [group, vecs] of grouped.entries()) {
+      out.push({
+        id: `mod_centroid_${group}`,
+        label: `${group}:Centroid`,
+        group,
+        coords: averageVectors(vecs),
+      });
+    }
+    return out;
+  }
+
+  const presetId = options.presetId ?? 'european_iron_age';
+  const bundle = buildCustomPresetSources(
+    presetId,
+    granularity,
+    { excludedGroups: excludedSet, addedGroups: options.addedGroups },
+    cohorts,
+  );
+  const grouped = new Map<string, G25Vector[]>();
+  for (let i = 0; i < bundle.sources.length; i++) {
+    const s = bundle.sources[i];
+    const list = grouped.get(s.group);
+    if (list) list.push(s.coords);
+    else grouped.set(s.group, [s.coords]);
+  }
+  const out: SourceSample[] = [];
+  for (const group of bundle.activeGroups) {
+    const vecs = grouped.get(group);
+    if (!vecs || vecs.length === 0) continue;
+    out.push({
+      id: `anc_centroid_${group}`,
+      label: `${group}:Centroid`,
+      group,
+      coords: averageVectors(vecs),
+    });
+  }
+  return out;
+}
+
+/**
+ * Construct an exact normalized 25D synthetic G25 target vector from any user-defined
+ * percentage combination of Iron Age groups (parent or subgroup) or Modern groups.
+ */
+export function buildCompositeGroupVector(
+  entries: readonly GroupMixEntry[],
+  sourceEpoch: MapEpoch,
+  granularity: GranularityMode = 'parent',
+  cohorts: readonly AncientCohort[] = ANCIENT_COHORTS,
+  modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
+): CompositeVectorResult | null {
+  const valid = entries.filter(e => Number.isFinite(e.weight) && e.weight > 0);
+  if (valid.length === 0) return null;
+
+  const vectorByGroup = new Map<string, G25Vector>();
+  if (sourceEpoch === 'modern') {
+    const grouped = new Map<string, G25Vector[]>();
+    for (const m of modern) {
+      const list = grouped.get(m.macroGroup);
+      if (list) list.push(m.coords);
+      else grouped.set(m.macroGroup, [m.coords]);
+      // Also allow picking an individual modern population by display name or id
+      vectorByGroup.set(m.display, m.coords);
+      vectorByGroup.set(m.id, m.coords);
+    }
+    for (const [group, vecs] of grouped.entries()) {
+      vectorByGroup.set(group, averageVectors(vecs));
+    }
+  } else {
+    const grouped = new Map<string, G25Vector[]>();
+    for (const c of cohorts) {
+      const g = granularity === 'parent' ? c.parentGroup : c.subgroup;
+      const list = grouped.get(g);
+      if (list) list.push(c.coords);
+      else grouped.set(g, [c.coords]);
+    }
+    for (const [group, vecs] of grouped.entries()) {
+      vectorByGroup.set(group, averageVectors(vecs));
+    }
+  }
+
+  const resolved: { readonly group: string; readonly weight: number; readonly coords: G25Vector }[] = [];
+  let weightSum = 0;
+  for (const e of valid) {
+    const vec = vectorByGroup.get(e.group);
+    if (!vec) continue;
+    resolved.push({ group: e.group, weight: e.weight, coords: vec });
+    weightSum += e.weight;
+  }
+  if (resolved.length === 0 || weightSum <= 0) return null;
+
+  const coords = new Array<number>(G25_DIMENSIONS).fill(0);
+  const normalizedWeights: GroupMixEntry[] = resolved.map(item => {
+    const w = item.weight / weightSum;
+    for (let k = 0; k < G25_DIMENSIONS; k++) {
+      coords[k] += w * item.coords[k];
+    }
+    return { group: item.group, weight: w };
+  });
+
+  const label = normalizedWeights
+    .map(item => `${Math.round(item.weight * 100)}% ${item.group}`)
+    .join(' + ');
+
+  return {
+    coords: coords as unknown as G25Vector,
+    normalizedWeights,
+    label,
+  };
+}
+
+/**
+ * Compute deterministic ancestry pie breakdowns for every visible Modern or Iron Age
+ * geographic point in a map region, decomposed against either Iron Age or Modern groups.
+ * Uses group centroids + deterministic 4-run simplex optimization so 100+ points run in <80 ms.
+ */
+export function computeMapAncestryPies(
+  mapEpoch: MapEpoch,
+  sourceBasis: MapEpoch,
+  region: MapRegionId,
+  options: {
+    readonly granularity?: GranularityMode;
+    readonly presetId?: ModelPresetId;
+    readonly excludedGroups?: ReadonlySet<string> | readonly string[];
+    readonly addedGroups?: readonly string[];
+    readonly adcPenalty?: AdcPenalty;
+  } = {},
+  cohorts: readonly AncientCohort[] = ANCIENT_COHORTS,
+  modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
+): readonly MapAncestryPiePoint[] {
+  const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
+  const bounds = MAP_REGION_BOUNDS[safeRegion];
+  const granularity = options.granularity ?? 'parent';
+  const adcPenalty = options.adcPenalty ?? 0;
+
+  const centroids = buildGroupCentroids(
+    sourceBasis,
+    granularity,
+    {
+      presetId: options.presetId ?? 'european_iron_age',
+      excludedGroups: options.excludedGroups,
+      addedGroups: options.addedGroups,
+    },
+    cohorts,
+    modern,
+  );
+  if (centroids.length === 0) return [];
+
+  const fastFit = (target: G25Vector): { distance: number; slices: readonly { key: string; share: number }[] } => {
+    const runs = 4;
+    const avgW = new Float64Array(centroids.length);
+    const baseSeed = hashTargetSeed(target, adcPenalty);
+    for (let run = 0; run < runs; run++) {
+      const rng = createSeededRng((baseSeed + Math.imul(run + 1, 2654435761)) >>> 0);
+      const rw = runSingleSlotSimplex(centroids, target, adcPenalty, rng);
+      for (let i = 0; i < centroids.length; i++) avgW[i] += rw[i] / runs;
+    }
+    let wSum = 0;
+    for (let i = 0; i < avgW.length; i++) wSum += avgW[i];
+    const fitted = new Array<number>(G25_DIMENSIONS).fill(0);
+    const slices: { key: string; share: number }[] = [];
+    for (let i = 0; i < centroids.length; i++) {
+      const share = wSum > 0 ? avgW[i] / wSum : 0;
+      if (share > 0) {
+        for (let k = 0; k < G25_DIMENSIONS; k++) fitted[k] += share * centroids[i].coords[k];
+      }
+      if (share >= 0.005) slices.push({ key: centroids[i].group, share });
+    }
+    slices.sort((a, b) => b.share - a.share);
+    return { distance: euclideanDistance(fitted, target), slices };
+  };
+
+  const inBounds = (lon: number, lat: number): boolean =>
+    safeRegion === 'world' ||
+    (lon >= bounds.minLon && lon <= bounds.maxLon && lat >= bounds.minLat && lat <= bounds.maxLat);
+
+  if (mapEpoch === 'modern') {
+    const out: MapAncestryPiePoint[] = [];
+    for (const m of modern) {
+      if (!inBounds(m.lon, m.lat)) continue;
+      const res = fastFit(m.coords);
+      out.push({
+        id: m.id,
+        display: m.display,
+        country: m.country,
+        lat: m.lat,
+        lon: m.lon,
+        rawKey: m.rawKey,
+        coords: m.coords,
+        n: m.n,
+        groupLabel: m.macroGroup,
+        distance: res.distance,
+        slices: res.slices,
+      });
+    }
+    return out;
+  }
+
+  // Iron Age map points: use cohorts from european_iron_age (skipping Neolithic/EBA prehistoric rows)
+  const iaCohorts = cohorts.filter(c => c.models.includes('european_iron_age'));
+  const out: MapAncestryPiePoint[] = [];
+  for (const c of iaCohorts) {
+    if (!inBounds(c.lon, c.lat)) continue;
+    const res = fastFit(c.coords);
+    out.push({
+      id: c.id,
+      display: c.display,
+      country: c.region,
+      lat: c.lat,
+      lon: c.lon,
+      rawKey: c.rawKey,
+      coords: c.coords,
+      n: c.n,
+      groupLabel: granularity === 'parent' ? c.parentGroup : c.subgroup,
+      dateRange: c.dateRange,
+      citationId: c.citationId,
+      yHaplogroups: c.yHaplogroups,
+      distance: res.distance,
+      slices: res.slices,
+    });
+  }
+  return out;
 }
 
 /** Serialize preset sources into editable Vahaduo-compatible CSV text. */

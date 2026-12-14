@@ -33,7 +33,7 @@ All dimensions below run inside `npm run check:all`:
 | Static analysis & SAST | `scripts/check-code-hygiene.mjs` + `tsc --noEmit` | `0` forbidden patterns, `0` explicit `any`, `0` circular imports, `0` TS errors |
 | Unit & integration | `tests/engine.test.mjs` against compiled `dist/` | All 9 modules + barrel + end-to-end parse -> fit -> ghost -> PCA -> Kriging pipeline |
 | Empirical benchmark parity | `tests/engine.test.mjs` | Exact parity across all `18` `WP-2026-02` benchmark rows (13 real cohorts + 5 synthetic Bell Beaker sweep rows) |
-| Contract & schema | `tests/engine.test.mjs` | `135` ancient cohorts, `55` Germanic cohorts across `5` subgroups, `42/42` zero-orphan DOIs, `94` modern anchors, `package.json` subpath exports |
+| Contract & schema | `tests/engine.test.mjs` | `169` site-geolocated ancient cohorts, `61` Germanic cohorts across `5` subgroups, `42` verified DOIs, `172` modern anchors, `11` macro + `24` subclade Y-DNA key entries, `package.json` subpath exports |
 | Property-based & fuzz | `tests/engine.test.mjs` | ReDoS 40k-quote guard, payload caps, prototype-pollution keys, randomized simplex conservation (`w_i >= 0`, `sum = 1`), ADC penalty monotonicity |
 | Determinism & idempotency | `tests/engine.test.mjs` | Bit-identical repeated runs of parser, simplex solver, ghost subtraction, Jacobi PCA, and Ordinary Kriging |
 | Mutation / false-green | `tests/engine.test.mjs` | Injected faults verified to fail `check-code-hygiene.mjs`, `check-repo-policy.mjs`, and `check-public-leaks.mjs` |
