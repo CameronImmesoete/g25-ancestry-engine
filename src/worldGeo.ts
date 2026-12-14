@@ -7,7 +7,7 @@ import type { GeoBounds, MapRegionId } from './types.js';
  */
 
 export const MAP_REGION_BOUNDS: Readonly<Record<MapRegionId, GeoBounds>> = {
-  europe: { minLon: -12, maxLon: 44, minLat: 34.5, maxLat: 68.5 },
+  europe: { minLon: -25.5, maxLon: 44, minLat: 34.5, maxLat: 69.5 },
   mediterranean: { minLon: -10, maxLon: 54, minLat: 24, maxLat: 50 },
   world: { minLon: -130, maxLon: 160, minLat: -50, maxLat: 72 },
 };

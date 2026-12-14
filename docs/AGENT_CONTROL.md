@@ -10,8 +10,8 @@ owner: CameronImmesoete
 
 `g25-ancestry-engine` exposes three local-first control surfaces for operators, researchers, and AI coding agents:
 
-1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `g25-engine`):** deterministic command-line access to admixture modeling, ghost subtraction, closest populations, 5-epoch Ordinary Kriging, geographic ancestry pies, multi-select Y-DNA heatmaps, first-derivative migration flows, GEDmatch conversion, and local full-genome analysis.
-2. **Zero-Dependency Local STDIO MCP Server (`bin/g25-mcp.mjs`):** JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing 10 typed tools over STDIO (supporting both NDJSON and `Content-Length:` framing) with zero external npm dependencies.
+1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `g25-engine`):** deterministic command-line access (`16` commands) to admixture modeling, ghost subtraction, closest populations, 5-epoch Ordinary Kriging, People Groups territories, geographic ancestry pies, multi-select Y-DNA heatmaps, first-derivative migration flows, verified historical figures, GEDmatch conversion, and local full-genome analysis.
+2. **Zero-Dependency Local STDIO MCP Server (`bin/g25-mcp.mjs`):** JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing `11` typed tools over STDIO (supporting both NDJSON and `Content-Length:` framing) with zero external npm dependencies.
 3. **Browser Agent Mode (`immesoete.cam/tools/g25/`):** structured in-tab control via `window.__G25_AGENT__`, WebMCP (`navigator.modelContext`), and a client-side Bring Your Own Key (BYOK) agent console running on the visitor's own credentials.
 
 ## 1. Local Installation and Build
@@ -51,13 +51,15 @@ Every command accepts `--json` for structured JSON output and returns exit code 
 | `list-groups` | List comparison groups | `--epoch iron_age`, `--granularity parent\|subgroup` |
 | `list-haplogroups` | List Macro (`11`) or Deep Subclade (`25`) Y-DNA keys | `--granularity macro\|subclade` |
 | `list-traits` | List verified SNP trait catalog | `--category physical\|nutrition_fitness\|sleep_neuro\|pharmacogenomics\|health_awareness` |
+| `list-historical` | List all `14` verified peer-reviewed sequenced historical figures | `--json` |
+| `territories` | Compute People Groups territorial horizons across all `5` epochs | `--epoch`, `--granularity parent\|subgroup`, `--region` |
 | `admixture` | Run 16-run simplex admixture fit | `--target`, `--preset`, `--granularity`, `--adc`, `--exclude`, `--add` |
 | `ghost` | Subtract one component and refit residual ghost | `--target`, `--subtract`, `--preset`, `--granularity`, `--adc` |
 | `closest` | Rank closest modern and/or ancient populations | `--target`, `--period all\|modern\|ancient`, `--limit`, `--query` |
 | `kriging` | Ordinary Kriging distance summary (top 12 anchors + contour count) | `--target`, `--epoch`, `--region`, `--max-dist`, `--include-grid` |
-| `pies` | Geographic ancestry pie breakdowns | `--epoch`, `--basis`, `--region`, `--granularity`, `--limit` |
+| `pies` | Geographic ancestry pie breakdowns | `--epoch`, `--basis`, `--region`, `--granularity`, `--adc`, `--limit` |
 | `ydna` | Single- or multi-clade Y-DNA Kriging frequency summary | `--clades`, `--epoch`, `--granularity`, `--region` |
-| `migration` | First-derivative temporal migration flow (`t1 -> t2`) | `--from`, `--to`, `--group` + `--basis` OR `--clades`, `--granularity`, `--region` |
+| `migration` | First-derivative temporal migration flow (`t1 -> t2`) | `--from`, `--to`, `--group` + `--basis` + `--adc` OR `--clades`, `--granularity`, `--region` |
 | `gedmatch` | Convert pasted Eurogenes K13/K15/K36 output to simulated G25 | `--input` OR `--file`, `--kit` |
 | `genome` | Local 23andMe/AncestryDNA/MyHeritage genome analysis (40 MB cap) | `--file` OR `--demo` |
 
@@ -170,18 +172,19 @@ node bin/g25-cli.mjs list-traits --category nutrition_fitness --json
 
 `bin/g25-mcp.mjs` speaks MCP JSON-RPC 2.0 (`protocolVersion: "2024-11-05"`) over `stdin`/`stdout` with zero runtime dependencies. It accepts both newline-delimited JSON (NDJSON) and LSP-style `Content-Length:` headers, and reserves `stdout` exclusively for protocol frames.
 
-### Exposed MCP Tools (`10`)
+### Exposed MCP Tools (`11`)
 
 | Tool | Purpose |
 |---|---|
-| `g25_catalog` | Query epochs, comparison groups, Y-DNA keys, trait catalog, or modern populations |
+| `g25_catalog` | Query epochs, comparison groups, Y-DNA keys, trait catalog, modern populations, or verified historical figures |
 | `g25_admixture` | Run 16-run simplex admixture modeling with custom group edits and ADC |
 | `g25_ghost` | Subtract one fitted group and re-model residual ghost coordinates |
 | `g25_closest` | Rank closest modern and/or ancient populations with optional query filter |
 | `g25_kriging_summary` | Ordinary Kriging distance summary (stats, contour count, nearest 12 anchors) |
 | `g25_map_pies` | Cross-epoch geographic ancestry pie breakdowns |
 | `g25_ydna_heatmap` | Single- or multi-clade Y-DNA Kriging frequency summary across 5 epochs |
-| `g25_migration_flow` | First-derivative temporal change and migration expansion vectors |
+| `g25_territories` | People Groups territorial sampling horizons and boundaries across all 5 epochs (`parent` or `subgroup`) |
+| `g25_migration_flow` | First-derivative temporal change and migration expansion vectors (with optional `adc`) |
 | `g25_gedmatch_convert` | Local Eurogenes K13/K15/K36 to simulated G25 conversion |
 | `g25_analyze_raw_genome` | Local raw DNA QC, 22-chromosome painting, Y-DNA call, and trait scan (`<= 40 MB`) |
 
@@ -256,7 +259,7 @@ codex mcp add g25_ancestry_engine -- node /path/to/g25-ancestry-engine/bin/g25-m
 When using the hosted workbench at `https://immesoete.cam/tools/g25/`, browser-based agents can drive the interactive app without fragile DOM scraping through three client-side layers:
 
 - **`window.__G25_AGENT__` JavaScript Control Surface:** exposes deterministic methods on the page window to inspect active workbench state, load a target population or G25 vector, adjust preset/granularity/ADC/group exclusions, switch map epochs or multi-selected Y-DNA clades, run migration flows, and read structured JSON results directly from the live React state.
-- **WebMCP (`navigator.modelContext`):** registers browser-native tool schemas matching the 10 local MCP tools so WebMCP-capable browser assistants can discover and execute G25 workbench operations in-tab.
+- **WebMCP (`navigator.modelContext`):** registers browser-native tool schemas matching the 11 local MCP tools so WebMCP-capable browser assistants can discover and execute G25 workbench operations in-tab.
 - **BYOK Client-Side Agent Console:** lets visitors bring their own LLM provider API key (for example `YOUR_API_KEY` entered interactively in the browser panel). Credentials stay strictly in ephemeral client-side session memory, are never logged or proxied by `immesoete.cam`, and tool calls execute locally in the visitor's browser tab against `window.__G25_AGENT__`.
 
 ## 5. Privacy, Copyright, and Non-Medical Scope

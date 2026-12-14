@@ -15,3 +15,5 @@ export * from './migration.js';
 export * from './gedmatch.js';
 export * from './traitsCatalog.js';
 export * from './genome.js';
+export * from './historicalFigures.js';
+export * from './territories.js';

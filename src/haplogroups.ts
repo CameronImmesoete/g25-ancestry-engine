@@ -25,6 +25,15 @@ export const YDNA_INTERPRETIVE_CAVEAT =
  * `G25_CITATIONS` (ancient DNA cohorts) so every haplogroup key entry links to verified primary literature.
  */
 export const HAPLOGROUP_CITATIONS: Readonly<Record<string, CitationRecord>> = {
+  helgason2000: {
+    id: 'helgason2000',
+    authors: 'Helgason, A., Sigurdardottir, S., Nicholson, J., ..., & Stefansson, K.',
+    year: 2000,
+    title: 'Estimating Scandinavian and Gaelic Ancestry in the Male Settlers of Iceland',
+    journal: 'The American Journal of Human Genetics',
+    doi: '10.1086/303046',
+    url: 'https://doi.org/10.1086/303046',
+  },
   myres2011: {
     id: 'myres2011',
     authors: 'Myres, N. M., Rootsi, S., Lin, A. A., ..., & Underhill, P. A.',
@@ -387,7 +396,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     ink: '#010133',
     explanation:
       'R1b-L21 (synonyms S145 and M529) exceeds 60% to 80% in modern Ireland, Western Scotland, Wales, and Iron Age Britain (including Durotriges and Picts), with secondary migration into Brittany and early Iceland.',
-    citationIds: ['olalde2018', 'patterson2022', 'cassidy2025', 'morez2023'],
+    citationIds: ['olalde2018', 'patterson2022', 'cassidy2025', 'morez2023', 'helgason2000'],
   },
   {
     id: 'R1b-DF27',
@@ -507,7 +516,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     ink: '#010133',
     explanation:
       'Distinctly Scandinavian branch of R1a originating in the Swedish-Norwegian Battle Axe horizon (Corded Ware), carried into Scotland, Ireland, Iceland, and the Baltic during the Iron and Viking Ages.',
-    citationIds: ['underhill2015', 'malmstrom2019', 'margaryan2020', 'mccoll2026'],
+    citationIds: ['underhill2015', 'malmstrom2019', 'margaryan2020', 'mccoll2026', 'helgason2000'],
   },
   {
     id: 'R1a-M458',

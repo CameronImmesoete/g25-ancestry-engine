@@ -58,7 +58,7 @@ function collectEpochScalarPoints(
     epoch,
     target.sourceBasis,
     region,
-    { granularity: target.granularity ?? 'parent' },
+    { granularity: target.granularity ?? 'parent', adcPenalty: target.adcPenalty ?? 0 },
     cohorts,
     modern,
   );
