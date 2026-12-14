@@ -1,6 +1,6 @@
 {
   "name": "g25-ancestry-engine",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: cited 5-epoch corpus, deterministic simplex solver, ghost subtraction, 25D Jacobi PCA, Ordinary Kriging heatmaps, first-derivative migration flow vectors, GEDmatch K13/K15/K36 conversion, 22-chromosome AIM HMM painting, public-domain traits, CLI, and STDIO MCP server.",
   "type": "module",
   "repository": {
@@ -77,6 +77,14 @@
     "./genome": {
       "types": "./dist/genome.d.ts",
       "import": "./dist/genome.js"
+    },
+    "./historicalFigures": {
+      "types": "./dist/historicalFigures.d.ts",
+      "import": "./dist/historicalFigures.js"
+    },
+    "./territories": {
+      "types": "./dist/territories.d.ts",
+      "import": "./dist/territories.js"
     }
   },
   "files": [

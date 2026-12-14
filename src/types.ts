@@ -39,7 +39,12 @@ export interface MapEpochMeta {
 
 export type HaplogroupGranularity = 'macro' | 'subclade';
 
-export type MapExploreMode = 'ancestry_pies' | 'mix_heatmap' | 'haplogroups';
+export type MapExploreMode =
+  | 'ancestry_pies'
+  | 'mix_heatmap'
+  | 'haplogroups'
+  | 'migration'
+  | 'territories';
 
 export type ColorRampId = 'standard' | 'bold' | 'viridis';
 
@@ -356,6 +361,7 @@ export type MigrationFlowTarget =
       readonly sourceBasis: MapEpoch;
       readonly group: string;
       readonly granularity?: GranularityMode;
+      readonly adcPenalty?: AdcPenalty;
     }
   | {
       readonly kind: 'ydna';
@@ -531,5 +537,71 @@ export interface FullGenomeAnalysisResult {
   readonly totalCatalogTraits: number;
   readonly privacyDisclaimer: string;
   readonly medicalDisclaimer: string;
+  readonly elapsedMs: number;
+}
+
+/** Verified peer-reviewed ancient-DNA historical figure or iconic named burial. */
+export interface HistoricalFigure {
+  readonly id: string;
+  readonly name: string;
+  readonly shortName: string;
+  readonly era: string;
+  readonly dateRange: string;
+  readonly region: string;
+  readonly sampleCode: string;
+  readonly yHaplogroup: string;
+  readonly mtDna: string;
+  readonly bio: string;
+  readonly citationId: string;
+  readonly coords: G25Vector;
+}
+
+export interface PeopleGroupSiteRef {
+  readonly id: string;
+  readonly display: string;
+  readonly lon: number;
+  readonly lat: number;
+  readonly n: number;
+  readonly dateRange: string;
+}
+
+export interface PeopleGroupTerritoryEntry {
+  readonly index: number;
+  readonly key: string;
+  readonly label: string;
+  readonly color: string;
+  readonly ink: string;
+  readonly siteCount: number;
+  readonly totalN: number;
+  readonly centroidLon: number;
+  readonly centroidLat: number;
+  readonly cellCount: number;
+  readonly sites: readonly PeopleGroupSiteRef[];
+}
+
+export interface PeopleGroupBoundarySegment {
+  readonly x1: number;
+  readonly y1: number;
+  readonly x2: number;
+  readonly y2: number;
+  readonly groupA: number;
+  readonly groupB: number;
+}
+
+export interface PeopleGroupTerritoryGrid {
+  readonly epoch: MapEpoch;
+  readonly granularity: GranularityMode;
+  readonly region: MapRegionId;
+  readonly bounds: GeoBounds;
+  readonly cols: number;
+  readonly rows: number;
+  /** Index into `groups` for each grid cell, or -1 for ocean / unsampled territory. */
+  readonly groupIndexGrid: Int16Array;
+  /** Normalized dominance confidence in [0, 1] for shading intensity and soft frontiers. */
+  readonly confidenceGrid: Float32Array;
+  readonly landMask: Uint8Array;
+  readonly groups: readonly PeopleGroupTerritoryEntry[];
+  readonly boundaries: readonly PeopleGroupBoundarySegment[];
+  readonly methodologyNote: string;
   readonly elapsedMs: number;
 }

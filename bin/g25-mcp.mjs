@@ -14,7 +14,7 @@ import * as g25 from '../dist/index.js';
 export const PROTOCOL_VERSION = '2024-11-05';
 export const SERVER_INFO = Object.freeze({
   name: 'g25-ancestry-engine',
-  version: '1.3.0',
+  version: '1.4.0',
 });
 
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
@@ -57,7 +57,7 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: 'g25_catalog',
     description:
-      'List engine reference catalogs: epochs, ancient/modern comparison groups, Y-DNA haplogroups (macro or deep subclades), verified traits catalog, or modern anchor populations.',
+      'List engine reference catalogs: epochs, ancient/modern comparison groups, Y-DNA haplogroups (macro or deep subclades), verified traits catalog, modern anchor populations, or verified historical figures.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -65,7 +65,7 @@ export const MCP_TOOLS = Object.freeze([
       properties: {
         kind: {
           type: 'string',
-          enum: ['epochs', 'groups', 'haplogroups', 'traits', 'modern_populations'],
+          enum: ['epochs', 'groups', 'haplogroups', 'traits', 'modern_populations', 'historical_figures'],
           description: 'Catalog type to query.',
         },
         epoch: {
@@ -340,6 +340,20 @@ export const MCP_TOOLS = Object.freeze([
     },
   },
   {
+    name: 'g25_territories',
+    description:
+      'Compute approximate People Groups territorial sampling horizons and separating boundaries for any of the 5 epochs in parent (Groups) or subgroup (Subgroups) resolution.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        epoch: { type: 'string', enum: EPOCH_LIST, description: 'Target epoch (default: "iron_age").' },
+        granularity: { type: 'string', enum: GRANULARITY_LIST, description: 'parent or subgroup (default: "parent").' },
+        region: { type: 'string', enum: REGION_LIST, description: 'Map region (default: "europe").' },
+      },
+    },
+  },
+  {
     name: 'g25_migration_flow',
     description:
       'Compute first-derivative temporal change deltaZ = Z(toEpoch) - Z(fromEpoch) and curved migration expansion vectors for an ancestry group or Y-DNA clade set.',
@@ -393,6 +407,11 @@ export const MCP_TOOLS = Object.freeze([
           minimum: 3,
           maximum: 24,
           description: 'Maximum migration vectors to emit (default: 12).',
+        },
+        adc: {
+          type: 'number',
+          enum: ADC_LIST,
+          description: 'Optional ADC distance penalty for ancestry-kind migration flows (default: 0).',
         },
       },
     },
@@ -535,6 +554,23 @@ function resolveTarget(rawTarget) {
     };
   }
 
+  const histExact = (g25.HISTORICAL_FIGURES ?? []).find(
+    f =>
+      f.id.toLowerCase() === lower ||
+      f.sampleCode.toLowerCase() === lower ||
+      f.name.toLowerCase() === lower ||
+      f.shortName.toLowerCase() === lower,
+  );
+  if (histExact) {
+    return {
+      label: histExact.name,
+      coords: histExact.coords,
+      sourceKind: 'historical',
+      id: histExact.id,
+      looksUnscaled: false,
+    };
+  }
+
   const parsed = g25.parseG25Coordinates(needle);
   if (parsed.samples.length === 0) {
     const errDetail = parsed.errors.map(e => `line ${e.line}: ${e.code}`).join('; ');
@@ -636,7 +672,7 @@ function executeTool(name, rawArgs) {
     case 'g25_catalog': {
       const kind = validateEnum(
         args.kind,
-        new Set(['epochs', 'groups', 'haplogroups', 'traits', 'modern_populations']),
+        new Set(['epochs', 'groups', 'haplogroups', 'traits', 'modern_populations', 'historical_figures']),
         'kind',
       );
       if (kind === 'epochs') {
@@ -708,6 +744,25 @@ function executeTool(name, rawArgs) {
             effectAllele: t.effectAllele,
             citationId: t.citationId,
             sourceDatabase: t.sourceDatabase,
+          })),
+        };
+      }
+      if (kind === 'historical_figures') {
+        const figs = requireEngineExport('HISTORICAL_FIGURES');
+        const note = requireEngineExport('HISTORICAL_FIGURES_SCHOLARLY_NOTE');
+        return {
+          kind,
+          count: figs.length,
+          note,
+          figures: figs.map(f => ({
+            id: f.id,
+            name: f.name,
+            era: f.era,
+            dateRange: f.dateRange,
+            region: f.region,
+            yHaplogroup: f.yHaplogroup,
+            mtDna: f.mtDna,
+            citationId: f.citationId,
           })),
         };
       }
@@ -1035,6 +1090,33 @@ function executeTool(name, rawArgs) {
       };
     }
 
+    case 'g25_territories': {
+      const computePeopleGroupTerritories = requireEngineExport('computePeopleGroupTerritories');
+      const epoch = validateEnum(args.epoch ?? 'iron_age', VALID_EPOCHS, 'epoch');
+      const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
+      const region = validateEnum(args.region ?? 'europe', VALID_REGIONS, 'region');
+      const grid = computePeopleGroupTerritories(epoch, granularity, region, {
+        gridSize: { cols: 84, rows: 54 },
+      });
+      return {
+        epoch: grid.epoch,
+        granularity: grid.granularity,
+        region: grid.region,
+        groupCount: grid.groups.length,
+        boundarySegments: grid.boundaries.length,
+        methodologyNote: grid.methodologyNote,
+        elapsedMs: grid.elapsedMs,
+        groups: grid.groups.map(g => ({
+          key: g.key,
+          color: g.color,
+          siteCount: g.siteCount,
+          totalN: g.totalN,
+          centroidLon: Number(g.centroidLon.toFixed(2)),
+          centroidLat: Number(g.centroidLat.toFixed(2)),
+        })),
+      };
+    }
+
     case 'g25_migration_flow': {
       const computeMigrationFlow = requireEngineExport('computeMigrationFlow');
       const fromEpoch = validateEnum(args.fromEpoch, VALID_EPOCHS, 'fromEpoch');
@@ -1068,7 +1150,8 @@ function executeTool(name, rawArgs) {
             `Group "${groupName}" is not present in basis epoch "${sourceBasis}" at granularity "${granularity}".`,
           );
         }
-        target = { kind: 'ancestry', sourceBasis, group: groupName, granularity };
+        const adcPenalty = validateAdc(args.adc);
+        target = { kind: 'ancestry', sourceBasis, group: groupName, granularity, adcPenalty };
       } else {
         const cladeIds = validateStringArray(args.cladeIds, 'cladeIds');
         if (cladeIds.length === 0) {

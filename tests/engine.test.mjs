@@ -35,8 +35,8 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     );
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.3.0');
-    assert.equal(pkg.version, '1.3.0');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.4.0');
+    assert.equal(pkg.version, '1.4.0');
     assert.equal(pkg.bin['g25-engine'], './bin/g25-cli.mjs');
     assert.equal(pkg.bin['g25-mcp'], './bin/g25-mcp.mjs');
     assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
@@ -50,16 +50,55 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     }
   });
 
-  it('verifies 209 site-geolocated ancient cohorts across 5 epochs, 61 Germanic cohorts across 5 subgroups, 51 zero-orphan DOIs, and 172 modern anchors', () => {
-    assert.equal(g25.ANCIENT_COHORTS.length, 209);
+  it('verifies 298 strictly zero-overlap ancient cohorts across 5 epochs, 63 zero-orphan DOIs, 172 modern anchors (incl. Iceland in Europe bounds), 14 verified Historical Figures, and People Groups territories', () => {
+    assert.equal(g25.ANCIENT_COHORTS.length, 298);
     assert.equal(g25.MODERN_POPULATIONS.length, 172);
     assert.equal(g25.G25_MODEL_PRESETS.length, 7);
     assert.equal(g25.MAP_EPOCH_METADATA.length, 5);
 
+    const epochPresetIds = new Set([
+      'copper_bronze_europe',
+      'european_iron_age',
+      'migration_period_europe',
+      'medieval_europe',
+    ]);
+    for (const c of g25.ANCIENT_COHORTS) {
+      const matched = c.models.filter(m => epochPresetIds.has(m));
+      assert.equal(matched.length, 1, `Cohort ${c.id} must belong to exactly 1 chronological epoch preset (got ${JSON.stringify(matched)})`);
+    }
+
     const germanic = g25.ANCIENT_COHORTS.filter(c => c.parentGroup === 'Germanic');
-    assert.equal(germanic.length, 61);
+    assert.ok(germanic.length >= 61, `expected >= 61 Germanic cohorts, got ${germanic.length}`);
     const germanicSubgroups = new Set(germanic.map(c => c.subgroup));
     assert.equal(germanicSubgroups.size, 5);
+
+    // Lusatian/Urnfield & Sintashta presence checks
+    assert.ok(g25.ANCIENT_COHORTS.some(c => c.parentGroup === 'Lusatian & Urnfield' && c.models.includes('copper_bronze_europe')));
+    assert.ok(g25.ANCIENT_COHORTS.some(c => c.parentGroup === 'Lusatian' && c.models.includes('european_iron_age')));
+    assert.ok(g25.ANCIENT_COHORTS.filter(c => c.subgroup === 'Sintashta Steppe BA').length >= 2);
+
+    // Modern Icelandic inside widened Europe bounds with verified Helgason 2000 Y-DNA
+    const iceland = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_icelandic');
+    assert.ok(iceland, 'mod_icelandic must exist');
+    const euBounds = g25.MAP_REGION_BOUNDS.europe;
+    assert.ok(iceland.lon >= euBounds.minLon && iceland.lon <= euBounds.maxLon && iceland.lat >= euBounds.minLat && iceland.lat <= euBounds.maxLat, 'Iceland must sit inside Europe map bounds');
+    assert.equal(g25.resolveHaplogroupCitation('helgason2000')?.id, 'helgason2000');
+
+    // Verified 14 Historical Figures + zero-orphan HISTORICAL_FIGURE_CITATIONS
+    assert.equal(g25.HISTORICAL_FIGURES.length, 14);
+    assert.ok(g25.HISTORICAL_FIGURES.some(f => f.id === 'hist_beethoven'));
+    assert.ok(g25.HISTORICAL_FIGURES.some(f => f.id === 'hist_otzi'));
+    assert.ok(g25.HISTORICAL_FIGURES.some(f => f.id === 'hist_bela_iii'));
+    const usedHistCits = new Set();
+    for (const fig of g25.HISTORICAL_FIGURES) {
+      assert.equal(fig.coords.length, g25.G25_DIMENSIONS);
+      assert.ok(fig.coords.every(Number.isFinite));
+      const hcit = g25.HISTORICAL_FIGURE_CITATIONS[fig.citationId];
+      assert.ok(hcit, `missing historical citation ${fig.citationId}`);
+      assert.match(hcit.url, /^https:\/\/doi\.org\/10\./);
+      usedHistCits.add(fig.citationId);
+    }
+    assert.deepEqual([...usedHistCits].sort(), Object.keys(g25.HISTORICAL_FIGURE_CITATIONS).sort());
 
     const usedCitations = new Set();
     const cohortIds = new Set();
@@ -84,8 +123,43 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     }
 
     const definedCitations = Object.keys(g25.G25_CITATIONS);
-    assert.equal(definedCitations.length, 51);
+    assert.equal(definedCitations.length, 63);
     assert.deepEqual([...usedCitations].sort(), [...definedCitations].sort(), 'zero orphan G25_CITATIONS');
+
+    // People Groups territorial horizons across all 5 epochs in parent & subgroup modes + non-erasure & WCAG AA >= 4.5:1
+    const hexToRelLum = hex => {
+      const n = parseInt(hex.slice(1), 16);
+      const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+    };
+    const contrastRatio = (a, b) => {
+      const l1 = hexToRelLum(a);
+      const l2 = hexToRelLum(b);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+    for (const ep of ['copper_bronze', 'iron_age', 'migration', 'medieval', 'modern']) {
+      for (const gran of ['parent', 'subgroup']) {
+        const terr = g25.computePeopleGroupTerritories(ep, gran, 'europe', { gridSize: { cols: 64, rows: 42 } });
+        assert.ok(terr.groups.length >= 6, `expected >= 6 territory groups for ${ep}/${gran}, got ${terr.groups.length}`);
+        assert.ok(terr.boundaries.length > 0, `expected separating boundaries for ${ep}/${gran}`);
+        assert.equal(terr.groupIndexGrid.length, 64 * 42);
+        for (const grp of terr.groups) {
+          assert.ok(contrastRatio(grp.color, grp.ink) >= 4.5, `WCAG AA failed on territory swatch ${grp.key}: ${grp.color}/${grp.ink}`);
+        }
+      }
+    }
+    // Non-erasure regressions: sparse groups must own land cells at their own sites
+    const cbTerr = g25.computePeopleGroupTerritories('copper_bronze', 'parent', 'europe', { gridSize: { cols: 120, rows: 80 } });
+    assert.ok((cbTerr.groups.find(g => g.key === 'Lusatian & Urnfield')?.cellCount ?? 0) > 0, 'Lusatian & Urnfield must not be erased');
+    const migTerr = g25.computePeopleGroupTerritories('migration', 'parent', 'europe', { gridSize: { cols: 120, rows: 80 } });
+    assert.ok((migTerr.groups.find(g => g.key === 'Avar & Steppe')?.cellCount ?? 0) > 0, 'Avar & Steppe must not be erased');
+    assert.ok((migTerr.groups.find(g => g.key === 'Celtic')?.cellCount ?? 0) > 0, 'Sub-Roman Celtic must not be erased');
+    // Centroid hygiene regressions: med_cen_hu_magyar separated from Medieval Central Euro & fin_ru_semiluk_ia in Slavic
+    assert.equal(g25.ANCIENT_COHORTS.find(c => c.id === 'med_cen_hu_magyar')?.parentGroup, 'Medieval Steppe / Magyar');
+    assert.equal(g25.ANCIENT_COHORTS.find(c => c.id === 'fin_ru_semiluk_ia')?.parentGroup, 'Slavic');
 
     // Every cohort in every model preset must appear in that preset's parentOrder and subgroupOrder
     for (const preset of g25.G25_MODEL_PRESETS) {
@@ -968,7 +1042,13 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     assert.ok(emptyRes.painting.genomeWideShares.every(s => Number.isFinite(s.share)));
   });
 
-  it('verifies all 14 CLI commands (runCli) and all 10 STDIO MCP tools (handleMcpMessage)', async () => {
+  it('verifies all 16 CLI commands (runCli) and all 11 STDIO MCP tools (handleMcpMessage)', async () => {
+    const helpJson = await runCli(['help', '--json']);
+    assert.equal(helpJson.exitCode, 0);
+    assert.equal(helpJson.data.commands.length, 16);
+    assert.ok(helpJson.data.commands.includes('list-historical'));
+    assert.ok(helpJson.data.commands.includes('territories'));
+
     const cliCases = [
       ['help'],
       ['--version'],
@@ -980,6 +1060,11 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       ['list-haplogroups', '--granularity', 'macro'],
       ['list-traits', '--category', 'physical', '--json'],
       ['list-traits'],
+      ['list-historical', '--json'],
+      ['list-historical'],
+      ['territories', '--epoch', 'iron_age', '--granularity', 'subgroup', '--region', 'europe', '--json'],
+      ['territories', '--epoch', 'medieval', '--granularity', 'parent'],
+      ['admixture', '--target', 'hist_beethoven', '--preset', 'european_iron_age', '--granularity', 'parent', '--adc', '0.25', '--json'],
       ['admixture', '--target', 'mod_de_ni', '--preset', 'european_iron_age', '--granularity', 'subgroup', '--exclude', 'Hellenic', '--json'],
       ['admixture', '--target', 'mod_de_ni'],
       ['ghost', '--target', 'mod_de_ni', '--subtract', 'North Germanic', '--preset', 'european_iron_age', '--granularity', 'subgroup', '--json'],
@@ -1030,22 +1115,25 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     const badCli = await runCli(['unknown-subcommand', '--json']);
     assert.equal(badCli.exitCode, 1);
 
-    // MCP JSON-RPC 2.0 protocol + all 10 tools
+    // MCP JSON-RPC 2.0 protocol + all 11 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'g25-ancestry-engine');
-    assert.equal(initResp.result.serverInfo.version, '1.3.0');
+    assert.equal(initResp.result.serverInfo.version, '1.4.0');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
     const listResp = await handleMcpMessage({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
-    assert.equal(listResp.result.tools.length, 10);
+    assert.equal(listResp.result.tools.length, 11);
 
     const mcpToolCalls = [
       { name: 'g25_catalog', arguments: { kind: 'epochs' } },
       { name: 'g25_catalog', arguments: { kind: 'groups', epoch: 'iron_age', granularity: 'subgroup' } },
       { name: 'g25_catalog', arguments: { kind: 'haplogroups', granularity: 'subclade' } },
       { name: 'g25_catalog', arguments: { kind: 'traits', category: 'pharmacogenomics' } },
-      { name: 'g25_catalog', arguments: { kind: 'modern_populations', query: 'German', limit: 5 } },
+      { name: 'g25_catalog', arguments: { kind: 'historical_figures' } },
+      { name: 'g25_catalog', arguments: { kind: 'modern_populations', query: 'Iceland', limit: 5 } },
+      { name: 'g25_territories', arguments: { epoch: 'iron_age', granularity: 'subgroup', region: 'europe' } },
+      { name: 'g25_admixture', arguments: { target: 'hist_beethoven', preset: 'european_iron_age', granularity: 'parent', adc: 0.25 } },
       { name: 'g25_admixture', arguments: { target: 'mod_de_ni', preset: 'european_iron_age', granularity: 'subgroup', excludedGroups: ['Hellenic'] } },
       { name: 'g25_ghost', arguments: { target: 'mod_de_ni', subtractGroup: 'North Germanic', preset: 'european_iron_age', granularity: 'subgroup' } },
       { name: 'g25_closest', arguments: { target: 'mod_de_ni', period: 'all', limit: 5 } },

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import * as g25 from '../dist/index.js';
 
-export const CLI_VERSION = '1.3.0';
+export const CLI_VERSION = '1.4.0';
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
 export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -250,6 +250,23 @@ function resolveTarget(rawTarget) {
     };
   }
 
+  const histExact = (g25.HISTORICAL_FIGURES ?? []).find(
+    f =>
+      f.id.toLowerCase() === lower ||
+      f.sampleCode.toLowerCase() === lower ||
+      f.name.toLowerCase() === lower ||
+      f.shortName.toLowerCase() === lower,
+  );
+  if (histExact) {
+    return {
+      label: histExact.name,
+      coords: histExact.coords,
+      sourceKind: 'historical',
+      id: histExact.id,
+      looksUnscaled: false,
+    };
+  }
+
   const parsed = g25.parseG25Coordinates(needle);
   if (parsed.samples.length === 0) {
     const errDetail = parsed.errors.map(e => `line ${e.line}: ${e.code}`).join('; ');
@@ -332,13 +349,15 @@ function buildUsageText() {
     '  list-groups                       List comparison groups [--epoch iron_age|all] [--granularity parent|subgroup]',
     '  list-haplogroups                  List Y-DNA key entries [--granularity macro|subclade]',
     '  list-traits                       List verified trait markers [--category physical|nutrition_fitness|sleep_neuro|pharmacogenomics|health_awareness]',
+    '  list-historical                   List all 14 verified peer-reviewed sequenced historical figures',
+    '  territories                       Compute People Groups territorial horizons ([--epoch iron_age] [--granularity parent|subgroup] [--region europe])',
     '  admixture                         Run 16-run simplex admixture fit (--target <id|g25> [--preset ...] [--granularity ...] [--adc 0] [--exclude ...] [--add ...])',
     '  ghost                             Subtract one component group (--target <id|g25> --subtract <group> [--preset ...] [--granularity ...] [--adc 0])',
     '  closest                           Rank closest populations (--target <id|g25> [--period all|modern|ancient] [--limit 10] [--query ...])',
     '  kriging                           Run Ordinary Kriging heatmap summary (--target <id|g25> [--epoch modern] [--region europe] [--max-dist 0.1] [--include-grid])',
-    '  pies                              Compute geographic ancestry pies ([--epoch modern] [--basis iron_age] [--region europe] [--granularity parent|subgroup] [--limit 25])',
+    '  pies                              Compute geographic ancestry pies ([--epoch modern] [--basis iron_age] [--region europe] [--granularity parent|subgroup] [--adc 0] [--limit 25])',
     '  ydna                              Compute single/multi-clade Y-DNA heatmap ([--clades I1-M253,R1b-U106] [--epoch modern] [--granularity macro|subclade] [--region europe])',
-    '  migration                         Compute temporal migration flow (--from <epoch> --to <epoch> (--group <name> [--basis <epoch>] | --clades <csv>) [--region europe])',
+    '  migration                         Compute temporal migration flow (--from <epoch> --to <epoch> (--group <name> [--basis <epoch>] [--adc 0] | --clades <csv>) [--region europe])',
     '  gedmatch                          Convert GEDmatch Eurogenes K13/K15/K36 to simulated G25 ((--input <text> | --file <path>) [--kit A123456])',
     '  genome                            Run 100% local full-genome analysis ((--file <path> | --demo nw_european_m223|balkan_ev13|admixed_eur_eas|admixed_eur_afr))',
     '',
@@ -870,6 +889,61 @@ function cmdYdna(flags) {
   return { data, text: lines.join('\n') };
 }
 
+function cmdListHistorical() {
+  const figs = requireEngineExport('HISTORICAL_FIGURES');
+  const note = requireEngineExport('HISTORICAL_FIGURES_SCHOLARLY_NOTE');
+  const items = figs.map(f => ({
+    id: f.id,
+    name: f.name,
+    era: f.era,
+    dateRange: f.dateRange,
+    region: f.region,
+    sampleCode: f.sampleCode,
+    yHaplogroup: f.yHaplogroup,
+    mtDna: f.mtDna,
+    citationId: f.citationId,
+  }));
+  const lines = items.map(f => `- ${f.id}: ${f.name} (${f.dateRange}, ${f.yHaplogroup})`);
+  return {
+    data: { count: items.length, note, figures: items },
+    text: `Verified Historical Figures (${items.length}):\n${lines.join('\n')}`,
+  };
+}
+
+function cmdTerritories(flags) {
+  const computePeopleGroupTerritories = requireEngineExport('computePeopleGroupTerritories');
+  const epoch = validateEnum(flags.epoch ?? 'iron_age', VALID_EPOCHS, '--epoch');
+  const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
+  const region = validateEnum(flags.region ?? 'europe', VALID_REGIONS, '--region');
+  const grid = computePeopleGroupTerritories(epoch, granularity, region, {
+    gridSize: { cols: 84, rows: 54 },
+  });
+  const data = {
+    epoch: grid.epoch,
+    granularity: grid.granularity,
+    region: grid.region,
+    groupCount: grid.groups.length,
+    boundarySegments: grid.boundaries.length,
+    methodologyNote: grid.methodologyNote,
+    elapsedMs: grid.elapsedMs,
+    groups: grid.groups.map(g => ({
+      key: g.key,
+      color: g.color,
+      siteCount: g.siteCount,
+      totalN: g.totalN,
+      centroidLon: Number(g.centroidLon.toFixed(2)),
+      centroidLat: Number(g.centroidLat.toFixed(2)),
+    })),
+  };
+  const lines = data.groups.map(
+    g => `- ${g.key}: ${g.siteCount} sites (n=${g.totalN}) @ (${g.centroidLat}, ${g.centroidLon})`,
+  );
+  return {
+    data,
+    text: `People Groups Territories (${epoch}, ${granularity}, ${region}): ${data.groupCount} groups, ${data.boundarySegments} boundary segments\n${lines.join('\n')}`,
+  };
+}
+
 function cmdMigration(flags) {
   const computeMigrationFlow = requireEngineExport('computeMigrationFlow');
   if (!flags.from || !flags.to) {
@@ -919,7 +993,8 @@ function cmdMigration(flags) {
         'INVALID_GROUP',
       );
     }
-    target = { kind: 'ancestry', sourceBasis, group: groupName, granularity };
+    const adcPenalty = parseAdc(flags.adc);
+    target = { kind: 'ancestry', sourceBasis, group: groupName, granularity, adcPenalty };
   } else {
     const granularity = inferHaploGranularity(cladesList, flags.granularity);
     const validated = validateCladeIds(cladesList, granularity);
@@ -1118,6 +1193,8 @@ export function runCli(argv = []) {
           'list-groups',
           'list-haplogroups',
           'list-traits',
+          'list-historical',
+          'territories',
           'admixture',
           'ghost',
           'closest',
@@ -1150,6 +1227,12 @@ export function runCli(argv = []) {
         break;
       case 'list-traits':
         result = cmdListTraits(flags);
+        break;
+      case 'list-historical':
+        result = cmdListHistorical();
+        break;
+      case 'territories':
+        result = cmdTerritories(flags);
         break;
       case 'admixture':
         result = cmdAdmixture(flags);
