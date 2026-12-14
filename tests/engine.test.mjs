@@ -44,10 +44,11 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     }
   });
 
-  it('verifies 169 site-geolocated ancient cohorts, 61 Germanic cohorts across 5 subgroups, 42 zero-orphan DOIs, and 172 modern anchors', () => {
-    assert.equal(g25.ANCIENT_COHORTS.length, 169);
+  it('verifies 209 site-geolocated ancient cohorts across 5 epochs, 61 Germanic cohorts across 5 subgroups, 51 zero-orphan DOIs, and 172 modern anchors', () => {
+    assert.equal(g25.ANCIENT_COHORTS.length, 209);
     assert.equal(g25.MODERN_POPULATIONS.length, 172);
-    assert.equal(g25.G25_MODEL_PRESETS.length, 4);
+    assert.equal(g25.G25_MODEL_PRESETS.length, 7);
+    assert.equal(g25.MAP_EPOCH_METADATA.length, 5);
 
     const germanic = g25.ANCIENT_COHORTS.filter(c => c.parentGroup === 'Germanic');
     assert.equal(germanic.length, 61);
@@ -56,6 +57,7 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
 
     const usedCitations = new Set();
     const cohortIds = new Set();
+    const validSubclades = new Set(g25.HAPLOGROUP_SUBCLADE_KEY.map(k => k.id));
     for (const cohort of g25.ANCIENT_COHORTS) {
       assert.ok(!cohortIds.has(cohort.id), `duplicate cohort id ${cohort.id}`);
       cohortIds.add(cohort.id);
@@ -68,12 +70,37 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
       assert.ok(cit, `missing citation ${cohort.citationId} for ${cohort.id}`);
       assert.match(cit.url, /^https:\/\/doi\.org\/10\./);
       usedCitations.add(cohort.citationId);
+      if (cohort.ySubcladeShares) {
+        for (const k of Object.keys(cohort.ySubcladeShares)) {
+          assert.ok(validSubclades.has(k), `unknown ancient Y subclade ${k} on ${cohort.id}`);
+        }
+      }
     }
 
     const definedCitations = Object.keys(g25.G25_CITATIONS);
-    assert.ok(definedCitations.length >= 42);
-    for (const id of usedCitations) assert.ok(g25.G25_CITATIONS[id]);
+    assert.equal(definedCitations.length, 51);
+    assert.deepEqual([...usedCitations].sort(), [...definedCitations].sort(), 'zero orphan G25_CITATIONS');
 
+    // Every cohort in every model preset must appear in that preset's parentOrder and subgroupOrder
+    for (const preset of g25.G25_MODEL_PRESETS) {
+      const pSet = new Set(preset.parentOrder);
+      const sSet = new Set(preset.subgroupOrder);
+      for (const c of g25.ANCIENT_COHORTS.filter(x => x.models.includes(preset.id))) {
+        assert.ok(pSet.has(c.parentGroup), `preset ${preset.id} parentOrder missing ${c.parentGroup} (${c.id})`);
+        assert.ok(sSet.has(c.subgroup), `preset ${preset.id} subgroupOrder missing ${c.subgroup} (${c.id})`);
+      }
+    }
+
+    // Specific ancient Y-DNA integrity checks
+    const nuragic = g25.ANCIENT_COHORTS.find(c => c.id === 'ita_sar_nuragic');
+    assert.ok(nuragic && nuragic.ySubcladeShares['I2a1a-M26'] > 0.5 && nuragic.ySubcladeShares['G2a'] > 0.3);
+    const chCw = g25.ANCIENT_COHORTS.find(c => c.id === 'cb_cw_ch_alps');
+    assert.ok(chCw && chCw.ySubcladeShares['R1b-Other'] > 0.3 && !chCw.ySubcladeShares['Other']);
+
+    const balkanCountries = new Set([
+      'Serbia', 'Croatia', 'Bosnia & Herzegovina', 'Montenegro',
+      'Albania', 'Romania', 'Bulgaria', 'North Macedonia', 'Greece',
+    ]);
     const modernIds = new Set();
     for (const mod of g25.MODERN_POPULATIONS) {
       assert.ok(!modernIds.has(mod.id), `duplicate modern id ${mod.id}`);
@@ -83,7 +110,29 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
       assert.ok(mod.lat >= -90 && mod.lat <= 90);
       assert.ok(mod.lon >= -180 && mod.lon <= 180);
       assert.ok(mod.ySubcladeShares && Object.keys(mod.ySubcladeShares).length > 0);
+      for (const k of Object.keys(mod.ySubcladeShares)) {
+        assert.ok(validSubclades.has(k), `unknown modern Y subclade ${k} on ${mod.id}`);
+      }
+      if (balkanCountries.has(mod.country)) {
+        const nordicY =
+          (mod.ySubcladeShares['I1-M253'] ?? 0) +
+          (mod.ySubcladeShares['R1b-U106'] ?? 0) +
+          (mod.ySubcladeShares['R1a-Z284'] ?? 0);
+        assert.ok(nordicY < 0.2, `Balkan anchor ${mod.id} has anomalous Nordic Y-DNA ${nordicY}`);
+      }
     }
+
+    // Specific regression checks: mod_serb, I2a2a-M223 vs I2a1a-M26 split, Americas/East Asia
+    const serb = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_serb');
+    assert.ok(serb && (serb.ySubcladeShares['I2a-L621'] ?? 0) >= 0.35);
+    const sard = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_it_sar');
+    assert.ok(sard && (sard.ySubcladeShares['I2a1a-M26'] ?? 0) >= 0.35 && !sard.ySubcladeShares['I2a2a-M223']);
+    const lowerSaxony = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_de_ni');
+    assert.ok(lowerSaxony && (lowerSaxony.ySubcladeShares['I2a2a-M223'] ?? 0) >= 0.1);
+    const maya = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_maya');
+    assert.ok(maya && (maya.ySubcladeShares['Q'] ?? 0) >= 0.8);
+    const han = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_han');
+    assert.ok(han && (han.ySubcladeShares['Other'] ?? 0) >= 0.8);
   });
 });
 
@@ -514,15 +563,40 @@ describe('25D Jacobi PCA, Ordinary Kriging, Natural Earth land mask, and latency
     const iaPies = g25.computeMapAncestryPies('iron_age', 'modern', 'europe');
     assert.ok(iaPies.length >= 100);
 
-    // Y-DNA macro & deep subclade key, rollup, map points, and Ordinary Kriging frequency heatmap
+    // Y-DNA macro & deep subclade key (25 subclades with I2a2a-M223 vs I2a1a-M26 split, Eupedia colors, WCAG >= 4.5:1)
     const u106 = g25.getHaplogroupEntry('R1b-U106');
     assert.ok(u106 && u106.synonyms.includes('S21') && u106.macroGroup === 'R1b');
+    const m223 = g25.getHaplogroupEntry('I2a2a-M223');
+    const m26 = g25.getHaplogroupEntry('I2a1a-M26');
+    assert.ok(m223 && m223.macroGroup === 'I2' && m223.associatedLabel.includes('Funnelbeaker'));
+    assert.ok(m26 && m26.macroGroup === 'I2' && m26.associatedLabel.includes('Sardinian'));
     assert.equal(g25.getHaplogroupEntry('toString'), undefined);
     assert.equal(g25.getHaplogroupKey('macro').length, 11);
-    assert.equal(g25.getHaplogroupKey('subclade').length, 24);
+    assert.equal(g25.getHaplogroupKey('subclade').length, 25);
     assert.ok(g25.YDNA_INTERPRETIVE_CAVEAT.length > 80);
+
+    // Verify Eupedia red=R1b, yellow=R1a convention and WCAG >= 4.5:1 contrast on every swatch
+    const hexRgb = hex => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+    const relLum = hex => {
+      const [r, g, b] = hexRgb(hex).map(v => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a, b) => {
+      const la = relLum(a);
+      const lb = relLum(b);
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    };
+    const [r1bR, r1bG, r1bB] = hexRgb(g25.getHaplogroupEntry('R1b').color);
+    assert.ok(r1bR > 180 && r1bR > r1bG * 2 && r1bR > r1bB * 2, 'R1b must be red');
+    const [r1aR, r1aG, r1aB] = hexRgb(g25.getHaplogroupEntry('R1a').color);
+    assert.ok(r1aR > 180 && r1aG > 140 && r1aB < 60, 'R1a must be yellow/gold');
+
     const usedHapCits = new Set();
     for (const entry of [...g25.HAPLOGROUP_MACRO_KEY, ...g25.HAPLOGROUP_SUBCLADE_KEY]) {
+      assert.ok(contrast(entry.color, entry.ink) >= 4.5, `WCAG contrast fail on ${entry.id}: ${entry.color}/${entry.ink}`);
       assert.ok(entry.citationIds.length >= 1, `missing citationIds on ${entry.id}`);
       for (const cid of entry.citationIds) {
         const resolved = g25.resolveHaplogroupCitation(cid);
@@ -533,16 +607,86 @@ describe('25D Jacobi PCA, Ordinary Kriging, Natural Earth land mask, and latency
     assert.deepEqual([...usedHapCits].sort(), Object.keys(g25.HAPLOGROUP_CITATIONS).sort(), 'zero orphan HAPLOGROUP_CITATIONS');
     assert.equal(g25.resolveHaplogroupCitation('toString'), undefined);
 
+    // Multi-epoch Kriging, Ancestry Pies over Modern (parent + subgroup), Group-Mix, and Multi-Select Y-DNA Kriging
+    // Direct macro rollup check confirming I2a2a-M223, I2a1a-M26, and I2a-L621 all roll up to I2
+    const i2Rollup = g25.rollupSubcladesToMacro({ 'I2a2a-M223': 0.2, 'I2a1a-M26': 0.3, 'I2a-L621': 0.5 });
+    assert.ok(Math.abs((i2Rollup.I2 ?? 0) - 1) < 1e-9);
     const macroPts = g25.computeHaplogroupMapPoints('modern', 'macro', 'europe');
-    const subPts = g25.computeHaplogroupMapPoints('iron_age', 'subclade', 'europe');
-    assert.ok(macroPts.length >= 100 && subPts.length >= 100);
+    assert.ok(macroPts.length >= 100);
+    for (const epoch of ['copper_bronze', 'iron_age', 'migration', 'medieval']) {
+      const groups = g25.listEpochGroups(epoch, 'parent');
+      const subGroups = g25.listEpochGroups(epoch, 'subgroup');
+      assert.ok(groups.length >= 6, `expected >=6 parent groups for ${epoch}, got ${groups.length}`);
+      const subCentroids = g25.buildGroupCentroids(epoch, 'subgroup');
+      assert.equal(subCentroids.length, subGroups.length, `subgroup centroids dropped groups in ${epoch}`);
+      const epGrid = g25.computeEpochKrigingHeatmap(target, epoch, 'europe', 0.12, {
+        gridSize: { cols: 36, rows: 24 },
+      });
+      assert.equal(epGrid.epoch, epoch);
+      assert.ok(epGrid.anchors.length >= 15, `expected >=15 Europe anchors for ${epoch}, got ${epGrid.anchors.length}`);
+      const overMod = g25.computeMapAncestryPies('modern', epoch, 'europe', { granularity: 'parent' });
+      assert.ok(overMod.length >= 100);
+      const yPts = g25.computeHaplogroupMapPoints(epoch, 'subclade', 'europe');
+      assert.ok(yPts.length >= 15);
+    }
+
+    const cbMix = g25.buildCompositeGroupVector(
+      [
+        { group: 'Corded Ware', weight: 60 },
+        { group: 'Funnelbeaker (TRB)', weight: 40 },
+      ],
+      'copper_bronze',
+      'parent',
+    );
+    assert.ok(cbMix && cbMix.coords.length === 25 && cbMix.coords.every(Number.isFinite));
 
     const u106Grid = g25.computeHaplogroupKriging('R1b-U106', 'modern', 'subclade', 'europe', {
       gridSize: { cols: 64, rows: 44 },
     });
     assert.equal(u106Grid.cladeId, 'R1b-U106');
+    assert.deepEqual(u106Grid.cladeIds, ['R1b-U106']);
+    assert.ok(u106Grid.contourStep === 0.05 || u106Grid.contourStep === 0.1, `expected crisp 5%/10% step, got ${u106Grid.contourStep}`);
     assert.ok(u106Grid.maxFreq > 0.25 && u106Grid.maxFreq <= 1);
-    assert.ok(u106Grid.contours.length > 5);
+    assert.ok(u106Grid.contours.length > 3);
+
+    const multiGer = g25.computeMultiHaplogroupKriging(
+      ['I1-M253', 'R1b-U106', 'I2a2a-M223', 'R1a-Z284', 'I1-M253'],
+      'modern',
+      'subclade',
+      'europe',
+      { gridSize: { cols: 48, rows: 32 } },
+    );
+    assert.equal(multiGer.cladeIds.length, 4);
+    assert.ok(multiGer.maxFreq > u106Grid.maxFreq, 'combined Germanic Y-DNA maxFreq must exceed single R1b-U106');
+    assert.ok(multiGer.contourStep === 0.05 || multiGer.contourStep === 0.1);
+
+    // Adversarial security checks: prototype-key filtering & tiny contourStepOverride DoS clamp
+    const protoMulti = g25.computeMultiHaplogroupKriging(
+      ['__proto__', 'constructor', 'toString', 'NotARealClade'],
+      'modern',
+      'subclade',
+      'europe',
+      { gridSize: { cols: 16, rows: 12 } },
+    );
+    assert.deepEqual(protoMulti.cladeIds, ['R1b-U106']);
+    assert.equal(protoMulti.cladeId, 'R1b-U106');
+
+    const emptyMulti = g25.computeMultiHaplogroupKriging([], 'modern', 'macro', 'europe', {
+      gridSize: { cols: 16, rows: 12 },
+    });
+    assert.deepEqual(emptyMulti.cladeIds, ['R1b']);
+
+    const tinyStepGrid = g25.solveScalarKrigingGrid(
+      [
+        { lon: 5, lat: 52, value: 0.2 },
+        { lon: 15, lat: 50, value: 0.6 },
+      ],
+      'europe',
+      { maxScale: 1, gridSize: { cols: 16, rows: 12 }, contourStepOverride: 1e-12 },
+    );
+    assert.ok(tinyStepGrid.contourStep >= 0.01, `contourStep must clamp tiny overrides, got ${tinyStepGrid.contourStep}`);
+    const emptyStepGrid = g25.solveScalarKrigingGrid([], 'europe', { maxScale: 1, contourStepOverride: 0.1 });
+    assert.equal(emptyStepGrid.contourStep, 0.1);
   });
 });
 

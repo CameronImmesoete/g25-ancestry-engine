@@ -16,6 +16,7 @@ import {
   type GroupShareDelta,
   type MapAncestryPiePoint,
   type MapEpoch,
+  type MapEpochMeta,
   type MapRegionId,
   type ModelPresetId,
   type ModernPopulation,
@@ -460,11 +461,27 @@ export function buildCustomPresetSources(
     }
   }
 
-  const groupOrder = [
-    ...base.groupOrder.filter(g => !excludedSet.has(g)),
-    ...effectiveAdded,
-  ];
+  const orderedPresent = new Set<string>();
+  const groupOrder: string[] = [];
+  for (const g of base.groupOrder) {
+    if (!excludedSet.has(g) && !orderedPresent.has(g)) {
+      orderedPresent.add(g);
+      groupOrder.push(g);
+    }
+  }
+  for (const g of effectiveAdded) {
+    if (!orderedPresent.has(g)) {
+      orderedPresent.add(g);
+      groupOrder.push(g);
+    }
+  }
   const presentSet = new Set(sources.map(s => s.group));
+  for (const g of presentSet) {
+    if (!orderedPresent.has(g)) {
+      orderedPresent.add(g);
+      groupOrder.push(g);
+    }
+  }
   const activeGroups = groupOrder.filter(g => presentSet.has(g));
 
   return {
@@ -551,9 +568,65 @@ export function listModernGroups(
   }));
 }
 
+/** Ordered metadata for all five supported geographic map epochs. */
+export const MAP_EPOCH_METADATA: readonly MapEpochMeta[] = [
+  { id: 'modern', label: 'Modern (~2000 CE)', approxDate: '~2000 CE', defaultPresetId: null },
+  { id: 'medieval', label: 'Medieval (~750 to 1450 CE)', approxDate: '~750 to 1450 CE', defaultPresetId: 'medieval_europe' },
+  { id: 'migration', label: 'Migration Period (~300 to 750 CE)', approxDate: '~300 to 750 CE', defaultPresetId: 'migration_period_europe' },
+  { id: 'iron_age', label: 'Iron Age (~800 BCE to 300 CE)', approxDate: '~800 BCE to 300 CE', defaultPresetId: 'european_iron_age' },
+  { id: 'copper_bronze', label: 'Copper & Bronze Age (~3600 to 1200 BCE)', approxDate: '~3600 to 1200 BCE', defaultPresetId: 'copper_bronze_europe' },
+];
+
+/** Map any historical MapEpoch to its canonical ModelPresetId. */
+export function epochToPresetId(epoch: Exclude<MapEpoch, 'modern'>): ModelPresetId {
+  switch (epoch) {
+    case 'copper_bronze':
+      return 'copper_bronze_europe';
+    case 'migration':
+      return 'migration_period_europe';
+    case 'medieval':
+      return 'medieval_europe';
+    case 'iron_age':
+    default:
+      return 'european_iron_age';
+  }
+}
+
+/** List distinct groups available inside a specific MapEpoch (Modern or any historical era). */
+export function listEpochGroups(
+  epoch: MapEpoch,
+  granularity: GranularityMode = 'parent',
+  cohorts: readonly AncientCohort[] = ANCIENT_COHORTS,
+  modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
+): readonly GroupCatalogEntry[] {
+  if (epoch === 'modern') return listModernGroups(modern);
+  const presetId = epochToPresetId(epoch);
+  const preset = G25_MODEL_PRESETS.find(p => p.id === presetId);
+  const order = preset ? (granularity === 'parent' ? preset.parentOrder : preset.subgroupOrder) : [];
+  const subset = cohorts.filter(c => c.models.includes(presetId));
+  const raw = listAvailableGroups(granularity, subset);
+  const byName = new Map(raw.map(item => [item.group, item]));
+  const ordered: GroupCatalogEntry[] = [];
+  const seen = new Set<string>();
+  for (const name of order) {
+    const entry = byName.get(name);
+    if (entry && !seen.has(name)) {
+      seen.add(name);
+      ordered.push(entry);
+    }
+  }
+  for (const entry of raw) {
+    if (!seen.has(entry.group)) {
+      seen.add(entry.group);
+      ordered.push(entry);
+    }
+  }
+  return ordered;
+}
+
 /**
  * Build SourceSample centroids (one representative mean vector per group) for fast
- * multi-point map ancestry pie computation or custom group-mix synthesis.
+ * multi-point map ancestry pie computation or custom group-mix synthesis across all 5 epochs.
  */
 export function buildGroupCentroids(
   sourceEpoch: MapEpoch,
@@ -592,7 +665,7 @@ export function buildGroupCentroids(
     return out;
   }
 
-  const presetId = options.presetId ?? 'european_iron_age';
+  const presetId = options.presetId ?? epochToPresetId(sourceEpoch);
   const bundle = buildCustomPresetSources(
     presetId,
     granularity,
@@ -622,7 +695,7 @@ export function buildGroupCentroids(
 
 /**
  * Construct an exact normalized 25D synthetic G25 target vector from any user-defined
- * percentage combination of Iron Age groups (parent or subgroup) or Modern groups.
+ * percentage combination of Copper/Bronze, Iron Age, Migration, Medieval, or Modern groups.
  */
 export function buildCompositeGroupVector(
   entries: readonly GroupMixEntry[],
@@ -641,7 +714,6 @@ export function buildCompositeGroupVector(
       const list = grouped.get(m.macroGroup);
       if (list) list.push(m.coords);
       else grouped.set(m.macroGroup, [m.coords]);
-      // Also allow picking an individual modern population by display name or id
       vectorByGroup.set(m.display, m.coords);
       vectorByGroup.set(m.id, m.coords);
     }
@@ -649,14 +721,28 @@ export function buildCompositeGroupVector(
       vectorByGroup.set(group, averageVectors(vecs));
     }
   } else {
-    const grouped = new Map<string, G25Vector[]>();
+    const presetId = epochToPresetId(sourceEpoch);
+    const epochCohorts = cohorts.filter(c => c.models.includes(presetId));
+    const epochGrouped = new Map<string, G25Vector[]>();
+    for (const c of epochCohorts) {
+      const g = granularity === 'parent' ? c.parentGroup : c.subgroup;
+      const list = epochGrouped.get(g);
+      if (list) list.push(c.coords);
+      else epochGrouped.set(g, [c.coords]);
+    }
+    for (const [group, vecs] of epochGrouped.entries()) {
+      vectorByGroup.set(group, averageVectors(vecs));
+    }
+    // Also permit referencing any non-epoch corpus group (e.g., cross-era mix) as fallback
+    const allGrouped = new Map<string, G25Vector[]>();
     for (const c of cohorts) {
       const g = granularity === 'parent' ? c.parentGroup : c.subgroup;
-      const list = grouped.get(g);
+      if (vectorByGroup.has(g)) continue;
+      const list = allGrouped.get(g);
       if (list) list.push(c.coords);
-      else grouped.set(g, [c.coords]);
+      else allGrouped.set(g, [c.coords]);
     }
-    for (const [group, vecs] of grouped.entries()) {
+    for (const [group, vecs] of allGrouped.entries()) {
       vectorByGroup.set(group, averageVectors(vecs));
     }
   }
@@ -692,8 +778,9 @@ export function buildCompositeGroupVector(
 }
 
 /**
- * Compute deterministic ancestry pie breakdowns for every visible Modern or Iron Age
- * geographic point in a map region, decomposed against either Iron Age or Modern groups.
+ * Compute deterministic ancestry pie breakdowns for every visible geographic point in any
+ * of the 5 map epochs (`modern`, `medieval`, `migration`, `iron_age`, `copper_bronze`),
+ * decomposed against any chosen reference epoch.
  * Uses group centroids + deterministic 4-run simplex optimization so 100+ points run in <80 ms.
  */
 export function computeMapAncestryPies(
@@ -719,7 +806,7 @@ export function computeMapAncestryPies(
     sourceBasis,
     granularity,
     {
-      presetId: options.presetId ?? 'european_iron_age',
+      presetId: options.presetId ?? (sourceBasis === 'modern' ? undefined : epochToPresetId(sourceBasis)),
       excludedGroups: options.excludedGroups,
       addedGroups: options.addedGroups,
     },
@@ -778,10 +865,11 @@ export function computeMapAncestryPies(
     return out;
   }
 
-  // Iron Age map points: use cohorts from european_iron_age (skipping Neolithic/EBA prehistoric rows)
-  const iaCohorts = cohorts.filter(c => c.models.includes('european_iron_age'));
+  // Historical epoch map points: select cohorts tagged for the requested archaeological era
+  const mapPresetId = epochToPresetId(mapEpoch);
+  const eraCohorts = cohorts.filter(c => c.models.includes(mapPresetId));
   const out: MapAncestryPiePoint[] = [];
-  for (const c of iaCohorts) {
+  for (const c of eraCohorts) {
     if (!inBounds(c.lon, c.lat)) continue;
     const res = fastFit(c.coords);
     out.push({

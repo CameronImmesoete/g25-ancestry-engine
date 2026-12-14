@@ -19,13 +19,23 @@ export type ModelPresetId =
   | 'european_iron_age'
   | 'germanic_celtic_contact'
   | 'prehistoric_trb_cw_bb'
-  | 'balkan_mediterranean_ia';
+  | 'balkan_mediterranean_ia'
+  | 'copper_bronze_europe'
+  | 'migration_period_europe'
+  | 'medieval_europe';
 
 export type AdcPenalty = 0 | 0.25 | 0.5 | 1 | 2;
 
 export type MapRegionId = 'europe' | 'mediterranean' | 'world';
 
-export type MapEpoch = 'modern' | 'iron_age';
+export type MapEpoch = 'modern' | 'medieval' | 'migration' | 'iron_age' | 'copper_bronze';
+
+export interface MapEpochMeta {
+  readonly id: MapEpoch;
+  readonly label: string;
+  readonly approxDate: string;
+  readonly defaultPresetId: ModelPresetId | null;
+}
 
 export type HaplogroupGranularity = 'macro' | 'subclade';
 
@@ -322,6 +332,7 @@ export interface HaplogroupMapPoint {
 
 export interface HaplogroupKrigingResult {
   readonly cladeId: string;
+  readonly cladeIds: readonly string[];
   readonly epoch: MapEpoch;
   readonly granularity: HaplogroupGranularity;
   readonly region: MapRegionId;
