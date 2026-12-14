@@ -237,6 +237,7 @@ function deduplicateScalarAnchors(
   const buckets = new Map<string, { lonSum: number; latSum: number; valSum: number; count: number }>();
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
+    if (!Number.isFinite(p.lon) || !Number.isFinite(p.lat) || !Number.isFinite(p.value)) continue;
     const key = `${Math.round(p.lon * 25)},${Math.round(p.lat * 25)}`;
     const prev = buckets.get(key);
     if (prev) {
@@ -257,6 +258,100 @@ function deduplicateScalarAnchors(
     });
   }
   return out;
+}
+
+/**
+ * In-memory zero-maintenance caches for Natural Earth land masks and solved scalar Kriging grids.
+ * Automatically resets on reload/version change so zero precomputed static files ever go stale.
+ */
+const LAND_MASK_CACHE = new Map<string, Uint8Array>();
+const SCALAR_KRIGING_LRU = new Map<
+  string,
+  {
+    readonly region: MapRegionId;
+    readonly bounds: GeoBounds;
+    readonly cols: number;
+    readonly rows: number;
+    readonly values: Float32Array;
+    readonly landMask: Uint8Array;
+    readonly minVal: number;
+    readonly maxVal: number;
+    readonly contours: readonly ContourSegment[];
+    readonly contourStep: number;
+  }
+>();
+const MAX_KRIGING_LRU = 32;
+
+/** Clear runtime Kriging & land-mask caches (useful in tests or memory-constrained runs). */
+export function clearKrigingCache(): void {
+  LAND_MASK_CACHE.clear();
+  SCALAR_KRIGING_LRU.clear();
+}
+
+function getCachedLandMask(region: MapRegionId, cols: number, rows: number, bounds: GeoBounds): Uint8Array {
+  const key = `${region}:${cols}x${rows}`;
+  const hit = LAND_MASK_CACHE.get(key);
+  if (hit) return hit;
+  const landMask = new Uint8Array(cols * rows);
+  const indexedPolys = indexPolygons(polygonsForRegion(region));
+  for (let r = 0; r < rows; r++) {
+    const lat = bounds.maxLat - (r / (rows - 1)) * (bounds.maxLat - bounds.minLat);
+    for (let c = 0; c < cols; c++) {
+      const lon = bounds.minLon + (c / (cols - 1)) * (bounds.maxLon - bounds.minLon);
+      landMask[r * cols + c] = isPointOnLand(lon, lat, indexedPolys) ? 1 : 0;
+    }
+  }
+  if (LAND_MASK_CACHE.size >= 16) {
+    const first = LAND_MASK_CACHE.keys().next().value;
+    if (first !== undefined) LAND_MASK_CACHE.delete(first);
+  }
+  LAND_MASK_CACHE.set(key, landMask);
+  return landMask;
+}
+
+function buildExactScalarKrigingKey(
+  anchors: readonly { readonly lon: number; readonly lat: number; readonly distance: number }[],
+  region: MapRegionId,
+  cols: number,
+  rows: number,
+  maxScale: number,
+  clampMax: number,
+  stepOverride: number | undefined,
+): string {
+  const parts: string[] = [
+    `${region}|${cols}x${rows}|${maxScale}|${clampMax}|${stepOverride ?? 'auto'}|${anchors.length}`,
+  ];
+  for (let i = 0; i < anchors.length; i++) {
+    const a = anchors[i];
+    parts.push(`${a.lon},${a.lat},${a.distance}`);
+  }
+  return parts.join(';');
+}
+
+function cloneKrigingGridResult(entry: {
+  readonly region: MapRegionId;
+  readonly bounds: GeoBounds;
+  readonly cols: number;
+  readonly rows: number;
+  readonly values: Float32Array;
+  readonly landMask: Uint8Array;
+  readonly minVal: number;
+  readonly maxVal: number;
+  readonly contours: readonly ContourSegment[];
+  readonly contourStep: number;
+}) {
+  return {
+    region: entry.region,
+    bounds: entry.bounds,
+    cols: entry.cols,
+    rows: entry.rows,
+    values: entry.values.slice(),
+    landMask: entry.landMask.slice(),
+    minVal: entry.minVal,
+    maxVal: entry.maxVal,
+    contours: entry.contours,
+    contourStep: entry.contourStep,
+  };
 }
 
 /**
@@ -292,11 +387,10 @@ export function solveScalarKrigingGrid(
 
   const anchors = deduplicateScalarAnchors(scalarAnchors);
   const n = anchors.length;
-  const values = new Float32Array(cols * rows);
-  const landMask = new Uint8Array(cols * rows);
-  const indexedPolys = indexPolygons(polygonsForRegion(safeRegion));
+  const landMask = getCachedLandMask(safeRegion, cols, rows, bounds);
 
   if (n === 0) {
+    const values = new Float32Array(cols * rows);
     values.fill(Number.NaN);
     const fallbackStep =
       typeof options.contourStepOverride === 'number' &&
@@ -310,7 +404,7 @@ export function solveScalarKrigingGrid(
       cols,
       rows,
       values,
-      landMask,
+      landMask: landMask.slice(),
       minVal: 0,
       maxVal: 0,
       contours: [],
@@ -318,6 +412,24 @@ export function solveScalarKrigingGrid(
     };
   }
 
+  const lruKey = buildExactScalarKrigingKey(
+    anchors,
+    safeRegion,
+    cols,
+    rows,
+    maxScale,
+    clampMax,
+    options.contourStepOverride,
+  );
+  const cached = SCALAR_KRIGING_LRU.get(lruKey);
+  if (cached) {
+    // Refresh recency and return defensive TypedArray copies so caller mutations never poison cache
+    SCALAR_KRIGING_LRU.delete(lruKey);
+    SCALAR_KRIGING_LRU.set(lruKey, cached);
+    return cloneKrigingGridResult(cached);
+  }
+
+  const values = new Float32Array(cols * rows);
   const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
   const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
   const variogram = estimateVariogram(anchors, cosMidLat, bounds);
@@ -353,15 +465,12 @@ export function solveScalarKrigingGrid(
   for (let r = 0; r < rows; r++) {
     const lat = bounds.maxLat - (r / (rows - 1)) * (bounds.maxLat - bounds.minLat);
     for (let c = 0; c < cols; c++) {
-      const lon = bounds.minLon + (c / (cols - 1)) * (bounds.maxLon - bounds.minLon);
       const cellIdx = r * cols + c;
-      const onLand = isPointOnLand(lon, lat, indexedPolys);
-      landMask[cellIdx] = onLand ? 1 : 0;
-
-      if (!onLand) {
+      if (!landMask[cellIdx]) {
         values[cellIdx] = Number.NaN;
         continue;
       }
+      const lon = bounds.minLon + (c / (cols - 1)) * (bounds.maxLon - bounds.minLon);
 
       let est = mu;
       for (let i = 0; i < n; i++) {
@@ -386,7 +495,7 @@ export function solveScalarKrigingGrid(
     options.contourStepOverride,
   );
 
-  return {
+  const result = {
     region: safeRegion,
     bounds,
     cols,
@@ -398,6 +507,12 @@ export function solveScalarKrigingGrid(
     contours,
     contourStep,
   };
+  if (SCALAR_KRIGING_LRU.size >= MAX_KRIGING_LRU) {
+    const oldest = SCALAR_KRIGING_LRU.keys().next().value;
+    if (oldest !== undefined) SCALAR_KRIGING_LRU.delete(oldest);
+  }
+  SCALAR_KRIGING_LRU.set(lruKey, result);
+  return cloneKrigingGridResult(result);
 }
 
 function runDistanceKrigingFromAnchors(
