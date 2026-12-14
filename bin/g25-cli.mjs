@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import * as g25 from '../dist/index.js';
 
-export const CLI_VERSION = '1.5.0';
+export const CLI_VERSION = '1.6.0';
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
 export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -24,7 +24,27 @@ async function loadExtendedCorpus() {
 
 const VALID_EPOCHS = new Set(['modern', 'medieval', 'migration', 'iron_age', 'copper_bronze']);
 const VALID_ANCIENT_EPOCHS = new Set(['medieval', 'migration', 'iron_age', 'copper_bronze']);
-const VALID_REGIONS = new Set(['europe', 'mediterranean', 'world']);
+const VALID_SCOPES = new Set([
+  'europe',
+  'mena',
+  'south_asia',
+  'east_asia',
+  'southeast_asia',
+  'sub_saharan_africa',
+  'americas',
+  'global',
+]);
+const VALID_REGIONS = new Set([
+  'europe',
+  'mediterranean',
+  'mena',
+  'south_asia',
+  'east_asia',
+  'southeast_asia',
+  'sub_saharan_africa',
+  'americas',
+  'world',
+]);
 const VALID_GRANULARITIES = new Set(['parent', 'subgroup']);
 const VALID_HAPLO_GRANULARITIES = new Set(['macro', 'subclade']);
 const VALID_PERIODS = new Set(['all', 'modern', 'ancient']);
@@ -53,6 +73,82 @@ const BOOLEAN_FLAGS = new Set([
   'include-prehistoric',
   'extended',
 ]);
+
+const GLOBAL_FLAGS = new Set(['json', 'help', 'h', 'version', 'v']);
+
+const COMMAND_ALLOWED_FLAGS = Object.freeze({
+  'help': new Set([]),
+  'catalog': new Set(['kind', 'scope', 'epoch', 'granularity', 'query', 'limit', 'extended']),
+  'list-epochs': new Set(['scope', 'extended']),
+  'list-groups': new Set(['epoch', 'granularity', 'scope', 'extended']),
+  'list-haplogroups': new Set(['granularity', 'scope']),
+  'list-traits': new Set(['category']),
+  'list-historical': new Set([]),
+  'territories': new Set(['epoch', 'granularity', 'region', 'scope', 'extended']),
+  'admixture': new Set(['target', 'scope', 'preset', 'granularity', 'adc', 'exclude', 'add']),
+  'ghost': new Set(['target', 'subtract', 'scope', 'preset', 'granularity', 'adc', 'exclude', 'add']),
+  'closest': new Set(['target', 'period', 'limit', 'query', 'scope', 'extended']),
+  'kriging': new Set([
+    'target',
+    'epoch',
+    'region',
+    'scope',
+    'max-dist',
+    'granularity',
+    'exclude',
+    'include-grid',
+    'include-prehistoric',
+    'extended',
+  ]),
+  'pies': new Set([
+    'scope',
+    'epoch',
+    'map-epoch',
+    'basis',
+    'source-basis',
+    'region',
+    'granularity',
+    'limit',
+    'adc',
+    'exclude',
+    'add',
+  ]),
+  'ydna': new Set(['scope', 'epoch', 'region', 'clades', 'granularity', 'include-grid', 'include-prehistoric']),
+  'migration': new Set([
+    'scope',
+    'from',
+    'to',
+    'region',
+    'max-vectors',
+    'include-grid',
+    'group',
+    'clades',
+    'basis',
+    'granularity',
+    'adc',
+  ]),
+  'gedmatch': new Set(['input', 'file', 'kit']),
+  'estimate-ancestry': new Set(['input', 'text', 'label', 'extended']),
+  'genome': new Set(['file', 'demo']),
+});
+
+const ALL_KNOWN_FLAGS = new Set([
+  ...GLOBAL_FLAGS,
+  ...Object.values(COMMAND_ALLOWED_FLAGS).flatMap(set => Array.from(set)),
+]);
+
+function validateCommandFlags(command, flags) {
+  const allowed = Object.hasOwn(COMMAND_ALLOWED_FLAGS, command) ? COMMAND_ALLOWED_FLAGS[command] : null;
+  if (!allowed) return;
+  for (const key of Object.keys(flags)) {
+    if (!GLOBAL_FLAGS.has(key) && !allowed.has(key)) {
+      throw new CliError(
+        `Unknown flag "--${key}" for command "${command}". Run "help" to inspect allowed flags.`,
+        'UNKNOWN_FLAG',
+      );
+    }
+  }
+}
 
 class CliError extends Error {
   constructor(message, code = 'INVALID_ARGUMENT', details = undefined) {
@@ -99,9 +195,29 @@ function parseArgv(argv) {
       if (eqIdx > 2) {
         const key = token.slice(2, eqIdx);
         const val = token.slice(eqIdx + 1);
-        flags[key] = BOOLEAN_FLAGS.has(key) ? val !== 'false' && val !== '0' : val;
+        if (!ALL_KNOWN_FLAGS.has(key)) {
+          throw new CliError(`Unknown flag "--${key}". Run "help" to see valid flags.`, 'UNKNOWN_FLAG');
+        }
+        if (BOOLEAN_FLAGS.has(key)) {
+          const norm = val.toLowerCase();
+          if (norm === 'true' || norm === '1') {
+            flags[key] = true;
+          } else if (norm === 'false' || norm === '0') {
+            flags[key] = false;
+          } else {
+            throw new CliError(
+              `Invalid boolean value "${val}" for --${key}. Expected true, false, 1, or 0.`,
+              'INVALID_BOOLEAN',
+            );
+          }
+        } else {
+          flags[key] = val;
+        }
       } else {
         const key = token.slice(2);
+        if (!ALL_KNOWN_FLAGS.has(key)) {
+          throw new CliError(`Unknown flag "--${key}". Run "help" to see valid flags.`, 'UNKNOWN_FLAG');
+        }
         if (BOOLEAN_FLAGS.has(key)) {
           flags[key] = true;
         } else {
@@ -173,8 +289,14 @@ function parseMaxDist(raw) {
   return num;
 }
 
-function validatePreset(raw) {
-  const presetId = raw || 'european_iron_age';
+function validateScope(raw) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  return validateEnum(raw, VALID_SCOPES, '--scope');
+}
+
+function validatePreset(raw, scope = null) {
+  const defaultPreset = scope ? g25.getWorldScope(scope).defaultPresetId : 'european_iron_age';
+  const presetId = raw || defaultPreset;
   const valid = new Set(g25.G25_MODEL_PRESETS.map(p => p.id));
   if (!valid.has(presetId)) {
     throw new CliError(
@@ -312,24 +434,34 @@ function inferHaploGranularity(cladeIds, explicitGranularity) {
     return validateEnum(explicitGranularity, VALID_HAPLO_GRANULARITIES, '--granularity');
   }
   if (!cladeIds || cladeIds.length === 0) return 'subclade';
-  const macroIds = new Set(g25.HAPLOGROUP_MACRO_KEY.map(k => k.id));
-  const subIds = new Set(g25.HAPLOGROUP_SUBCLADE_KEY.map(k => k.id));
-  const hasSubOnly = cladeIds.some(id => subIds.has(id) && !macroIds.has(id));
+  const macroIds = new Set(g25.getHaplogroupKey('macro', 'global').map(k => k.id));
+  const subIds = new Set(g25.getHaplogroupKey('subclade', 'global').map(k => k.id));
+  const resolveId = id => g25.getHaplogroupEntry(id)?.id ?? id;
+  const hasSubOnly = cladeIds.some(raw => {
+    const id = resolveId(raw);
+    return subIds.has(id) && !macroIds.has(id);
+  });
   if (hasSubOnly) return 'subclade';
-  const allMacro = cladeIds.every(id => macroIds.has(id));
+  const allMacro = cladeIds.every(raw => macroIds.has(resolveId(raw)));
   return allMacro ? 'macro' : 'subclade';
 }
 
 function validateCladeIds(cladeIds, granularity) {
-  const allowed = new Set(g25.getHaplogroupKey(granularity).map(k => k.id));
-  const invalid = cladeIds.filter(id => !allowed.has(id));
+  const allowed = new Set(g25.getHaplogroupKey(granularity, 'global').map(k => k.id));
+  const normalized = [];
+  const invalid = [];
+  for (const raw of cladeIds) {
+    const canonical = g25.getHaplogroupEntry(raw)?.id ?? raw;
+    if (allowed.has(canonical)) normalized.push(canonical);
+    else invalid.push(raw);
+  }
   if (invalid.length > 0) {
     throw new CliError(
-      `Unknown ${granularity} Y-DNA clade(s): ${invalid.join(', ')}. Run "list-haplogroups --granularity ${granularity}" to see valid IDs.`,
+      `Unknown ${granularity} Y-DNA clade(s): ${invalid.join(', ')}. Run "list-haplogroups --granularity ${granularity} --scope global" to see valid IDs.`,
       'INVALID_CLADE',
     );
   }
-  return cladeIds;
+  return normalized;
 }
 
 function summarizeGridField(values, landMask) {
@@ -357,25 +489,27 @@ function buildUsageText() {
     '',
     'Commands:',
     '  help                              Show this usage summary',
-    '  catalog                           Inspect reference catalogs ([--kind epochs|groups|modern_populations|ancient_cohorts|stats] [--epoch ...] [--query ...] [--limit 50] [--extended])',
-    '  list-epochs                       List all 5 map epochs with cohort/population counts ([--extended])',
-    '  list-groups                       List comparison groups [--epoch iron_age|all] [--granularity parent|subgroup] [--extended]',
-    '  list-haplogroups                  List Y-DNA key entries [--granularity macro|subclade]',
+    '  catalog                           Inspect reference catalogs ([--kind scopes|epochs|groups|modern_populations|ancient_cohorts|stats] [--scope ...] [--epoch ...] [--query ...] [--limit 50] [--extended])',
+    '  list-epochs                       List all 5 map epochs with cohort/population counts ([--scope ...] [--extended])',
+    '  list-groups                       List comparison groups [--epoch iron_age|all] [--granularity parent|subgroup] [--scope ...] [--extended]',
+    '  list-haplogroups                  List Y-DNA key entries [--granularity macro|subclade] [--scope europe|mena|south_asia|east_asia|southeast_asia|sub_saharan_africa|americas|global]',
     '  list-traits                       List verified trait markers [--category physical|nutrition_fitness|sleep_neuro|pharmacogenomics|health_awareness]',
     '  list-historical                   List all 14 verified peer-reviewed sequenced historical figures',
-    '  territories                       Compute People Groups territorial horizons ([--epoch iron_age] [--granularity parent|subgroup] [--region europe] [--extended])',
-    '  admixture                         Run 16-run simplex admixture fit (--target <id|g25> [--preset ...] [--granularity ...] [--adc 0] [--exclude ...] [--add ...])',
-    '  ghost                             Subtract one component group (--target <id|g25> --subtract <group> [--preset ...] [--granularity ...] [--adc 0])',
-    '  closest                           Rank closest populations (--target <id|g25> [--period all|modern|ancient] [--limit 10] [--query ...] [--extended])',
-    '  kriging                           Run Ordinary Kriging heatmap summary (--target <id|g25> [--epoch modern] [--region europe] [--max-dist 0.1] [--include-grid] [--extended])',
-    '  pies                              Compute geographic ancestry pies ([--epoch modern] [--basis iron_age] [--region europe] [--granularity parent|subgroup] [--adc 0] [--limit 25])',
-    '  ydna                              Compute single/multi-clade Y-DNA heatmap ([--clades I1-M253,R1b-U106] [--epoch modern] [--granularity macro|subclade] [--region europe])',
-    '  migration                         Compute temporal migration flow (--from <epoch> --to <epoch> (--group <name> [--basis <epoch>] [--adc 0] | --clades <csv>) [--region europe])',
+    '  territories                       Compute People Groups territorial horizons ([--epoch iron_age] [--granularity parent|subgroup] [--region europe] [--scope ...] [--extended])',
+    '  admixture                         Run 16-run simplex admixture fit (--target <id|g25> [--scope ...] [--preset ...] [--granularity ...] [--adc 0] [--exclude ...] [--add ...])',
+    '  ghost                             Subtract one component group (--target <id|g25> --subtract <group> [--scope ...] [--preset ...] [--granularity ...] [--adc 0])',
+    '  closest                           Rank closest populations (--target <id|g25> [--period all|modern|ancient] [--scope ...] [--limit 10] [--query ...] [--extended])',
+    '  kriging                           Run Ordinary Kriging heatmap summary (--target <id|g25> [--epoch modern] [--region europe] [--scope ...] [--max-dist 0.1] [--include-grid] [--extended])',
+    '  pies                              Compute geographic ancestry pies ([--epoch modern] [--basis iron_age] [--region europe] [--scope ...] [--granularity parent|subgroup] [--adc 0] [--limit 25])',
+    '  ydna                              Compute single/multi-clade Y-DNA heatmap ([--clades I1-M253,R1b-U106] [--epoch modern] [--granularity macro|subclade] [--region europe] [--scope ...])',
+    '  migration                         Compute temporal migration flow (--from <epoch> --to <epoch> (--group <name> [--basis <epoch>] [--adc 0] | --clades <csv>) [--region europe] [--scope ...])',
     '  gedmatch                          Convert GEDmatch Eurogenes K13/K15/K36 to simulated G25 ((--input <text> | --file <path>) [--kit A123456])',
+    '  estimate-ancestry                 Estimate weighted-average G25 from known ancestry percentages (--input <text> [--label <name>] [--extended])',
     '  genome                            Run 100% local full-genome analysis ((--file <path> | --demo nw_european_m223|balkan_ev13|admixed_eur_eas|admixed_eur_afr))',
     '',
     'Global flags:',
     '  --json                            Emit structured JSON output',
+    '  --scope <worldScope>              Filter or default region/preset to a WorldScopeId (europe|mena|south_asia|east_asia|southeast_asia|sub_saharan_africa|americas|global)',
     '  --extended                        Load optional extended corpus (4,800+ populations) for catalog/closest/kriging/territories',
     '  --help, -h                        Show usage help',
     '  --version, -v                     Show CLI version',
@@ -384,21 +518,25 @@ function buildUsageText() {
 
 async function cmdListEpochs(flags = {}) {
   const extended = Boolean(flags.extended);
+  const scope = validateScope(flags.scope);
   const ext = extended ? await loadExtendedCorpus() : null;
-  const modernPool = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
-  const ancientPool = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
+  const rawModern = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
+  const rawAncient = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
+  const modernPool = scope ? g25.filterModernByScope(rawModern, scope) : rawModern;
+  const ancientPool = scope ? g25.filterAncientByScope(rawAncient, scope) : rawAncient;
   const epochs = g25.MAP_EPOCH_METADATA.map(meta => {
     const count =
       meta.id === 'modern'
         ? modernPool.length
         : ancientPool.filter(c => g25.cohortMatchesEpoch(c, meta.id)).length;
-    const parentGroups = g25.listEpochGroups(meta.id, 'parent', ancientPool, modernPool).length;
-    const subgroupCount = g25.listEpochGroups(meta.id, 'subgroup', ancientPool, modernPool).length;
+    const parentGroups = g25.listEpochGroups(meta.id, 'parent', ancientPool, modernPool, scope ?? undefined).length;
+    const subgroupCount = g25.listEpochGroups(meta.id, 'subgroup', ancientPool, modernPool, scope ?? undefined).length;
     return {
       id: meta.id,
       label: meta.label,
       approxDate: meta.approxDate,
-      defaultPresetId: meta.defaultPresetId,
+      defaultPresetId:
+        meta.id === 'modern' ? null : g25.epochToPresetId(meta.id, scope ?? 'europe'),
       cohortCount: count,
       parentGroupCount: parentGroups,
       subgroupCount,
@@ -406,12 +544,13 @@ async function cmdListEpochs(flags = {}) {
   });
   const data = {
     extended,
+    ...(scope ? { scope } : {}),
     count: epochs.length,
     epochs,
     ...(ext ? { extendedStats: ext.EXTENDED_CORPUS_STATS } : {}),
   };
   const lines = [
-    `Epochs (5${extended ? ', extended corpus' : ''}):`,
+    `Epochs (5${scope ? `, scope=${scope}` : ''}${extended ? ', extended corpus' : ''}):`,
     ...epochs.map(
       e =>
         `  ${e.id.padEnd(14)} ${e.label.padEnd(42)} cohorts=${String(e.cohortCount).padStart(4)}  preset=${e.defaultPresetId ?? 'none'}`,
@@ -423,14 +562,28 @@ async function cmdListEpochs(flags = {}) {
 async function cmdCatalog(flags) {
   const kind = validateEnum(
     flags.kind ?? 'epochs',
-    new Set(['epochs', 'groups', 'modern_populations', 'ancient_cohorts', 'stats']),
+    new Set(['scopes', 'epochs', 'groups', 'modern_populations', 'ancient_cohorts', 'stats']),
     '--kind',
   );
   const extended = Boolean(flags.extended);
+  const scope = validateScope(flags.scope);
   const ext = extended ? await loadExtendedCorpus() : null;
-  const modernPool = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
-  const ancientPool = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
+  const rawModern = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
+  const rawAncient = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
+  const modernPool = scope ? g25.filterModernByScope(rawModern, scope) : rawModern;
+  const ancientPool = scope ? g25.filterAncientByScope(rawAncient, scope) : rawAncient;
 
+  if (kind === 'scopes') {
+    const scopes = g25.WORLD_SCOPES.map(ws => ({
+      ...ws,
+      modernCount: g25.filterModernByScope(rawModern, ws.id).length,
+      ancientCount: g25.filterAncientByScope(rawAncient, ws.id).length,
+    }));
+    return {
+      data: { kind, extended, count: scopes.length, scopes },
+      text: `World scopes (${scopes.length}):\n${scopes.map(s => `  ${s.id.padEnd(20)} ${s.label.padEnd(28)} mod=${String(s.modernCount).padStart(4)} anc=${String(s.ancientCount).padStart(4)} preset=${s.defaultPresetId}`).join('\n')}`,
+    };
+  }
   if (kind === 'epochs') return cmdListEpochs(flags);
   if (kind === 'groups') return cmdListGroups(flags);
   if (kind === 'stats') {
@@ -444,7 +597,7 @@ async function cmdCatalog(flags) {
   if (kind === 'modern_populations') {
     const filtered = query
       ? modernPool.filter(p =>
-          g25.foldSearchText(`${p.id} ${p.display} ${p.country} ${p.macroGroup}`).includes(query),
+          g25.foldSearchText(`${p.id} ${p.display} ${p.country} ${p.macroGroup} ${p.subgroup ?? ''}`).includes(query),
         )
       : modernPool;
     const rows = filtered.slice(0, limit).map(p => ({
@@ -452,14 +605,16 @@ async function cmdCatalog(flags) {
       display: p.display,
       country: p.country,
       macroGroup: p.macroGroup,
+      subgroup: p.subgroup ?? null,
+      worldScope: p.worldScope ?? null,
       lat: p.lat,
       lon: p.lon,
       n: p.n ?? null,
       citationId: p.citationId ?? null,
     }));
     return {
-      data: { kind, extended, total: filtered.length, returned: rows.length, populations: rows },
-      text: `Modern populations (${extended ? 'extended' : 'core'}: showing ${rows.length}/${filtered.length}):\n${rows.map(r => `  ${r.id.padEnd(28)} ${r.display} [${r.country}]`).join('\n')}`,
+      data: { kind, extended, ...(scope ? { scope } : {}), total: filtered.length, returned: rows.length, populations: rows },
+      text: `Modern populations (${extended ? 'extended' : 'core'}: showing ${rows.length}/${filtered.length}):\n${rows.map(r => `  ${r.id.padEnd(28)} ${r.display} [${r.country}, ${r.macroGroup}]`).join('\n')}`,
     };
   }
   // ancient_cohorts
@@ -481,11 +636,12 @@ async function cmdCatalog(flags) {
     parentGroup: c.parentGroup,
     subgroup: c.subgroup,
     epoch: c.epoch ?? null,
+    worldScope: c.worldScope ?? null,
     n: c.n,
     citationId: c.citationId,
   }));
   return {
-    data: { kind, extended, epoch: epochFilter ?? 'all', total: filtered.length, returned: rows.length, cohorts: rows },
+    data: { kind, extended, ...(scope ? { scope } : {}), epoch: epochFilter ?? 'all', total: filtered.length, returned: rows.length, cohorts: rows },
     text: `Ancient cohorts (${extended ? 'extended' : 'core'}: showing ${rows.length}/${filtered.length}):\n${rows.map(r => `  ${r.id.padEnd(32)} ${r.display} [${r.region}, ${r.parentGroup}]`).join('\n')}`,
   };
 }
@@ -493,26 +649,29 @@ async function cmdCatalog(flags) {
 async function cmdListGroups(flags) {
   const epochRaw = flags.epoch ?? 'iron_age';
   const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
+  const scope = validateScope(flags.scope);
   const extended = Boolean(flags.extended);
   const ext = extended ? await loadExtendedCorpus() : null;
   const modernPool = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
   const ancientPool = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
   let groups;
   if (epochRaw === 'all') {
-    groups = g25.listAvailableGroups(granularity, ancientPool);
+    const scopedAncient = scope ? g25.filterAncientByScope(ancientPool, scope) : ancientPool;
+    groups = g25.listAvailableGroups(granularity, scopedAncient);
   } else {
     const epoch = validateEnum(epochRaw, VALID_EPOCHS, '--epoch');
-    groups = g25.listEpochGroups(epoch, granularity, ancientPool, modernPool);
+    groups = g25.listEpochGroups(epoch, granularity, ancientPool, modernPool, scope ?? undefined);
   }
   const data = {
     extended,
+    ...(scope ? { scope } : {}),
     epoch: epochRaw,
     granularity,
     count: groups.length,
     groups,
   };
   const lines = [
-    `Comparison groups (epoch=${epochRaw}, granularity=${granularity}, total=${groups.length}${extended ? ', extended' : ''}):`,
+    `Comparison groups (epoch=${epochRaw}, granularity=${granularity}${scope ? `, scope=${scope}` : ''}, total=${groups.length}${extended ? ', extended' : ''}):`,
     ...groups.map(
       g =>
         `  ${g.group.padEnd(32)} parent=${g.parentGroup.padEnd(24)} cohorts=${String(g.cohortCount).padStart(3)}  n=${g.sampleCount}`,
@@ -523,7 +682,8 @@ async function cmdListGroups(flags) {
 
 function cmdListHaplogroups(flags) {
   const granularity = validateEnum(flags.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, '--granularity');
-  const entries = g25.getHaplogroupKey(granularity).map(e => ({
+  const scope = validateScope(flags.scope) ?? 'europe';
+  const entries = g25.getHaplogroupKey(granularity, scope).map(e => ({
     id: e.id,
     label: e.label,
     macroGroup: e.macroGroup,
@@ -534,15 +694,17 @@ function cmdListHaplogroups(flags) {
     horizon: e.horizon,
     color: e.color,
     ink: e.ink,
+    worldScopes: e.worldScopes,
   }));
   const data = {
     granularity,
+    scope,
     count: entries.length,
     caveat: g25.YDNA_INTERPRETIVE_CAVEAT,
     haplogroups: entries,
   };
   const lines = [
-    `Y-DNA Haplogroups (granularity=${granularity}, total=${entries.length}):`,
+    `Y-DNA Haplogroups (granularity=${granularity}, scope=${scope}, total=${entries.length}):`,
     ...entries.map(
       e =>
         `  ${e.id.padEnd(14)} ${e.color}  ${e.label.padEnd(28)} [${e.synonyms.slice(0, 3).join(', ')}]`,
@@ -587,7 +749,8 @@ function cmdListTraits(flags) {
 
 function cmdAdmixture(flags) {
   const target = resolveTarget(flags.target);
-  const preset = validatePreset(flags.preset);
+  const scope = validateScope(flags.scope);
+  const preset = validatePreset(flags.preset, scope);
   const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
   const adc = parseAdc(flags.adc);
   const excludedGroups = parseCsvList(flags.exclude);
@@ -667,7 +830,8 @@ function cmdGhost(flags) {
   if (!subtractGroup) {
     throw new CliError('Missing required --subtract <group> flag.', 'MISSING_SUBTRACT_GROUP');
   }
-  const preset = validatePreset(flags.preset);
+  const scope = validateScope(flags.scope);
+  const preset = validatePreset(flags.preset, scope);
   const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
   const adc = parseAdc(flags.adc);
   const excludedGroups = parseCsvList(flags.exclude);
@@ -735,15 +899,18 @@ function cmdGhost(flags) {
 
 async function cmdClosest(flags) {
   const extended = Boolean(flags.extended);
+  const scope = validateScope(flags.scope);
   const ext = extended ? await loadExtendedCorpus() : null;
   const target = resolveTarget(flags.target, ext);
   const period = validateEnum(flags.period ?? 'all', VALID_PERIODS, '--period');
   const limit = parsePositiveInt(flags.limit, 10, 1, 500, '--limit');
   const query = typeof flags.query === 'string' ? flags.query.trim() : '';
 
-  const references = ext
-    ? g25.buildDefaultReferenceList(ext.ALL_MODERN_POPULATIONS, ext.ALL_ANCIENT_COHORTS)
-    : g25.buildDefaultReferenceList();
+  const rawModern = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
+  const rawAncient = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
+  const modPool = scope ? g25.filterModernByScope(rawModern, scope) : rawModern;
+  const ancPool = scope ? g25.filterAncientByScope(rawAncient, scope) : rawAncient;
+  const references = g25.buildDefaultReferenceList(modPool, ancPool);
   const matches = g25.computeClosestPopulations(target.coords, references, {
     period,
     query: query || undefined,
@@ -787,10 +954,12 @@ async function cmdClosest(flags) {
 
 async function cmdKriging(flags) {
   const extended = Boolean(flags.extended);
+  const scope = validateScope(flags.scope);
   const ext = extended ? await loadExtendedCorpus() : null;
   const target = resolveTarget(flags.target, ext);
   const epoch = validateEnum(flags.epoch ?? 'modern', VALID_EPOCHS, '--epoch');
-  const region = validateEnum(flags.region ?? 'europe', VALID_REGIONS, '--region');
+  const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
+  const region = validateEnum(flags.region ?? defaultRegion, VALID_REGIONS, '--region');
   const maxDist = parseMaxDist(flags['max-dist']);
   const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
   const excludedGroups = parseCsvList(flags.exclude);
@@ -801,6 +970,7 @@ async function cmdKriging(flags) {
     granularity,
     excludedGroups,
     includePrehistoric,
+    ...(scope ? { worldScope: scope } : {}),
     ...(ext ? { populations: ext.ALL_MODERN_POPULATIONS, cohorts: ext.ALL_ANCIENT_COHORTS } : {}),
   });
 
@@ -860,9 +1030,11 @@ async function cmdKriging(flags) {
 }
 
 function cmdPies(flags) {
+  const scope = validateScope(flags.scope);
   const epoch = validateEnum(flags.epoch ?? flags['map-epoch'] ?? 'modern', VALID_EPOCHS, '--epoch');
   const basis = validateEnum(flags.basis ?? flags['source-basis'] ?? 'iron_age', VALID_EPOCHS, '--basis');
-  const region = validateEnum(flags.region ?? 'europe', VALID_REGIONS, '--region');
+  const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
+  const region = validateEnum(flags.region ?? defaultRegion, VALID_REGIONS, '--region');
   const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
   const limit = parsePositiveInt(flags.limit, 25, 1, 500, '--limit');
   const adcPenalty = parseAdc(flags.adc);
@@ -871,6 +1043,7 @@ function cmdPies(flags) {
 
   const allPoints = g25.computeMapAncestryPies(epoch, basis, region, {
     granularity,
+    worldScope: scope ?? undefined,
     excludedGroups,
     addedGroups,
     adcPenalty,
@@ -917,12 +1090,15 @@ function cmdPies(flags) {
 }
 
 function cmdYdna(flags) {
+  const scope = validateScope(flags.scope);
   const epoch = validateEnum(flags.epoch ?? 'modern', VALID_EPOCHS, '--epoch');
-  const region = validateEnum(flags.region ?? 'europe', VALID_REGIONS, '--region');
+  const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
+  const region = validateEnum(flags.region ?? defaultRegion, VALID_REGIONS, '--region');
   const rawClades = parseCsvList(flags.clades);
   const granularity = inferHaploGranularity(rawClades, flags.granularity);
-  const defaultClades =
-    granularity === 'macro'
+  const defaultClades = scope
+    ? g25.getHaplogroupKey(granularity, scope).slice(0, 4).map(k => k.id)
+    : granularity === 'macro'
       ? ['R1b']
       : ['I1-M253', 'R1b-U106', 'I2a2a-M223', 'R1a-Z284'];
   const cladeIds = validateCladeIds(rawClades.length > 0 ? rawClades : defaultClades, granularity);
@@ -1021,12 +1197,15 @@ function cmdListHistorical() {
 async function cmdTerritories(flags) {
   const computePeopleGroupTerritories = requireEngineExport('computePeopleGroupTerritories');
   const extended = Boolean(flags.extended);
+  const scope = validateScope(flags.scope);
   const ext = extended ? await loadExtendedCorpus() : null;
   const epoch = validateEnum(flags.epoch ?? 'iron_age', VALID_EPOCHS, '--epoch');
   const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
-  const region = validateEnum(flags.region ?? 'europe', VALID_REGIONS, '--region');
+  const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
+  const region = validateEnum(flags.region ?? defaultRegion, VALID_REGIONS, '--region');
   const grid = computePeopleGroupTerritories(epoch, granularity, region, {
     gridSize: { cols: 84, rows: 54 },
+    ...(scope ? { worldScope: scope } : {}),
     ...(ext ? { cohorts: ext.ALL_ANCIENT_COHORTS, populations: ext.ALL_MODERN_POPULATIONS } : {}),
   });
   const data = {
@@ -1064,9 +1243,12 @@ function cmdMigration(flags) {
       'MISSING_EPOCHS',
     );
   }
+  const scope = validateScope(flags.scope);
   const fromEpoch = validateEnum(flags.from, VALID_EPOCHS, '--from');
   const toEpoch = validateEnum(flags.to, VALID_EPOCHS, '--to');
-  const region = validateEnum(flags.region ?? 'europe', VALID_REGIONS, '--region');
+  const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
+  const region = validateEnum(flags.region ?? defaultRegion, VALID_REGIONS, '--region');
+  const effectiveScope = scope ?? (VALID_SCOPES.has(region) ? region : undefined);
   const maxVectors = parsePositiveInt(flags['max-vectors'], 12, 3, 24, '--max-vectors');
   const includeGrid = Boolean(flags['include-grid']);
 
@@ -1087,8 +1269,8 @@ function cmdMigration(flags) {
     if (flags.granularity) {
       granularity = validateEnum(flags.granularity, VALID_GRANULARITIES, '--granularity');
     } else {
-      const parentSet = new Set(g25.listEpochGroups(sourceBasis, 'parent').map(g => g.group));
-      const subSet = new Set(g25.listEpochGroups(sourceBasis, 'subgroup').map(g => g.group));
+      const parentSet = new Set(g25.listEpochGroups(sourceBasis, 'parent', g25.ANCIENT_COHORTS, g25.MODERN_POPULATIONS, effectiveScope).map(g => g.group));
+      const subSet = new Set(g25.listEpochGroups(sourceBasis, 'subgroup', g25.ANCIENT_COHORTS, g25.MODERN_POPULATIONS, effectiveScope).map(g => g.group));
       if (parentSet.has(groupName)) granularity = 'parent';
       else if (subSet.has(groupName)) granularity = 'subgroup';
       else {
@@ -1098,7 +1280,7 @@ function cmdMigration(flags) {
         );
       }
     }
-    const validGroups = new Set(g25.listEpochGroups(sourceBasis, granularity).map(g => g.group));
+    const validGroups = new Set(g25.listEpochGroups(sourceBasis, granularity, g25.ANCIENT_COHORTS, g25.MODERN_POPULATIONS, effectiveScope).map(g => g.group));
     if (!validGroups.has(groupName)) {
       throw new CliError(
         `Group "${groupName}" is not present in basis epoch "${sourceBasis}" at granularity "${granularity}".`,
@@ -1113,7 +1295,10 @@ function cmdMigration(flags) {
     target = { kind: 'ydna', cladeIds: validated, granularity };
   }
 
-  const res = computeMigrationFlow(fromEpoch, toEpoch, target, region, { maxVectors });
+  const res = computeMigrationFlow(fromEpoch, toEpoch, target, region, {
+    maxVectors,
+    ...(effectiveScope ? { worldScope: effectiveScope } : {}),
+  });
   const data = {
     fromEpoch: res.fromEpoch,
     toEpoch: res.toEpoch,
@@ -1221,6 +1406,64 @@ function cmdGedmatch(flags) {
   return { data, text: lines.join('\n') };
 }
 
+async function cmdEstimateAncestry(flags) {
+  const estimateG25FromAncestryText = requireEngineExport('estimateG25FromAncestryText');
+  const rawText = typeof flags.input === 'string' && flags.input.trim()
+    ? flags.input.trim()
+    : typeof flags.text === 'string' && flags.text.trim()
+      ? flags.text.trim()
+      : '';
+  if (!rawText) {
+    throw new CliError(
+      'Provide --input "<ancestry mix>" (for example: --input "25% Irish 75% ashkenazi jewish").',
+      'MISSING_ANCESTRY_INPUT',
+    );
+  }
+  const extended = Boolean(flags.extended);
+  const ext = extended ? await loadExtendedCorpus() : null;
+  const populations = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
+  const label = typeof flags.label === 'string' && flags.label.trim() ? flags.label.trim() : undefined;
+  const res = estimateG25FromAncestryText(rawText, populations, label);
+  if (!res.ok) {
+    throw new CliError(res.warnings.join(' ') || 'Could not estimate G25 coordinates.', 'ESTIMATE_FAILED', {
+      unresolved: res.unresolved.map(u => ({ query: u.rawQuery, suggestions: u.suggestions })),
+    });
+  }
+  const data = {
+    ok: true,
+    extended,
+    label: res.label,
+    rawWeightSum: res.rawWeightSum,
+    matchedWeightSum: res.matchedWeightSum,
+    normalized: res.normalized,
+    g25Line: res.formattedG25Line,
+    coords: res.coords,
+    matches: res.matches.map(m => ({
+      query: m.rawQuery,
+      rawWeight: m.rawWeight,
+      normalizedPct: Number((m.normalizedWeight * 100).toFixed(2)),
+      matched: m.matched,
+      matchTier: m.matchTier,
+      populationId: m.population?.id ?? null,
+      display: m.population?.display ?? null,
+      resolutionNote: m.resolutionNote,
+      error: m.error,
+    })),
+    warnings: res.warnings,
+  };
+  const lines = [
+    `Estimated G25: ${res.label} (sum=${res.matchedWeightSum}%${res.normalized ? ', normalized to 100%' : ''})`,
+    ...data.matches.map(m =>
+      m.matched
+        ? `  ${m.normalizedPct.toFixed(1).padStart(5)}%  ${m.display} [${m.matchTier}]${m.resolutionNote ? ` - ${m.resolutionNote}` : ''}`
+        : `  UNRESOLVED: ${m.query} (${m.error})`,
+    ),
+    '',
+    res.formattedG25Line,
+  ];
+  return { data, text: lines.join('\n') };
+}
+
 function cmdGenome(flags) {
   const analyzeFullGenomeText = requireEngineExport('analyzeFullGenomeText');
   const generateSyntheticDemoGenome = requireEngineExport('generateSyntheticDemoGenome');
@@ -1316,6 +1559,7 @@ export async function runCli(argv = []) {
           'ydna',
           'migration',
           'gedmatch',
+          'estimate-ancestry',
           'genome',
         ],
       };
@@ -1326,6 +1570,8 @@ export async function runCli(argv = []) {
         data,
       };
     }
+
+    validateCommandFlags(command, flags);
 
     let result;
     switch (command) {
@@ -1373,6 +1619,9 @@ export async function runCli(argv = []) {
         break;
       case 'gedmatch':
         result = cmdGedmatch(flags);
+        break;
+      case 'estimate-ancestry':
+        result = await cmdEstimateAncestry(flags);
         break;
       case 'genome':
         result = cmdGenome(flags);

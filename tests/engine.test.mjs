@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -36,13 +36,14 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     );
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.5.0');
-    assert.equal(pkg.version, '1.5.0');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.6.0');
+    assert.equal(pkg.version, '1.6.0');
     assert.equal(pkg.bin['g25-engine'], './bin/g25-cli.mjs');
     assert.equal(pkg.bin['g25-mcp'], './bin/g25-mcp.mjs');
     assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
     assert.equal('EXTENDED_MODERN_POPULATIONS' in g25, false, 'core index.ts must not re-export extended corpus');
     assert.equal('EXTENDED_ANCIENT_COHORTS' in g25, false, 'core index.ts must not re-export extended corpus');
+    assert.ok(pkg.exports['./worldScopes'], 'package.json must export ./worldScopes subpath');
     assert.ok(pkg.exports['./extendedCorpus'], 'package.json must export ./extendedCorpus subpath');
     for (const [subpath, target] of Object.entries(pkg.exports)) {
       const jsFull = path.join(REPO_ROOT, target.import);
@@ -54,21 +55,30 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     }
   });
 
-  it('verifies 298 strictly zero-overlap ancient cohorts across 5 epochs, 63 zero-orphan DOIs, 172 modern anchors (incl. Iceland in Europe bounds), 14 verified Historical Figures, and People Groups territories', () => {
-    assert.equal(g25.ANCIENT_COHORTS.length, 298);
-    assert.equal(g25.MODERN_POPULATIONS.length, 172);
-    assert.equal(g25.G25_MODEL_PRESETS.length, 7);
+  it('verifies 435 strictly zero-overlap ancient cohorts across 5 epochs & 7 world regions, 89 zero-orphan DOIs, 190 modern anchors (incl. Iceland in Europe bounds & core Ashkenazi/Sephardic), 14 verified Historical Figures, and People Groups territories', () => {
+    assert.equal(g25.ANCIENT_COHORTS.length, 435);
+    assert.equal(g25.MODERN_POPULATIONS.length, 190);
+    assert.equal(g25.G25_MODEL_PRESETS.length, 22);
+    assert.equal(g25.WORLD_SCOPES.length, 8);
     assert.equal(g25.MAP_EPOCH_METADATA.length, 5);
 
-    const epochPresetIds = new Set([
+    const euroEpochPresetIds = new Set([
       'copper_bronze_europe',
       'european_iron_age',
       'migration_period_europe',
       'medieval_europe',
     ]);
+    const allEpochs = ['copper_bronze', 'iron_age', 'migration', 'medieval'];
     for (const c of g25.ANCIENT_COHORTS) {
-      const matched = c.models.filter(m => epochPresetIds.has(m));
-      assert.equal(matched.length, 1, `Cohort ${c.id} must belong to exactly 1 chronological epoch preset (got ${JSON.stringify(matched)})`);
+      const matchedEp = allEpochs.filter(ep => g25.cohortMatchesEpoch(c, ep));
+      assert.equal(matchedEp.length, 1, `Cohort ${c.id} must belong to exactly 1 chronological epoch (got ${JSON.stringify(matchedEp)})`);
+      if (c.worldScope === 'europe') {
+        const matched = c.models.filter(m => euroEpochPresetIds.has(m));
+        assert.equal(matched.length, 1, `European cohort ${c.id} must belong to exactly 1 European epoch preset (got ${JSON.stringify(matched)})`);
+      } else {
+        const matchedEuro = c.models.filter(m => euroEpochPresetIds.has(m));
+        assert.equal(matchedEuro.length, 0, `Non-European cohort ${c.id} must never pollute European epoch presets`);
+      }
     }
 
     const germanic = g25.ANCIENT_COHORTS.filter(c => c.parentGroup === 'Germanic');
@@ -136,7 +146,7 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     }
 
     const definedCitations = Object.keys(g25.G25_CITATIONS);
-    assert.equal(definedCitations.length, 78);
+    assert.equal(definedCitations.length, 89);
     assert.deepEqual([...usedCitations].sort(), [...definedCitations].sort(), 'zero orphan G25_CITATIONS');
 
     // People Groups territorial horizons across all 5 epochs in parent & subgroup modes + non-erasure & WCAG AA >= 4.5:1
@@ -223,9 +233,9 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     const lowerSaxony = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_de_ni');
     assert.ok(lowerSaxony && (lowerSaxony.ySubcladeShares['I2a2a-M223'] ?? 0) >= 0.1);
     const maya = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_maya');
-    assert.ok(maya && (maya.ySubcladeShares['Q'] ?? 0) >= 0.8);
+    assert.ok(maya && (maya.ySubcladeShares['Q-M3'] ?? 0) >= 0.8);
     const han = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_han');
-    assert.ok(han && (han.ySubcladeShares['Other'] ?? 0) >= 0.8);
+    assert.ok(han && (han.ySubcladeShares['O2-M122'] ?? 0) >= 0.5);
   });
 });
 
@@ -634,12 +644,21 @@ describe('25D Jacobi PCA, Ordinary Kriging, Natural Earth land mask, and latency
     assert.ok(Math.abs(iaMix.normalizedWeights.reduce((a, b) => a + b.weight, 0) - 1) < 1e-9);
     const modMix = g25.buildCompositeGroupVector(
       [
-        { group: 'Nordic', weight: 50 },
-        { group: 'Southern Europe', weight: 50 },
+        { group: 'Germanic', weight: 50 },
+        { group: 'Romance', weight: 50 },
       ],
       'modern',
     );
     assert.ok(modMix && modMix.coords.length === 25);
+    const modSubMix = g25.buildCompositeGroupVector(
+      [
+        { group: 'North Germanic (Scandinavian)', weight: 60 },
+        { group: 'Italo-Romance & Sardinian', weight: 40 },
+      ],
+      'modern',
+      'subgroup',
+    );
+    assert.ok(modSubMix && modSubMix.coords.length === 25);
     assert.equal(g25.buildCompositeGroupVector([], 'iron_age'), null);
 
     // Ancestry pie breakdowns across both Modern and Iron Age map epochs
@@ -1055,13 +1074,14 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     assert.ok(emptyRes.painting.genomeWideShares.every(s => Number.isFinite(s.share)));
   });
 
-  it('verifies all 17 CLI commands (runCli) and all 11 STDIO MCP tools (handleMcpMessage)', async () => {
+  it('verifies all 18 CLI commands (runCli) and all 12 STDIO MCP tools (handleMcpMessage)', async () => {
     const helpJson = await runCli(['help', '--json']);
     assert.equal(helpJson.exitCode, 0);
-    assert.equal(helpJson.data.commands.length, 17);
+    assert.equal(helpJson.data.commands.length, 18);
     assert.ok(helpJson.data.commands.includes('catalog'));
     assert.ok(helpJson.data.commands.includes('list-historical'));
     assert.ok(helpJson.data.commands.includes('territories'));
+    assert.ok(helpJson.data.commands.includes('estimate-ancestry'));
 
     const cliCases = [
       ['help'],
@@ -1100,6 +1120,8 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       ['migration', '--from', 'copper_bronze', '--to', 'modern', '--clades', 'I1-M253,R1b-U106', '--granularity', 'subclade'],
       ['gedmatch', '--input', 'A123,45,25,12,8,5,1,1,1,1,1,0,0,0', '--kit', 'A123', '--json'],
       ['gedmatch', '--input', 'A123,45,25,12,8,5,1,1,1,1,1,0,0,0'],
+      ['estimate-ancestry', '--input', '25% southwest german 75% western Czech', '--json'],
+      ['estimate-ancestry', '--input', '15% Rheinland-Pfalz 35% westvlaams', '--extended'],
       ['genome', '--demo', 'nw_european_m223', '--json'],
       ['genome', '--demo', 'balkan_ev13'],
     ];
@@ -1134,18 +1156,19 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     const badCli = await runCli(['unknown-subcommand', '--json']);
     assert.equal(badCli.exitCode, 1);
 
-    // MCP JSON-RPC 2.0 protocol + all 11 tools
+    // MCP JSON-RPC 2.0 protocol + all 12 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'g25-ancestry-engine');
-    assert.equal(initResp.result.serverInfo.version, '1.5.0');
+    assert.equal(initResp.result.serverInfo.version, '1.6.0');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
     const listResp = await handleMcpMessage({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
-    assert.equal(listResp.result.tools.length, 11);
+    assert.equal(listResp.result.tools.length, 12);
 
     const mcpToolCalls = [
       { name: 'g25_catalog', arguments: { kind: 'epochs' } },
+      { name: 'g25_estimate_ancestry', arguments: { text: '25% Irish 75% ashkenazi jewish', extended: true } },
       { name: 'g25_catalog', arguments: { kind: 'groups', epoch: 'iron_age', granularity: 'subgroup' } },
       { name: 'g25_catalog', arguments: { kind: 'haplogroups', granularity: 'subclade' } },
       { name: 'g25_catalog', arguments: { kind: 'traits', category: 'pharmacogenomics' } },
@@ -1329,7 +1352,7 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
       /low_res|contaminated|questionable|uncertain|idiosyncratic|(?:^|[_\(\s])o\d*(?:$|[_\)\s])|outlier|mixed_profile|relative|simulated|unknown|unprovenanced|(?:^|_)dup(?:$|_)|(?:^|_)(?:brother|sister|son|daughter|mother|father|child)(?:$|_)/i;
     const spanLeakRe = /(?:^|_)LBIA(?:$|_)|Early-Late_Medieval/i;
 
-    // Deduplicated unique DOI total across all 4 citation tables must equal 116
+    // Deduplicated unique DOI total across all 4 citation tables must equal 129
     const allUniqueDois = new Set(
       [
         ...Object.values(g25.G25_CITATIONS),
@@ -1338,7 +1361,7 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
         ...Object.values(g25.HISTORICAL_FIGURE_CITATIONS),
       ].map(c => c.doi.toLowerCase()),
     );
-    assert.equal(allUniqueDois.size, 116, `expected 116 deduplicated unique DOIs across 4 tables, got ${allUniqueDois.size}`);
+    assert.equal(allUniqueDois.size, 129, `expected 129 deduplicated unique DOIs across 4 tables, got ${allUniqueDois.size}`);
 
     const seenIds = new Set();
     const seenRawKeys = new Set();
@@ -1375,14 +1398,14 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
       assert.equal(matchedEpochs.length, 1, `cohort ${c.id} matched ${matchedEpochs.length} epochs: ${JSON.stringify(matchedEpochs)}`);
     }
 
-    // Build core parentGroup centroids per epoch for strict preset taxonomy purity check
+    // Build core parentGroup centroids per (preset, parentGroup) for strict preset taxonomy purity check
     const coreCentroidBuckets = new Map();
     for (const c of g25.ANCIENT_COHORTS) {
-      const ep = epochs.find(e => g25.cohortMatchesEpoch(c, e));
-      if (!ep) continue;
-      const k = `${ep}|${c.parentGroup}`;
-      if (!coreCentroidBuckets.has(k)) coreCentroidBuckets.set(k, []);
-      coreCentroidBuckets.get(k).push(c.coords);
+      for (const pid of c.models) {
+        const k = `${pid}|${c.parentGroup}`;
+        if (!coreCentroidBuckets.has(k)) coreCentroidBuckets.set(k, []);
+        coreCentroidBuckets.get(k).push(c.coords);
+      }
     }
     const coreCentroids = new Map();
     for (const [k, vecs] of coreCentroidBuckets.entries()) {
@@ -1393,24 +1416,31 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
       assert.equal(qualityTagRe.test(c.rawKey), false, `quality tag leak in extended ancient: ${c.rawKey}`);
       assert.equal(spanLeakRe.test(c.rawKey), false, `cross-epoch span leak in extended ancient: ${c.rawKey}`);
       assert.ok(c.epoch && epochs.includes(c.epoch), `extended ancient cohort ${c.id} must carry explicit epoch`);
+      assert.ok(c.worldScope && g25.WORLD_SCOPE_BY_ID[c.worldScope], `extended ancient cohort ${c.id} must carry valid worldScope`);
       extEpochCounts[c.epoch] += 1;
       for (const m of c.models) {
-        assert.equal(m, epochPresetMap[c.epoch], `extended cohort ${c.id} preset ${m} disagrees with epoch ${c.epoch}`);
+        const expectedPreset = g25.epochToPresetIdForScope(c.epoch, c.worldScope);
+        assert.equal(m, expectedPreset, `extended cohort ${c.id} preset ${m} disagrees with scope ${c.worldScope}/${c.epoch} (expected ${expectedPreset})`);
         const pm = presetLookup.get(m);
         assert.ok(pm && pm.parents.has(c.parentGroup) && pm.subs.has(c.subgroup), `extended cohort ${c.id} taxonomy mismatch ${c.parentGroup}/${c.subgroup}`);
       }
       if (c.models.length > 0) {
-        const assignedC = coreCentroids.get(`${c.epoch}|${c.parentGroup}`);
+        const pid = c.models[0];
+        const isEuro = c.worldScope === 'europe';
+        const assignedC = coreCentroids.get(`${pid}|${c.parentGroup}`);
+        const distThresh = isEuro ? 0.085 : 0.1;
+        const margin = isEuro ? 0.04 : 0.045;
         if (assignedC) {
           const assignedD = g25.euclideanDistance(c.coords, assignedC);
-          if (assignedD > 0.085) {
+          if (assignedD > distThresh) {
+            const prefix = `${pid}|`;
             for (const [k, otherC] of coreCentroids.entries()) {
-              if (!k.startsWith(`${c.epoch}|`)) continue;
-              const otherParent = k.slice(c.epoch.length + 1);
+              if (!k.startsWith(prefix)) continue;
+              const otherParent = k.slice(prefix.length);
               if (otherParent === c.parentGroup) continue;
               const otherD = g25.euclideanDistance(c.coords, otherC);
               assert.ok(
-                !(otherD < assignedD - 0.04),
+                !(otherD < assignedD - margin),
                 `preset taxonomy purity violation on ${c.id} (${c.parentGroup} d=${assignedD.toFixed(4)} vs ${otherParent} d=${otherD.toFixed(4)})`,
               );
             }
@@ -1422,8 +1452,9 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
     // Regression assertions for exact geocodes (no substring or parenthetical override bugs)
     const kievan = extAnc.find(c => c.rawKey.includes("Kievan_Rus'_Chernigov"));
     assert.ok(kievan && kievan.lat >= 47 && kievan.lat <= 52 && kievan.lon >= 24 && kievan.lon <= 38, 'Kievan Rus must geocode to Ukraine, not Van');
-    const ashkPol = extMod.find(m => m.rawKey === 'Ashkenazi_Jew_Poland_(n=35)');
-    assert.ok(ashkPol && ashkPol.lat >= 50 && ashkPol.lat <= 54 && ashkPol.lon >= 16 && ashkPol.lon <= 23, 'Ashkenazi_Jew_Poland must geocode to Poland, not Oland');
+    const ashkPol = allMod.find(m => m.rawKey === 'Ashkenazi_Jew_Poland_(n=35)');
+    assert.ok(ashkPol && ashkPol.id === 'mod_ashkenazi_poland' && ashkPol.lat >= 50 && ashkPol.lat <= 54 && ashkPol.lon >= 16 && ashkPol.lon <= 23, 'Ashkenazi_Jew_Poland must sit in core and geocode to Poland, not Oland');
+    assert.equal(extMod.some(m => m.rawKey === 'Ashkenazi_Jew_Poland_(n=35)' || m.rawKey === 'Sephardic_Jew_Turkey_(n=20)'), false, 'Promoted core Jewish anchors must be deduplicated out of extended modern corpus');
     const southSud = extMod.find(m => m.rawKey === 'South_Sudanese_(n=10)');
     assert.ok(southSud && southSud.country === 'South Sudan' && Math.abs(southSud.lat - 6.87) < 0.3 && Math.abs(southSud.lon - 31.31) < 0.3, 'South_Sudanese must geocode to South Sudan');
     const bashkirArkh = extMod.find(m => m.rawKey === 'Bashkir_Arkhangelsk_(n=7)');
@@ -1578,8 +1609,8 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
     assert.equal(pcaRes.model.components.length, 4);
 
     // Core exports must remain completely unmutated
-    assert.equal(g25.MODERN_POPULATIONS.length, 172);
-    assert.equal(g25.ANCIENT_COHORTS.length, 298);
+    assert.equal(g25.MODERN_POPULATIONS.length, 190);
+    assert.equal(g25.ANCIENT_COHORTS.length, 435);
   });
 
   it('smoke-checks CLI --extended flags and MCP extended: true lazy-loading', async () => {
@@ -1634,5 +1665,442 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
       const badResp = await handleMcpMessage({ jsonrpc: '2.0', id: rid++, method: 'tools/call', params: badCall });
       assert.equal(badResp.result.isError, true, `MCP ${badCall.name} must reject non-boolean extended`);
     }
+  });
+});
+
+describe('v1.6.0 Strict Closed-Union Taxonomy, 7 World Regions, 22 Presets, Global Y-DNA, Scope-Aware APIs & CLI/MCP --scope', () => {
+  it('enforces zero duplicate/vague modern macro-groups across all 2,436 core + extended modern populations', () => {
+    const validParents = new Set(g25.MODERN_PARENT_GROUP_ORDER);
+    const validSubgroups = new Set(g25.MODERN_SUBGROUP_ORDER);
+    const bannedLegacy = new Set([
+      'British & Irish',
+      'British & Irish Isles',
+      'Balkan & SE Europe',
+      'Balkan & Aegean',
+      'Germanic & NW Europe',
+      'Northwestern Europe',
+      'Alpine & Central',
+      'Central Europe',
+      'Central & Eastern Europe',
+      'Southern Europe',
+      'Eastern Europe',
+      'Western Europe',
+      'Nordic',
+      'Baltic & Finnic',
+      'Iberia',
+      'Italy',
+      'Near East & Caucasus',
+      'Anatolia & Caucasus',
+      'Levant & Arabia',
+      'North Africa',
+      'Central Asia & Siberia',
+      'South Asia',
+      'East Asia',
+      'Southeast Asia',
+      'Sub-Saharan Africa',
+      'Americas & Oceania',
+      'Eurasia & World',
+    ]);
+
+    const seenParents = new Set();
+    const seenSubgroups = new Set();
+    for (const m of extCorpus.ALL_MODERN_POPULATIONS) {
+      assert.equal(bannedLegacy.has(m.macroGroup), false, `banned legacy macroGroup "${m.macroGroup}" on ${m.id}`);
+      assert.ok(validParents.has(m.macroGroup), `macroGroup "${m.macroGroup}" not in closed union (${m.id})`);
+      assert.ok(m.subgroup && validSubgroups.has(m.subgroup), `subgroup "${m.subgroup}" not in closed union (${m.id})`);
+      assert.equal(
+        g25.MODERN_SUBGROUP_TO_PARENT[m.subgroup],
+        m.macroGroup,
+        `subgroup "${m.subgroup}" parent mismatch on ${m.id}`,
+      );
+      assert.equal(
+        m.worldScope,
+        g25.MODERN_PARENT_TO_SCOPE[m.macroGroup],
+        `worldScope "${m.worldScope}" mismatch on ${m.id}`,
+      );
+      seenParents.add(m.macroGroup);
+      seenSubgroups.add(m.subgroup);
+    }
+
+    assert.equal(seenParents.size, 31, 'all 31 ModernParentGroup values must be populated');
+    assert.equal(seenSubgroups.size, 54, 'all 54 ModernSubgroup values must be populated');
+
+    // Verify compact ./extendedCorpus bundle ceiling <= 1,850 KB
+    const srcKb = statSync(path.join(REPO_ROOT, 'src', 'extendedCorpus.ts')).size / 1024;
+    const distKb = statSync(path.join(REPO_ROOT, 'dist', 'extendedCorpus.js')).size / 1024;
+    assert.ok(srcKb <= 1850, `src/extendedCorpus.ts is ${srcKb.toFixed(1)} KB (ceiling 1850 KB)`);
+    assert.ok(distKb <= 1850, `dist/extendedCorpus.js is ${distKb.toFixed(1)} KB (ceiling 1850 KB)`);
+  });
+
+  it('validates all 8 WORLD_SCOPES and runs fitAdmixture cleanly on all 22 G25_MODEL_PRESETS (core + extended)', () => {
+    assert.equal(g25.WORLD_SCOPES.length, 8);
+    assert.equal(g25.G25_MODEL_PRESETS.length, 22);
+    assert.equal(g25.getWorldScope('__proto__').id, 'europe');
+
+    const coreModById = new Map(g25.MODERN_POPULATIONS.map(m => [m.id, m]));
+    for (const ws of g25.WORLD_SCOPES) {
+      assert.ok(g25.MAP_REGION_BOUNDS[ws.defaultRegion], `missing MAP_REGION_BOUNDS for ${ws.defaultRegion}`);
+      const coreMod = g25.filterModernByScope(g25.MODERN_POPULATIONS, ws.id);
+      const extMod = g25.filterModernByScope(extCorpus.ALL_MODERN_POPULATIONS, ws.id);
+      const coreAnc = g25.filterAncientByScope(g25.ANCIENT_COHORTS, ws.id);
+      const extAnc = g25.filterAncientByScope(extCorpus.ALL_ANCIENT_COHORTS, ws.id);
+      assert.ok(coreMod.length >= 5, `scope ${ws.id} needs >= 5 core modern pops, got ${coreMod.length}`);
+      assert.ok(extMod.length >= coreMod.length);
+      assert.ok(coreAnc.length >= 12, `scope ${ws.id} needs >= 12 core ancient cohorts, got ${coreAnc.length}`);
+      assert.ok(extAnc.length >= coreAnc.length);
+      for (const tid of ws.defaultTargetIds) {
+        assert.ok(coreModById.has(tid), `scope ${ws.id} defaultTargetId "${tid}" missing from core MODERN_POPULATIONS`);
+      }
+    }
+
+    const presetTargetByScope = {
+      european_iron_age: 'mod_de_ni',
+      germanic_celtic_contact: 'mod_de_ni',
+      prehistoric_trb_cw_bb: 'mod_de_sh',
+      balkan_mediterranean_ia: 'mod_gr_pel',
+      copper_bronze_europe: 'mod_de_ni',
+      migration_period_europe: 'mod_english',
+      medieval_europe: 'mod_danish',
+      mena_copper_bronze: 'mod_lebanese',
+      mena_iron_age: 'mod_persian',
+      mena_migration: 'mod_turkish',
+      mena_medieval: 'mod_moroccan',
+      south_asia_bronze: 'mod_punjabi',
+      south_asia_iron_age: 'mod_gujarati',
+      south_asia_medieval: 'mod_tamil',
+      east_asia_bronze: 'mod_han',
+      east_asia_iron_age: 'mod_japanese',
+      east_asia_migration: 'mod_korean',
+      east_asia_medieval: 'mod_mongol',
+      southeast_asia_ancient: 'mod_vietnamese',
+      sub_saharan_africa_ancient: 'mod_luhya',
+      americas_ancient: 'mod_quechua',
+      global_macro_ancient: 'mod_han',
+    };
+
+    for (const preset of g25.G25_MODEL_PRESETS) {
+      const target = coreModById.get(presetTargetByScope[preset.id]);
+      assert.ok(target, `missing test target for preset ${preset.id}`);
+      for (const gran of ['parent', 'subgroup']) {
+        const coreSrc = g25.buildPresetSources(preset.id, gran);
+        assert.ok(coreSrc.sources.length >= 5, `preset ${preset.id} needs >= 5 core sources, got ${coreSrc.sources.length}`);
+        const fit = g25.fitAdmixture(coreSrc.sources, target.coords, target.display, 0, coreSrc.groupOrder);
+        assert.ok(Number.isFinite(fit.distance) && fit.distance >= 0);
+        const sum = fit.shares.reduce((acc, s) => acc + s.share, 0);
+        assert.ok(Math.abs(sum - 1) < 1e-9, `preset ${preset.id} (${gran}) shares sum ${sum}`);
+      }
+      const extSrc = g25.buildPresetSources(preset.id, 'parent', extCorpus.ALL_ANCIENT_COHORTS);
+      assert.ok(extSrc.sources.length >= 6, `preset ${preset.id} combined sources < 6`);
+    }
+  });
+
+  it('supports parent/subgroup granularity for Modern basis and native regional PCA via buildPcaPoints({ worldScope })', () => {
+    const euParents = g25.listModernGroups('parent', g25.MODERN_POPULATIONS, 'europe');
+    const euSubs = g25.listModernGroups('subgroup', g25.MODERN_POPULATIONS, 'europe');
+    assert.equal(euParents.length, 7);
+    assert.equal(euSubs.length, 17);
+    assert.ok(euSubs.some(g => g.group === 'North Germanic (Scandinavian)' && g.parentGroup === 'Germanic'));
+    assert.ok(euSubs.some(g => g.group === 'East-Contact Germanic (Elbe-Oder)' && g.parentGroup === 'Germanic'));
+
+    // Modern subgroup ancestry pies & People Groups territories use closed-union ModernSubgroup (never country names)
+    const modSubPies = g25.computeMapAncestryPies('modern', 'modern', 'europe', {
+      granularity: 'subgroup',
+      worldScope: 'europe',
+    });
+    assert.ok(modSubPies.length >= 100);
+    const validSubs = new Set(g25.MODERN_SUBGROUP_ORDER);
+    for (const pt of modSubPies.slice(0, 15)) {
+      assert.ok(validSubs.has(pt.groupLabel), `modern subgroup pie label "${pt.groupLabel}" not in closed union`);
+      for (const sl of pt.slices) {
+        assert.ok(validSubs.has(sl.key), `modern subgroup pie slice "${sl.key}" not in closed union`);
+      }
+    }
+
+    const modSubTerr = g25.computePeopleGroupTerritories('modern', 'subgroup', 'europe', {
+      gridSize: { cols: 64, rows: 42 },
+      worldScope: 'europe',
+    });
+    assert.ok(modSubTerr.groups.length >= 14);
+    assert.ok(modSubTerr.groups.every(g => validSubs.has(g.key)), 'modern subgroup territories must use closed-union ModernSubgroup');
+
+    // Regional PCA scoping
+    for (const scope of ['europe', 'mena', 'south_asia', 'east_asia', 'southeast_asia', 'sub_saharan_africa', 'americas']) {
+      const pca = g25.buildPcaPoints({ worldScope: scope, granularity: 'subgroup' });
+      assert.equal(pca.model.components.length, 4);
+      assert.ok(pca.points.length >= 17, `regional PCA for ${scope} too small (${pca.points.length})`);
+      assert.ok(pca.points.every(pt => pt.projected.every(Number.isFinite)));
+    }
+  });
+
+  it('exposes global regional Y-DNA clades with Europe default 11/25 preserved, verified DOIs, aliases, and regional Kriging', () => {
+    assert.equal(g25.getHaplogroupKey('macro').length, 11);
+    assert.equal(g25.getHaplogroupKey('subclade').length, 25);
+    assert.equal(g25.getHaplogroupKey('macro', 'global').length, 22);
+    assert.equal(g25.getHaplogroupKey('subclade', 'global').length, 39);
+
+    assert.ok(g25.getHaplogroupKey('subclade', 'east_asia').some(k => k.id === 'O2-M122'));
+    assert.ok(g25.getHaplogroupKey('subclade', 'east_asia').some(k => k.id === 'D1a-M174'));
+    assert.ok(g25.getHaplogroupKey('subclade', 'east_asia').some(k => k.id === 'C2-M217'));
+    assert.ok(g25.getHaplogroupKey('subclade', 'southeast_asia').some(k => k.id === 'O1a-M119'));
+    assert.ok(g25.getHaplogroupKey('subclade', 'southeast_asia').some(k => k.id === 'O1b-M268'));
+    assert.ok(g25.getHaplogroupKey('subclade', 'south_asia').some(k => k.id === 'H-M69'));
+    assert.ok(g25.getHaplogroupKey('subclade', 'south_asia').some(k => k.id === 'L-M20'));
+    assert.ok(g25.getHaplogroupKey('subclade', 'south_asia').some(k => k.id === 'R2-M479'));
+    assert.ok(g25.getHaplogroupKey('subclade', 'sub_saharan_africa').some(k => k.id === 'E-M2'));
+    assert.ok(g25.getHaplogroupKey('subclade', 'sub_saharan_africa').some(k => k.id === 'A-M13'));
+    assert.ok(g25.getHaplogroupKey('subclade', 'sub_saharan_africa').some(k => k.id === 'B-M60'));
+    assert.ok(g25.getHaplogroupKey('subclade', 'americas').some(k => k.id === 'Q-M3'));
+    assert.equal(g25.getHaplogroupEntry('J1-M267')?.id, 'J1');
+    assert.equal(g25.getHaplogroupEntry('T-M184')?.id, 'T');
+    assert.equal(g25.resolveHaplogroupCitation('karmin2015')?.doi, '10.1101/gr.186684.114');
+    assert.equal(g25.resolveHaplogroupCitation('poznik2016')?.doi, '10.1038/ng.3559');
+
+    const easY = g25.computeMultiHaplogroupKriging(['O2-M122', 'D1a-M174'], 'modern', 'subclade', 'east_asia', {
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.equal(easY.region, 'east_asia');
+    assert.ok(easY.maxFreq >= 0.5);
+
+    const ssaY = g25.computeMultiHaplogroupKriging(['E-M2'], 'modern', 'subclade', 'sub_saharan_africa', {
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.equal(ssaY.region, 'sub_saharan_africa');
+    assert.ok(ssaY.maxFreq >= 0.7);
+  });
+
+  it('verifies CLI --scope and MCP scope across regional presets, catalogs, Y-DNA, and Kriging', async () => {
+    const cliScopeCases = [
+      ['catalog', '--kind', 'scopes', '--json'],
+      ['list-groups', '--epoch', 'modern', '--granularity', 'subgroup', '--scope', 'europe', '--json'],
+      ['list-groups', '--epoch', 'iron_age', '--scope', 'east_asia', '--json'],
+      ['list-haplogroups', '--granularity', 'subclade', '--scope', 'south_asia', '--json'],
+      ['admixture', '--target', 'mod_han', '--scope', 'east_asia', '--json'],
+      ['admixture', '--target', 'mod_punjabi', '--scope', 'south_asia', '--json'],
+      ['kriging', '--target', 'mod_lebanese', '--scope', 'mena', '--json'],
+      ['ydna', '--clades', 'O2-M122,D1a-M174', '--scope', 'east_asia', '--json'],
+      ['territories', '--epoch', 'modern', '--granularity', 'subgroup', '--scope', 'europe', '--json'],
+      ['pies', '--epoch', 'modern', '--basis', 'iron_age', '--scope', 'mena', '--limit', '10', '--json'],
+    ];
+    for (const argv of cliScopeCases) {
+      const res = await runCli(argv);
+      assert.equal(res.exitCode, 0, `CLI --scope failed for ${argv.join(' ')}: ${res.stderr}`);
+    }
+
+    const mcpScopeCalls = [
+      { name: 'g25_catalog', arguments: { kind: 'scopes' } },
+      { name: 'g25_catalog', arguments: { kind: 'groups', epoch: 'modern', granularity: 'subgroup', scope: 'europe' } },
+      { name: 'g25_catalog', arguments: { kind: 'haplogroups', granularity: 'subclade', scope: 'east_asia' } },
+      { name: 'g25_admixture', arguments: { target: 'mod_quechua', scope: 'americas' } },
+      { name: 'g25_kriging_summary', arguments: { target: 'mod_vietnamese', scope: 'southeast_asia' } },
+      { name: 'g25_ydna_heatmap', arguments: { cladeIds: ['H-M69', 'L-M20'], scope: 'south_asia' } },
+      { name: 'g25_territories', arguments: { epoch: 'modern', granularity: 'subgroup', scope: 'europe' } },
+    ];
+    let rid = 700;
+    for (const tc of mcpScopeCalls) {
+      const resp = await handleMcpMessage({ jsonrpc: '2.0', id: rid++, method: 'tools/call', params: tc });
+      assert.equal(resp.result.isError, false, `MCP scope ${tc.name} failed: ${resp.result.content[0].text}`);
+    }
+  });
+
+  it('enforces v1.6 review-engine regressions (strict CLI/MCP validation, Kriging subgroup exclusions, haplogroup alias normalization, migration effectiveScope, corpus/geo purity, 1x1 grid guards, and scope defaults)', async () => {
+    // Finding #5: CLI strict boolean parsing & per-command unknown flag rejection
+    const badBool = await runCli(['list-epochs', '--extended=bogus', '--json']);
+    assert.equal(badBool.exitCode, 1);
+    assert.equal(badBool.data.code, 'INVALID_BOOLEAN');
+
+    const okBoolFalse = await runCli(['list-epochs', '--extended=false', '--json']);
+    assert.equal(okBoolFalse.exitCode, 0);
+    assert.equal(okBoolFalse.data.extended, false);
+
+    const okBoolOne = await runCli(['list-epochs', '--extended=1', '--json']);
+    assert.equal(okBoolOne.exitCode, 0);
+    assert.equal(okBoolOne.data.extended, true);
+
+    const badUnknownFlag = await runCli(['list-epochs', '--scpoe', 'europe', '--json']);
+    assert.equal(badUnknownFlag.exitCode, 1);
+    assert.equal(badUnknownFlag.data.code, 'UNKNOWN_FLAG');
+
+    const wrongCmdFlag = await runCli(['list-epochs', '--subtract', 'Slavic', '--json']);
+    assert.equal(wrongCmdFlag.exitCode, 1);
+    assert.equal(wrongCmdFlag.data.code, 'UNKNOWN_FLAG');
+
+    // Finding #5: MCP additionalProperties: false enforcement & optional string validation
+    const mcpExtraProp = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 901,
+      method: 'tools/call',
+      params: { name: 'g25_catalog', arguments: { kind: 'epochs', scpoe: 'europe' } },
+    });
+    assert.equal(mcpExtraProp.result.isError, true);
+    assert.match(JSON.parse(mcpExtraProp.result.content[0].text).error, /Unknown argument "scpoe"/);
+
+    for (const [idx, params] of [
+      { name: 'g25_estimate_ancestry', arguments: { text: '50% Irish 50% Polish', label: 12345 } },
+      { name: 'g25_closest', arguments: { target: 'mod_irish', query: 12345 } },
+      { name: 'g25_catalog', arguments: { kind: 'modern_populations', query: 12345 } },
+      {
+        name: 'g25_gedmatch_convert',
+        arguments: {
+          text: 'K13,44.12,25.43,12.10,6.55,6.20,1.10,1.20,0.80,0.90,0.60,0.40,0.30,0.30',
+          kitNumber: 12345,
+        },
+      },
+    ].entries()) {
+      const badStr = await handleMcpMessage({ jsonrpc: '2.0', id: 910 + idx, method: 'tools/call', params });
+      assert.equal(badStr.result.isError, true, `MCP ${params.name} must reject non-string optional field`);
+      assert.match(badStr.result.content[0].text, /expected a string/i);
+    }
+
+    // Finding #6: computeEpochKrigingHeatmap modern subgroup exclusion & anchor.group granularity
+    const target = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_de_ni').coords;
+    const validSubs = new Set(g25.MODERN_SUBGROUP_ORDER);
+    const subGrid = g25.computeEpochKrigingHeatmap(target, 'modern', 'europe', 0.1, {
+      granularity: 'subgroup',
+      excludedGroups: ['Northwest Germanic (North Sea)'],
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.ok(subGrid.anchors.length > 50);
+    assert.ok(
+      subGrid.anchors.every(a => a.group !== 'Northwest Germanic (North Sea)' && validSubs.has(a.group)),
+      'Modern subgroup Kriging must exclude matching subgroups and label anchor.group by ModernSubgroup',
+    );
+
+    // Finding #7: Haplogroup alias normalization in subclade mode & migration flow
+    const aliasPop = {
+      ...g25.MODERN_POPULATIONS[0],
+      id: 'test_alias_j1',
+      display: 'Alias Test Pop',
+      lat: 33.9,
+      lon: 35.8,
+      ySubcladeShares: { 'J1-M267': 0.35, 'J1': 0.25, 'T-M184': 0.4 },
+    };
+    const subPts = g25.computeHaplogroupMapPoints('modern', 'subclade', 'mena', { populations: [aliasPop] });
+    assert.equal(subPts.length, 1);
+    const j1Slice = subPts[0].slices.find(s => s.key === 'J1');
+    const tSlice = subPts[0].slices.find(s => s.key === 'T');
+    assert.ok(j1Slice && Math.abs(j1Slice.share - 0.6) < 1e-9, 'J1-M267 and J1 shares must normalize and sum to 0.6');
+    assert.ok(tSlice && Math.abs(tSlice.share - 0.4) < 1e-9, 'T-M184 must normalize to canonical T');
+
+    const migAlias = g25.computeMigrationFlow(
+      'iron_age',
+      'modern',
+      { kind: 'ydna', cladeIds: ['J1-M267'], granularity: 'subclade' },
+      'mena',
+      { gridSize: { cols: 24, rows: 16 }, maxVectors: 6 },
+    );
+    const migCanon = g25.computeMigrationFlow(
+      'iron_age',
+      'modern',
+      { kind: 'ydna', cladeIds: ['J1'], granularity: 'subclade' },
+      'mena',
+      { gridSize: { cols: 24, rows: 16 }, maxVectors: 6 },
+    );
+    assert.equal(migAlias.sourceCores.length, migCanon.sourceCores.length);
+    assert.ok(migAlias.sourceCores.length >= 1 && migAlias.sourceCores[0].share > 0.2);
+
+    // Finding #8: CLI and MCP migration infer effectiveScope from regional --region without requiring --scope
+    const cliMigMena = await runCli([
+      'migration',
+      '--from', 'iron_age',
+      '--to', 'modern',
+      '--group', 'Levantine IA',
+      '--region', 'mena',
+      '--json',
+    ]);
+    assert.equal(cliMigMena.exitCode, 0, `CLI migration --region mena failed: ${cliMigMena.stderr}`);
+    assert.equal(cliMigMena.data.region, 'mena');
+
+    const mcpMigMena = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 920,
+      method: 'tools/call',
+      params: {
+        name: 'g25_migration_flow',
+        arguments: {
+          fromEpoch: 'iron_age',
+          toEpoch: 'modern',
+          kind: 'ancestry',
+          group: 'Levantine IA',
+          region: 'mena',
+        },
+      },
+    });
+    assert.equal(mcpMigMena.result.isError, false, `MCP migration region=mena failed: ${mcpMigMena.result.content[0].text}`);
+
+    // Finding #9: Walloon Brabant taxonomy, Pantar/Jakarta land pins, zero Euro lat>45 Profile in MENA, zero empty preset subgroups, widened bounds
+    const walloonBrabant = extCorpus.EXTENDED_MODERN_POPULATIONS.find(p => p.id === 'xmod_belgian_walloon_brabant');
+    assert.ok(walloonBrabant, 'xmod_belgian_walloon_brabant must exist');
+    assert.equal(walloonBrabant.macroGroup, 'Romance');
+    assert.equal(walloonBrabant.subgroup, 'Gallo-Romance (French & Walloon)');
+
+    const worldPolys = g25.indexPolygons(g25.polygonsForRegion('world'));
+    const jakarta = extCorpus.EXTENDED_MODERN_POPULATIONS.find(p => p.id === 'xmod_indonesian_jakarta_java_bali_profile');
+    const pantarMod = extCorpus.EXTENDED_MODERN_POPULATIONS.find(p => p.id === 'xmod_pantar');
+    const pantarAnc = extCorpus.EXTENDED_ANCIENT_COHORTS.find(c => c.rawKey.includes('Indonesia_Pantar'));
+    for (const pin of [jakarta, pantarMod, pantarAnc]) {
+      assert.ok(pin, 'Expected Indonesia Pantar/Jakarta pin to exist');
+      assert.equal(g25.isPointOnLand(pin.lon, pin.lat, worldPolys), true, `${pin.id} (${pin.lat}, ${pin.lon}) must sit on land`);
+    }
+
+    const badEuroMena = extCorpus.EXTENDED_ANCIENT_COHORTS.filter(
+      c => (c.worldScope === 'mena' || c.models.includes('mena_iron_age')) && c.lat > 45 && c.rawKey.includes('Profile'),
+    );
+    assert.equal(badEuroMena.length, 0, 'European-excavated (lat > 45) (*_Profile) burials must never enter MENA scope or mena_iron_age');
+
+    for (const preset of g25.G25_MODEL_PRESETS) {
+      for (const sg of preset.subgroupOrder) {
+        const count = extCorpus.ALL_ANCIENT_COHORTS.filter(c => c.models.includes(preset.id) && c.subgroup === sg).length;
+        assert.ok(count > 0, `Preset ${preset.id} subgroup "${sg}" has 0 cohorts`);
+      }
+    }
+
+    assert.equal(g25.MAP_REGION_BOUNDS.world.minLon, -180);
+    assert.equal(g25.MAP_REGION_BOUNDS.world.maxLon, 180);
+    assert.equal(g25.MAP_REGION_BOUNDS.southeast_asia.maxLon, 172);
+    const lapita = g25.ANCIENT_COHORTS.find(c => c.id === 'sea_ia_vu_lapita');
+    assert.ok(
+      lapita &&
+        lapita.lon >= g25.MAP_REGION_BOUNDS.southeast_asia.minLon &&
+        lapita.lon <= g25.MAP_REGION_BOUNDS.southeast_asia.maxLon,
+      'sea_ia_vu_lapita (168.32E) must sit inside southeast_asia bounds',
+    );
+
+    // Finding #10: 1x1, 1x2, and 2x1 degenerate grid sizes never divide by zero or emit NaN coordinates
+    for (const gridSize of [{ cols: 1, rows: 1 }, { cols: 2, rows: 1 }, { cols: 1, rows: 2 }]) {
+      const k1 = g25.computeKrigingHeatmap(target, 'europe', 0.1, g25.MODERN_POPULATIONS, gridSize);
+      assert.equal(k1.landMask.length, gridSize.cols * gridSize.rows);
+      const t1 = g25.computePeopleGroupTerritories('iron_age', 'parent', 'europe', { gridSize });
+      assert.equal(t1.landMask.length, gridSize.cols * gridSize.rows);
+      for (const b of t1.boundaries) {
+        assert.ok(
+          Number.isFinite(b.x1) && Number.isFinite(b.y1) && Number.isFinite(b.x2) && Number.isFinite(b.y2),
+          'Territory boundary coordinates must stay finite for degenerate grids',
+        );
+      }
+    }
+
+    // Finding #11: CLI & MCP forward worldScope in Kriging and derive scope-native default Y-DNA clades
+    const cliYdnaEas = await runCli(['ydna', '--scope', 'east_asia', '--json']);
+    assert.equal(cliYdnaEas.exitCode, 0, `CLI ydna --scope east_asia failed: ${cliYdnaEas.stderr}`);
+    assert.equal(cliYdnaEas.data.region, 'east_asia');
+    const easKeyIds = new Set(g25.getHaplogroupKey('subclade', 'east_asia').map(k => k.id));
+    assert.ok(cliYdnaEas.data.cladeIds.length > 0 && cliYdnaEas.data.cladeIds.every(id => easKeyIds.has(id)));
+    assert.equal(cliYdnaEas.data.cladeIds.includes('I1-M253'), false);
+
+    const mcpYdnaSa = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 925,
+      method: 'tools/call',
+      params: { name: 'g25_ydna_heatmap', arguments: { scope: 'south_asia' } },
+    });
+    assert.equal(mcpYdnaSa.result.isError, false);
+    const saPayload = JSON.parse(mcpYdnaSa.result.content[0].text);
+    const saKeyIds = new Set(g25.getHaplogroupKey('subclade', 'south_asia').map(k => k.id));
+    assert.ok(saPayload.cladeIds.length > 0 && saPayload.cladeIds.every(id => saKeyIds.has(id)));
+    assert.equal(saPayload.cladeIds.includes('I1-M253'), false);
+
+    const cliKrigEas = await runCli(['kriging', '--target', 'mod_han', '--scope', 'east_asia', '--json']);
+    assert.equal(cliKrigEas.exitCode, 0);
+    assert.equal(cliKrigEas.data.region, 'east_asia');
   });
 });

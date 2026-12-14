@@ -31,9 +31,9 @@ All dimensions below run inside `npm run check:all`:
 | Dimension | Enforcement | Minimum Floor |
 |---|---|---|
 | Static analysis & SAST | `scripts/check-code-hygiene.mjs` + `tsc --noEmit` | `0` forbidden patterns, `0` explicit `any`, `0` circular imports, `0` TS errors |
-| Unit & integration | `tests/engine.test.mjs` against compiled `dist/` | All `17` modules + barrel + `./extendedCorpus` subpath + end-to-end parse -> fit -> ghost -> PCA -> Kriging -> Territories -> Migration -> GEDmatch -> Local Genome -> Historical Figures -> CLI & STDIO MCP pipeline |
+| Unit & integration | `tests/engine.test.mjs`, `tests/ancestryEstimator.test.mjs` against compiled `dist/` | All `20` modules + barrel + `./worldScopes`, `./extendedCorpus`, and `./ancestryEstimator` subpaths + end-to-end parse -> estimate -> fit -> ghost -> PCA -> declustered Kriging -> Territories -> Migration -> GEDmatch -> Local Genome -> Historical Figures -> CLI & STDIO MCP pipeline |
 | Empirical benchmark parity | `tests/engine.test.mjs` | Exact parity across all `18` `WP-2026-02` benchmark rows (13 real cohorts + 5 synthetic Bell Beaker sweep rows) |
-| Contract & schema | `tests/engine.test.mjs` | `298` core + `2,139` extended (`2,437` total) strictly single-epoch ancient cohorts across `4` ancient epochs (`0` cross-epoch overlap, `>= 300` per epoch), `172` core + `2,264` extended (`2,436` total) modern populations (`4,873` combined, `n = 36,224`), `78` `G25_CITATIONS` + `15` Y-DNA + `13` genomics + `13` historical-figure citation entries (`116` unique DOIs total, zero orphans), `14` verified Historical Figures, `7` model presets, `11` macro + `25` subclade Y-DNA key entries (WCAG `>= 4.5:1`), `93` AIMs (`chr1..chr22`), `28` `chrY` Y-SNPs, `45` public-domain traits, `package.json` subpath & `bin` exports |
+| Contract & schema | `tests/engine.test.mjs` | `435` core + `1,998` extended (`2,433` total) strictly single-epoch ancient cohorts across `4` ancient epochs & `7` world regions (`0` cross-epoch overlap, `>= 300` extended per epoch), `190` core + `2,246` extended (`2,436` total) closed-union modern populations (`31` `ModernParentGroup`, `54` `ModernSubgroup`, `0` legacy/vague labels, `4,869` combined, `n = 36,592`), `89` `G25_CITATIONS` + `17` Y-DNA + `13` genomics + `13` historical-figure citation entries (`129` unique DOIs total, zero orphans), `14` verified Historical Figures, `8` `WORLD_SCOPES`, `22` model presets, `22` global macro + `39` global subclade Y-DNA key entries (Europe default `11`/`25`, WCAG `>= 4.5:1`), `93` AIMs (`chr1..chr22`), `28` `chrY` Y-SNPs, `45` public-domain traits, `./extendedCorpus <= 1,850 KB`, `package.json` subpath & `bin` exports |
 | Property-based & fuzz | `tests/engine.test.mjs` | ReDoS 40k-quote guard, payload caps, prototype-pollution keys, randomized simplex conservation (`w_i >= 0`, `sum = 1`), ADC penalty monotonicity |
 | Determinism & idempotency | `tests/engine.test.mjs` | Bit-identical repeated runs of parser, simplex solver, ghost subtraction, Jacobi PCA, and Ordinary Kriging |
 | Mutation / false-green | `tests/engine.test.mjs` | Injected faults verified to fail `check-code-hygiene.mjs`, `check-repo-policy.mjs`, and `check-public-leaks.mjs` |
@@ -48,7 +48,7 @@ Measured locally inside `tests/engine.test.mjs`:
 |---|---|
 | `parseG25Coordinates` on 40,000-quote adversarial string | `< 100 ms` |
 | `fitAdmixture` (16-run 500-slot simplex on full European Iron Age subgroups, warmed) | `< 350 ms` |
-| `fitPcaModel` (25D cyclic Jacobi on all 172 modern anchors) | `< 100 ms` |
+| `fitPcaModel` (25D cyclic Jacobi on all 190 modern anchors) | `< 100 ms` |
 | `computeKrigingHeatmap` (64x44 European grid + Natural Earth land mask + Marching Squares contours) | `< 250 ms` |
 | `computeEpochKrigingHeatmap` on full extended corpus (`2,436` modern anchors, `MAX_KRIGING_ANCHORS = 180` progressive spatial coarsening) | `< 500 ms` |
 

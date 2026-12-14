@@ -2,12 +2,15 @@ import {
   G25_DIMENSIONS,
   type AncientCohort,
   type G25Vector,
+  type GranularityMode,
   type ModernPopulation,
   type ParsedSample,
   type PcaModel,
   type PcaPoint,
+  type WorldScopeId,
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
+import { filterAncientByScope, filterModernByScope } from './worldScopes.js';
 
 /**
  * Pure-TypeScript exact Jacobi symmetric eigendecomposition for the 25x25
@@ -157,10 +160,13 @@ export function projectG25ToPca(
 /**
  * Fit (or reuse) a 4-axis Jacobi PCA model and project combined Modern, Ancient,
  * and optional user samples without mutating core corpus exports.
+ * Pass `worldScope` to fit the PCA natively on a single World Region's cohorts.
  */
 export function buildPcaPoints(
   options: {
     readonly model?: PcaModel;
+    readonly worldScope?: WorldScopeId;
+    readonly granularity?: GranularityMode;
     readonly modern?: readonly ModernPopulation[];
     readonly ancient?: readonly AncientCohort[];
     readonly extraModern?: readonly ModernPopulation[];
@@ -172,18 +178,27 @@ export function buildPcaPoints(
 ): { readonly model: PcaModel; readonly points: readonly PcaPoint[] } {
   const includeModern = options.includeModern ?? true;
   const includeAncient = options.includeAncient ?? true;
+  const granularity = options.granularity ?? 'parent';
   const baseModern = options.modern ?? MODERN_POPULATIONS;
   const baseAncient = options.ancient ?? ANCIENT_COHORTS;
-  const modernList = includeModern
+  const rawModern = includeModern
     ? options.extraModern && options.extraModern.length > 0
       ? [...baseModern, ...options.extraModern]
       : baseModern
     : [];
-  const ancientList = includeAncient
+  const rawAncient = includeAncient
     ? options.extraAncient && options.extraAncient.length > 0
       ? [...baseAncient, ...options.extraAncient]
       : baseAncient
     : [];
+  const modernList =
+    options.worldScope && options.worldScope !== 'global'
+      ? filterModernByScope(rawModern, options.worldScope)
+      : rawModern;
+  const ancientList =
+    options.worldScope && options.worldScope !== 'global'
+      ? filterAncientByScope(rawAncient, options.worldScope)
+      : rawAncient;
   const userList = options.userSamples ?? [];
 
   let model = options.model;
@@ -204,7 +219,7 @@ export function buildPcaPoints(
       id: m.id,
       label: m.display,
       subtitle: `${m.country} (Modern)`,
-      group: m.macroGroup,
+      group: granularity === 'subgroup' ? (m.subgroup ?? m.macroGroup) : m.macroGroup,
       kind: 'modern',
       citationId: m.citationId,
       projected: projectG25ToPca(m.coords, model),
@@ -216,7 +231,7 @@ export function buildPcaPoints(
       id: a.id,
       label: a.display,
       subtitle: `${a.region} (${a.dateRange}, n=${a.n})`,
-      group: a.parentGroup,
+      group: granularity === 'subgroup' ? a.subgroup : a.parentGroup,
       kind: 'ancient',
       citationId: a.citationId,
       yHaplogroups: a.yHaplogroups,

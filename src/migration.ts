@@ -6,6 +6,7 @@ import type {
   MigrationFlowTarget,
   MigrationVector,
   ModernPopulation,
+  WorldScopeId,
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { computeHaplogroupMapPoints, getHaplogroupEntry } from './haplogroups.js';
@@ -26,15 +27,31 @@ interface ScalarPoint {
   readonly value: number;
 }
 
+function inferScopeForMigration(region: MapRegionId, explicitScope?: WorldScopeId): WorldScopeId | undefined {
+  if (explicitScope) return explicitScope;
+  switch (region) {
+    case 'mena':
+    case 'south_asia':
+    case 'east_asia':
+    case 'southeast_asia':
+    case 'sub_saharan_africa':
+    case 'americas':
+      return region;
+    default:
+      return undefined;
+  }
+}
+
 function collectEpochScalarPoints(
   epoch: MapEpoch,
   target: MigrationFlowTarget,
   region: MapRegionId,
   cohorts: readonly AncientCohort[],
   modern: readonly ModernPopulation[],
+  worldScope?: WorldScopeId,
 ): readonly ScalarPoint[] {
   if (target.kind === 'ydna') {
-    const cladeSet = new Set(target.cladeIds);
+    const cladeSet = new Set(target.cladeIds.map(id => getHaplogroupEntry(id)?.id ?? id));
     const pts = computeHaplogroupMapPoints(epoch, target.granularity, region, {
       cohorts,
       populations: modern,
@@ -58,7 +75,11 @@ function collectEpochScalarPoints(
     epoch,
     target.sourceBasis,
     region,
-    { granularity: target.granularity ?? 'parent', adcPenalty: target.adcPenalty ?? 0 },
+    {
+      granularity: target.granularity ?? 'parent',
+      adcPenalty: target.adcPenalty ?? 0,
+      worldScope,
+    },
     cohorts,
     modern,
   );
@@ -166,6 +187,7 @@ export function computeMigrationFlow(
   region: MapRegionId,
   options: {
     readonly maxVectors?: number;
+    readonly worldScope?: WorldScopeId;
     readonly gridSize?: { readonly cols: number; readonly rows: number };
     readonly cohorts?: readonly AncientCohort[];
     readonly populations?: readonly ModernPopulation[];
@@ -175,6 +197,7 @@ export function computeMigrationFlow(
 ): MigrationFlowResult {
   const t0 = nowMs();
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
+  const resolvedScope = inferScopeForMigration(safeRegion, options.worldScope);
   const gridSize = options.gridSize ?? { cols: 140, rows: 90 };
   const maxVectors = Math.max(3, Math.min(24, options.maxVectors ?? 12));
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
@@ -188,8 +211,8 @@ export function computeMigrationFlow(
       ? [...baseModern, ...options.extraModern]
       : baseModern;
 
-  const fromPts = collectEpochScalarPoints(fromEpoch, target, 'world', cohorts, modern);
-  const toPts = collectEpochScalarPoints(toEpoch, target, 'world', cohorts, modern);
+  const fromPts = collectEpochScalarPoints(fromEpoch, target, 'world', cohorts, modern, resolvedScope);
+  const toPts = collectEpochScalarPoints(toEpoch, target, 'world', cohorts, modern, resolvedScope);
 
   const bounds = MAP_REGION_BOUNDS[safeRegion];
   const padLon = (bounds.maxLon - bounds.minLon) * 0.18;

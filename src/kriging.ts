@@ -10,6 +10,7 @@ import type {
   MapEpoch,
   MapRegionId,
   ModernPopulation,
+  WorldScopeId,
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { cohortMatchesEpoch, euclideanDistance } from './solver.js';
@@ -17,15 +18,36 @@ import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } fr
 
 /**
  * Pure-TypeScript Ordinary Kriging (G. Matheron, 1963) and Marching Squares
- * contour engine for instant client-side genetic distance heatmaps (< 120 ms).
+ * contour engine with region-adaptive spatial declustering and sample-size-weighted
+ * Huber M-estimation for crisp, outlier-resistant client-side heatmaps (< 150 ms).
  */
 
-/** Maximum deduplicated anchor count solved by the (N+1)x(N+1) Kriging linear system. */
+/** Maximum declustered anchor count solved by the (N+1)x(N+1) Kriging linear system. */
 export const MAX_KRIGING_ANCHORS = 180 as const;
 
-const KRIGING_COARSENING_CELL_DEGS: readonly number[] = [
-  0.04, 0.15, 0.35, 0.7, 1.25, 2.0, 3.0, 4.5, 6.5, 9.0, 12.0, 16.0, 22.0, 30.0,
+/** Default heatmap grid resolution (216 x 136 cells). */
+export const DEFAULT_KRIGING_GRID_SIZE = { cols: 216, rows: 136 } as const;
+
+const DECLUSTER_POINT_THRESHOLD = 24;
+const HUBER_TUNING_K = 1.345;
+const HUBER_MAD_SCALE = 1.4826;
+const HUBER_MIN_SCALE = 1e-4;
+const HUBER_ITERATIONS = 2;
+
+const PROGRESSIVE_COARSENING_DEGS: readonly number[] = [
+  1.4, 2.0, 2.8, 4.0, 5.5, 7.5, 10.0, 14.0, 20.0, 30.0,
 ];
+
+const UNBOUNDED_COARSENING_DEGS: readonly number[] = [
+  0.04, 0.15, 0.35, 0.7, 1.4, 2.0, 2.8, 4.0, 5.5, 7.5, 10.0, 14.0, 20.0, 30.0,
+];
+
+export interface ScalarAnchorPoint {
+  readonly lon: number;
+  readonly lat: number;
+  readonly value: number;
+  readonly weight?: number;
+}
 
 interface VariogramParams {
   readonly nugget: number;
@@ -48,7 +70,11 @@ function sphericalVariogram(h: number, params: VariogramParams): number {
   return params.nugget + params.sill * (1.5 * u - 0.5 * u * u * u);
 }
 
-/** Estimate stable spherical variogram parameters from anchor pairwise distances and values. */
+/**
+ * Estimate stable spherical variogram parameters strictly on declustered anchor centroids.
+ * Uses a 0.10 * sill regularized nugget floor on dense real maps (n >= 16) to suppress
+ * micro-scale sampling noise while keeping small synthetic grids tightly responsive.
+ */
 function estimateVariogram(
   anchors: readonly { readonly distance: number }[],
   cosMidLat: number,
@@ -71,7 +97,7 @@ function estimateVariogram(
   const diag = Math.sqrt(spanLon * spanLon + spanLat * spanLat);
 
   const sill = Math.max(variance, 1e-6);
-  const nugget = sill * 0.04;
+  const nugget = sill * (n >= 16 ? 0.1 : 0.04);
   const range = Math.max(6, diag * 0.52);
   return { nugget, sill, range };
 }
@@ -234,36 +260,127 @@ function nowMs(): number {
   return typeof perf?.now === 'function' ? perf.now() : Date.now();
 }
 
+interface WeightedBucketItem {
+  readonly lon: number;
+  readonly lat: number;
+  readonly value: number;
+  readonly weight: number;
+}
+
+function weightedMedian(items: readonly { readonly value: number; readonly weight: number }[]): number {
+  const sorted = items.slice().sort((a, b) => a.value - b.value);
+  let totalW = 0;
+  for (let i = 0; i < sorted.length; i++) totalW += sorted[i].weight;
+  const half = totalW * 0.5;
+  let cum = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    cum += sorted[i].weight;
+    if (cum >= half) {
+      if (Math.abs(cum - half) <= 1e-12 && i + 1 < sorted.length) {
+        return 0.5 * (sorted[i].value + sorted[i + 1].value);
+      }
+      return sorted[i].value;
+    }
+  }
+  return sorted[sorted.length - 1].value;
+}
+
 /**
- * Deduplicate coincident geographic anchors (e.g. multiple cohorts from one cemetery)
- * by averaging their scalar values so the Ordinary Kriging covariance matrix stays well-conditioned.
- * When deduplicated buckets exceed `MAX_KRIGING_ANCHORS` (180), progressively coarsens the
- * spatial bin size so the (N+1)x(N+1) linear solve remains <= 181x181 and completes in <100 ms.
- * For N <= 180 anchors, cellDeg = 0.04 runs unchanged for bit-for-bit v1.4.0 compatibility.
+ * Sample-size-weighted Huber M-estimator for a spatial cluster bucket:
+ * - 1 or 2 points: sample-size-weighted mean
+ * - >= 3 points: 2-iteration IRLS Huber M-estimator initialized at the weighted median
+ *   with scale s = max(1.4826 * weightedMAD, 1e-4) and tuning constant k = 1.345.
  */
-function deduplicateScalarAnchors(
-  points: readonly { readonly lon: number; readonly lat: number; readonly value: number }[],
+function aggregateBucketValue(items: readonly WeightedBucketItem[]): number {
+  const m = items.length;
+  if (m === 1) return items[0].value;
+  if (m === 2) {
+    const wSum = items[0].weight + items[1].weight;
+    return (items[0].weight * items[0].value + items[1].weight * items[1].value) / wSum;
+  }
+
+  const med = weightedMedian(items);
+  const absDevs: { readonly value: number; readonly weight: number }[] = new Array(m);
+  for (let i = 0; i < m; i++) {
+    absDevs[i] = { value: Math.abs(items[i].value - med), weight: items[i].weight };
+  }
+  const wMad = weightedMedian(absDevs);
+  const scale = Math.max(HUBER_MAD_SCALE * wMad, HUBER_MIN_SCALE);
+  const threshold = HUBER_TUNING_K * scale;
+
+  let mu = med;
+  for (let iter = 0; iter < HUBER_ITERATIONS; iter++) {
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < m; i++) {
+      const absR = Math.abs(items[i].value - mu);
+      const psiFactor = absR <= threshold ? 1 : threshold / absR;
+      const effW = items[i].weight * psiFactor;
+      num += effW * items[i].value;
+      den += effW;
+    }
+    if (den > 0) mu = num / den;
+  }
+  return mu;
+}
+
+/**
+ * Region-adaptive spatial declustering with sample-size-weighted Huber aggregation.
+ * - For small sets (<= 24 points), preserves fine 0.04 deg deduplication for exact interpolation.
+ * - For dense regional/global maps (> 24 points with bounds), starts at a region-proportional
+ *   cell size (~1.0-1.9 deg regionally, 2.6 deg globally) and coarsens through
+ *   [1.4, 2.0, 2.8, 4.0, 5.5, 7.5, 10.0] until bucket count <= MAX_KRIGING_ANCHORS (180).
+ */
+export function deduplicateScalarAnchors(
+  points: readonly ScalarAnchorPoint[],
+  bounds?: GeoBounds,
 ): {
   readonly anchors: { readonly lon: number; readonly lat: number; readonly distance: number }[];
   readonly cellDeg: number;
 } {
-  const valid: { readonly lon: number; readonly lat: number; readonly value: number }[] = [];
+  const valid: WeightedBucketItem[] = [];
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
     if (Number.isFinite(p.lon) && Number.isFinite(p.lat) && Number.isFinite(p.value)) {
-      valid.push(p);
+      const w =
+        typeof p.weight === 'number' && Number.isFinite(p.weight) && p.weight > 0 ? p.weight : 1;
+      valid.push({ lon: p.lon, lat: p.lat, value: p.value, weight: w });
     }
   }
   if (valid.length === 0) {
     return { anchors: [], cellDeg: 0.04 };
   }
 
-  let chosenBuckets = new Map<string, { lonSum: number; latSum: number; valSum: number; count: number }>();
-  let chosenCellDeg = 0.04;
+  let candidateCellDegs: readonly number[];
+  if (valid.length <= DECLUSTER_POINT_THRESHOLD) {
+    candidateCellDegs = [0.04];
+  } else if (bounds) {
+    const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
+    const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
+    const baseCellDeg = Math.max(
+      0.55,
+      Math.min(
+        2.6,
+        Math.hypot((bounds.maxLon - bounds.minLon) * cosMidLat, bounds.maxLat - bounds.minLat) / 48,
+      ),
+    );
+    const steps = [baseCellDeg];
+    for (let i = 0; i < PROGRESSIVE_COARSENING_DEGS.length; i++) {
+      if (PROGRESSIVE_COARSENING_DEGS[i] > baseCellDeg + 1e-6) {
+        steps.push(PROGRESSIVE_COARSENING_DEGS[i]);
+      }
+    }
+    candidateCellDegs = steps;
+  } else {
+    candidateCellDegs = UNBOUNDED_COARSENING_DEGS;
+  }
 
-  for (let stepIdx = 0; stepIdx < KRIGING_COARSENING_CELL_DEGS.length; stepIdx++) {
-    const cellDeg = KRIGING_COARSENING_CELL_DEGS[stepIdx];
-    const buckets = new Map<string, { lonSum: number; latSum: number; valSum: number; count: number }>();
+  let chosenBuckets = new Map<string, WeightedBucketItem[]>();
+  let chosenCellDeg = candidateCellDegs[0];
+
+  for (let stepIdx = 0; stepIdx < candidateCellDegs.length; stepIdx++) {
+    const cellDeg = candidateCellDegs[stepIdx];
+    const buckets = new Map<string, WeightedBucketItem[]>();
     const useExactQuarterTenth = cellDeg === 0.04;
 
     for (let i = 0; i < valid.length; i++) {
@@ -271,14 +388,11 @@ function deduplicateScalarAnchors(
       const key = useExactQuarterTenth
         ? `${Math.round(p.lon * 25)},${Math.round(p.lat * 25)}`
         : `${Math.round(p.lon / cellDeg)},${Math.round(p.lat / cellDeg)}`;
-      const prev = buckets.get(key);
-      if (prev) {
-        prev.lonSum += p.lon;
-        prev.latSum += p.lat;
-        prev.valSum += p.value;
-        prev.count += 1;
+      const list = buckets.get(key);
+      if (list) {
+        list.push(p);
       } else {
-        buckets.set(key, { lonSum: p.lon, latSum: p.lat, valSum: p.value, count: 1 });
+        buckets.set(key, [p]);
       }
     }
 
@@ -288,11 +402,20 @@ function deduplicateScalarAnchors(
   }
 
   const out: { readonly lon: number; readonly lat: number; readonly distance: number }[] = [];
-  for (const b of chosenBuckets.values()) {
+  for (const items of chosenBuckets.values()) {
+    let lonSum = 0;
+    let latSum = 0;
+    let wSum = 0;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      lonSum += it.lon * it.weight;
+      latSum += it.lat * it.weight;
+      wSum += it.weight;
+    }
     out.push({
-      lon: b.lonSum / b.count,
-      lat: b.latSum / b.count,
-      distance: b.valSum / b.count,
+      lon: lonSum / wSum,
+      lat: latSum / wSum,
+      distance: aggregateBucketValue(items),
     });
   }
 
@@ -343,13 +466,15 @@ function getCachedLandMask(region: MapRegionId, cols: number, rows: number, boun
   const landMask = new Uint8Array(cols * rows);
   const indexedPolys = indexPolygons(polygonsForRegion(region));
   for (let r = 0; r < rows; r++) {
-    const lat = bounds.maxLat - (r / (rows - 1)) * (bounds.maxLat - bounds.minLat);
+    const latFrac = rows > 1 ? r / (rows - 1) : 0;
+    const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
     for (let c = 0; c < cols; c++) {
-      const lon = bounds.minLon + (c / (cols - 1)) * (bounds.maxLon - bounds.minLon);
+      const lonFrac = cols > 1 ? c / (cols - 1) : 0;
+      const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
       landMask[r * cols + c] = isPointOnLand(lon, lat, indexedPolys) ? 1 : 0;
     }
   }
-  if (LAND_MASK_CACHE.size >= 16) {
+  if (LAND_MASK_CACHE.size >= 32) {
     const first = LAND_MASK_CACHE.keys().next().value;
     if (first !== undefined) LAND_MASK_CACHE.delete(first);
   }
@@ -362,6 +487,7 @@ function buildExactScalarKrigingKey(
   rawAnchorCount: number,
   cellDeg: number,
   region: MapRegionId,
+  worldScope: WorldScopeId | undefined,
   cols: number,
   rows: number,
   maxScale: number,
@@ -369,7 +495,7 @@ function buildExactScalarKrigingKey(
   stepOverride: number | undefined,
 ): string {
   const parts: string[] = [
-    `${region}|${cols}x${rows}|${maxScale}|${clampMax}|${stepOverride ?? 'auto'}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
+    `${worldScope ?? 'default'}|${region}|${cols}x${rows}|${maxScale}|${clampMax}|${stepOverride ?? 'auto'}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
   ];
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
@@ -409,13 +535,14 @@ function cloneKrigingGridResult(entry: {
  * or Y-DNA clade frequency) over Natural Earth 1:50m land-masked coastlines.
  */
 export function solveScalarKrigingGrid(
-  scalarAnchors: readonly { readonly lon: number; readonly lat: number; readonly value: number }[],
+  scalarAnchors: readonly ScalarAnchorPoint[],
   region: MapRegionId,
   options: {
     readonly maxScale?: number;
     readonly clampMax?: number;
     readonly gridSize?: { readonly cols: number; readonly rows: number };
     readonly contourStepOverride?: number;
+    readonly worldScope?: WorldScopeId;
   } = {},
 ): {
   readonly region: MapRegionId;
@@ -431,11 +558,11 @@ export function solveScalarKrigingGrid(
 } {
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
   const bounds = MAP_REGION_BOUNDS[safeRegion];
-  const { cols, rows } = options.gridSize ?? { cols: 168, rows: 108 };
+  const { cols, rows } = options.gridSize ?? DEFAULT_KRIGING_GRID_SIZE;
   const maxScale = options.maxScale ?? 0.1;
   const clampMax = options.clampMax ?? Number.POSITIVE_INFINITY;
 
-  const { anchors, cellDeg } = deduplicateScalarAnchors(scalarAnchors);
+  const { anchors, cellDeg } = deduplicateScalarAnchors(scalarAnchors, bounds);
   const n = anchors.length;
   const landMask = getCachedLandMask(safeRegion, cols, rows, bounds);
 
@@ -467,6 +594,7 @@ export function solveScalarKrigingGrid(
     scalarAnchors.length,
     cellDeg,
     safeRegion,
+    options.worldScope,
     cols,
     rows,
     maxScale,
@@ -486,13 +614,26 @@ export function solveScalarKrigingGrid(
   const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
   const variogram = estimateVariogram(anchors, cosMidLat, bounds);
   const totalSill = variogram.nugget + variogram.sill;
+  const sill = variogram.sill;
+  const rangeSq = variogram.range * variogram.range;
+  const invRange = 1 / variogram.range;
+
+  let minDeclusteredVal = Infinity;
+  let maxDeclusteredVal = -Infinity;
+  const anchorLons = new Float64Array(n);
+  const anchorLats = new Float64Array(n);
 
   const m = n + 1;
   const mat = new Float64Array(m * m);
   const rhs = new Float64Array(m);
 
   for (let i = 0; i < n; i++) {
-    rhs[i] = anchors[i].distance;
+    const a = anchors[i];
+    anchorLons[i] = a.lon;
+    anchorLats[i] = a.lat;
+    if (a.distance < minDeclusteredVal) minDeclusteredVal = a.distance;
+    if (a.distance > maxDeclusteredVal) maxDeclusteredVal = a.distance;
+    rhs[i] = a.distance;
     mat[i * m + n] = 1;
     mat[n * m + i] = 1;
     for (let j = i; j < n; j++) {
@@ -500,7 +641,7 @@ export function solveScalarKrigingGrid(
       if (i === j) {
         cov = totalSill + variogram.nugget * 0.25;
       } else {
-        const h = geoDistance(anchors[i].lon, anchors[i].lat, anchors[j].lon, anchors[j].lat, cosMidLat);
+        const h = geoDistance(a.lon, a.lat, anchors[j].lon, anchors[j].lat, cosMidLat);
         cov = totalSill - sphericalVariogram(h, variogram);
       }
       mat[i * m + j] = cov;
@@ -508,36 +649,60 @@ export function solveScalarKrigingGrid(
     }
   }
 
+  const lowerClamp = Math.max(0, minDeclusteredVal);
+  const upperClamp = Math.min(clampMax, Math.max(lowerClamp, maxDeclusteredVal));
+
   const dual = solveLinearSystem(mat, rhs, m);
   const mu = dual[n];
+  const dySqRow = new Float64Array(n);
+  const colLons = new Float64Array(cols);
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
+  const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
+  for (let c = 0; c < cols; c++) {
+    colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
+  }
 
   let minVal = Infinity;
-  let maxVal = 0;
+  let maxVal = -Infinity;
 
   for (let r = 0; r < rows; r++) {
-    const lat = bounds.maxLat - (r / (rows - 1)) * (bounds.maxLat - bounds.minLat);
+    const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+    for (let i = 0; i < n; i++) {
+      const dy = lat - anchorLats[i];
+      dySqRow[i] = dy * dy;
+    }
+    const rowOffset = r * cols;
     for (let c = 0; c < cols; c++) {
-      const cellIdx = r * cols + c;
+      const cellIdx = rowOffset + c;
       if (!landMask[cellIdx]) {
         values[cellIdx] = Number.NaN;
         continue;
       }
-      const lon = bounds.minLon + (c / (cols - 1)) * (bounds.maxLon - bounds.minLon);
+      const lon = colLons[c];
 
       let est = mu;
       for (let i = 0; i < n; i++) {
-        const h = geoDistance(lon, lat, anchors[i].lon, anchors[i].lat, cosMidLat);
-        const cov = h <= 1e-9 ? totalSill : totalSill - sphericalVariogram(h, variogram);
-        est += dual[i] * cov;
+        const dx = (lon - anchorLons[i]) * cosMidLat;
+        const distSq = dx * dx + dySqRow[i];
+        if (distSq >= rangeSq) continue;
+        if (distSq <= 1e-18) {
+          est += dual[i] * totalSill;
+        } else {
+          const u = Math.sqrt(distSq) * invRange;
+          est += dual[i] * (sill * (1 - 1.5 * u + 0.5 * u * u * u));
+        }
       }
-      const clamped = Math.min(clampMax, Math.max(0, est));
+      const clamped = Math.min(upperClamp, Math.max(lowerClamp, est));
       values[cellIdx] = clamped;
       if (clamped < minVal) minVal = clamped;
       if (clamped > maxVal) maxVal = clamped;
     }
   }
 
-  if (!Number.isFinite(minVal)) minVal = anchors[0]?.distance ?? 0;
+  if (!Number.isFinite(minVal)) minVal = lowerClamp;
+  if (!Number.isFinite(maxVal)) maxVal = upperClamp;
   const { segments: contours, step: contourStep } = extractContours(
     values,
     landMask,
@@ -573,6 +738,7 @@ function runDistanceKrigingFromAnchors(
   epoch: MapEpoch,
   maxDistanceScale: number,
   gridSize: { readonly cols: number; readonly rows: number },
+  worldScope?: WorldScopeId,
 ): KrigingGridResult {
   const t0 = nowMs();
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
@@ -593,9 +759,14 @@ function runDistanceKrigingFromAnchors(
     .sort((a, b) => a.distance - b.distance);
 
   const solved = solveScalarKrigingGrid(
-    active.map(a => ({ lon: a.lon, lat: a.lat, value: a.distance })),
+    active.map(a => ({
+      lon: a.lon,
+      lat: a.lat,
+      value: a.distance,
+      weight: Math.sqrt(Math.max(1, typeof a.n === 'number' && Number.isFinite(a.n) ? a.n : 1)),
+    })),
     safeRegion,
-    { maxScale: maxDistanceScale, gridSize },
+    { maxScale: maxDistanceScale, gridSize, worldScope },
   );
 
   const visibleAnchors = active.filter(
@@ -629,7 +800,9 @@ export function computeKrigingHeatmap(
   region: MapRegionId,
   maxDistanceScale = 0.1,
   populations: readonly ModernPopulation[] = MODERN_POPULATIONS,
-  gridSize: { readonly cols: number; readonly rows: number } = { cols: 168, rows: 108 },
+  gridSize: { readonly cols: number; readonly rows: number } = DEFAULT_KRIGING_GRID_SIZE,
+  worldScope?: WorldScopeId,
+  granularity: GranularityMode = 'parent',
 ): KrigingGridResult {
   const allAnchors: KrigingAnchor[] = populations.map(p => ({
     id: p.id,
@@ -641,9 +814,9 @@ export function computeKrigingHeatmap(
     rawKey: p.rawKey,
     coords: p.coords,
     n: p.n,
-    group: p.macroGroup,
+    group: granularity === 'subgroup' ? (p.subgroup ?? p.macroGroup) : p.macroGroup,
   }));
-  return runDistanceKrigingFromAnchors(allAnchors, region, 'modern', maxDistanceScale, gridSize);
+  return runDistanceKrigingFromAnchors(allAnchors, region, 'modern', maxDistanceScale, gridSize, worldScope);
 }
 
 /**
@@ -665,9 +838,11 @@ export function computeEpochKrigingHeatmap(
     readonly extraModern?: readonly ModernPopulation[];
     readonly extraAncient?: readonly AncientCohort[];
     readonly gridSize?: { readonly cols: number; readonly rows: number };
+    readonly worldScope?: WorldScopeId;
   } = {},
 ): KrigingGridResult {
-  const gridSize = options.gridSize ?? { cols: 168, rows: 108 };
+  const gridSize = options.gridSize ?? DEFAULT_KRIGING_GRID_SIZE;
+  const granularity = options.granularity ?? 'parent';
   const excludedSet =
     options.excludedGroups instanceof Set
       ? options.excludedGroups
@@ -679,11 +854,22 @@ export function computeEpochKrigingHeatmap(
       options.extraModern && options.extraModern.length > 0
         ? [...basePops, ...options.extraModern]
         : basePops;
-    const pops = combinedPops.filter(p => !excludedSet.has(p.macroGroup));
-    return computeKrigingHeatmap(target, region, maxDistanceScale, pops, gridSize);
+    const pops = combinedPops.filter(p => {
+      if (excludedSet.has(p.macroGroup)) return false;
+      if (granularity === 'subgroup' && p.subgroup && excludedSet.has(p.subgroup)) return false;
+      return true;
+    });
+    return computeKrigingHeatmap(
+      target,
+      region,
+      maxDistanceScale,
+      pops,
+      gridSize,
+      options.worldScope,
+      granularity,
+    );
   }
 
-  const granularity = options.granularity ?? 'parent';
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
   const sourceCohorts =
     options.extraAncient && options.extraAncient.length > 0
@@ -718,7 +904,7 @@ export function computeEpochKrigingHeatmap(
     yHaplogroups: c.yHaplogroups,
   }));
 
-  return runDistanceKrigingFromAnchors(allAnchors, region, epoch, maxDistanceScale, gridSize);
+  return runDistanceKrigingFromAnchors(allAnchors, region, epoch, maxDistanceScale, gridSize, options.worldScope);
 }
 
 /** Helper exposed for unit-testing exactness at anchor locations (with zero nugget). */
