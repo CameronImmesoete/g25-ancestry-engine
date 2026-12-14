@@ -12,7 +12,7 @@ import type {
   ModernPopulation,
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
-import { euclideanDistance } from './solver.js';
+import { epochToPresetId, euclideanDistance } from './solver.js';
 import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
 
 /**
@@ -129,10 +129,22 @@ function extractContours(
   cols: number,
   rows: number,
   maxScale: number,
+  stepOverride?: number,
 ): { readonly segments: ContourSegment[]; readonly step: number } {
-  const step = maxScale <= 0.08 ? 0.01 : maxScale <= 0.16 ? 0.015 : maxScale <= 0.22 ? 0.02 : 0.03;
+  const safeScale = Number.isFinite(maxScale) && maxScale > 0 ? maxScale : 0.1;
+  const minStep = safeScale / 100;
+  const step =
+    typeof stepOverride === 'number' && Number.isFinite(stepOverride) && stepOverride > 0
+      ? Math.max(minStep, stepOverride)
+      : safeScale <= 0.08
+        ? 0.01
+        : safeScale <= 0.16
+          ? 0.015
+          : safeScale <= 0.22
+            ? 0.02
+            : 0.03;
   const levels: number[] = [];
-  for (let lv = step; lv < maxScale - 1e-9; lv += step) {
+  for (let lv = step; lv < safeScale - 1e-9 && levels.length < 100; lv += step) {
     levels.push(Number(lv.toFixed(4)));
   }
 
@@ -286,6 +298,12 @@ export function solveScalarKrigingGrid(
 
   if (n === 0) {
     values.fill(Number.NaN);
+    const fallbackStep =
+      typeof options.contourStepOverride === 'number' &&
+      Number.isFinite(options.contourStepOverride) &&
+      options.contourStepOverride > 0
+        ? Math.max(maxScale / 100, options.contourStepOverride)
+        : maxScale / 10;
     return {
       region: safeRegion,
       bounds,
@@ -296,7 +314,7 @@ export function solveScalarKrigingGrid(
       minVal: 0,
       maxVal: 0,
       contours: [],
-      contourStep: maxScale / 10,
+      contourStep: fallbackStep,
     };
   }
 
@@ -364,7 +382,8 @@ export function solveScalarKrigingGrid(
     landMask,
     cols,
     rows,
-    options.contourStepOverride ? options.contourStepOverride * 10 : maxScale,
+    maxScale,
+    options.contourStepOverride,
   );
 
   return {
@@ -461,9 +480,9 @@ export function computeKrigingHeatmap(
 }
 
 /**
- * Compute an Ordinary Kriging genetic distance heatmap across either Modern populations
- * or geolocated Iron Age (~0 CE) ancient DNA cohorts, honoring Parent/Subgroup granularity
- * and optional group exclusion filters.
+ * Compute an Ordinary Kriging genetic distance heatmap across Modern populations or any
+ * historical archaeological epoch (`copper_bronze`, `iron_age`, `migration`, `medieval`),
+ * honoring Parent/Subgroup granularity and optional group exclusion filters.
  */
 export function computeEpochKrigingHeatmap(
   target: G25Vector,
@@ -492,15 +511,21 @@ export function computeEpochKrigingHeatmap(
     return computeKrigingHeatmap(target, region, maxDistanceScale, pops, gridSize);
   }
 
+  const presetId = epochToPresetId(epoch);
   const granularity = options.granularity ?? 'parent';
   const sourceCohorts = options.cohorts ?? ANCIENT_COHORTS;
-  const filtered = sourceCohorts.filter(c => {
-    if (!options.includePrehistoric && !c.models.includes('european_iron_age')) return false;
+  const baseEpochCohorts = sourceCohorts.filter(c => {
+    if (epoch === 'iron_age' && options.includePrehistoric) {
+      return c.models.includes('european_iron_age') || c.models.includes('prehistoric_trb_cw_bb');
+    }
+    return c.models.includes(presetId);
+  });
+  const filtered = baseEpochCohorts.filter(c => {
     const grp = granularity === 'parent' ? c.parentGroup : c.subgroup;
     if (excludedSet.has(grp) || excludedSet.has(c.parentGroup)) return false;
     return true;
   });
-  const pool = filtered.length >= 6 ? filtered : sourceCohorts.filter(c => c.models.includes('european_iron_age'));
+  const pool = filtered.length >= 6 ? filtered : baseEpochCohorts;
 
   const allAnchors: KrigingAnchor[] = pool.map(c => ({
     id: c.id,
@@ -520,7 +545,7 @@ export function computeEpochKrigingHeatmap(
     yHaplogroups: c.yHaplogroups,
   }));
 
-  return runDistanceKrigingFromAnchors(allAnchors, region, 'iron_age', maxDistanceScale, gridSize);
+  return runDistanceKrigingFromAnchors(allAnchors, region, epoch, maxDistanceScale, gridSize);
 }
 
 /** Helper exposed for unit-testing exactness at anchor locations (with zero nugget). */

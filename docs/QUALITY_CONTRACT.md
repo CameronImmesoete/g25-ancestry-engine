@@ -1,7 +1,7 @@
 ---
 title: Quality, Security, and Performance Contract
 audience: both
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-14
 review_cadence_days: 90
 owner: CameronImmesoete
 ---
@@ -33,7 +33,7 @@ All dimensions below run inside `npm run check:all`:
 | Static analysis & SAST | `scripts/check-code-hygiene.mjs` + `tsc --noEmit` | `0` forbidden patterns, `0` explicit `any`, `0` circular imports, `0` TS errors |
 | Unit & integration | `tests/engine.test.mjs` against compiled `dist/` | All 9 modules + barrel + end-to-end parse -> fit -> ghost -> PCA -> Kriging pipeline |
 | Empirical benchmark parity | `tests/engine.test.mjs` | Exact parity across all `18` `WP-2026-02` benchmark rows (13 real cohorts + 5 synthetic Bell Beaker sweep rows) |
-| Contract & schema | `tests/engine.test.mjs` | `169` site-geolocated ancient cohorts, `61` Germanic cohorts across `5` subgroups, `42` verified DOIs, `172` modern anchors, `11` macro + `24` subclade Y-DNA key entries, `package.json` subpath exports |
+| Contract & schema | `tests/engine.test.mjs` | `209` site-geolocated ancient cohorts across `5` epochs, `61` Germanic cohorts across `5` subgroups, `51` ancient DNA DOIs + `14` modern Y-DNA DOIs (`65` unique DOIs, zero orphans), `172` modern anchors, `7` model presets, `11` macro + `25` subclade Y-DNA key entries (WCAG `>= 4.5:1`), `package.json` subpath exports |
 | Property-based & fuzz | `tests/engine.test.mjs` | ReDoS 40k-quote guard, payload caps, prototype-pollution keys, randomized simplex conservation (`w_i >= 0`, `sum = 1`), ADC penalty monotonicity |
 | Determinism & idempotency | `tests/engine.test.mjs` | Bit-identical repeated runs of parser, simplex solver, ghost subtraction, Jacobi PCA, and Ordinary Kriging |
 | Mutation / false-green | `tests/engine.test.mjs` | Injected faults verified to fail `check-code-hygiene.mjs`, `check-repo-policy.mjs`, and `check-public-leaks.mjs` |
@@ -48,7 +48,7 @@ Measured locally inside `tests/engine.test.mjs`:
 |---|---|
 | `parseG25Coordinates` on 40,000-quote adversarial string | `< 100 ms` |
 | `fitAdmixture` (16-run 500-slot simplex on full European Iron Age subgroups, warmed) | `< 350 ms` |
-| `fitPcaModel` (25D cyclic Jacobi on all 94 modern anchors) | `< 100 ms` |
+| `fitPcaModel` (25D cyclic Jacobi on all 172 modern anchors) | `< 100 ms` |
 | `computeKrigingHeatmap` (64x44 European grid + Natural Earth land mask + Marching Squares contours) | `< 250 ms` |
 
 ## 5. Feature-Expansion Ratchet

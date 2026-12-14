@@ -1,7 +1,7 @@
 ---
 title: Repository State and Operations Ledger
 audience: both
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-14
 review_cadence_days: 90
 owner: CameronImmesoete
 ---
@@ -16,11 +16,12 @@ Living summary of the shipped library architecture, verification gates, and gove
 flowchart LR
     subgraph Engine["src/ (Zero-Dependency Pure TypeScript ESM)"]
       types["types.ts & manifest.ts"]
-      corpus["citations.ts (42 DOIs) & datasets.ts (135 ancient + 94 modern)"]
+      corpus["citations.ts (51 DOIs) & datasets.ts (209 ancient + 172 modern)"]
       parser["parser.ts (Linear CSV / BOM / Euro comma / caps)"]
-      solver["solver.ts (16-run simplex + ADC + Ghost + distances)"]
+      solver["solver.ts (16-run simplex + ADC + Ghost + 5-epoch pies)"]
       pca["pca.ts (25D cyclic Jacobi eigensolver)"]
-      kriging["kriging.ts & worldGeo.ts (Ordinary Kriging + Natural Earth 1:50m)"]
+      kriging["kriging.ts & worldGeo.ts (5-epoch Ordinary Kriging + NE 1:50m)"]
+      haplo["haplogroups.ts (11 macro + 25 subclades + multi-select Kriging)"]
       barrel["index.ts (Public ESM barrel & subpath exports)"]
     end
 
@@ -52,7 +53,7 @@ flowchart LR
 ## Current Shipped Posture
 
 - **Package & Runtime:** Pure TypeScript ESM package (`"type": "module"`, Node `>=22.18.0`, `.node-version`, `package-lock.json` only). Zero runtime dependencies (`dependencies: {}`). Compiles via strict `NodeNext` `tsc` into `dist/*.js` and `dist/*.d.ts` with zero source maps, and also supports direct TypeScript source consumption by bundlers via pinned Git submodule checkout.
-- **Cited Ancient & Modern Corpus:** `169` site-geolocated ancient European and circum-Mediterranean cohorts (`n = 2,249`, including `61` Germanic cohorts across `5` archaeological subgroups) backed by `42` Crossref-verified peer-reviewed studies, paired with `172` geographically anchored regional modern populations, `4` model presets with add/remove comparison-group customization and baseline delta diffing, Iron Age Kriging mode, composable group-mix vector synthesis, geographic ancestry pie breakdowns, and Macro + Deep Subclade Y-DNA frequency mapping (`src/haplogroups.ts`). Upstream coordinate provenance pinned to `MAKEDONAS/MAKEDONAS-G25` commit `4ff94ca6953b30257429405c1f1313372b09ad43` (`2026-12-08`).
+- **Cited Ancient & Modern Corpus:** `209` site-geolocated ancient European and circum-Mediterranean cohorts (`n = 3,330`, including `61` Germanic cohorts across `5` archaeological subgroups) backed by `51` Crossref-verified peer-reviewed ancient DNA studies (plus `14` modern Y-DNA phylogeography studies = `65` unique DOIs, zero orphans), paired with `172` geographically anchored regional modern populations, `7` model presets spanning `5` archaeological epochs (`Copper & Bronze Age`, `Iron Age`, `Migration Period`, `Medieval`, and `Modern`) with add/remove comparison-group customization, cross-epoch Kriging heatmaps, composable group-mix vector synthesis, geographic ancestry pie breakdowns, and Macro + `25`-lineage Deep Subclade Y-DNA multi-select frequency mapping (`src/haplogroups.ts`, separating Germanic/Funnelbeaker `I2a2a-M223` from Sardinian `I2a1a-M26` with Eupedia standard colors). Upstream coordinate provenance pinned to `MAKEDONAS/MAKEDONAS-G25` commit `4ff94ca6953b30257429405c1f1313372b09ad43` (`2026-12-08`).
 - **Governance & Copyright:** All rights reserved; not open source; no license granted (no `LICENSE` file). Squash-only merges, hardened `main` branch protection, four-way Code/Tests/Docs/Plan-STATE contract.
 - **CI Policy:** Personal-local model. GitHub Actions is disabled; `npm run check:all` and `gitleaks protect --staged --no-banner` are the authoritative local gates.
 

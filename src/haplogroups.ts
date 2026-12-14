@@ -13,6 +13,7 @@ import type {
 import { G25_CITATIONS } from './citations.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { solveScalarKrigingGrid } from './kriging.js';
+import { epochToPresetId } from './solver.js';
 import { MAP_REGION_BOUNDS } from './worldGeo.js';
 
 /** Mandatory scientific caveat for uniparental Y-DNA geographic distributions. */
@@ -77,15 +78,6 @@ export const HAPLOGROUP_CITATIONS: Readonly<Record<string, CitationRecord>> = {
     journal: 'European Journal of Human Genetics',
     doi: '10.1038/ejhg.2008.249',
     url: 'https://doi.org/10.1038/ejhg.2008.249',
-  },
-  olalde2023: {
-    id: 'olalde2023',
-    authors: 'Olalde, I., Carrion, P., Mikic, I., ..., & Reich, D.',
-    year: 2023,
-    title: 'A genetic history of the Balkans from Roman frontier to Slavic migrations',
-    journal: 'Cell',
-    doi: '10.1016/j.cell.2023.10.018',
-    url: 'https://doi.org/10.1016/j.cell.2023.10.018',
   },
   semino2004: {
     id: 'semino2004',
@@ -174,7 +166,9 @@ function nowMs(): number {
 }
 
 /**
- * Phylogenetic macro-haplogroup key entries (high-contrast palette >= 4.5:1 text contrast).
+ * Phylogenetic macro-haplogroup key entries using conventional Eupedia color coding
+ * (R1b = red, R1a = yellow/gold, I1/I2 = blue/cyan, E1b1b = green, J2 = purple),
+ * with every foreground ink verified >= 4.5:1 WCAG AA contrast.
  */
 export const HAPLOGROUP_MACRO_KEY: readonly HaplogroupKeyEntry[] = [
   {
@@ -186,7 +180,7 @@ export const HAPLOGROUP_MACRO_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Western Steppe / Bell Beaker & Atlantic-Central Europe',
     geographicPeak: 'Western, Central & Atlantic Europe',
     horizon: 'Yamnaya -> Bell Beaker (2600 BCE onward)',
-    color: '#1d4ed8',
+    color: '#dc2626',
     ink: '#ffffff',
     explanation:
       'Dominant paternal lineage across Western Europe. Splits into geographically distinct regional branches (U106/S21, U152/S28, L21/S145, DF27, and eastern Z2103) that separate Germanic, Celtic, Italic, and Iberian paternal histories.',
@@ -201,8 +195,8 @@ export const HAPLOGROUP_MACRO_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Corded Ware -> Balto-Slavic, Nordic & Steppe Iranic',
     geographicPeak: 'Eastern Europe, Scandinavia & Eurasian Steppe',
     horizon: 'Corded Ware / Battle Axe (2900 BCE onward)',
-    color: '#4338ca',
-    ink: '#ffffff',
+    color: '#eab308',
+    ink: '#010133',
     explanation:
       'Expanded rapidly with the Corded Ware horizon. Deep subclades cleanly separate Scandinavian Z284, Central-West Slavic M458, Balto-Slavic Z280, and Steppe Iranic / Indo-Iranian Z93.',
     citationIds: ['haak2015', 'malmstrom2019', 'gretzinger2025'],
@@ -216,7 +210,7 @@ export const HAPLOGROUP_MACRO_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Nordic Bronze Age / Germanic Core',
     geographicPeak: 'Scandinavia, Denmark, Northern Germany & England',
     horizon: 'Nordic Bronze Age -> Iron Age Germanic expansion',
-    color: '#0369a1',
+    color: '#1d4ed8',
     ink: '#ffffff',
     explanation:
       'Signature paternal lineage of Iron Age Scandinavia and the North, East, and West Germanic migrations. Reaches 30% to 40% in modern Sweden, Denmark, and Norway while remaining rare (< 3%) in unmixed Iron Age Gaulish burials.',
@@ -228,14 +222,14 @@ export const HAPLOGROUP_MACRO_KEY: readonly HaplogroupKeyEntry[] = [
     macroGroup: 'I2',
     isMacro: true,
     synonyms: ['I-M438', 'I2a1', 'I2a2'],
-    associatedLabel: 'European Hunter-Gatherer -> Early Slavic & Sardinian/NW Euro',
-    geographicPeak: 'Dinaric Balkans, Ukraine, Sardinia & North Sea',
-    horizon: 'Mesolithic WHG -> Funnelbeaker / Early Slavic boom',
-    color: '#0e7490',
+    associatedLabel: 'European Hunter-Gatherer -> Funnelbeaker Germanic, Early Slavic & Sardinian',
+    geographicPeak: 'Dinaric Balkans, North Sea / Lower Saxony, Sardinia & Ukraine',
+    horizon: 'Mesolithic WHG -> Funnelbeaker (I2a2a-M223), Sardinia (I2a1a-M26) & Early Slavic (I2a-L621)',
+    color: '#0369a1',
     ink: '#ffffff',
     explanation:
-      'Pre-Neolithic European paternal clade split sharply by subclade: I2a-L621 (CTS10228) expanded massively during the Early Slavic migration into the Balkans, whereas I2a-M223 and I2a1a characterize Mesolithic-derived NW European and Sardinian Nuragic lines.',
-    citationIds: ['gretzinger2025', 'wang2025', 'moots2023'],
+      'Pre-Neolithic European paternal clade split sharply by subclade: I2a2a-M223 tracks Funnelbeaker (TRB) and North Sea / Germanic survival, I2a-L621 (CTS10228) expanded massively during the Early Slavic migration into the Balkans, and I2a1a-M26 anchors Nuragic and modern Sardinia.',
+    citationIds: ['rootsi2004', 'olalde2026', 'gretzinger2025', 'moots2023'],
   },
   {
     id: 'E1b1b',
@@ -246,7 +240,7 @@ export const HAPLOGROUP_MACRO_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Paleo-Balkan / Thracian-Aegean & North African',
     geographicPeak: 'Balkans, Greece, Southern Italy & Maghreb',
     horizon: 'Bronze/Iron Age Balkan (E-V13) & Maghreb (E-M81)',
-    color: '#b45309',
+    color: '#15803d',
     ink: '#ffffff',
     explanation:
       'Includes two very distinct regional expansions: E-V13 (hallmark of Iron Age Thracian and modern Albanian/Greek/Bulgarian paternal pools) and E-M81 (hallmark of Amazigh / Maghreb North Africa).',
@@ -261,7 +255,7 @@ export const HAPLOGROUP_MACRO_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Aegean / Anatolian / Illyrian-Adriatic',
     geographicPeak: 'Greece, Anatolia, Southern Italy, Caucasus & Albania',
     horizon: 'Bronze Age Aegean-Anatolian (J2a) & Illyrian (J2b-L283)',
-    color: '#be123c',
+    color: '#7e22ce',
     ink: '#ffffff',
     explanation:
       'Major Eastern and Central Mediterranean lineage. Subclade J2b-L283 strongly marks Bronze/Iron Age Illyrian and Western Balkan burials, whereas J2a peaks in Minoan/Mycenaean Greece, Anatolia, Southern Italy, and the Caucasus.',
@@ -291,7 +285,7 @@ export const HAPLOGROUP_MACRO_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Finnic / Uralic & Eastern Baltic',
     geographicPeak: 'Finland, Estonia, Latvia, Lithuania & Northern Russia',
     horizon: 'Late Bronze / Iron Age Uralic arrival into Fennoscandia',
-    color: '#7e22ce',
+    color: '#c2410c',
     ink: '#ffffff',
     explanation:
       'Characteristic lineage of Finnic and Baltic paternal ancestry (up to 60% in Finland and 40% in Lithuania/Latvia), attested in Iron Age Estonia and Finland (Levanluhta).',
@@ -306,8 +300,8 @@ export const HAPLOGROUP_MACRO_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Levantine / Arabian & Near Eastern',
     geographicPeak: 'Arabian Peninsula, Levant & Mesopotamia',
     horizon: 'Bronze/Iron Age Semitic & Levantine expansions',
-    color: '#fdb515',
-    ink: '#010133',
+    color: '#a21caf',
+    ink: '#ffffff',
     explanation:
       'Dominant paternal haplogroup of the Arabian Peninsula and a major component of the ancient and modern Levant (Beirut IA, Imperial Rome East Med profiles).',
     citationIds: ['lazaridis2022', 'antonio2019'],
@@ -321,7 +315,7 @@ export const HAPLOGROUP_MACRO_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Eastern Mediterranean / Red Sea / Maritime Trade',
     geographicPeak: 'Horn of Africa, Levant, Southern Italy & Iberia',
     horizon: 'Neolithic / Maritime Mediterranean networks',
-    color: '#a21caf',
+    color: '#be185d',
     ink: '#ffffff',
     explanation:
       'Widespread low-frequency Near Eastern and maritime Mediterranean lineage observed from the Levant and Egypt across Southern Italy and Sicily.',
@@ -345,8 +339,9 @@ export const HAPLOGROUP_MACRO_KEY: readonly HaplogroupKeyEntry[] = [
 ];
 
 /**
- * Deep Y-DNA subclade interpretive key — turns broad haplogroups like R1b, R1a, I2, E1b1b,
- * and J2 into archaeologically informative branches with explicit SNP synonyms (e.g. R1b-U106 = S21).
+ * Deep Y-DNA subclade interpretive key: turns broad haplogroups like R1b, R1a, I2, E1b1b,
+ * and J2 into archaeologically informative branches with explicit SNP synonyms (e.g. R1b-U106 = S21,
+ * I2a2a-M223 = Germanic / Funnelbeaker TRB). Uses conventional Eupedia color families.
  */
 export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
   {
@@ -358,7 +353,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Germanic / North Sea & Lower Rhine',
     geographicPeak: 'Netherlands (Friesland), Lower Saxony, Denmark, England',
     horizon: 'Lower Rhine Bell Beaker -> Iron Age Germanic & Anglo-Saxon',
-    color: '#1d4ed8',
+    color: '#dc2626',
     ink: '#ffffff',
     explanation:
       'R1b-U106 (phylogenetically identical to S21 and M405) is the signature R1b branch of West and North Germanic populations. Peaks around 35% in Friesland and 24% to 30% across Northern Germany, Denmark, and Anglo-Saxon England, distinguishing Bell Beaker-rich Germanic lineages from Gaulish R1b-U152.',
@@ -373,7 +368,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Alpine / Italo-Celtic / Gaulish & Etruscan',
     geographicPeak: 'Northern Italy, Switzerland, Eastern France, Southern Germany',
     horizon: 'Central European Bell Beaker -> Hallstatt, La Tene Gaulish, Latin & Etruscan',
-    color: '#0f766e',
+    color: '#b91c1c',
     ink: '#ffffff',
     explanation:
       'R1b-U152 (synonym S28, parent of L2 and Z56) dominates Iron Age Hallstatt, La Tene Gaulish, Etruscan, Picene, and Latin cemeteries. High frequency in modern Southern Germany, Switzerland, France, and Northern Italy tracks Alpine and Iron Age Celtic-Italic continuity.',
@@ -388,8 +383,8 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Insular / Atlantic Celtic (Brittonic & Gaelic)',
     geographicPeak: 'Ireland, Scotland, Wales, Brittany & Western England',
     horizon: 'British & Irish Bell Beaker -> Insular Iron Age Celtic',
-    color: '#15803d',
-    ink: '#ffffff',
+    color: '#ef4444',
+    ink: '#010133',
     explanation:
       'R1b-L21 (synonyms S145 and M529) exceeds 60% to 80% in modern Ireland, Western Scotland, Wales, and Iron Age Britain (including Durotriges and Picts), with secondary migration into Brittany and early Iceland.',
     citationIds: ['olalde2018', 'patterson2022', 'cassidy2025', 'morez2023'],
@@ -403,7 +398,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Iberian / Vasconic & Southwestern European',
     geographicPeak: 'Basque Country (~70%), Spain, Portugal & SW France',
     horizon: 'Iberian Bronze Age turnover -> Celtiberian & Iberian Iron Age',
-    color: '#a21caf',
+    color: '#e11d48',
     ink: '#ffffff',
     explanation:
       'Dominant paternal clade of the Iberian Peninsula since the Early Bronze Age (~2000 BCE), reaching ~72% among modern Basques and ~40% to 50% across Spain and Portugal.',
@@ -418,7 +413,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Yamnaya Steppe -> East Balkan / Anatolian / Armenian',
     geographicPeak: 'Armenia, Albania, Eastern Balkans, Volga-Ural & Anatolia',
     horizon: 'Yamnaya Steppe -> Carpathian-Balkan Bronze/Iron Age & Orontid Armenia',
-    color: '#9a3412',
+    color: '#7f1d1d',
     ink: '#ffffff',
     explanation:
       'Eastern brother branch of Western European R1b-L51, directly descended from Yamnaya steppe pastoralists. Frequently recovered in Carpathian/Balkan Iron Age burials (Gomolava, Cinamak) and modern Armenians and Albanians.',
@@ -433,8 +428,8 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Basal Western R1b (Bell Beaker / NW Europe)',
     geographicPeak: 'Western & Central Europe',
     horizon: 'Early Bell Beaker / Corded Ware L51 dispersal',
-    color: '#3b82f6',
-    ink: '#ffffff',
+    color: '#f87171',
+    ink: '#010133',
     explanation:
       'Includes basal P312*, L51*, and rarer parallel branches (such as DF19 and L238) or ancient genomes whose coverage resolves only to the parent R1b-P312 / L51 node.',
     citationIds: ['olalde2018', 'papac2021'],
@@ -448,11 +443,26 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Nordic Germanic (Scandinavia, Wielbark Gothic, Saxon)',
     geographicPeak: 'Sweden, Denmark, Norway, Northern Germany, Poland (Wielbark)',
     horizon: 'Nordic Bronze Age -> North, East & West Germanic Iron Age',
-    color: '#0369a1',
+    color: '#1d4ed8',
     ink: '#ffffff',
     explanation:
-      'Star-like Bronze Age expansion centered in Southern Scandinavia. Alongside R1b-U106, I1-M253 is the primary paternal tie-breaker separating Germanic-descended populations from Gaulish/Celtic lineages.',
+      'Star-like Bronze Age expansion centered in Southern Scandinavia. Alongside R1b-U106 and I2a2a-M223, I1-M253 is a primary paternal tie-breaker separating Germanic-descended populations from Gaulish/Celtic lineages.',
     citationIds: ['rootsi2004', 'mccoll2026', 'rodriguezvarela2023', 'stolarek2023'],
+  },
+  {
+    id: 'I2a2a-M223',
+    label: 'I2a2a (M223)',
+    macroGroup: 'I2',
+    isMacro: false,
+    synonyms: ['I2a1b1-M223 (ISOGG v15.73)', 'I-M223', 'I-L801', 'I-Z161', 'I-CTS616', 'I-M284'],
+    associatedLabel: 'Germanic / Funnelbeaker (TRB) & North Sea',
+    geographicPeak: 'Lower Saxony, Netherlands (Friesland), Denmark, Sweden & England',
+    horizon: 'Mesolithic WHG -> Funnelbeaker (TRB) -> Nordic & West Germanic',
+    color: '#06b6d4',
+    ink: '#010133',
+    explanation:
+      'I2a2a-M223 (renumbered I2a1b1-M223 in ISOGG v15.73, encompassing L801, Z161, CTS616, and M284) is the signature pre-Steppe Funnelbeaker (TRB) paternal lineage absorbed directly into the Nordic Bronze Age and North Sea / Elbe Germanic gene pools. Peaks around 10% to 12% across Lower Saxony and the Netherlands and recurs in ancient TRB, Saxon (Drantum), Frisian, and Langobard (Szolad) cemeteries.',
+    citationIds: ['rootsi2004', 'olalde2026', 'mccoll2026', 'gretzinger2022', 'amorim2018'],
   },
   {
     id: 'I2a-L621',
@@ -466,23 +476,23 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     color: '#0e7490',
     ink: '#ffffff',
     explanation:
-      'Underwent a dramatic demographic expansion out of the East-Central European Slavic homeland during the 6th to 8th centuries CE, reaching 40% to 55% in the Western Balkans (Old Croat Velim, Avar-period South Slavic).',
+      'Underwent a dramatic demographic expansion out of the East-Central European Slavic homeland during the 6th to 8th centuries CE, reaching 38% to 55% in the Western Balkans (Old Croat Velim, Avar-period South Slavic, modern Croatia, Bosnia, Serbia).',
     citationIds: ['olalde2023', 'gretzinger2025', 'wang2025'],
   },
   {
-    id: 'I2a-M223',
-    label: 'I2a2-M223 / I2a1a (M26)',
+    id: 'I2a1a-M26',
+    label: 'I2a1a (M26)',
     macroGroup: 'I2',
     isMacro: false,
-    synonyms: ['I-M223', 'I-M26', 'I2a-WHG'],
-    associatedLabel: 'NW Euro Mesolithic-Germanic & Sardinian Nuragic',
-    geographicPeak: 'Sardinia (~38% M26), Lower Saxony, Netherlands & Britain',
-    horizon: 'Mesolithic WHG -> Funnelbeaker, Nuragic Sardinia & Elbe-North Sea',
-    color: '#0891b2',
+    synonyms: ['I-M26', 'I-L160', 'I-PF4088'],
+    associatedLabel: 'Sardinian Nuragic & Western Mediterranean',
+    geographicPeak: 'Sardinia (~38%), Corsica (~14%), Basque Country & SW France',
+    horizon: 'Cardial Neolithic -> Nuragic Sardinia & SW European WHG survival',
+    color: '#2563eb',
     ink: '#ffffff',
     explanation:
-      'Groups pre-Steppe European I2a lineages outside the Slavic L621 boom: I2a2-M223 across the North Sea / Lower Saxony / Elbe (Szolad, Drantum) and I2a1a-M26 in Nuragic and modern Sardinia.',
-    citationIds: ['olalde2026', 'amorim2018', 'moots2023'],
+      'Distinct Mediterranean-Atlantic branch of I2a (unrelated to Funnelbeaker/Germanic I2a2a-M223) that expanded in Neolithic Western Europe and survives at ~38% in Nuragic and modern Sardinia.',
+    citationIds: ['rootsi2004', 'moots2023', 'olalde2019'],
   },
   {
     id: 'R1a-Z284',
@@ -493,8 +503,8 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Scandinavian / North Germanic (Battle Axe -> Viking)',
     geographicPeak: 'Norway (~26%), Sweden, Scotland (Northern Isles), Denmark',
     horizon: 'Scandinavian Battle Axe Culture -> Iron Age & Viking Norse',
-    color: '#312e81',
-    ink: '#ffffff',
+    color: '#facc15',
+    ink: '#010133',
     explanation:
       'Distinctly Scandinavian branch of R1a originating in the Swedish-Norwegian Battle Axe horizon (Corded Ware), carried into Scotland, Ireland, Iceland, and the Baltic during the Iron and Viking Ages.',
     citationIds: ['underhill2015', 'malmstrom2019', 'margaryan2020', 'mccoll2026'],
@@ -508,8 +518,8 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'West & Central Slavic (Elbe-Oder-Vistula)',
     geographicPeak: 'Poland, Czechia, Slovakia, Eastern Germany, Western Ukraine',
     horizon: 'Early Medieval West Slavic expansion (Niemcza, Pohansko, Steuden)',
-    color: '#4f46e5',
-    ink: '#ffffff',
+    color: '#eab308',
+    ink: '#010133',
     explanation:
       'Core West Slavic marker peaking in Poland (~28%) and Eastern Germany/Czechia (~15% to 20%), repeatedly recovered in Early Medieval Slavic cemeteries across the Elbe and Vistula basins.',
     citationIds: ['gretzinger2025', 'stolarek2023'],
@@ -523,8 +533,8 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Balto-Slavic (East Slavic & Baltic)',
     geographicPeak: 'Belarus, Ukraine, Western Russia, Lithuania, Latvia, Poland',
     horizon: 'Bronze/Iron Age Balto-Slavic forest-steppe -> East Slavic',
-    color: '#6366f1',
-    ink: '#ffffff',
+    color: '#ca8a04',
+    ink: '#010133',
     explanation:
       'Primary paternal branch shared across Baltic (Lithuanian, Latvian) and East/West Slavic populations, attested in Iron Age Estonia/Lithuania and Early Medieval Slavic sites.',
     citationIds: ['saag2019', 'gretzinger2025', 'mittnik2018'],
@@ -538,7 +548,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Steppe Iranic (Sarmatian / Scythian) & Indo-Iranian',
     geographicPeak: 'Central Asia, South Asia, Volga-Don Steppe & Iran',
     horizon: 'Sintashta -> Iron Age Scythian & Sarmatian nomads',
-    color: '#7c2d12',
+    color: '#a16207',
     ink: '#ffffff',
     explanation:
       'Eastern steppe sister branch of European R1a-Z282, defining Iron Age Scythian and Sarmatian warrior burials from Pokrovka and the Don to the Hungarian Great Plain, as well as modern Central and South Asia.',
@@ -553,7 +563,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Paleo-Balkan / Thracian & Aegean',
     geographicPeak: 'Albania/Kosovo (~32%), Greece, Bulgaria, Romania, Southern Italy',
     horizon: 'Bronze/Iron Age Thracian & Balkan expansion (Kapitan Andreevo)',
-    color: '#b45309',
+    color: '#15803d',
     ink: '#ffffff',
     explanation:
       'Signature European subclade of E1b1b, attested directly in Early Iron Age Thracian burials in Bulgaria and peaking today across Albania, Greece, Bulgaria, and Southern Italy.',
@@ -568,7 +578,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Maghreb / Amazigh (North African)',
     geographicPeak: 'Morocco, Algeria (Kabyle), Tunisia & minor Iberia',
     horizon: 'Holocene North African founder expansion',
-    color: '#d97706',
+    color: '#22c55e',
     ink: '#010133',
     explanation:
       'Strongly localized Maghrebi paternal founder clade reaching 50% to 80% in parts of Morocco, Algeria, and Tunisia, with documented Iron Age/Medieval gene flow into Southern Iberia.',
@@ -583,7 +593,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Levantine / Egyptian & Sub-Saharan African E',
     geographicPeak: 'Egypt, Levant, Horn of Africa & West/Sub-Saharan Africa',
     horizon: 'Near Eastern E-M123/V12/V22 & African E1b1a',
-    color: '#92400e',
+    color: '#166534',
     ink: '#ffffff',
     explanation:
       'Covers Levantine/Egyptian E1b1b branches (E-M123, E-V12, E-V22) and Sub-Saharan African E1b1a lineages.',
@@ -598,7 +608,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Illyrian / Western Balkan & Adriatic',
     geographicPeak: 'Albania (~18%), Croatia, Montenegro, Adriatic Italy',
     horizon: 'Bronze/Iron Age Cetina -> Illyrian (Cinamak, Smiljan, Velim)',
-    color: '#9f1239',
+    color: '#6b21a8',
     ink: '#ffffff',
     explanation:
       'Archaeogenomic hallmark of Bronze and Iron Age Illyrian cemeteries along the eastern Adriatic (Albania and Croatia), strongly represented today in Albanians and Adriatic Italians.',
@@ -613,7 +623,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Aegean / Classical Greek / Anatolian & Caucasus',
     geographicPeak: 'Greece (Crete/Aegean), Anatolia, Southern Italy, Georgia, Levant',
     horizon: 'Minoan/Mycenaean Greece -> Classical Greek & Anatolian Iron Age',
-    color: '#be123c',
+    color: '#9333ea',
     ink: '#ffffff',
     explanation:
       'Core Eastern Mediterranean and Anatolian-Aegean paternal lineage observed throughout Mycenaean/Classical Greek sites (Ambracia, Himera, Chania), Iron Age Anatolia (Degirmendere), and modern Greece/Southern Italy/Turkey.',
@@ -643,7 +653,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Finnic / Uralic & Eastern Baltic',
     geographicPeak: 'Finland (~60%), Estonia, Latvia, Lithuania (~40%), Northern Russia',
     horizon: 'Iron Age Finnic-Baltic expansion (Levanluhta, Estonia IA, Marvele)',
-    color: '#7e22ce',
+    color: '#c2410c',
     ink: '#ffffff',
     explanation:
       'Arrived in the Eastern Baltic and Fennoscandia during the Late Bronze to Early Iron Age alongside Siberian-affiliated ancestry, becoming the modal paternal lineage of Finns, Estonians, Latvians, and Lithuanians.',
@@ -658,8 +668,8 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Levantine / Arabian & Near Eastern',
     geographicPeak: 'Arabia (~62%), Levant (~26%), Egypt & Caucasus',
     horizon: 'Bronze/Iron Age Levantine & Arabian populations',
-    color: '#fdb515',
-    ink: '#010133',
+    color: '#a21caf',
+    ink: '#ffffff',
     explanation:
       'High-frequency Semitic-associated Near Eastern lineage recovered in Iron Age Beirut and Imperial Roman East Mediterranean clusters.',
     citationIds: ['chiaroni2010', 'lazaridis2022', 'antonio2019'],
@@ -673,7 +683,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'East Mediterranean / Punic & Red Sea',
     geographicPeak: 'Horn of Africa, Egypt, Levant & Southern Italy',
     horizon: 'Neolithic / Maritime East Mediterranean dispersal',
-    color: '#a21caf',
+    color: '#be185d',
     ink: '#ffffff',
     explanation:
       'Distinctive low-to-moderate frequency clade linking the Near East, Egypt, and maritime Southern Europe.',
@@ -688,8 +698,8 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly HaplogroupKeyEntry[] = [
     associatedLabel: 'Siberian / Central Asian & Indigenous Americas',
     geographicPeak: 'Indigenous Americas (>80%), Siberia & Central Asia',
     horizon: 'Paleolithic Beringian dispersal & Eurasian Steppe',
-    color: '#0284c7',
-    ink: '#010133',
+    color: '#4338ca',
+    ink: '#ffffff',
     explanation:
       'Modal paternal haplogroup of Indigenous American populations and a recurrent minority lineage across Central Asia and the Steppe.',
     citationIds: ['grugni2019', 'damgaard2018'],
@@ -762,8 +772,8 @@ function sharesToSlices(shares: Readonly<Record<string, number>>): readonly MapP
 }
 
 /**
- * Return geolocated Y-DNA pie points across either Modern populations or Iron Age ancient sites,
- * respecting the Macro vs. Deep Subclades toggle.
+ * Return geolocated Y-DNA pie points across Modern populations or any historical archaeological
+ * epoch (`copper_bronze`, `iron_age`, `migration`, `medieval`), respecting Macro vs. Subclade mode.
  */
 export function computeHaplogroupMapPoints(
   epoch: MapEpoch,
@@ -805,10 +815,15 @@ export function computeHaplogroupMapPoints(
     return out;
   }
 
+  const presetId = epochToPresetId(epoch);
   const cohorts = options.cohorts ?? ANCIENT_COHORTS;
   const out: HaplogroupMapPoint[] = [];
   for (const c of cohorts) {
-    if (!options.includePrehistoric && !c.models.includes('european_iron_age')) continue;
+    const matchesEra =
+      epoch === 'iron_age' && options.includePrehistoric
+        ? c.models.includes('european_iron_age') || c.models.includes('prehistoric_trb_cw_bb')
+        : c.models.includes(presetId);
+    if (!matchesEra) continue;
     if (!inBounds(c.lon, c.lat) || !c.ySubcladeShares) continue;
     const raw = granularity === 'macro' ? rollupSubcladesToMacro(c.ySubcladeShares) : c.ySubcladeShares;
     const slices = sharesToSlices(raw);
@@ -832,11 +847,12 @@ export function computeHaplogroupMapPoints(
 }
 
 /**
- * Compute an Ordinary Kriging spatial frequency heatmap (0.0 to 1.0) for a single selected
- * Y-DNA macro haplogroup or deep subclade (e.g. R1b-U106 / S21) across Modern or Iron Age points.
+ * Compute an Ordinary Kriging spatial frequency heatmap (0.0 to 1.0) for ANY single or
+ * multi-selected combination of Y-DNA macro haplogroups or deep subclades (e.g. combining
+ * I1-M253 + R1b-U106 + I2a2a-M223 + R1a-Z284) across Modern or any historical epoch.
  */
-export function computeHaplogroupKriging(
-  cladeId: string,
+export function computeMultiHaplogroupKriging(
+  cladeIds: readonly string[],
   epoch: MapEpoch,
   granularity: HaplogroupGranularity,
   region: MapRegionId,
@@ -853,6 +869,13 @@ export function computeHaplogroupKriging(
   const padLon = (bounds.maxLon - bounds.minLon) * 0.18;
   const padLat = (bounds.maxLat - bounds.minLat) * 0.18;
 
+  const allowedClades = new Set(getHaplogroupKey(granularity).map(k => k.id));
+  const uniqueClades = Array.from(
+    new Set(cladeIds.filter(id => typeof id === 'string' && allowedClades.has(id))),
+  );
+  const activeClades = uniqueClades.length > 0 ? uniqueClades : [granularity === 'macro' ? 'R1b' : 'R1b-U106'];
+  const cladeSet = new Set(activeClades);
+
   const allPoints = computeHaplogroupMapPoints(epoch, granularity, 'world', options);
   const padded = allPoints.filter(
     p =>
@@ -865,8 +888,11 @@ export function computeHaplogroupKriging(
   const active = padded.length >= 6 ? padded : allPoints;
 
   const scalarAnchors = active.map(pt => {
-    const match = pt.slices.find(s => s.key === cladeId);
-    return { lon: pt.lon, lat: pt.lat, value: match ? match.share : 0 };
+    let combined = 0;
+    for (let i = 0; i < pt.slices.length; i++) {
+      if (cladeSet.has(pt.slices[i].key)) combined += pt.slices[i].share;
+    }
+    return { lon: pt.lon, lat: pt.lat, value: Math.min(1, Math.max(0, combined)) };
   });
 
   const maxObserved = scalarAnchors.reduce((mx, a) => (a.value > mx ? a.value : mx), 0.1);
@@ -889,7 +915,8 @@ export function computeHaplogroupKriging(
 
   const t1 = nowMs();
   return {
-    cladeId,
+    cladeId: activeClades.join(' + '),
+    cladeIds: activeClades,
     epoch,
     granularity,
     region: solved.region,
@@ -905,4 +932,23 @@ export function computeHaplogroupKriging(
     contourStep: solved.contourStep,
     elapsedMs: Math.max(1, Math.round(t1 - t0)),
   };
+}
+
+/**
+ * Compute an Ordinary Kriging spatial frequency heatmap (0.0 to 1.0) for a single selected
+ * Y-DNA macro haplogroup or deep subclade across Modern or any historical epoch.
+ */
+export function computeHaplogroupKriging(
+  cladeId: string,
+  epoch: MapEpoch,
+  granularity: HaplogroupGranularity,
+  region: MapRegionId,
+  options: {
+    readonly includePrehistoric?: boolean;
+    readonly populations?: readonly ModernPopulation[];
+    readonly cohorts?: readonly AncientCohort[];
+    readonly gridSize?: { readonly cols: number; readonly rows: number };
+  } = {},
+): HaplogroupKrigingResult {
+  return computeMultiHaplogroupKriging([cladeId], epoch, granularity, region, options);
 }
