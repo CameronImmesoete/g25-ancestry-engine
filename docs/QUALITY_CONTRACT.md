@@ -1,0 +1,60 @@
+---
+title: Quality, Security, and Performance Contract
+audience: both
+last_reviewed: 2026-12-13
+review_cadence_days: 90
+owner: CameronImmesoete
+---
+
+# Quality, Security, and Performance Contract
+
+Authoritative minimum verification floors, latency budgets, provenance requirements, and feature-expansion ratchet for `CameronImmesoete/g25-ancestry-engine`. Every threshold below is a minimum floor; never weaken, bypass, or disable any gate.
+
+## 1. Architectural Invariants
+
+- **100% client-side pure TypeScript:** `src/` must never import React, Next.js, DOM globals (`window`, `document`), network APIs (`fetch`, `XMLHttpRequest`, `WebSocket`), or Node builtin modules (`node:*`).
+- **Zero runtime dependencies:** `package.json` `dependencies` must remain empty (`{}`). Development dependencies stay minimal and verified at `100%` `https://registry.npmjs.org/` provenance with sha512 integrity hashes.
+- **Dual consumption parity:** Explicit `.js` relative ESM specifiers in `src/*.ts` keep both compiled Node ESM (`dist/*.js` + `dist/*.d.ts`) and direct bundler source imports working without hacks.
+- **Anti-license posture:** All rights reserved; not open source; no license granted. Root `LICENSE*`, `LICENCE`, `COPYING`, and `yarn.lock` files are mechanically blocked by `scripts/check-repo-policy.mjs`.
+
+## 2. Scientific Provenance Floor
+
+- Every ancient cohort in `src/datasets.ts` must carry finite 25-component G25 coordinates, sample size `n >= 1`, parent group, archaeological subgroup, date range, and a `citationId` present in `src/citations.ts`.
+- Every citation record in `src/citations.ts` must carry a verified `https://doi.org/10.` URL and be referenced by at least one ancient cohort (zero orphan citations).
+- Every modern anchor in `src/datasets.ts` must carry finite 25-component coordinates and valid WGS84 geographic coordinates (`-90 <= lat <= 90`, `-180 <= lon <= 180`).
+- Upstream coordinate snapshots remain pinned to `MAKEDONAS/MAKEDONAS-G25` commit `4ff94ca6953b30257429405c1f1313372b09ad43` (`2026-12-08`) in `src/manifest.ts`.
+
+## 3. Testing Dimensions and Minimum Floors
+
+All dimensions below run inside `npm run check:all`:
+
+| Dimension | Enforcement | Minimum Floor |
+|---|---|---|
+| Static analysis & SAST | `scripts/check-code-hygiene.mjs` + `tsc --noEmit` | `0` forbidden patterns, `0` explicit `any`, `0` circular imports, `0` TS errors |
+| Unit & integration | `tests/engine.test.mjs` against compiled `dist/` | All 9 modules + barrel + end-to-end parse -> fit -> ghost -> PCA -> Kriging pipeline |
+| Empirical benchmark parity | `tests/engine.test.mjs` | Exact parity across all `18` `WP-2026-02` benchmark rows (13 real cohorts + 5 synthetic Bell Beaker sweep rows) |
+| Contract & schema | `tests/engine.test.mjs` | `135` ancient cohorts, `55` Germanic cohorts across `5` subgroups, `42/42` zero-orphan DOIs, `94` modern anchors, `package.json` subpath exports |
+| Property-based & fuzz | `tests/engine.test.mjs` | ReDoS 40k-quote guard, payload caps, prototype-pollution keys, randomized simplex conservation (`w_i >= 0`, `sum = 1`), ADC penalty monotonicity |
+| Determinism & idempotency | `tests/engine.test.mjs` | Bit-identical repeated runs of parser, simplex solver, ghost subtraction, Jacobi PCA, and Ordinary Kriging |
+| Mutation / false-green | `tests/engine.test.mjs` | Injected faults verified to fail `check-code-hygiene.mjs`, `check-repo-policy.mjs`, and `check-public-leaks.mjs` |
+| Code coverage | `node --test --experimental-test-coverage` | `>= 85%` lines and `>= 85%` functions across compiled `dist/` |
+| Public leak & supply chain | `scripts/check-public-leaks.mjs` + `gitleaks` | `0` leaks, `0` source maps, `100%` `https://registry.npmjs.org/` lockfile provenance |
+
+## 4. Performance Latency Ceilings
+
+Measured locally inside `tests/engine.test.mjs`:
+
+| Operation | Maximum Ceiling |
+|---|---|
+| `parseG25Coordinates` on 40,000-quote adversarial string | `< 100 ms` |
+| `fitAdmixture` (16-run 500-slot simplex on full European Iron Age subgroups, warmed) | `< 350 ms` |
+| `fitPcaModel` (25D cyclic Jacobi on all 94 modern anchors) | `< 100 ms` |
+| `computeKrigingHeatmap` (64x44 European grid + Natural Earth land mask + Marching Squares contours) | `< 250 ms` |
+
+## 5. Feature-Expansion Ratchet
+
+When adding or modifying functionality:
+
+1. **New algorithm or model preset:** Add unit, determinism, boundary, and latency assertions in `tests/engine.test.mjs`, export cleanly from `src/index.ts` and `package.json`, and update `README.md` and `docs/STATE.md`.
+2. **New ancient cohorts or citations:** Verify every DOI via Crossref, add schema assertions, confirm zero orphan citations, and confirm existing benchmark rows do not drift silently.
+3. **Bug, security, or leak fix:** Add a deterministic regression test plus a mutation test proving the new check fails closed on the defect class.

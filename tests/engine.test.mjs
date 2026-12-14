@@ -1,0 +1,562 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import * as g25 from '../dist/index.js';
+import { auditCodeHygiene } from '../scripts/check-code-hygiene.mjs';
+import { scanLockfileRegistry, scanRepo, scanText } from '../scripts/check-public-leaks.mjs';
+import { auditRepoPolicy, REQUIRED_CHECK_ALL_GATES, REQUIRED_DIRS, REQUIRED_FILES } from '../scripts/check-repo-policy.mjs';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function withTempDir(fn) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'g25-engine-test-'));
+  try {
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe('Contract & schema invariants (manifest, corpus, citations, exports)', () => {
+  it('validates manifest metadata and subpath exports', async () => {
+    assert.equal(g25.G25_ENGINE_MANIFEST.packageName, 'g25-ancestry-engine');
+    assert.equal(g25.G25_ENGINE_MANIFEST.mode, 'external-package');
+    assert.equal(g25.G25_ENGINE_MANIFEST.targetRepositorySlug, 'CameronImmesoete/g25-ancestry-engine');
+    assert.equal(
+      g25.G25_ENGINE_MANIFEST.upstreamReference.commitSha,
+      '4ff94ca6953b30257429405c1f1313372b09ad43',
+    );
+
+    const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+    assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
+    for (const [subpath, target] of Object.entries(pkg.exports)) {
+      const jsFull = path.join(REPO_ROOT, target.import);
+      const dtsFull = path.join(REPO_ROOT, target.types);
+      assert.ok(existsSync(jsFull), `missing built ESM output for ${subpath}: ${target.import}`);
+      assert.ok(existsSync(dtsFull), `missing built .d.ts output for ${subpath}: ${target.types}`);
+      const mod = await import(pathToFileURL(jsFull).href);
+      assert.ok(mod && typeof mod === 'object', `failed to import ${subpath}`);
+    }
+  });
+
+  it('verifies 135 ancient cohorts, 55 Germanic cohorts across 5 subgroups, 42 zero-orphan DOIs, and 94 modern anchors', () => {
+    assert.equal(g25.ANCIENT_COHORTS.length, 135);
+    assert.equal(g25.MODERN_POPULATIONS.length, 94);
+    assert.equal(g25.G25_MODEL_PRESETS.length, 4);
+
+    const germanic = g25.ANCIENT_COHORTS.filter(c => c.parentGroup === 'Germanic');
+    assert.equal(germanic.length, 55);
+    const germanicSubgroups = new Set(germanic.map(c => c.subgroup));
+    assert.equal(germanicSubgroups.size, 5);
+
+    const usedCitations = new Set();
+    const cohortIds = new Set();
+    for (const cohort of g25.ANCIENT_COHORTS) {
+      assert.ok(!cohortIds.has(cohort.id), `duplicate cohort id ${cohort.id}`);
+      cohortIds.add(cohort.id);
+      assert.equal(cohort.coords.length, g25.G25_DIMENSIONS);
+      assert.ok(cohort.coords.every(Number.isFinite));
+      assert.ok(cohort.n >= 1);
+      const cit = g25.G25_CITATIONS[cohort.citationId];
+      assert.ok(cit, `missing citation ${cohort.citationId} for ${cohort.id}`);
+      assert.match(cit.url, /^https:\/\/doi\.org\/10\./);
+      usedCitations.add(cohort.citationId);
+    }
+
+    const definedCitations = Object.keys(g25.G25_CITATIONS);
+    assert.equal(definedCitations.length, 42);
+    assert.equal(usedCitations.size, definedCitations.length, 'zero orphan citations allowed');
+
+    const modernIds = new Set();
+    for (const mod of g25.MODERN_POPULATIONS) {
+      assert.ok(!modernIds.has(mod.id), `duplicate modern id ${mod.id}`);
+      modernIds.add(mod.id);
+      assert.equal(mod.coords.length, g25.G25_DIMENSIONS);
+      assert.ok(mod.coords.every(Number.isFinite));
+      assert.ok(mod.lat >= -90 && mod.lat <= 90);
+      assert.ok(mod.lon >= -180 && mod.lon <= 180);
+    }
+  });
+});
+
+describe('Parser unit, adversarial security, and latency tests', () => {
+  it('parses CSV, TSV, semicolon European decimal comma, whitespace, BOM, and Unicode minus cleanly', () => {
+    const sample = g25.MODERN_POPULATIONS[0];
+    const csvLine = g25.formatG25Line(sample.display, sample.coords, 6);
+    const parsedCsv = g25.parseG25Coordinates(`\ufeff${csvLine}\n# comment line\n`);
+    assert.equal(parsedCsv.errors.length, 0);
+    assert.equal(parsedCsv.samples.length, 1);
+    assert.equal(parsedCsv.unscaledWarning, false);
+
+    // Tab-separated + Unicode minus sign
+    const tsvLine = `TabSample\t${sample.coords.map(v => v.toFixed(5).replace('-', '\u2212')).join('\t')}`;
+    const parsedTsv = g25.parseG25Coordinates(tsvLine);
+    assert.equal(parsedTsv.errors.length, 0);
+    assert.equal(parsedTsv.samples[0].label, 'TabSample');
+
+    // Semicolon + European decimal comma + dotted label
+    const euroLine = `Sample_v1.2;${sample.coords.map(v => v.toFixed(5).replace('.', ',')).join(';')}`;
+    const parsedEuro = g25.parseG25Coordinates(euroLine);
+    assert.equal(parsedEuro.errors.length, 0);
+    assert.equal(parsedEuro.samples[0].label, 'Sample_v1.2');
+    assert.ok(Math.abs(parsedEuro.samples[0].coords[0] - sample.coords[0]) < 1e-4);
+
+    // Whitespace with leading numeric label token
+    const wsLine = `123 German_Test ${sample.coords.map(v => v.toFixed(5)).join(' ')}`;
+    const parsedWs = g25.parseG25Coordinates(wsLine);
+    assert.equal(parsedWs.errors.length, 0);
+    assert.equal(parsedWs.samples[0].label, '123 German_Test');
+
+    // Diacritic folding + norm helper
+    assert.equal(g25.foldSearchText('La Tène / Oberösterreich'), 'la tene / oberosterreich');
+    assert.ok(g25.vectorNorm(sample.coords) > g25.SCALED_NORM_MIN_THRESHOLD);
+  });
+
+  it('rejects malformed dimensions, invalid numbers, non-finite values, unscaled vectors, and resists ReDoS + cap exhaustion', () => {
+    const sample = g25.MODERN_POPULATIONS[0];
+    assert.equal(g25.parseG25Coordinates('   ').errors[0].code, 'empty');
+    assert.equal(g25.parseG25Coordinates('Short,0.1,0.2,0.3').errors[0].code, 'wrong_dimension');
+
+    const extraCol = `MySample,0.999999,${sample.coords.map(v => v.toFixed(5)).join(',')}`;
+    const parsedExtra = g25.parseG25Coordinates(extraCol);
+    assert.equal(parsedExtra.samples.length, 0);
+    assert.equal(parsedExtra.errors[0].code, 'wrong_dimension');
+    assert.equal(parsedExtra.errors[0].count, 26);
+
+    assert.equal(
+      g25.parseG25Coordinates(`BadNum,${new Array(24).fill('0.01').join(',')},abc`).errors[0].code,
+      'invalid_number',
+    );
+    assert.equal(
+      g25.parseG25Coordinates(`NonFin,${new Array(24).fill('0.01').join(',')},NaN`).errors[0].code,
+      'non_finite',
+    );
+
+    const tinyLine = `UnscaledTest,${new Array(25).fill('0.005').join(',')}`;
+    const parsedTiny = g25.parseG25Coordinates(tinyLine);
+    assert.equal(parsedTiny.unscaledWarning, true);
+    assert.equal(parsedTiny.samples[0].looksUnscaled, true);
+
+    // ReDoS linear-time guard: 40,000 quotes must complete in < 100 ms
+    const t0 = performance.now();
+    const redosRes = g25.parseG25Coordinates(`a${'"'.repeat(40_000)}b`);
+    const elapsedMs = performance.now() - t0;
+    assert.ok(elapsedMs < 100, `cleanCell took ${elapsedMs.toFixed(1)} ms on 40k quotes`);
+    assert.equal(redosRes.samples.length, 0);
+
+    // Sample cap guard (> MAX_PARSED_SAMPLES)
+    const manyValid = Array.from({ length: g25.MAX_PARSED_SAMPLES + 25 }, (_, i) =>
+      g25.formatG25Line(`S_${i}`, sample.coords, 4),
+    ).join('\n');
+    const capped = g25.parseG25Coordinates(manyValid);
+    assert.equal(capped.samples.length, g25.MAX_PARSED_SAMPLES);
+  });
+});
+
+describe('Simplex solver, Ghost subtraction, empirical parity, and property-based invariants', () => {
+  it('verifies determinism, self-recovery, ADC penalty, Closest Populations, prototype safety, and latency budget', () => {
+    const target = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_de_ni');
+    assert.ok(target);
+
+    const subPreset = g25.buildPresetSources('european_iron_age', 'subgroup');
+    // Warm up JIT once before timing the 120-cohort 16x500 simplex solver
+    const fitA = g25.fitAdmixture(subPreset.sources, target.coords, target.display, 0, subPreset.groupOrder);
+    const t0 = performance.now();
+    const fitB = g25.fitAdmixture(subPreset.sources, target.coords, target.display, 0, subPreset.groupOrder);
+    const fitMs = performance.now() - t0;
+    assert.ok(fitMs < 350, `fitAdmixture took ${fitMs.toFixed(1)} ms (ceiling 350 ms)`);
+    assert.equal(fitA.distance, fitB.distance);
+    assert.deepEqual(fitA.shares, fitB.shares);
+
+    // Source serialization round-trip and plain-text report export
+    const serialized = g25.serializeSourcesToText(subPreset.sources.slice(0, 5));
+    assert.equal(g25.parseG25Coordinates(serialized).samples.length, 5);
+    const refs = g25.buildDefaultReferenceList();
+    const closestMod = g25.computeClosestPopulations(target.coords, refs, { period: 'modern', limit: 5 });
+    const closestAnc = g25.computeClosestPopulations(target.coords, refs, { period: 'ancient', query: 'Denmark', limit: 5 });
+    assert.equal(closestMod.length, 5);
+    assert.ok(closestAnc.length > 0);
+    const report = g25.formatTextReport(fitA, 'European Iron Age', 'subgroup', closestMod, closestAnc, null);
+    assert.ok(report.includes('Target:') && report.includes('Distance:'));
+
+    // ADC penalty shifts solution and keeps simplex conservation
+    const fitAdc = g25.fitAdmixture(subPreset.sources, target.coords, target.display, 0.5, subPreset.groupOrder);
+    const adcSum = fitAdc.shares.reduce((s, r) => s + r.share, 0);
+    assert.ok(Math.abs(adcSum - 1) < 1e-9);
+    assert.ok(fitAdc.distance >= fitA.distance - 1e-6);
+
+    // Exact self-recovery
+    const s0 = subPreset.sources[0];
+    const s1 = subPreset.sources.find(s => s.group !== s0.group);
+    assert.ok(s1);
+    const selfFit = g25.fitAdmixture([s0, s1], s0.coords, s0.label, 0);
+    assert.ok(selfFit.distance < 1e-6);
+
+    // Prototype-pollution group keys must not corrupt Object.prototype or crash
+    const protoSources = [
+      { id: 'p1', label: '__proto__:A', group: '__proto__', coords: s0.coords },
+      { id: 'p2', label: 'constructor:B', group: 'constructor', coords: s1.coords },
+      { id: 'p3', label: 'toString:C', group: 'toString', coords: target.coords },
+    ];
+    const protoFit = g25.fitAdmixture(protoSources, target.coords, 'Target', 0);
+    assert.ok(Math.abs(protoFit.shares.reduce((acc, r) => acc + r.share, 0) - 1) < 1e-9);
+
+    // Closest populations sorted ascending
+    const closest = g25.computeClosestPopulations(target.coords, refs, { limit: 10 });
+    assert.equal(closest.length, 10);
+    for (let i = 1; i < closest.length; i++) {
+      assert.ok(closest[i].distance >= closest[i - 1].distance);
+    }
+
+    // Custom comparison group add/subtract + baseline redistribution diffing (e.g. removing Hellenic, adding Bell Beaker)
+    const parentCatalog = g25.listAvailableGroups('parent');
+    const subCatalog = g25.listAvailableGroups('subgroup');
+    assert.ok(parentCatalog.some(g => g.group === 'Hellenic' && g.cohortCount >= 1));
+    assert.ok(parentCatalog.some(g => g.group === 'Bell Beaker' && g.cohortCount >= 1));
+    assert.ok(subCatalog.some(g => g.group === 'Classical & Hellenistic Greek'));
+
+    const greek = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_gr_cmac') ?? target;
+    const basePreset = g25.buildPresetSources('european_iron_age', 'parent');
+    const baselineFit = g25.fitAdmixture(basePreset.sources, greek.coords, greek.display, 0, basePreset.groupOrder);
+    const customBundle = g25.buildCustomPresetSources('european_iron_age', 'parent', {
+      excludedGroups: ['Hellenic'],
+      addedGroups: ['Bell Beaker'],
+    });
+    assert.ok(!customBundle.activeGroups.includes('Hellenic'));
+    assert.ok(customBundle.removedGroups.includes('Hellenic'));
+    assert.ok(customBundle.activeGroups.includes('Bell Beaker'));
+    assert.ok(customBundle.addedGroups.includes('Bell Beaker'));
+    assert.ok(customBundle.sources.every(s => s.group !== 'Hellenic'));
+    assert.ok(customBundle.sources.some(s => s.group === 'Bell Beaker'));
+
+    const customFit = g25.fitAdmixture(
+      customBundle.sources,
+      greek.coords,
+      greek.display,
+      0,
+      customBundle.groupOrder,
+    );
+    const diff = g25.compareAdmixtureFits(baselineFit, customFit);
+    const hellenicDelta = diff.deltas.find(d => d.group === 'Hellenic');
+    const bbDelta = diff.deltas.find(d => d.group === 'Bell Beaker');
+    assert.ok(hellenicDelta && hellenicDelta.status === 'removed' && hellenicDelta.customShare === 0);
+    assert.ok(bbDelta && bbDelta.status === 'added' && bbDelta.baselineShare === 0);
+    // Conservation of total probability mass: sum of all deltas must equal 0
+    const deltaSum = diff.deltas.reduce((acc, d) => acc + d.deltaShare, 0);
+    assert.ok(Math.abs(deltaSum) < 1e-9, `expected delta sum ~0, got ${deltaSum}`);
+
+    // Custom cohorts scoping & non-phantom duplicate cohort guard in buildCustomPresetSources
+    const tinyCohort = g25.ANCIENT_COHORTS.find(c => c.models.includes('european_iron_age'));
+    assert.ok(tinyCohort);
+    const scoped = g25.buildCustomPresetSources('european_iron_age', 'parent', {}, [tinyCohort]);
+    assert.equal(scoped.sources.length, 1);
+    assert.deepEqual(scoped.activeGroups, [tinyCohort.parentGroup]);
+    const dupAttempt = g25.buildCustomPresetSources(
+      'european_iron_age',
+      'parent',
+      { addedGroups: ['NonexistentGroup'] },
+      [tinyCohort],
+    );
+    assert.deepEqual(dupAttempt.addedGroups, []);
+  });
+
+  it('verifies Ghost subtraction algebraic identity, zero sub-0.05% drift, and fail-closed errors', () => {
+    const balkanPreset = g25.buildPresetSources('balkan_mediterranean_ia', 'parent');
+    const serb = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_serb');
+    assert.ok(serb);
+    const baseFit = g25.fitAdmixture(balkanPreset.sources, serb.coords, serb.display, 0, balkanPreset.groupOrder);
+    const ghost = g25.computeGhostProfile(balkanPreset.sources, baseFit, serb.coords, 'Slavic', 0);
+    assert.equal(ghost.ok, true);
+    if (ghost.ok) {
+      const removed = new Array(25).fill(0);
+      for (const sw of baseFit.sampleWeights) {
+        if (sw.sample.group === 'Slavic') {
+          for (let k = 0; k < 25; k++) removed[k] += sw.weight * sw.sample.coords[k];
+        }
+      }
+      for (let k = 0; k < 25; k++) {
+        const reconstructed = (1 - ghost.subtractedShare) * ghost.ghostCoords[k] + removed[k];
+        assert.ok(Math.abs(reconstructed - serb.coords[k]) < 1e-12);
+      }
+    }
+
+    // Austrian Punic-Levantine zero-drift regression
+    const parentPreset = g25.buildPresetSources('european_iron_age', 'parent');
+    const austrian = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_austrian');
+    assert.ok(austrian);
+    const euroFit = g25.fitAdmixture(parentPreset.sources, austrian.coords, austrian.display, 0, parentPreset.groupOrder);
+    const punicShare = euroFit.shares.find(s => s.group === 'Punic-Levantine')?.share ?? 0;
+    if (punicShare >= 0.005) {
+      const punicGhost = g25.computeGhostProfile(parentPreset.sources, euroFit, austrian.coords, 'Punic-Levantine', 0);
+      assert.equal(punicGhost.ok, true);
+      if (punicGhost.ok) assert.ok(Math.abs(punicGhost.subtractedShare - punicShare) < 1e-12);
+    }
+
+    // Fail-closed error codes
+    const missing = g25.computeGhostProfile(balkanPreset.sources, baseFit, serb.coords, 'NoSuchGroup', 0);
+    assert.equal(missing.ok, false);
+    if (!missing.ok) assert.equal(missing.reason, 'group_missing');
+
+    const s0 = parentPreset.sources[0];
+    const s1 = parentPreset.sources.find(s => s.group !== s0.group);
+    assert.ok(s1);
+    const selfFit = g25.fitAdmixture([s0, s1], s0.coords, s0.label, 0);
+    const tooLarge = g25.computeGhostProfile([s0, s1], selfFit, s0.coords, s0.group, 0);
+    assert.equal(tooLarge.ok, false);
+    if (!tooLarge.ok) assert.equal(tooLarge.reason, 'share_too_large');
+    const tooSmall = g25.computeGhostProfile([s0, s1], selfFit, s0.coords, s1.group, 0);
+    assert.equal(tooSmall.ok, false);
+    if (!tooSmall.ok) assert.equal(tooSmall.reason, 'share_too_small');
+  });
+
+  it('reproduces WP-2026-02 empirical Germanic vs Gaulish benchmark and Bell Beaker collinearity sweep', () => {
+    const findAnc = id => {
+      const c = g25.ANCIENT_COHORTS.find(x => x.id === id);
+      assert.ok(c, `missing ${id}`);
+      return c.coords;
+    };
+    const trb = findAnc('pre_trb_sweden');
+    const cw = g25.averageVectors([findAnc('pre_cw_germany'), findAnc('pre_cw_sweden_bac')]);
+    const bb = g25.averageVectors([findAnc('pre_bb_netherlands'), findAnc('pre_bb_bavaria')]);
+    const ng = g25.averageVectors([findAnc('ger_n_dk_jutland'), findAnc('ger_n_dk_zealand'), findAnc('ger_n_se_oland')]);
+    const gaul = g25.averageVectors([findAnc('cel_g_fr_grandest_i'), findAnc('cel_g_fr_hauts_i'), findAnc('cel_g_fr_bourgogne')]);
+    const twoSources = [
+      { id: 'ng', label: 'NG:ref', group: 'North Germanic', coords: ng },
+      { id: 'gaul', label: 'Gaul:ref', group: 'Gaulish', coords: gaul },
+    ];
+
+    const expectedSweep = [
+      [10, 11.4],
+      [25, 19.8],
+      [40, 28.4],
+      [55, 36.8],
+      [70, 45.2],
+    ];
+    for (const [bbPct, expectedGaul] of expectedSweep) {
+      const tW = 0.16;
+      const bW = bbPct / 100;
+      const cW = 1 - tW - bW;
+      const synth = Array.from({ length: 25 }, (_, k) => tW * trb[k] + cW * cw[k] + bW * bb[k]);
+      const fit = g25.fitAdmixture(twoSources, synth, `BB_${bbPct}`, 0, ['North Germanic', 'Gaulish']);
+      const gaulPct = Number(((fit.shares.find(s => s.group === 'Gaulish')?.share ?? 0) * 100).toFixed(1));
+      assert.equal(gaulPct, expectedGaul, `BB=${bbPct}% expected Gaulish ${expectedGaul}%, got ${gaulPct}%`);
+    }
+
+    // All 13 real ancient & modern WP-2026-02 benchmark rows (total 18 rows with 5 synthetic sweep rows above)
+    const realRows = [
+      ['ger_n_dk_jutland', 98.4, 1.6, 0.0064],
+      ['ger_wn_de_drantum', 75.8, 24.2, 0.0239],
+      ['ger_wn_nl_midlum', 83.8, 16.2, 0.0123],
+      ['ger_wr_nl_valkenburg', 87.0, 13.0, 0.0162],
+      ['ger_we_de_brucken', 88.4, 11.6, 0.0108],
+      ['ger_we_de_niederstotzingen', 75.4, 24.6, 0.0219],
+      ['ger_wr_de_altinden_w', 12.8, 87.2, 0.0202],
+      ['mod_de_sh', 75.0, 25.0, 0.0122],
+      ['mod_de_ni', 65.8, 34.2, 0.015],
+      ['mod_dutch', 59.8, 40.2, 0.0127],
+      ['mod_de_nrw', 54.6, 45.4, 0.0154],
+      ['mod_de_bw', 36.0, 64.0, 0.0208],
+      ['mod_de_by', 45.8, 54.2, 0.0217],
+    ];
+    for (const [id, expNg, expGaul, expDist] of realRows) {
+      const anc = g25.ANCIENT_COHORTS.find(c => c.id === id);
+      const mod = g25.MODERN_POPULATIONS.find(p => p.id === id);
+      const vec = anc?.coords ?? mod?.coords;
+      assert.ok(vec, `missing benchmark vector ${id}`);
+      const fit = g25.fitAdmixture(twoSources, vec, id, 0, ['North Germanic', 'Gaulish']);
+      const ngPct = Number(((fit.shares.find(s => s.group === 'North Germanic')?.share ?? 0) * 100).toFixed(1));
+      const gaulPct = Number(((fit.shares.find(s => s.group === 'Gaulish')?.share ?? 0) * 100).toFixed(1));
+      assert.equal(ngPct, expNg, `${id} NG% drift`);
+      assert.equal(gaulPct, expGaul, `${id} Gaul% drift`);
+      assert.ok(Math.abs(Number(fit.distance.toFixed(4)) - expDist) <= 0.0001, `${id} distance drift`);
+    }
+  });
+
+  it('satisfies property-based simplex invariants across 30 deterministic random convex targets', () => {
+    const preset = g25.buildPresetSources('germanic_celtic_contact', 'parent');
+    const pool = preset.sources.slice(0, 12);
+    let seed = 0x5eed1234;
+    const nextRand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+
+    for (let trial = 0; trial < 30; trial++) {
+      const rawWeights = pool.map(() => nextRand());
+      const wSum = rawWeights.reduce((a, b) => a + b, 0);
+      const weights = rawWeights.map(w => w / wSum);
+      const target = Array.from({ length: 25 }, (_, k) =>
+        pool.reduce((acc, s, i) => acc + weights[i] * s.coords[k], 0),
+      );
+      const fit = g25.fitAdmixture(pool, target, `Rand_${trial}`, 0);
+      assert.ok(Number.isFinite(fit.distance) && fit.distance >= 0 && fit.distance < 0.01);
+      const total = fit.shares.reduce((a, b) => a + b.share, 0);
+      assert.ok(Math.abs(total - 1) < 1e-9);
+      for (const sh of fit.shares) assert.ok(sh.share >= 0 && Number.isFinite(sh.share));
+    }
+  });
+});
+
+describe('25D Jacobi PCA, Ordinary Kriging, Natural Earth land mask, and latency ceilings', () => {
+  it('computes orthonormal 4-axis PCA within 100 ms and projects points accurately', () => {
+    const allModern = g25.MODERN_POPULATIONS.map(p => p.coords);
+    const t0 = performance.now();
+    const pca = g25.fitPcaModel(allModern);
+    const pcaMs = performance.now() - t0;
+    assert.ok(pcaMs < 100, `fitPcaModel took ${pcaMs.toFixed(1)} ms (ceiling 100 ms)`);
+    assert.equal(pca.components.length, 4);
+    assert.ok(pca.variancePct[0] >= pca.variancePct[1] && pca.variancePct[1] >= pca.variancePct[2]);
+
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) {
+        let dot = 0;
+        for (let k = 0; k < 25; k++) dot += pca.components[i][k] * pca.components[j][k];
+        assert.ok(Math.abs(dot - (i === j ? 1 : 0)) < 1e-9);
+      }
+    }
+
+    const projected = g25.projectG25ToPca(allModern[0], pca);
+    assert.equal(projected.length, 4);
+    assert.ok(projected.every(Number.isFinite));
+  });
+
+  it('verifies Ordinary Kriging exactness, Natural Earth point-in-polygon, contours, color ramps, and latency budget', () => {
+    const toyAnchors = [
+      { lon: 5, lat: 52, distance: 0.015 },
+      { lon: 10, lat: 54, distance: 0.022 },
+      { lon: 15, lat: 48, distance: 0.041 },
+      { lon: 2, lat: 46, distance: 0.033 },
+    ];
+    for (const a of toyAnchors) {
+      const est = g25.evaluateOrdinaryKrigingAtPoint(a.lon, a.lat, toyAnchors);
+      assert.ok(Math.abs(est - a.distance) < 1e-6);
+    }
+
+    const polys = g25.indexPolygons(g25.polygonsForRegion('europe'));
+    assert.equal(g25.isPointOnLand(13.4, 52.5, polys), true, 'Berlin should be on land');
+    assert.equal(g25.isPointOnLand(-20, 48, polys), false, 'North Atlantic should be water');
+
+    const target = g25.MODERN_POPULATIONS[0].coords;
+    const t0 = performance.now();
+    const grid = g25.computeKrigingHeatmap(target, 'europe', 0.1, g25.MODERN_POPULATIONS, { cols: 64, rows: 44 });
+    const krigMs = performance.now() - t0;
+    assert.ok(krigMs < 250, `computeKrigingHeatmap took ${krigMs.toFixed(1)} ms (ceiling 250 ms)`);
+    assert.ok(grid.contours.length > 20);
+
+    // Determinism across repeated calls
+    const grid2 = g25.computeKrigingHeatmap(target, 'europe', 0.1, g25.MODERN_POPULATIONS, { cols: 64, rows: 44 });
+    assert.equal(grid2.contours.length, grid.contours.length);
+    assert.equal(grid2.values[100], grid.values[100]);
+
+    for (const region of ['europe', 'mediterranean', 'world']) {
+      assert.ok(g25.polygonsForRegion(region).length > 0);
+    }
+    for (const ramp of ['standard', 'bold', 'viridis', 'toString', 'constructor']) {
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+        const [r, g, b] = g25.sampleHeatmapColor(t, ramp);
+        assert.ok(r >= 0 && r <= 255 && g >= 0 && g <= 255 && b >= 0 && b <= 255);
+      }
+    }
+    const safeProtoRegion = g25.computeKrigingHeatmap(target, 'toString', 0.1, g25.MODERN_POPULATIONS, { cols: 16, rows: 12 });
+    assert.equal(safeProtoRegion.region, 'europe');
+  });
+});
+
+describe('Mutation / false-green tests for SAST hygiene, repo policy, and public-leak gates', () => {
+  it('fails closed in auditCodeHygiene when forbidden imports, eval, any, extensionless imports, or cycles are injected', () => {
+    assert.equal(auditCodeHygiene(REPO_ROOT).ok, true);
+
+    withTempDir(dir => {
+      mkdirSync(path.join(dir, 'src'), { recursive: true });
+      writeFileSync(path.join(dir, 'src/a.ts'), "import { b } from './b.js';\nexport const a: any = b;\n");
+      writeFileSync(path.join(dir, 'src/b.ts'), "import { a } from './a.js';\nexport const b = fetch('https://example.invalid') && a;\n");
+      writeFileSync(path.join(dir, 'src/c.ts'), "import { a } from './a';\nconsole.log(eval('1'), a);\n");
+      const res = auditCodeHygiene(dir);
+      assert.equal(res.ok, false);
+      assert.ok(res.findings.some(f => f.rule === 'forbidden-explicit-any'));
+      assert.ok(res.findings.some(f => f.rule === 'forbidden-network-or-dom'));
+      assert.ok(res.findings.some(f => f.rule === 'forbidden-dynamic-eval'));
+      assert.ok(res.findings.some(f => f.rule === 'forbidden-console-log'));
+      assert.ok(res.findings.some(f => f.rule === 'missing-esm-js-extension'));
+      assert.ok(res.findings.some(f => f.rule === 'circular-import'));
+    });
+  });
+
+  it('fails closed in auditRepoPolicy on missing files, LICENSE file, runtime deps, missing frontmatter, or banned dashes/words', () => {
+    assert.equal(auditRepoPolicy(REPO_ROOT).ok, true);
+
+    withTempDir(dir => {
+      for (const rel of REQUIRED_DIRS) mkdirSync(path.join(dir, rel), { recursive: true });
+      const fm = '---\ntitle: Demo\naudience: both\nlast_reviewed: 2026-12-13\nreview_cadence_days: 90\nowner: CameronImmesoete\n---\n\n';
+      for (const rel of REQUIRED_FILES) {
+        const full = path.join(dir, rel);
+        mkdirSync(path.dirname(full), { recursive: true });
+        writeFileSync(full, rel.startsWith('docs/') ? `${fm}Clean text.\n` : 'Clean text.\n');
+      }
+      writeFileSync(
+        path.join(dir, 'package.json'),
+        JSON.stringify({ name: 'demo', dependencies: {}, scripts: { 'check:all': REQUIRED_CHECK_ALL_GATES.join(' && ') } }),
+      );
+      assert.equal(auditRepoPolicy(dir).ok, true);
+
+      // Inject LICENSE + runtime dep + bad prose + missing frontmatter
+      writeFileSync(path.join(dir, 'LICENSE'), 'not allowed\n');
+      writeFileSync(path.join(dir, 'docs/bad.md'), '# Missing Frontmatter\n\nBad \u2014 dash and ' + ['rob', 'ust'].join('') + '.\n');
+      writeFileSync(
+        path.join(dir, 'package.json'),
+        JSON.stringify({ name: 'demo', dependencies: { leftpad: '1.0.0' }, scripts: { 'check:all': 'npm test' } }),
+      );
+      const res = auditRepoPolicy(dir);
+      assert.equal(res.ok, false);
+      assert.ok(res.findings.some(f => f.rule === 'forbidden-file-present'));
+      assert.ok(res.findings.some(f => f.rule === 'non-zero-runtime-deps'));
+      assert.ok(res.findings.some(f => f.rule === 'missing-check-all-gate'));
+      assert.ok(res.findings.some(f => f.rule === 'missing-doc-frontmatter'));
+      assert.ok(res.findings.some(f => f.rule === 'banned-dash'));
+      assert.ok(res.findings.some(f => f.rule === 'banned-filler-word'));
+    });
+  });
+
+  it('fails closed in check-public-leaks on secrets, OS paths, personal emails, source maps, and non-npmjs lockfiles', () => {
+    const repoScan = scanRepo(REPO_ROOT);
+    assert.equal(repoScan.ok, true, JSON.stringify(repoScan.findings));
+
+    const badText = [
+      `tok=${'ghp_' + 'A'.repeat(28)}`,
+      `path=C:${'\\'}Users${'\\'}someone${'\\'}code`,
+      `contact=${['person', '@', 'example.com'].join('')}`,
+      `//# ${'sourceMapping'}URL=index.js.map`,
+    ].join('\n');
+    const textFindings = scanText(badText, 'sample.txt');
+    assert.ok(textFindings.some(f => f.rule === 'github-token'));
+    assert.ok(textFindings.some(f => f.rule === 'local-os-path'));
+    assert.ok(textFindings.some(f => f.rule === 'unexpected-email'));
+    assert.ok(textFindings.some(f => f.rule === 'source-map-ref'));
+
+    const badLock = JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'demo' },
+        'node_modules/evil': { resolved: 'https://evil.invalid/pkg.tgz', integrity: 'sha512-x' },
+        'node_modules/noint': { resolved: 'https://registry.npmjs.org/x/-/x-1.0.0.tgz' },
+      },
+    });
+    const lockFindings = scanLockfileRegistry(badLock, 'package-lock.json');
+    assert.ok(lockFindings.some(f => f.rule === 'non-public-npm-registry'));
+    assert.ok(lockFindings.some(f => f.rule === 'missing-lockfile-integrity'));
+
+    // Untracked secret in a temp git repo must fail scanRepo
+    withTempDir(dir => {
+      execFileSync('git', ['-C', dir, 'init', '-b', 'main'], { stdio: 'ignore' });
+      writeFileSync(path.join(dir, 'leak.txt'), 'token=' + 'ghp_' + 'B'.repeat(28) + '\n');
+      const res = scanRepo(dir);
+      assert.equal(res.ok, false);
+      assert.ok(res.findings.some(f => f.rule === 'github-token'));
+    });
+  });
+});

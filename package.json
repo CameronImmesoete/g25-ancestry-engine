@@ -1,0 +1,77 @@
+{
+  "name": "g25-ancestry-engine",
+  "version": "1.0.0",
+  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics engine: cited ancient/modern corpus, deterministic simplex admixture solver, ghost subtraction, 25D Jacobi PCA, and Ordinary Kriging heatmaps.",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CameronImmesoete/g25-ancestry-engine.git"
+  },
+  "homepage": "https://immesoete.cam/tools/g25/",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
+    "./manifest": {
+      "types": "./dist/manifest.d.ts",
+      "import": "./dist/manifest.js"
+    },
+    "./citations": {
+      "types": "./dist/citations.d.ts",
+      "import": "./dist/citations.js"
+    },
+    "./datasets": {
+      "types": "./dist/datasets.d.ts",
+      "import": "./dist/datasets.js"
+    },
+    "./parser": {
+      "types": "./dist/parser.d.ts",
+      "import": "./dist/parser.js"
+    },
+    "./solver": {
+      "types": "./dist/solver.d.ts",
+      "import": "./dist/solver.js"
+    },
+    "./pca": {
+      "types": "./dist/pca.d.ts",
+      "import": "./dist/pca.js"
+    },
+    "./worldGeo": {
+      "types": "./dist/worldGeo.d.ts",
+      "import": "./dist/worldGeo.js"
+    },
+    "./kriging": {
+      "types": "./dist/kriging.d.ts",
+      "import": "./dist/kriging.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "lint": "node scripts/check-code-hygiene.mjs",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
+    "build": "node scripts/clean-dist.mjs && node node_modules/typescript/bin/tsc",
+    "test": "node --test tests/engine.test.mjs",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-functions=85 tests/engine.test.mjs",
+    "check:policy": "node scripts/check-repo-policy.mjs",
+    "check:leaks": "node scripts/check-public-leaks.mjs --repo",
+    "check:all": "npm run lint && npm run typecheck && npm run build && npm run test:coverage && npm run check:policy && npm run check:leaks"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "5.8.3"
+  }
+}

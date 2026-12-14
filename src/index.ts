@@ -1,0 +1,12 @@
+/**
+ * Standalone public barrel for `g25-ancestry-engine` (100% client-side pure TypeScript, zero runtime dependencies).
+ */
+export * from './types.js';
+export * from './manifest.js';
+export * from './citations.js';
+export * from './datasets.js';
+export * from './parser.js';
+export * from './solver.js';
+export * from './pca.js';
+export * from './worldGeo.js';
+export * from './kriging.js';
