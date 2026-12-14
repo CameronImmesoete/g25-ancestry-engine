@@ -169,14 +169,24 @@ export function computeMigrationFlow(
     readonly gridSize?: { readonly cols: number; readonly rows: number };
     readonly cohorts?: readonly AncientCohort[];
     readonly populations?: readonly ModernPopulation[];
+    readonly extraAncient?: readonly AncientCohort[];
+    readonly extraModern?: readonly ModernPopulation[];
   } = {},
 ): MigrationFlowResult {
   const t0 = nowMs();
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
   const gridSize = options.gridSize ?? { cols: 140, rows: 90 };
   const maxVectors = Math.max(3, Math.min(24, options.maxVectors ?? 12));
-  const cohorts = options.cohorts ?? ANCIENT_COHORTS;
-  const modern = options.populations ?? MODERN_POPULATIONS;
+  const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
+  const cohorts =
+    options.extraAncient && options.extraAncient.length > 0
+      ? [...baseCohorts, ...options.extraAncient]
+      : baseCohorts;
+  const baseModern = options.populations ?? MODERN_POPULATIONS;
+  const modern =
+    options.extraModern && options.extraModern.length > 0
+      ? [...baseModern, ...options.extraModern]
+      : baseModern;
 
   const fromPts = collectEpochScalarPoints(fromEpoch, target, 'world', cohorts, modern);
   const toPts = collectEpochScalarPoints(toEpoch, target, 'world', cohorts, modern);

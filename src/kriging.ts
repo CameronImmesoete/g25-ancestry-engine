@@ -12,13 +12,20 @@ import type {
   ModernPopulation,
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
-import { epochToPresetId, euclideanDistance } from './solver.js';
+import { cohortMatchesEpoch, euclideanDistance } from './solver.js';
 import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
 
 /**
  * Pure-TypeScript Ordinary Kriging (G. Matheron, 1963) and Marching Squares
  * contour engine for instant client-side genetic distance heatmaps (< 120 ms).
  */
+
+/** Maximum deduplicated anchor count solved by the (N+1)x(N+1) Kriging linear system. */
+export const MAX_KRIGING_ANCHORS = 180 as const;
+
+const KRIGING_COARSENING_CELL_DEGS: readonly number[] = [
+  0.04, 0.15, 0.35, 0.7, 1.25, 2.0, 3.0, 4.5, 6.5, 9.0, 12.0, 16.0, 22.0, 30.0,
+];
 
 interface VariogramParams {
   readonly nugget: number;
@@ -230,34 +237,75 @@ function nowMs(): number {
 /**
  * Deduplicate coincident geographic anchors (e.g. multiple cohorts from one cemetery)
  * by averaging their scalar values so the Ordinary Kriging covariance matrix stays well-conditioned.
+ * When deduplicated buckets exceed `MAX_KRIGING_ANCHORS` (180), progressively coarsens the
+ * spatial bin size so the (N+1)x(N+1) linear solve remains <= 181x181 and completes in <100 ms.
+ * For N <= 180 anchors, cellDeg = 0.04 runs unchanged for bit-for-bit v1.4.0 compatibility.
  */
 function deduplicateScalarAnchors(
   points: readonly { readonly lon: number; readonly lat: number; readonly value: number }[],
-): { readonly lon: number; readonly lat: number; readonly distance: number }[] {
-  const buckets = new Map<string, { lonSum: number; latSum: number; valSum: number; count: number }>();
+): {
+  readonly anchors: { readonly lon: number; readonly lat: number; readonly distance: number }[];
+  readonly cellDeg: number;
+} {
+  const valid: { readonly lon: number; readonly lat: number; readonly value: number }[] = [];
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
-    if (!Number.isFinite(p.lon) || !Number.isFinite(p.lat) || !Number.isFinite(p.value)) continue;
-    const key = `${Math.round(p.lon * 25)},${Math.round(p.lat * 25)}`;
-    const prev = buckets.get(key);
-    if (prev) {
-      prev.lonSum += p.lon;
-      prev.latSum += p.lat;
-      prev.valSum += p.value;
-      prev.count += 1;
-    } else {
-      buckets.set(key, { lonSum: p.lon, latSum: p.lat, valSum: p.value, count: 1 });
+    if (Number.isFinite(p.lon) && Number.isFinite(p.lat) && Number.isFinite(p.value)) {
+      valid.push(p);
     }
   }
+  if (valid.length === 0) {
+    return { anchors: [], cellDeg: 0.04 };
+  }
+
+  let chosenBuckets = new Map<string, { lonSum: number; latSum: number; valSum: number; count: number }>();
+  let chosenCellDeg = 0.04;
+
+  for (let stepIdx = 0; stepIdx < KRIGING_COARSENING_CELL_DEGS.length; stepIdx++) {
+    const cellDeg = KRIGING_COARSENING_CELL_DEGS[stepIdx];
+    const buckets = new Map<string, { lonSum: number; latSum: number; valSum: number; count: number }>();
+    const useExactQuarterTenth = cellDeg === 0.04;
+
+    for (let i = 0; i < valid.length; i++) {
+      const p = valid[i];
+      const key = useExactQuarterTenth
+        ? `${Math.round(p.lon * 25)},${Math.round(p.lat * 25)}`
+        : `${Math.round(p.lon / cellDeg)},${Math.round(p.lat / cellDeg)}`;
+      const prev = buckets.get(key);
+      if (prev) {
+        prev.lonSum += p.lon;
+        prev.latSum += p.lat;
+        prev.valSum += p.value;
+        prev.count += 1;
+      } else {
+        buckets.set(key, { lonSum: p.lon, latSum: p.lat, valSum: p.value, count: 1 });
+      }
+    }
+
+    chosenBuckets = buckets;
+    chosenCellDeg = cellDeg;
+    if (buckets.size <= MAX_KRIGING_ANCHORS) break;
+  }
+
   const out: { readonly lon: number; readonly lat: number; readonly distance: number }[] = [];
-  for (const b of buckets.values()) {
+  for (const b of chosenBuckets.values()) {
     out.push({
       lon: b.lonSum / b.count,
       lat: b.latSum / b.count,
       distance: b.valSum / b.count,
     });
   }
-  return out;
+
+  if (out.length > MAX_KRIGING_ANCHORS) {
+    const stride = out.length / MAX_KRIGING_ANCHORS;
+    const capped: { readonly lon: number; readonly lat: number; readonly distance: number }[] = [];
+    for (let i = 0; i < MAX_KRIGING_ANCHORS; i++) {
+      capped.push(out[Math.floor(i * stride)]);
+    }
+    return { anchors: capped, cellDeg: chosenCellDeg };
+  }
+
+  return { anchors: out, cellDeg: chosenCellDeg };
 }
 
 /**
@@ -311,6 +359,8 @@ function getCachedLandMask(region: MapRegionId, cols: number, rows: number, boun
 
 function buildExactScalarKrigingKey(
   anchors: readonly { readonly lon: number; readonly lat: number; readonly distance: number }[],
+  rawAnchorCount: number,
+  cellDeg: number,
   region: MapRegionId,
   cols: number,
   rows: number,
@@ -319,7 +369,7 @@ function buildExactScalarKrigingKey(
   stepOverride: number | undefined,
 ): string {
   const parts: string[] = [
-    `${region}|${cols}x${rows}|${maxScale}|${clampMax}|${stepOverride ?? 'auto'}|${anchors.length}`,
+    `${region}|${cols}x${rows}|${maxScale}|${clampMax}|${stepOverride ?? 'auto'}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
   ];
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
@@ -385,7 +435,7 @@ export function solveScalarKrigingGrid(
   const maxScale = options.maxScale ?? 0.1;
   const clampMax = options.clampMax ?? Number.POSITIVE_INFINITY;
 
-  const anchors = deduplicateScalarAnchors(scalarAnchors);
+  const { anchors, cellDeg } = deduplicateScalarAnchors(scalarAnchors);
   const n = anchors.length;
   const landMask = getCachedLandMask(safeRegion, cols, rows, bounds);
 
@@ -414,6 +464,8 @@ export function solveScalarKrigingGrid(
 
   const lruKey = buildExactScalarKrigingKey(
     anchors,
+    scalarAnchors.length,
+    cellDeg,
     safeRegion,
     cols,
     rows,
@@ -610,6 +662,8 @@ export function computeEpochKrigingHeatmap(
     readonly includePrehistoric?: boolean;
     readonly populations?: readonly ModernPopulation[];
     readonly cohorts?: readonly AncientCohort[];
+    readonly extraModern?: readonly ModernPopulation[];
+    readonly extraAncient?: readonly AncientCohort[];
     readonly gridSize?: { readonly cols: number; readonly rows: number };
   } = {},
 ): KrigingGridResult {
@@ -620,21 +674,25 @@ export function computeEpochKrigingHeatmap(
       : new Set(options.excludedGroups ?? []);
 
   if (epoch === 'modern') {
-    const pops = (options.populations ?? MODERN_POPULATIONS).filter(
-      p => !excludedSet.has(p.macroGroup),
-    );
+    const basePops = options.populations ?? MODERN_POPULATIONS;
+    const combinedPops =
+      options.extraModern && options.extraModern.length > 0
+        ? [...basePops, ...options.extraModern]
+        : basePops;
+    const pops = combinedPops.filter(p => !excludedSet.has(p.macroGroup));
     return computeKrigingHeatmap(target, region, maxDistanceScale, pops, gridSize);
   }
 
-  const presetId = epochToPresetId(epoch);
   const granularity = options.granularity ?? 'parent';
-  const sourceCohorts = options.cohorts ?? ANCIENT_COHORTS;
-  const baseEpochCohorts = sourceCohorts.filter(c => {
-    if (epoch === 'iron_age' && options.includePrehistoric) {
-      return c.models.includes('european_iron_age') || c.models.includes('prehistoric_trb_cw_bb');
-    }
-    return c.models.includes(presetId);
-  });
+  const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
+  const sourceCohorts =
+    options.extraAncient && options.extraAncient.length > 0
+      ? [...baseCohorts, ...options.extraAncient]
+      : baseCohorts;
+  const includePrehistoric = Boolean(options.includePrehistoric);
+  const baseEpochCohorts = sourceCohorts.filter(c =>
+    cohortMatchesEpoch(c, epoch, includePrehistoric),
+  );
   const filtered = baseEpochCohorts.filter(c => {
     const grp = granularity === 'parent' ? c.parentGroup : c.subgroup;
     if (excludedSet.has(grp) || excludedSet.has(c.parentGroup)) return false;

@@ -410,10 +410,15 @@ export function buildCustomPresetSources(
   options: {
     readonly excludedGroups?: ReadonlySet<string> | readonly string[];
     readonly addedGroups?: readonly string[];
+    readonly extraAncient?: readonly AncientCohort[];
   } = {},
   cohorts: readonly AncientCohort[] = ANCIENT_COHORTS,
 ): CustomPresetSourcesResult {
-  const base = buildPresetSources(presetId, granularity, cohorts);
+  const effectiveCohorts =
+    options.extraAncient && options.extraAncient.length > 0
+      ? [...cohorts, ...options.extraAncient]
+      : cohorts;
+  const base = buildPresetSources(presetId, granularity, effectiveCohorts);
   const excludedSet =
     options.excludedGroups instanceof Set
       ? options.excludedGroups
@@ -439,7 +444,7 @@ export function buildCustomPresetSources(
     if (excludedSet.has(groupName) || presetGroupSet.has(groupName) || addedGroupSet.has(groupName)) {
       continue;
     }
-    const matching = cohorts.filter(
+    const matching = effectiveCohorts.filter(
       c =>
         (granularity === 'parent' ? c.parentGroup : c.subgroup) === groupName &&
         !seenCohortIds.has(c.id),
@@ -592,6 +597,38 @@ export function epochToPresetId(epoch: Exclude<MapEpoch, 'modern'>): ModelPreset
   }
 }
 
+/**
+ * Test whether an AncientCohort belongs to a specific chronological MapEpoch.
+ * Honors explicit `cohort.epoch` when set (supporting both European preset cohorts
+ * and global non-European cohorts without polluting European admixture presets),
+ * falling back to `cohort.models` for core cohorts without an explicit `epoch` field.
+ */
+export function cohortMatchesEpoch(
+  cohort: AncientCohort,
+  epoch: Exclude<MapEpoch, 'modern'>,
+  includePrehistoric = false,
+): boolean {
+  if (cohort.epoch !== undefined) {
+    if (cohort.epoch === epoch) return true;
+    if (
+      epoch === 'iron_age' &&
+      includePrehistoric &&
+      cohort.models.includes('prehistoric_trb_cw_bb')
+    ) {
+      return true;
+    }
+    return false;
+  }
+  const presetId = epochToPresetId(epoch);
+  if (epoch === 'iron_age' && includePrehistoric) {
+    return (
+      cohort.models.includes('european_iron_age') ||
+      cohort.models.includes('prehistoric_trb_cw_bb')
+    );
+  }
+  return cohort.models.includes(presetId);
+}
+
 /** List distinct groups available inside a specific MapEpoch (Modern or any historical era). */
 export function listEpochGroups(
   epoch: MapEpoch,
@@ -603,7 +640,7 @@ export function listEpochGroups(
   const presetId = epochToPresetId(epoch);
   const preset = G25_MODEL_PRESETS.find(p => p.id === presetId);
   const order = preset ? (granularity === 'parent' ? preset.parentOrder : preset.subgroupOrder) : [];
-  const subset = cohorts.filter(c => c.models.includes(presetId));
+  const subset = cohorts.filter(c => cohortMatchesEpoch(c, epoch));
   const raw = listAvailableGroups(granularity, subset);
   const byName = new Map(raw.map(item => [item.group, item]));
   const ordered: GroupCatalogEntry[] = [];
@@ -635,6 +672,8 @@ export function buildGroupCentroids(
     readonly presetId?: ModelPresetId;
     readonly excludedGroups?: ReadonlySet<string> | readonly string[];
     readonly addedGroups?: readonly string[];
+    readonly extraModern?: readonly ModernPopulation[];
+    readonly extraAncient?: readonly AncientCohort[];
   } = {},
   cohorts: readonly AncientCohort[] = ANCIENT_COHORTS,
   modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
@@ -645,9 +684,13 @@ export function buildGroupCentroids(
       : new Set(options.excludedGroups ?? []);
 
   if (sourceEpoch === 'modern') {
+    const effectiveModern =
+      options.extraModern && options.extraModern.length > 0
+        ? [...modern, ...options.extraModern]
+        : modern;
     const grouped = new Map<string, G25Vector[]>();
-    for (let i = 0; i < modern.length; i++) {
-      const m = modern[i];
+    for (let i = 0; i < effectiveModern.length; i++) {
+      const m = effectiveModern[i];
       if (excludedSet.has(m.macroGroup)) continue;
       const list = grouped.get(m.macroGroup);
       if (list) list.push(m.coords);
@@ -669,7 +712,11 @@ export function buildGroupCentroids(
   const bundle = buildCustomPresetSources(
     presetId,
     granularity,
-    { excludedGroups: excludedSet, addedGroups: options.addedGroups },
+    {
+      excludedGroups: excludedSet,
+      addedGroups: options.addedGroups,
+      extraAncient: options.extraAncient,
+    },
     cohorts,
   );
   const grouped = new Map<string, G25Vector[]>();
@@ -721,8 +768,7 @@ export function buildCompositeGroupVector(
       vectorByGroup.set(group, averageVectors(vecs));
     }
   } else {
-    const presetId = epochToPresetId(sourceEpoch);
-    const epochCohorts = cohorts.filter(c => c.models.includes(presetId));
+    const epochCohorts = cohorts.filter(c => cohortMatchesEpoch(c, sourceEpoch));
     const epochGrouped = new Map<string, G25Vector[]>();
     for (const c of epochCohorts) {
       const g = granularity === 'parent' ? c.parentGroup : c.subgroup;
@@ -793,6 +839,8 @@ export function computeMapAncestryPies(
     readonly excludedGroups?: ReadonlySet<string> | readonly string[];
     readonly addedGroups?: readonly string[];
     readonly adcPenalty?: AdcPenalty;
+    readonly extraModern?: readonly ModernPopulation[];
+    readonly extraAncient?: readonly AncientCohort[];
   } = {},
   cohorts: readonly AncientCohort[] = ANCIENT_COHORTS,
   modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
@@ -801,6 +849,14 @@ export function computeMapAncestryPies(
   const bounds = MAP_REGION_BOUNDS[safeRegion];
   const granularity = options.granularity ?? 'parent';
   const adcPenalty = options.adcPenalty ?? 0;
+  const effectiveModern =
+    options.extraModern && options.extraModern.length > 0
+      ? [...modern, ...options.extraModern]
+      : modern;
+  const effectiveCohorts =
+    options.extraAncient && options.extraAncient.length > 0
+      ? [...cohorts, ...options.extraAncient]
+      : cohorts;
 
   const centroids = buildGroupCentroids(
     sourceBasis,
@@ -810,8 +866,8 @@ export function computeMapAncestryPies(
       excludedGroups: options.excludedGroups,
       addedGroups: options.addedGroups,
     },
-    cohorts,
-    modern,
+    effectiveCohorts,
+    effectiveModern,
   );
   if (centroids.length === 0) return [];
 
@@ -845,7 +901,7 @@ export function computeMapAncestryPies(
 
   if (mapEpoch === 'modern') {
     const out: MapAncestryPiePoint[] = [];
-    for (const m of modern) {
+    for (const m of effectiveModern) {
       if (!inBounds(m.lon, m.lat)) continue;
       const res = fastFit(m.coords);
       out.push({
@@ -866,8 +922,7 @@ export function computeMapAncestryPies(
   }
 
   // Historical epoch map points: select cohorts tagged for the requested archaeological era
-  const mapPresetId = epochToPresetId(mapEpoch);
-  const eraCohorts = cohorts.filter(c => c.models.includes(mapPresetId));
+  const eraCohorts = effectiveCohorts.filter(c => cohortMatchesEpoch(c, mapEpoch));
   const out: MapAncestryPiePoint[] = [];
   for (const c of eraCohorts) {
     if (!inBounds(c.lon, c.lat)) continue;
@@ -901,9 +956,21 @@ export function serializeSourcesToText(sources: readonly SourceSample[]): string
 export function buildDefaultReferenceList(
   modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
   ancient: readonly AncientCohort[] = ANCIENT_COHORTS,
+  options: {
+    readonly extraModern?: readonly ModernPopulation[];
+    readonly extraAncient?: readonly AncientCohort[];
+  } = {},
 ): readonly ReferenceEntry[] {
+  const effectiveModern =
+    options.extraModern && options.extraModern.length > 0
+      ? [...modern, ...options.extraModern]
+      : modern;
+  const effectiveAncient =
+    options.extraAncient && options.extraAncient.length > 0
+      ? [...ancient, ...options.extraAncient]
+      : ancient;
   const out: ReferenceEntry[] = [];
-  for (const m of modern) {
+  for (const m of effectiveModern) {
     out.push({
       id: m.id,
       rawKey: m.rawKey,
@@ -913,10 +980,12 @@ export function buildDefaultReferenceList(
       dateRange: 'Present',
       kind: 'modern',
       groupLabel: m.macroGroup,
+      citationId: m.citationId,
+      n: m.n,
       coords: m.coords,
     });
   }
-  for (const a of ancient) {
+  for (const a of effectiveAncient) {
     out.push({
       id: a.id,
       rawKey: a.rawKey,

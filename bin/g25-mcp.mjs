@@ -14,8 +14,16 @@ import * as g25 from '../dist/index.js';
 export const PROTOCOL_VERSION = '2024-11-05';
 export const SERVER_INFO = Object.freeze({
   name: 'g25-ancestry-engine',
-  version: '1.4.0',
+  version: '1.5.0',
 });
+
+let cachedExtendedCorpus = null;
+async function loadExtendedCorpus() {
+  if (!cachedExtendedCorpus) {
+    cachedExtendedCorpus = await import('../dist/extendedCorpus.js');
+  }
+  return cachedExtendedCorpus;
+}
 
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
 const MAX_RPC_FRAME_BYTES = 48 * 1024 * 1024;
@@ -90,8 +98,12 @@ export const MCP_TOOLS = Object.freeze([
         limit: {
           type: 'integer',
           minimum: 1,
-          maximum: 200,
+          maximum: 500,
           description: 'Optional maximum rows returned when kind is "modern_populations" (default: 172).',
+        },
+        extended: {
+          type: 'boolean',
+          description: 'When true, lazily load the optional extended corpus (4,800+ modern & ancient populations).',
         },
       },
     },
@@ -210,6 +222,10 @@ export const MCP_TOOLS = Object.freeze([
           maximum: 200,
           description: 'Maximum number of nearest matches to return (default: 10).',
         },
+        extended: {
+          type: 'boolean',
+          description: 'When true, search across core + extended corpus (4,800+ populations).',
+        },
       },
     },
   },
@@ -251,6 +267,10 @@ export const MCP_TOOLS = Object.freeze([
           type: 'array',
           items: { type: 'string' },
           description: 'Optional group names to exclude from Kriging anchors.',
+        },
+        extended: {
+          type: 'boolean',
+          description: 'When true, interpolate across core + extended corpus anchors using progressive spatial coarsening.',
         },
       },
     },
@@ -490,6 +510,14 @@ function validateStringArray(value, fieldName) {
   return value.map(s => s.trim()).filter(s => s.length > 0);
 }
 
+function validateOptionalBoolean(value, fieldName) {
+  if (value === undefined || value === null) return false;
+  if (typeof value !== 'boolean') {
+    throw new Error(`Invalid "${fieldName}": expected a boolean.`);
+  }
+  return value;
+}
+
 function validateIntRange(value, fallback, min, max, fieldName) {
   if (value === undefined || value === null) return fallback;
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
@@ -515,14 +543,16 @@ function validatePreset(value) {
   return preset;
 }
 
-function resolveTarget(rawTarget) {
+function resolveTarget(rawTarget, extendedCorpus = null) {
   if (typeof rawTarget !== 'string' || !rawTarget.trim()) {
     throw new Error('Required "target" must be a non-empty population ID or 25D G25 CSV line.');
   }
   const needle = rawTarget.trim();
   const lower = needle.toLowerCase();
+  const modernPool = extendedCorpus ? extendedCorpus.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
+  const ancientPool = extendedCorpus ? extendedCorpus.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
 
-  const modExact = g25.MODERN_POPULATIONS.find(
+  const modExact = modernPool.find(
     p =>
       p.id.toLowerCase() === lower ||
       p.rawKey.toLowerCase() === lower ||
@@ -538,7 +568,7 @@ function resolveTarget(rawTarget) {
     };
   }
 
-  const ancExact = g25.ANCIENT_COHORTS.find(
+  const ancExact = ancientPool.find(
     c =>
       c.id.toLowerCase() === lower ||
       c.rawKey.toLowerCase() === lower ||
@@ -665,7 +695,7 @@ function readLocalGenomeFile(filePath) {
   };
 }
 
-function executeTool(name, rawArgs) {
+async function executeTool(name, rawArgs) {
   const args = rawArgs === undefined || rawArgs === null ? {} : assertObject(rawArgs, 'arguments');
 
   switch (name) {
@@ -675,29 +705,39 @@ function executeTool(name, rawArgs) {
         new Set(['epochs', 'groups', 'haplogroups', 'traits', 'modern_populations', 'historical_figures']),
         'kind',
       );
+      const extended = validateOptionalBoolean(args.extended, 'extended');
+      const ext = extended ? await loadExtendedCorpus() : null;
+      const modernPool = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
+      const ancientPool = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
       if (kind === 'epochs') {
         const epochs = g25.MAP_EPOCH_METADATA.map(meta => {
           const cohortCount =
             meta.id === 'modern'
-              ? g25.MODERN_POPULATIONS.length
-              : g25.ANCIENT_COHORTS.filter(c => c.models.includes(g25.epochToPresetId(meta.id))).length;
+              ? modernPool.length
+              : ancientPool.filter(c => g25.cohortMatchesEpoch(c, meta.id)).length;
           return {
             ...meta,
             cohortCount,
-            parentGroupCount: g25.listEpochGroups(meta.id, 'parent').length,
-            subgroupCount: g25.listEpochGroups(meta.id, 'subgroup').length,
+            parentGroupCount: g25.listEpochGroups(meta.id, 'parent', ancientPool, modernPool).length,
+            subgroupCount: g25.listEpochGroups(meta.id, 'subgroup', ancientPool, modernPool).length,
           };
         });
-        return { kind, count: epochs.length, epochs };
+        return {
+          kind,
+          extended,
+          count: epochs.length,
+          epochs,
+          ...(ext ? { extendedStats: ext.EXTENDED_CORPUS_STATS } : {}),
+        };
       }
       if (kind === 'groups') {
         const epochRaw = args.epoch ?? 'iron_age';
         const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
         const groups =
           epochRaw === 'all'
-            ? g25.listAvailableGroups(granularity)
-            : g25.listEpochGroups(validateEnum(epochRaw, VALID_EPOCHS, 'epoch'), granularity);
-        return { kind, epoch: epochRaw, granularity, count: groups.length, groups };
+            ? g25.listAvailableGroups(granularity, ancientPool)
+            : g25.listEpochGroups(validateEnum(epochRaw, VALID_EPOCHS, 'epoch'), granularity, ancientPool, modernPool);
+        return { kind, extended, epoch: epochRaw, granularity, count: groups.length, groups };
       }
       if (kind === 'haplogroups') {
         const granularity = validateEnum(args.granularity ?? 'subclade', VALID_HAPLO_GRANULARITIES, 'granularity');
@@ -768,12 +808,13 @@ function executeTool(name, rawArgs) {
       }
       // modern_populations
       const query = typeof args.query === 'string' ? g25.foldSearchText(args.query.trim()) : '';
-      const limit = validateIntRange(args.limit, g25.MODERN_POPULATIONS.length, 1, 200, 'limit');
+      const defaultLimit = extended ? 100 : g25.MODERN_POPULATIONS.length;
+      const limit = validateIntRange(args.limit, defaultLimit, 1, 500, 'limit');
       const filtered = query
-        ? g25.MODERN_POPULATIONS.filter(p =>
+        ? modernPool.filter(p =>
             g25.foldSearchText(`${p.id} ${p.display} ${p.country} ${p.macroGroup}`).includes(query),
           )
-        : g25.MODERN_POPULATIONS;
+        : modernPool;
       const sliced = filtered.slice(0, limit).map(p => ({
         id: p.id,
         rawKey: p.rawKey,
@@ -783,9 +824,11 @@ function executeTool(name, rawArgs) {
         lat: p.lat,
         lon: p.lon,
         n: p.n ?? null,
+        ...(p.citationId ? { citationId: p.citationId } : {}),
       }));
       return {
         kind,
+        extended,
         total: filtered.length,
         returned: sliced.length,
         populations: sliced,
@@ -903,12 +946,16 @@ function executeTool(name, rawArgs) {
     }
 
     case 'g25_closest': {
-      const target = resolveTarget(args.target);
+      const extended = validateOptionalBoolean(args.extended, 'extended');
+      const ext = extended ? await loadExtendedCorpus() : null;
+      const target = resolveTarget(args.target, ext);
       const period = validateEnum(args.period ?? 'all', VALID_PERIODS, 'period');
       const limit = validateIntRange(args.limit, 10, 1, 200, 'limit');
       const query = typeof args.query === 'string' ? args.query.trim() : '';
 
-      const refs = g25.buildDefaultReferenceList();
+      const refs = ext
+        ? g25.buildDefaultReferenceList(ext.ALL_MODERN_POPULATIONS, ext.ALL_ANCIENT_COHORTS)
+        : g25.buildDefaultReferenceList();
       const matches = g25.computeClosestPopulations(target.coords, refs, {
         period,
         query: query || undefined,
@@ -916,6 +963,8 @@ function executeTool(name, rawArgs) {
       });
       return {
         target: target.label,
+        extended,
+        corpusSize: refs.length,
         period,
         query: query || null,
         limit,
@@ -937,7 +986,9 @@ function executeTool(name, rawArgs) {
     }
 
     case 'g25_kriging_summary': {
-      const target = resolveTarget(args.target);
+      const extended = validateOptionalBoolean(args.extended, 'extended');
+      const ext = extended ? await loadExtendedCorpus() : null;
+      const target = resolveTarget(args.target, ext);
       const epoch = validateEnum(args.epoch ?? 'modern', VALID_EPOCHS, 'epoch');
       const region = validateEnum(args.region ?? 'europe', VALID_REGIONS, 'region');
       const maxDistance = args.maxDistance ?? 0.1;
@@ -950,6 +1001,7 @@ function executeTool(name, rawArgs) {
       const grid = g25.computeEpochKrigingHeatmap(target.coords, epoch, region, maxDistance, {
         granularity,
         excludedGroups,
+        ...(ext ? { populations: ext.ALL_MODERN_POPULATIONS, cohorts: ext.ALL_ANCIENT_COHORTS } : {}),
       });
       const stats = summarizeGridField(grid.values, grid.landMask);
       const nearestAnchors = [...grid.anchors]
@@ -969,6 +1021,7 @@ function executeTool(name, rawArgs) {
 
       return {
         target: target.label,
+        extended,
         epoch,
         region: grid.region,
         maxDistance,
@@ -1319,7 +1372,7 @@ export async function handleMcpMessage(msg) {
         });
       }
       try {
-        const toolResult = executeTool(params.name, params.arguments);
+        const toolResult = await executeTool(params.name, params.arguments);
         return makeResult(id, {
           content: [{ type: 'text', text: JSON.stringify(toolResult, null, 2) }],
           isError: false,

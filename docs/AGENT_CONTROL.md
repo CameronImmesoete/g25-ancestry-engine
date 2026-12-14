@@ -10,8 +10,8 @@ owner: CameronImmesoete
 
 `g25-ancestry-engine` exposes three local-first control surfaces for operators, researchers, and AI coding agents:
 
-1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `g25-engine`):** deterministic command-line access (`16` commands) to admixture modeling, ghost subtraction, closest populations, 5-epoch Ordinary Kriging, People Groups territories, geographic ancestry pies, multi-select Y-DNA heatmaps, first-derivative migration flows, verified historical figures, GEDmatch conversion, and local full-genome analysis.
-2. **Zero-Dependency Local STDIO MCP Server (`bin/g25-mcp.mjs`):** JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing `11` typed tools over STDIO (supporting both NDJSON and `Content-Length:` framing) with zero external npm dependencies.
+1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `g25-engine`):** deterministic command-line access (`17` commands, with lazy `--extended` support for `4,873` combined populations) to reference catalogs, admixture modeling, ghost subtraction, closest populations, 5-epoch Ordinary Kriging, People Groups territories, geographic ancestry pies, multi-select Y-DNA heatmaps, first-derivative migration flows, verified historical figures, GEDmatch conversion, and local full-genome analysis.
+2. **Zero-Dependency Local STDIO MCP Server (`bin/g25-mcp.mjs`):** JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing `11` typed tools over STDIO (supporting both NDJSON and `Content-Length:` framing, plus lazy `extended: true` on catalog, closest, and Kriging tools) with zero external npm dependencies.
 3. **Browser Agent Mode (`immesoete.cam/tools/g25/`):** structured in-tab control via `window.__G25_AGENT__`, WebMCP (`navigator.modelContext`), and a client-side Bring Your Own Key (BYOK) agent console running on the visitor's own credentials.
 
 ## 1. Local Installation and Build
@@ -47,16 +47,17 @@ Every command accepts `--json` for structured JSON output and returns exit code 
 | Command | Purpose | Key Flags |
 |---|---|---|
 | `help` | Print command summary | `--json` |
-| `list-epochs` | List all 5 map epochs and cohort counts | `--json` |
-| `list-groups` | List comparison groups | `--epoch iron_age`, `--granularity parent\|subgroup` |
+| `catalog` | Query epochs, groups, modern populations, ancient cohorts, or extended corpus stats | `--kind`, `--epoch`, `--query`, `--limit`, `--extended` |
+| `list-epochs` | List all 5 map epochs and cohort counts | `--extended`, `--json` |
+| `list-groups` | List comparison groups | `--epoch iron_age`, `--granularity parent\|subgroup`, `--extended` |
 | `list-haplogroups` | List Macro (`11`) or Deep Subclade (`25`) Y-DNA keys | `--granularity macro\|subclade` |
 | `list-traits` | List verified SNP trait catalog | `--category physical\|nutrition_fitness\|sleep_neuro\|pharmacogenomics\|health_awareness` |
 | `list-historical` | List all `14` verified peer-reviewed sequenced historical figures | `--json` |
-| `territories` | Compute People Groups territorial horizons across all `5` epochs | `--epoch`, `--granularity parent\|subgroup`, `--region` |
+| `territories` | Compute People Groups territorial horizons across all `5` epochs | `--epoch`, `--granularity parent\|subgroup`, `--region`, `--extended` |
 | `admixture` | Run 16-run simplex admixture fit | `--target`, `--preset`, `--granularity`, `--adc`, `--exclude`, `--add` |
 | `ghost` | Subtract one component and refit residual ghost | `--target`, `--subtract`, `--preset`, `--granularity`, `--adc` |
-| `closest` | Rank closest modern and/or ancient populations | `--target`, `--period all\|modern\|ancient`, `--limit`, `--query` |
-| `kriging` | Ordinary Kriging distance summary (top 12 anchors + contour count) | `--target`, `--epoch`, `--region`, `--max-dist`, `--include-grid` |
+| `closest` | Rank closest modern and/or ancient populations | `--target`, `--period all\|modern\|ancient`, `--limit`, `--query`, `--extended` |
+| `kriging` | Ordinary Kriging distance summary (top 12 anchors + contour count) | `--target`, `--epoch`, `--region`, `--max-dist`, `--include-grid`, `--extended` |
 | `pies` | Geographic ancestry pie breakdowns | `--epoch`, `--basis`, `--region`, `--granularity`, `--adc`, `--limit` |
 | `ydna` | Single- or multi-clade Y-DNA Kriging frequency summary | `--clades`, `--epoch`, `--granularity`, `--region` |
 | `migration` | First-derivative temporal migration flow (`t1 -> t2`) | `--from`, `--to`, `--group` + `--basis` + `--adc` OR `--clades`, `--granularity`, `--region` |
@@ -176,11 +177,11 @@ node bin/g25-cli.mjs list-traits --category nutrition_fitness --json
 
 | Tool | Purpose |
 |---|---|
-| `g25_catalog` | Query epochs, comparison groups, Y-DNA keys, trait catalog, modern populations, or verified historical figures |
+| `g25_catalog` | Query epochs, comparison groups, Y-DNA keys, trait catalog, modern populations, or verified historical figures (`extended: true` loads the full `4,873`-population corpus lazily) |
 | `g25_admixture` | Run 16-run simplex admixture modeling with custom group edits and ADC |
 | `g25_ghost` | Subtract one fitted group and re-model residual ghost coordinates |
-| `g25_closest` | Rank closest modern and/or ancient populations with optional query filter |
-| `g25_kriging_summary` | Ordinary Kriging distance summary (stats, contour count, nearest 12 anchors) |
+| `g25_closest` | Rank closest modern and/or ancient populations with optional query filter and `extended: true` |
+| `g25_kriging_summary` | Ordinary Kriging distance summary (stats, contour count, nearest 12 anchors, optional `extended: true` with progressive spatial coarsening) |
 | `g25_map_pies` | Cross-epoch geographic ancestry pie breakdowns |
 | `g25_ydna_heatmap` | Single- or multi-clade Y-DNA Kriging frequency summary across 5 epochs |
 | `g25_territories` | People Groups territorial sampling horizons and boundaries across all 5 epochs (`parent` or `subgroup`) |
