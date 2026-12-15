@@ -207,6 +207,18 @@ function runSingleSlotSimplex(
   return weights;
 }
 
+export interface EnsembleGroupSpread {
+  readonly group: string;
+  readonly mean: number;
+  readonly min: number;
+  readonly max: number;
+  readonly std: number;
+}
+
+export interface AdmixtureFitResultWithSpread extends AdmixtureFitResult {
+  readonly ensembleSpread?: readonly EnsembleGroupSpread[];
+}
+
 /**
  * Solve deterministic G25 admixture proportions by averaging 16 seeded 500-slot simplex runs.
  * Identical inputs always yield bit-identical outputs.
@@ -217,7 +229,7 @@ export function fitAdmixture(
   targetLabel = 'Target',
   adcPenalty: AdcPenalty = 0,
   orderedGroups?: readonly string[],
-): AdmixtureFitResult {
+): AdmixtureFitResultWithSpread {
   if (sources.length === 0) {
     throw new Error('At least one source sample is required to fit admixture.');
   }
@@ -228,11 +240,35 @@ export function fitAdmixture(
   const baseSeed = hashTargetSeed(target, adcPenalty);
   const invRuns = 1 / ENSEMBLE_RUNS;
 
+  const groupIndexMap = new Map<string, number>();
+  const sourceGroupIdx = new Int32Array(boundedSources.length);
+  for (let i = 0; i < boundedSources.length; i++) {
+    const grp = boundedSources[i].group;
+    let idx = groupIndexMap.get(grp);
+    if (idx === undefined) {
+      idx = groupIndexMap.size;
+      groupIndexMap.set(grp, idx);
+    }
+    sourceGroupIdx[i] = idx;
+  }
+  const numGroups = groupIndexMap.size;
+  const runGroupShares = new Float64Array(ENSEMBLE_RUNS * numGroups);
+
   for (let run = 0; run < ENSEMBLE_RUNS; run++) {
     const rng = createSeededRng((baseSeed + Math.imul(run + 1, 2654435761)) >>> 0);
     const runWeights = runSingleSlotSimplex(boundedSources, target, adcPenalty, rng);
+    const runOffset = run * numGroups;
+    let runSum = 0;
     for (let i = 0; i < boundedSources.length; i++) {
-      avgWeights[i] += runWeights[i] * invRuns;
+      const w = runWeights[i];
+      avgWeights[i] += w * invRuns;
+      runGroupShares[runOffset + sourceGroupIdx[i]] += w;
+      runSum += w;
+    }
+    if (runSum > 0 && Math.abs(runSum - 1) > 1e-12) {
+      for (let g = 0; g < numGroups; g++) {
+        runGroupShares[runOffset + g] /= runSum;
+      }
     }
   }
 
@@ -279,6 +315,32 @@ export function fitAdmixture(
     sampleCount: groupCounts.get(group) ?? 0,
   }));
 
+  const ensembleSpread: EnsembleGroupSpread[] = presentGroups.map(group => {
+    const gIdx = groupIndexMap.get(group) ?? 0;
+    let sum = 0;
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    for (let run = 0; run < ENSEMBLE_RUNS; run++) {
+      const val = runGroupShares[run * numGroups + gIdx];
+      sum += val;
+      if (val < minVal) minVal = val;
+      if (val > maxVal) maxVal = val;
+    }
+    const mean = sum * invRuns;
+    let sqDiffSum = 0;
+    for (let run = 0; run < ENSEMBLE_RUNS; run++) {
+      const diff = runGroupShares[run * numGroups + gIdx] - mean;
+      sqDiffSum += diff * diff;
+    }
+    return {
+      group,
+      mean,
+      min: minVal,
+      max: maxVal,
+      std: Math.sqrt(sqDiffSum * invRuns),
+    };
+  });
+
   // Retain all exact weight > 0 entries so Ghost subtraction matches baseFit.shares to machine precision.
   const sampleWeights = boundedSources
     .map((sample, i) => ({ sample, weight: avgWeights[i] }))
@@ -292,6 +354,7 @@ export function fitAdmixture(
     shares,
     sampleWeights,
     fittedCoords,
+    ensembleSpread,
   };
 }
 

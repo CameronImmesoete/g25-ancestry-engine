@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { statSync } from 'node:fs';
+import path from 'node:path';
 import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import * as g25 from '../dist/index.js';
 import {
@@ -355,6 +358,62 @@ describe('Compact TSV shard decoder (src/shardDecode.ts)', () => {
     assert.throws(
       () => decodeAncientShardTsv({ ...baseAnc, tsv: 'A\t0\t0\t0\t0\t1\t55000\t200000\t0\t3\t0\t0' }),
       RangeError,
+    );
+  });
+});
+
+describe('v1.9.0 Core datasets.ts Int16 Base64 + micro-residual exactness & size budget', () => {
+  it('restores exact 6-decimal core ancient & modern vectors with 0-ULP round-trip and keeps dist/datasets.js <= 330 KB', () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const datasetsBytes = statSync(path.join(repoRoot, 'dist', 'datasets.js')).size;
+    assert.ok(
+      datasetsBytes <= 330 * 1024,
+      `dist/datasets.js is ${datasetsBytes} bytes (${(datasetsBytes / 1024).toFixed(1)} KB), exceeding 330 KB ceiling`,
+    );
+
+    const baseAncient = decodeG25VectorsFromBase64(g25.CORE_ANCIENT_VECS_B64, g25.ANCIENT_COHORTS.length);
+    const baseModern = decodeG25VectorsFromBase64(g25.CORE_MODERN_VECS_B64, g25.MODERN_POPULATIONS.length);
+    assert.equal(baseAncient.length, 478);
+    assert.equal(baseModern.length, 190);
+
+    let maxAncientResidual = 0;
+    for (let i = 0; i < g25.ANCIENT_COHORTS.length; i++) {
+      const exact = g25.ANCIENT_COHORTS[i].coords;
+      const quant = baseAncient[i];
+      for (let k = 0; k < g25.G25_DIMENSIONS; k++) {
+        assert.ok(Number.isFinite(exact[k]));
+        const microRound = Math.round(exact[k] * 1_000_000) / 1_000_000;
+        assert.equal(exact[k], microRound, `0-ULP 6-decimal exactness mismatch at ancient[${i}][${k}]`);
+        const res = Math.abs(exact[k] - quant[k]);
+        if (res > maxAncientResidual) maxAncientResidual = res;
+        assert.ok(res <= 1.25e-5 + 1e-9, `ancient micro-residual ${res} exceeded half-LSB 1.25e-5 at [${i}][${k}]`);
+      }
+    }
+    assert.ok(maxAncientResidual > 0 && maxAncientResidual <= 1.25e-5 + 1e-9);
+
+    let maxModernResidual = 0;
+    for (let i = 0; i < g25.MODERN_POPULATIONS.length; i++) {
+      const exact = g25.MODERN_POPULATIONS[i].coords;
+      const quant = baseModern[i];
+      for (let k = 0; k < g25.G25_DIMENSIONS; k++) {
+        assert.ok(Number.isFinite(exact[k]));
+        const microRound = Math.round(exact[k] * 1_000_000) / 1_000_000;
+        assert.equal(exact[k], microRound, `0-ULP 6-decimal exactness mismatch at modern[${i}][${k}]`);
+        const res = Math.abs(exact[k] - quant[k]);
+        if (res > maxModernResidual) maxModernResidual = res;
+        assert.ok(res <= 1.25e-5 + 1e-9, `modern micro-residual ${res} exceeded half-LSB 1.25e-5 at [${i}][${k}]`);
+      }
+    }
+    assert.ok(maxModernResidual > 0 && maxModernResidual <= 1.25e-5 + 1e-9);
+
+    // Re-encoding exact core vectors to Int16 Base64 reproduces CORE_*_VECS_B64 identically
+    assert.equal(
+      encodeG25VectorsToBase64(g25.ANCIENT_COHORTS.map(c => c.coords)),
+      g25.CORE_ANCIENT_VECS_B64,
+    );
+    assert.equal(
+      encodeG25VectorsToBase64(g25.MODERN_POPULATIONS.map(p => p.coords)),
+      g25.CORE_MODERN_VECS_B64,
     );
   });
 });

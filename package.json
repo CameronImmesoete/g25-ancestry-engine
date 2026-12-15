@@ -1,7 +1,7 @@
 {
   "name": "g25-ancestry-engine",
-  "version": "1.8.0",
-  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions (WorldScopeId), strict closed-union modern taxonomy, cited 5-epoch core + 7 compact TSV + Int16 Base64 regional shards backed by AADR v66.p1 (18,500+ cohorts), deterministic simplex solver, ghost subtraction, 25D Jacobi PCA, Net Greater declustered Ordinary Kriging heatmaps, 15 geographic/temporal Trait Maps, global Y-DNA subclades, first-derivative migration flow vectors, GEDmatch K13/K15/K36 conversion, 22-chromosome AIM HMM painting, 180 cited traits across 10 domains, CLI, and STDIO MCP server.",
+  "version": "1.9.0",
+  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions (WorldScopeId), strict closed-union modern taxonomy, cited 5-epoch Int16 Base64 core + 7 compact TSV regional shards backed by AADR v66.p1 (18,500+ cohorts), deterministic simplex solver with ensemble spread, Gram identifiability and Frank-Wolfe ghost discovery, qpAdm R script export, 10-axis Jacobi PCA with Stress-1/Spearman/dHidden diagnostics and Prim MST, Net Greater Ordinary Kriging, RGB Blend, Hybrid Territory, Predominant Y-DNA, Multi-Epoch Migration Atlas, IntCal20 radiocarbon chronology, 15 Trait Maps, GEDmatch K13/K15/K36 conversion, local KING kinship and Mendelian duo phasing, mtDNA macro-clade caller, admixture clock, sex-biased admixture index, 180 cited traits, CLI, and STDIO MCP server with native realpath path jail.",
   "type": "module",
   "repository": {
     "type": "git",
@@ -145,6 +145,22 @@
     "./ancestryEstimator": {
       "types": "./dist/ancestryEstimator.d.ts",
       "import": "./dist/ancestryEstimator.js"
+    },
+    "./advancedMaps": {
+      "types": "./dist/advancedMaps.d.ts",
+      "import": "./dist/advancedMaps.js"
+    },
+    "./chronology": {
+      "types": "./dist/chronology.d.ts",
+      "import": "./dist/chronology.js"
+    },
+    "./identifiability": {
+      "types": "./dist/identifiability.d.ts",
+      "import": "./dist/identifiability.js"
+    },
+    "./duoPhasing": {
+      "types": "./dist/duoPhasing.d.ts",
+      "import": "./dist/duoPhasing.js"
     }
   },
   "files": [

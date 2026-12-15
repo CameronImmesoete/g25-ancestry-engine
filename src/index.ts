@@ -21,3 +21,7 @@ export * from './traitMaps.js';
 export * from './historicalFigures.js';
 export * from './territories.js';
 export * from './ancestryEstimator.js';
+export * from './advancedMaps.js';
+export * from './chronology.js';
+export * from './identifiability.js';
+export * from './duoPhasing.js';
