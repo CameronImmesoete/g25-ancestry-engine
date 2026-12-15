@@ -27,7 +27,13 @@ import {
   type CoLocatedAnchorAnnotation,
   type MultiChannelAnchor,
 } from './kriging.js';
-import { cohortMatchesEpoch, computeMapAncestryPies, listEpochGroups } from './solver.js';
+import {
+  buildGroupCentroids,
+  cohortMatchesEpoch,
+  computeMapAncestryPies,
+  euclideanDistance,
+  listEpochGroups,
+} from './solver.js';
 import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
 import {
   filterAncientByScope,
@@ -55,13 +61,13 @@ const DEFAULT_CLUSTER_RADIUS_DEG = 0.55;
 const MAX_INBOUNDS_NNLS_SITES = 720;
 
 export const RGB_BLEND_METHODOLOGY_NOTE =
-  'Per-site NNLS ancestry shares are collapsed across co-located sites with a Net Greater (max) envelope and interpolated per channel via declustered Ordinary Kriging over Natural Earth 1:50m land polygons. Total channel weight indicates combined representation of the selected groups at each coordinate.';
+  'Default Affinity mode computes continuous 25D G25 genetic affinity (distance-decayed, p05-to-p95 contrast-stretched across visible anchors) for 1 to 4 selected groups, eliminating multi-group simplex cannibalization; optional Admixture (%) mode maps per-site NNLS shares. Both modes collapse co-located sites and interpolate via shared-LU declustered Ordinary Kriging over Natural Earth 1:50m land polygons.';
 
 export const HYBRID_TERRITORY_METHODOLOGY_NOTE =
   'Top-two interpolated group shares are classified at each Natural Earth 1:50m land cell. Cells render as solid when the lead margin is at least 16 percentage points or the secondary share is below 22%, and as two-color striped hybrid contact zones where the secondary share is at least 22% with a lead margin below 16 percentage points.';
 
 export const PREDOMINANT_YDNA_METHODOLOGY_NOTE =
-  'Active Y-DNA clades are collapsed per clade via a Net Greater (max frequency) co-location envelope and interpolated by declustered Ordinary Kriging across Natural Earth 1:50m land cells. Cells render as two-color hatched transition zones where the secondary clade reaches at least 20% with a lead margin below 15 percentage points.';
+  'Active Y-DNA clades are collapsed across co-located sites via sample-size-weighted empirical frequency (mean) pooling and interpolated by declustered Ordinary Kriging across Natural Earth 1:50m land cells. Cells render as two-color hatched transition zones where the secondary clade reaches at least 20% with a lead margin below 15 percentage points.';
 
 export const AUTOSOMAL_ATLAS_CAVEAT =
   'Autosomal migration arrows connect share-weighted regional peaks across dated archaeological horizons using cited ancient and modern cohorts. Arrows summarize population-level demographic shifts and sampling centers rather than literal individual travel routes or strict linguistic conquests.';
@@ -82,11 +88,24 @@ const NAMED_ADVANCED_SWATCHES: Readonly<Record<string, SwatchPair>> = {
   'West Germanic (Elbe)': { color: '#4338ca', ink: '#ffffff' },
   'East Germanic': { color: '#0369a1', ink: '#ffffff' },
   Celtic: { color: '#15803d', ink: '#ffffff' },
+  'Continental Celtic': { color: '#15803d', ink: '#ffffff' },
+  'Insular Celtic': { color: '#047857', ink: '#ffffff' },
   'Celtic & Insular': { color: '#15803d', ink: '#ffffff' },
   'Gaulish (La Tene)': { color: '#15803d', ink: '#ffffff' },
   'Hallstatt & Central Celtic': { color: '#166534', ink: '#ffffff' },
   'Insular Celtic (Brittonic)': { color: '#047857', ink: '#ffffff' },
+  'Brythonic (Britain & Wales)': { color: '#047857', ink: '#ffffff' },
+  'Gaelic & Pictish (Scotland & Ireland)': { color: '#059669', ink: '#ffffff' },
   Celtiberian: { color: '#3f6212', ink: '#ffffff' },
+  'Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
+  'Northern Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
+  'Southern Gallo-Romance (Narbonensis / Aquitania)': { color: '#c026d3', ink: '#ffffff' },
+  'Italic & Roman': { color: '#b45309', ink: '#ffffff' },
+  'Italic Roman': { color: '#b45309', ink: '#ffffff' },
+  'Alpine Roman': { color: '#92400e', ink: '#ffffff' },
+  'Balkan Roman': { color: '#c2410c', ink: '#ffffff' },
+  'Daco-Roman & Paleo-Balkan': { color: '#9a3412', ink: '#ffffff' },
+  'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
   Italic: { color: '#b45309', ink: '#ffffff' },
   Romance: { color: '#b45309', ink: '#ffffff' },
   'Latin & Italic': { color: '#b45309', ink: '#ffffff' },
@@ -170,6 +189,7 @@ const FALLBACK_SWATCHES: readonly SwatchPair[] = [
   { color: '#334155', ink: '#ffffff' },
 ];
 
+const RGB_CANONICAL_QUAD: readonly string[] = ['#2563eb', '#16a34a', '#dc2626', '#f59e0b'];
 const RGB_CANONICAL_TRIAD: readonly string[] = ['#2563eb', '#16a34a', '#dc2626'];
 const RGB_CANONICAL_PAIR: readonly string[] = ['#2563eb', '#dc2626'];
 
@@ -200,6 +220,7 @@ function hexColorDistance(a: string, b: string): number {
 
 function pickPerceptualChannelColors(keys: readonly string[]): readonly string[] {
   const named = keys.map((k, idx) => swatchForGroup(k, idx).color);
+  if (keys.length <= 1) return named;
   let minPairDist = Infinity;
   for (let i = 0; i < named.length; i++) {
     for (let j = i + 1; j < named.length; j++) {
@@ -207,8 +228,11 @@ function pickPerceptualChannelColors(keys: readonly string[]): readonly string[]
       if (d < minPairDist) minPairDist = d;
     }
   }
-  if (minPairDist >= 95) return named;
-  return keys.length === 2 ? RGB_CANONICAL_PAIR : RGB_CANONICAL_TRIAD.slice(0, keys.length);
+  const threshold = keys.length >= 4 ? 85 : 95;
+  if (minPairDist >= threshold) return named;
+  if (keys.length === 2) return RGB_CANONICAL_PAIR;
+  if (keys.length === 3) return RGB_CANONICAL_TRIAD;
+  return RGB_CANONICAL_QUAD.slice(0, keys.length);
 }
 
 /** Canonical two-group hybrid contact zone label formatter. */
@@ -232,12 +256,16 @@ export interface TerritoryLabelAnchor {
   readonly secondaryColor: string | null;
 }
 
+export type RgbBlendMetric = 'affinity' | 'admixture';
+
 export interface RgbBlendMapOptions {
   readonly granularity?: GranularityMode;
+  readonly metric?: RgbBlendMetric;
   readonly presetId?: ModelPresetId;
   readonly worldScope?: WorldScopeId;
   readonly includePeriphery?: boolean;
   readonly adcPenalty?: AdcPenalty;
+  readonly knownGroupPinning?: boolean;
   readonly gridSize?: { readonly cols: number; readonly rows: number };
   readonly clusterRadiusDeg?: number;
   readonly cohorts?: readonly AncientCohort[];
@@ -259,6 +287,7 @@ export interface RgbBlendMapPoint {
   readonly distance: number;
   readonly shares: Readonly<Record<string, number>>;
   readonly channelShares: readonly number[];
+  readonly channelDistances?: readonly number[];
   readonly totalSelectedShare: number;
   readonly isClusterWinner: boolean;
   readonly clusterRank: number;
@@ -269,6 +298,7 @@ export interface RgbBlendMapResult {
   readonly epoch: MapEpoch;
   readonly sourceBasis: MapEpoch;
   readonly granularity: GranularityMode;
+  readonly metric: RgbBlendMetric;
   readonly region: MapRegionId;
   readonly worldScope: WorldScopeId;
   readonly bounds: GeoBounds;
@@ -292,6 +322,7 @@ export interface HybridTerritoryMapOptions {
   readonly excludedGroups?: ReadonlySet<string> | readonly string[];
   readonly addedGroups?: readonly string[];
   readonly adcPenalty?: AdcPenalty;
+  readonly knownGroupPinning?: boolean;
   readonly gridSize?: { readonly cols: number; readonly rows: number };
   readonly clusterRadiusDeg?: number;
   readonly hybridMinSecondaryShare?: number;
@@ -421,6 +452,7 @@ export interface MultiEpochMigrationAtlasOptions {
   readonly includePeriphery?: boolean;
   readonly includePrehistoric?: boolean;
   readonly adcPenalty?: AdcPenalty;
+  readonly knownGroupPinning?: boolean;
   readonly maxArrows?: number;
   readonly minDeltaGain?: number;
   readonly minExpansionKm?: number;
@@ -675,6 +707,7 @@ function computePiesWithSparseFallback(
     readonly excludedGroups?: ReadonlySet<string> | readonly string[];
     readonly addedGroups?: readonly string[];
     readonly adcPenalty: AdcPenalty;
+    readonly knownGroupPinning?: boolean;
     readonly cohorts: readonly AncientCohort[];
     readonly populations: readonly ModernPopulation[];
     readonly extraAncient?: readonly AncientCohort[];
@@ -752,6 +785,7 @@ function computePiesWithSparseFallback(
       excludedGroups: options.excludedGroups,
       addedGroups: options.addedGroups,
       adcPenalty: options.adcPenalty,
+      knownGroupPinning: options.knownGroupPinning,
       extraModern: cappedExtraMod,
       extraAncient: cappedExtraAnc,
     },
@@ -772,6 +806,7 @@ function computePiesWithSparseFallback(
       excludedGroups: options.excludedGroups,
       addedGroups: options.addedGroups,
       adcPenalty: options.adcPenalty,
+      knownGroupPinning: options.knownGroupPinning,
       extraModern: cappedExtraMod,
       extraAncient: cappedExtraAnc,
     },
@@ -832,6 +867,7 @@ function interpolateChannelsSharedKriging<
   gridSize: { readonly cols: number; readonly rows: number },
   clusterRadiusDeg: number,
   worldScope: WorldScopeId,
+  aggregation: 'max' | 'mean' = 'max',
 ): {
   readonly channelGrids: readonly Float32Array[];
   readonly landMask: Uint8Array;
@@ -846,7 +882,10 @@ function interpolateChannelsSharedKriging<
       lon: p.lon,
       lat: p.lat,
       values: getValues(p, i),
-      weight: Math.sqrt(Math.max(1, typeof p.n === 'number' && Number.isFinite(p.n) ? p.n : 1)),
+      weight:
+        aggregation === 'mean'
+          ? Math.max(1, typeof p.n === 'number' && Number.isFinite(p.n) ? p.n : 1)
+          : Math.sqrt(Math.max(1, typeof p.n === 'number' && Number.isFinite(p.n) ? p.n : 1)),
     };
   }
   const solved = solveMultiChannelKrigingGrids(anchors, channelCount, safeRegion, {
@@ -855,7 +894,7 @@ function interpolateChannelsSharedKriging<
     clampMax: 1,
     oceanValue: 0,
     worldScope,
-    aggregation: 'max',
+    aggregation,
     clusterRadiusDeg,
   });
   return {
@@ -1163,16 +1202,17 @@ export function computeRgbBlendMap(
   const allCohorts = combineUniqueById(baseCohorts, options.extraAncient);
   const allModern = combineUniqueById(baseModern, options.extraModern);
 
-  // Deduplicate and bound selected group keys to 2 or 3 channels, auto-filling from sourceBasis if < 2.
+  // Deduplicate and allow 1, 2, 3, or 4 flexible ancestry channels (m12-17);
+  // auto-fill 3 default channels from sourceBasis only when no keys are provided.
   const uniqueRequested: string[] = [];
   for (let i = 0; i < groupKeys.length; i++) {
     const k = typeof groupKeys[i] === 'string' ? groupKeys[i].trim() : '';
     if (k.length > 0 && !uniqueRequested.includes(k)) {
       uniqueRequested.push(k);
-      if (uniqueRequested.length === 3) break;
+      if (uniqueRequested.length === 4) break;
     }
   }
-  if (uniqueRequested.length < 2) {
+  if (uniqueRequested.length === 0) {
     const catalog = listEpochGroups(
       sourceBasis,
       granularity,
@@ -1187,52 +1227,307 @@ export function computeRgbBlendMap(
       }
     }
   }
-  const activeKeys = uniqueRequested.slice(0, 3);
+  const activeKeys = uniqueRequested.slice(0, 4);
   const defaultColors = pickPerceptualChannelColors(activeKeys);
-
-  const pies = computePiesWithSparseFallback(epoch, sourceBasis, safeRegion, {
-    granularity,
-    presetId: options.presetId,
-    worldScope: resolvedScope,
-    includePeriphery,
-    addedGroups: activeKeys,
-    adcPenalty,
-    cohorts: baseCohorts,
-    populations: baseModern,
-    extraAncient: options.extraAncient,
-    extraModern: options.extraModern,
-  });
-
-  const rawPoints = pies.map(p => {
-    const shareMap: Record<string, number> = {};
-    const channelShares: number[] = new Array(activeKeys.length);
-    let totalSel = 0;
-    for (let k = 0; k < activeKeys.length; k++) {
-      const key = activeKeys[k];
-      const match = p.slices.find(s => s.key === key);
-      const val = match ? clamp01(match.share) : 0;
-      shareMap[key] = val;
-      channelShares[k] = val;
-      totalSel += val;
-    }
-    return {
-      id: p.id,
-      display: p.display,
-      country: p.country,
-      lat: p.lat,
-      lon: p.lon,
-      n: p.n,
-      groupLabel: p.groupLabel,
-      dateRange: p.dateRange,
-      citationId: p.citationId,
-      distance: p.distance,
-      shares: shareMap,
-      channelShares,
-      totalSelectedShare: Math.min(1, totalSel),
-    };
-  });
-
+  const metric: RgbBlendMetric = options.metric === 'admixture' ? 'admixture' : 'affinity';
   const bounds = MAP_REGION_BOUNDS[safeRegion];
+
+  let rawPoints: Array<{
+    readonly id: string;
+    readonly display: string;
+    readonly country: string;
+    readonly lat: number;
+    readonly lon: number;
+    readonly n?: number;
+    readonly groupLabel: string;
+    readonly dateRange?: string;
+    readonly citationId?: string;
+    readonly distance: number;
+    readonly shares: Readonly<Record<string, number>>;
+    readonly channelShares: readonly number[];
+    readonly channelDistances?: readonly number[];
+    readonly totalSelectedShare: number;
+  }>;
+
+  if (metric === 'affinity') {
+    // Resolve exact 25D centroids for every requested channel (checking active scope, global,
+    // and direct cohort/modern fallback so cross-epoch groups like Funnelbeaker (TRB) work cleanly).
+    const centroidByKey = new Map<string, readonly number[]>();
+    const scopedCentroids = buildGroupCentroids(
+      sourceBasis,
+      granularity,
+      {
+        presetId: options.presetId,
+        worldScope: resolvedScope,
+        includePeriphery: true,
+        addedGroups: activeKeys,
+      },
+      allCohorts,
+      allModern,
+    );
+    for (let i = 0; i < scopedCentroids.length; i++) {
+      centroidByKey.set(scopedCentroids[i].group, scopedCentroids[i].coords);
+    }
+    const missingKeys = activeKeys.filter(k => !centroidByKey.has(k));
+    if (missingKeys.length > 0) {
+      const globalCentroids = buildGroupCentroids(
+        sourceBasis,
+        granularity,
+        {
+          worldScope: 'global',
+          includePeriphery: true,
+        },
+        allCohorts,
+        allModern,
+      );
+      for (let i = 0; i < globalCentroids.length; i++) {
+        if (!centroidByKey.has(globalCentroids[i].group)) {
+          centroidByKey.set(globalCentroids[i].group, globalCentroids[i].coords);
+        }
+      }
+      // Cross-epoch direct cohort/modern fallback (e.g. Neolithic TRB selected while viewing Bronze Age)
+      for (const mk of missingKeys) {
+        if (centroidByKey.has(mk)) continue;
+        const hits: Array<readonly number[]> = [];
+        for (let i = 0; i < allCohorts.length; i++) {
+          const c = allCohorts[i];
+          if (c.parentGroup === mk || c.subgroup === mk || c.display === mk) hits.push(c.coords);
+        }
+        if (hits.length === 0) {
+          for (let i = 0; i < allModern.length; i++) {
+            const m = allModern[i];
+            if (m.macroGroup === mk || m.subgroup === mk || m.display === mk) hits.push(m.coords);
+          }
+        }
+        if (hits.length > 0) {
+          const mean = new Array<number>(25).fill(0);
+          for (let h = 0; h < hits.length; h++) {
+            for (let d = 0; d < 25; d++) mean[d] += hits[h][d];
+          }
+          for (let d = 0; d < 25; d++) mean[d] /= hits.length;
+          centroidByKey.set(mk, mean);
+        }
+      }
+    }
+
+    // Gather target sites in bounds (with scope fallback if sparse)
+    const padLon = Math.max(4, (bounds.maxLon - bounds.minLon) * 0.14);
+    const padLat = Math.max(3, (bounds.maxLat - bounds.minLat) * 0.14);
+    const minLonP = bounds.minLon - padLon;
+    const maxLonP = bounds.maxLon + padLon;
+    const minLatP = bounds.minLat - padLat;
+    const maxLatP = bounds.maxLat + padLat;
+
+    interface AffinitySite {
+      readonly id: string;
+      readonly display: string;
+      readonly country: string;
+      readonly lat: number;
+      readonly lon: number;
+      readonly n?: number;
+      readonly groupLabel: string;
+      readonly dateRange?: string;
+      readonly citationId?: string;
+      readonly coords: readonly number[];
+    }
+
+    let sites: AffinitySite[] = [];
+    if (epoch === 'modern') {
+      const scoped = filterModernByScope(allModern, resolvedScope, true);
+      const pool = scoped.length > 0 ? scoped : allModern;
+      for (let i = 0; i < pool.length; i++) {
+        const m = pool[i];
+        if (!Number.isFinite(m.lat) || !Number.isFinite(m.lon)) continue;
+        if (m.lon < minLonP || m.lon > maxLonP || m.lat < minLatP || m.lat > maxLatP) continue;
+        sites.push({
+          id: m.id,
+          display: m.display,
+          country: m.country,
+          lat: m.lat,
+          lon: m.lon,
+          n: m.n,
+          groupLabel: m.subgroup ?? m.macroGroup,
+          citationId: m.citationId,
+          coords: m.coords,
+        });
+      }
+      if (sites.length < 4) {
+        sites = pool
+          .filter(m => Number.isFinite(m.lat) && Number.isFinite(m.lon))
+          .slice(0, MAX_INBOUNDS_NNLS_SITES)
+          .map(m => ({
+            id: m.id,
+            display: m.display,
+            country: m.country,
+            lat: m.lat,
+            lon: m.lon,
+            n: m.n,
+            groupLabel: m.subgroup ?? m.macroGroup,
+            citationId: m.citationId,
+            coords: m.coords,
+          }));
+      }
+    } else {
+      const scoped = filterAncientByScope(allCohorts, resolvedScope, true).filter(c =>
+        cohortMatchesEpoch(c, epoch),
+      );
+      const pool = scoped.length > 0 ? scoped : allCohorts.filter(c => cohortMatchesEpoch(c, epoch));
+      for (let i = 0; i < pool.length; i++) {
+        const c = pool[i];
+        if (!Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
+        if (c.lon < minLonP || c.lon > maxLonP || c.lat < minLatP || c.lat > maxLatP) continue;
+        sites.push({
+          id: c.id,
+          display: c.display,
+          country: c.region,
+          lat: c.lat,
+          lon: c.lon,
+          n: c.n,
+          groupLabel: granularity === 'subgroup' ? c.subgroup : c.parentGroup,
+          dateRange: c.dateRange,
+          citationId: c.citationId,
+          coords: c.coords,
+        });
+      }
+      if (sites.length < 4) {
+        sites = pool
+          .filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lon))
+          .slice(0, MAX_INBOUNDS_NNLS_SITES)
+          .map(c => ({
+            id: c.id,
+            display: c.display,
+            country: c.region,
+            lat: c.lat,
+            lon: c.lon,
+            n: c.n,
+            groupLabel: granularity === 'subgroup' ? c.subgroup : c.parentGroup,
+            dateRange: c.dateRange,
+            citationId: c.citationId,
+            coords: c.coords,
+          }));
+      }
+    }
+
+    // Cap anchor count deterministically while preserving full spatial coverage
+    if (sites.length > MAX_INBOUNDS_NNLS_SITES) {
+      const step = sites.length / MAX_INBOUNDS_NNLS_SITES;
+      const sampled: AffinitySite[] = [];
+      for (let i = 0; i < MAX_INBOUNDS_NNLS_SITES; i++) {
+        sampled.push(sites[Math.floor(i * step)]);
+      }
+      sites = sampled;
+    }
+
+    // Compute exact 25D Euclidean distances per site x channel and derive per-channel p05..p95 contrast bounds
+    const siteDists: number[][] = new Array(sites.length);
+    const perChannelDists: number[][] = activeKeys.map(() => []);
+    for (let i = 0; i < sites.length; i++) {
+      const ds = new Array<number>(activeKeys.length);
+      for (let k = 0; k < activeKeys.length; k++) {
+        const cent = centroidByKey.get(activeKeys[k]);
+        const d = cent ? euclideanDistance(sites[i].coords, cent) : 1.0;
+        ds[k] = d;
+        if (cent) perChannelDists[k].push(d);
+      }
+      siteDists[i] = ds;
+    }
+
+    const dLow = new Array<number>(activeKeys.length).fill(0.02);
+    const dHigh = new Array<number>(activeKeys.length).fill(0.22);
+    for (let k = 0; k < activeKeys.length; k++) {
+      const arr = perChannelDists[k];
+      if (arr.length === 0) continue;
+      arr.sort((a, b) => a - b);
+      const low = arr[Math.floor((arr.length - 1) * 0.05)];
+      const high = arr[Math.floor((arr.length - 1) * 0.95)];
+      dLow[k] = low;
+      dHigh[k] = Math.max(high, low + 0.035);
+    }
+
+    const gamma = activeKeys.length === 1 ? 1.05 : 1.55;
+    rawPoints = sites.map((s, idx) => {
+      const ds = siteDists[idx];
+      const shareMap: Record<string, number> = {};
+      const channelShares = new Array<number>(activeKeys.length);
+      let bestAff = 0;
+      let minDist = Infinity;
+      for (let k = 0; k < activeKeys.length; k++) {
+        const key = activeKeys[k];
+        const cent = centroidByKey.get(key);
+        let aff = 0;
+        if (cent) {
+          const d = ds[k];
+          if (d < minDist) minDist = d;
+          const rel = clamp01((dHigh[k] - d) / Math.max(0.035, dHigh[k] - dLow[k]));
+          const absDecay = Math.exp(-(d * d) / (2 * 0.14 * 0.14));
+          aff = clamp01(Math.pow(rel, gamma) * (0.25 + 0.75 * absDecay));
+        }
+        shareMap[key] = aff;
+        channelShares[k] = aff;
+        if (aff > bestAff) bestAff = aff;
+      }
+      return {
+        id: s.id,
+        display: s.display,
+        country: s.country,
+        lat: s.lat,
+        lon: s.lon,
+        n: s.n,
+        groupLabel: s.groupLabel,
+        dateRange: s.dateRange,
+        citationId: s.citationId,
+        distance: Number.isFinite(minDist) ? minDist : 0,
+        shares: shareMap,
+        channelShares,
+        channelDistances: ds,
+        totalSelectedShare: bestAff,
+      };
+    });
+  } else {
+    const pies = computePiesWithSparseFallback(epoch, sourceBasis, safeRegion, {
+      granularity,
+      presetId: options.presetId,
+      worldScope: resolvedScope,
+      includePeriphery,
+      addedGroups: activeKeys,
+      adcPenalty,
+      knownGroupPinning: options.knownGroupPinning,
+      cohorts: baseCohorts,
+      populations: baseModern,
+      extraAncient: options.extraAncient,
+      extraModern: options.extraModern,
+    });
+
+    rawPoints = pies.map(p => {
+      const shareMap: Record<string, number> = {};
+      const channelShares: number[] = new Array(activeKeys.length);
+      let totalSel = 0;
+      for (let k = 0; k < activeKeys.length; k++) {
+        const key = activeKeys[k];
+        const match = p.slices.find(s => s.key === key);
+        const val = match ? clamp01(match.share) : 0;
+        shareMap[key] = val;
+        channelShares[k] = val;
+        totalSel += val;
+      }
+      return {
+        id: p.id,
+        display: p.display,
+        country: p.country,
+        lat: p.lat,
+        lon: p.lon,
+        n: p.n,
+        groupLabel: p.groupLabel,
+        dateRange: p.dateRange,
+        citationId: p.citationId,
+        distance: p.distance,
+        shares: shareMap,
+        channelShares,
+        totalSelectedShare: Math.min(1, totalSel),
+      };
+    });
+  }
+
   const { cols, rows } = gridSize;
   const totalCells = cols * rows;
   const solvedMulti = interpolateChannelsSharedKriging(
@@ -1254,16 +1549,27 @@ export function computeRgbBlendMap(
       for (let k = 0; k < channelGrids.length; k++) channelGrids[k][i] = 0;
       continue;
     }
-    let sum = 0;
-    for (let k = 0; k < channelGrids.length; k++) sum += channelGrids[k][i];
-    if (sum > 1) {
-      const inv = 1 / sum;
+    if (metric === 'affinity') {
+      // Preserve independent [0, 1] per-channel affinities for rich RGB mixing without simplex division
+      let maxVal = 0;
       for (let k = 0; k < channelGrids.length; k++) {
-        channelGrids[k][i] = clamp01(channelGrids[k][i] * inv);
+        const v = clamp01(channelGrids[k][i]);
+        channelGrids[k][i] = v;
+        if (v > maxVal) maxVal = v;
       }
-      totalWeightGrid[i] = 1;
+      totalWeightGrid[i] = maxVal;
     } else {
-      totalWeightGrid[i] = clamp01(sum);
+      let sum = 0;
+      for (let k = 0; k < channelGrids.length; k++) sum += channelGrids[k][i];
+      if (sum > 1) {
+        const inv = 1 / sum;
+        for (let k = 0; k < channelGrids.length; k++) {
+          channelGrids[k][i] = clamp01(channelGrids[k][i] * inv);
+        }
+        totalWeightGrid[i] = 1;
+      } else {
+        totalWeightGrid[i] = clamp01(sum);
+      }
     }
   }
 
@@ -1285,6 +1591,7 @@ export function computeRgbBlendMap(
     epoch,
     sourceBasis,
     granularity,
+    metric,
     region: safeRegion,
     worldScope: resolvedScope,
     bounds,
@@ -1338,6 +1645,7 @@ export function computeHybridTerritoryMap(
     excludedGroups: options.excludedGroups,
     addedGroups: options.addedGroups,
     adcPenalty,
+    knownGroupPinning: options.knownGroupPinning,
     cohorts: baseCohorts,
     populations: baseModern,
     extraAncient: options.extraAncient,
@@ -1806,6 +2114,8 @@ export function computePredominantYdnaMap(
     return arr;
   });
 
+  // Use sample-size weighted empirical frequency ('mean') across Y-DNA anchors so a single n=1 burial
+  // in a 15-male cemetery cannot inflate to 50% parity under per-channel 'max' aggregation.
   const solvedMulti = interpolateChannelsSharedKriging(
     activePoints,
     cladeKeys.length,
@@ -1814,6 +2124,7 @@ export function computePredominantYdnaMap(
     gridSize,
     clusterRadiusDeg,
     resolvedScope,
+    'mean',
   );
   const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
   const landMask: Uint8Array = solvedMulti.landMask;
@@ -2279,14 +2590,24 @@ export function computeMultiEpochMigrationAtlas(
 
   if (kind === 'ydna') {
     let yGran: HaplogroupGranularity;
-    if (options.granularity === 'macro' || options.granularity === 'subclade') {
+    if (
+      options.granularity === 'macro' ||
+      options.granularity === 'subclade' ||
+      options.granularity === 'ancestral'
+    ) {
       yGran = options.granularity;
     } else {
-      const hasSubclade = selectedKeys.some(k => {
-        const e = getHaplogroupEntry(k);
-        return e !== undefined && !e.isMacro;
-      });
-      yGran = hasSubclade ? 'subclade' : 'macro';
+      const ancestralIds = new Set(getHaplogroupKey('ancestral', 'global').map(k => k.id));
+      const hasAncestral = selectedKeys.some(k => ancestralIds.has(k));
+      if (hasAncestral) {
+        yGran = 'ancestral';
+      } else {
+        const hasSubclade = selectedKeys.some(k => {
+          const e = getHaplogroupEntry(k);
+          return e !== undefined && !e.isMacro;
+        });
+        yGran = hasSubclade ? 'subclade' : 'macro';
+      }
     }
     resolvedGranularity = yGran;
 
@@ -2467,6 +2788,7 @@ export function computeMultiEpochMigrationAtlas(
           includePeriphery,
           addedGroups: basisKeys,
           adcPenalty,
+          knownGroupPinning: options.knownGroupPinning,
           cohorts: baseCohorts,
           populations: baseModern,
           extraAncient: options.extraAncient,

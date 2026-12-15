@@ -42,6 +42,7 @@ export interface ModernShardTsvPayload {
   readonly tModParent: readonly ModernParentGroup[];
   readonly tModSub: readonly ModernSubgroup[];
   readonly tCit: readonly string[];
+  readonly tYShare?: readonly Readonly<Record<string, number>>[];
   readonly vectorsB64: string;
   readonly tsv: string;
 }
@@ -128,9 +129,10 @@ function parseScaledCoord(token: string, minVal: number, maxVal: number, label: 
 
 /**
  * Decode a compact tab-delimited modern shard TSV block paired with Int16 Base64 G25 vectors.
- * Row layout: `rawKeySpec\tcountryIdx\tparentIdx\tsubIdx\tlat1000\tlon1000\tnOpt\tcitIdx[\tidSpec]`
+ * Row layout: `rawKeySpec\tcountryIdx\tparentIdx\tsubIdx\tlat1000\tlon1000\tnOpt\tcitIdx[\tidSpec[\tyShareOpt]]`
  * Empty `nOpt` defaults to `n = 1`; `"0"` yields `n = undefined`.
  * Omitted `idSpec` derives deterministic unique ID `m17_<countrySlug>_<scopeCode>_<rowIdx>`.
+ * Optional `yShareOpt` indexes `payload.tYShare` for empirical AADR-sequenced modern Y-DNA shares.
  */
 export function decodeModernShardTsv(payload: ModernShardTsvPayload): readonly ModernPopulation[] {
   const raw = payload.tsv.replace(/^\r?\n+|\r?\n+$/g, '');
@@ -145,7 +147,7 @@ export function decodeModernShardTsv(payload: ModernShardTsvPayload): readonly M
 
   for (let i = 0; i < lines.length; i++) {
     const f = lines[i].split('\t');
-    if (f.length < 8 || f.length > 9) {
+    if (f.length < 8 || f.length > 10) {
       throw new RangeError(`Invalid modern shard TSV column count (${f.length}) at row ${i}`);
     }
     const rawKey = decodeRawKeySpec(f[0], payload.tPrefix);
@@ -171,7 +173,7 @@ export function decodeModernShardTsv(payload: ModernShardTsvPayload): readonly M
       n = parsedN;
     }
     const citationId = payload.tCit[parseTableIndex(f[7], payload.tCit.length, 'citation')];
-    const idSpec = f.length === 9 ? f[8] : '';
+    const idSpec = f.length >= 9 ? f[8] : '';
     let id: string;
     if (idSpec.length === 0) {
       id = `m17_${slugifyShardToken(country, 14)}_${scopeCode}_${i}`;
@@ -179,6 +181,14 @@ export function decodeModernShardTsv(payload: ModernShardTsvPayload): readonly M
       id = `xmod_${slugifyShardToken(display, 64)}`;
     } else {
       id = idSpec;
+    }
+    let yShares: Readonly<Record<string, number>> | undefined;
+    if (f.length === 10 && f[9].length > 0) {
+      const yTable = payload.tYShare;
+      if (!yTable) {
+        throw new RangeError(`Missing tYShare table for modern shard row ${i}`);
+      }
+      yShares = yTable[parseTableIndex(f[9], yTable.length, 'yShare')];
     }
 
     out[i] = {
@@ -193,6 +203,7 @@ export function decodeModernShardTsv(payload: ModernShardTsvPayload): readonly M
       lon,
       n,
       citationId,
+      ...(yShares ? { ySubcladeShares: yShares } : {}),
       coords: vecs[i],
     };
   }
@@ -269,6 +280,7 @@ export function decodeAncientShardTsv(payload: AncientShardTsvPayload): readonly
       display,
       parentGroup,
       subgroup,
+      ...(parentGroup === 'Gallic & Gallo-Roman' ? { secondaryAffinity: 'Italic & Roman' } : {}),
       region,
       period,
       dateRange,

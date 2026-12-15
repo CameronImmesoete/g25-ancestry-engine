@@ -1,7 +1,8 @@
 {
   "name": "g25-ancestry-engine",
-  "version": "1.10.1",
-  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions (WorldScopeId), strict closed-union modern taxonomy, cited 5-epoch Int16 Base64 core + 12 compact TSV regional and Europe epoch sub-shards backed by AADR v66.p1 (25,272 populations), deterministic simplex solver with ensemble spread, Gram identifiability and Frank-Wolfe ghost discovery, qpAdm R script export, 10-axis Jacobi PCA with Stress-1/Spearman/dHidden diagnostics and Prim MST, Net Greater Ordinary Kriging, RGB Blend, Hybrid Territory, Predominant Y-DNA, Multi-Epoch Migration Atlas, IntCal20 radiocarbon chronology, 15 Trait Maps, GEDmatch K13/K15/K36 conversion, local KING kinship and Mendelian duo phasing, mtDNA macro-clade caller, admixture clock, sex-biased admixture index, 180 cited traits, CLI, and STDIO MCP server with native realpath path jail.",
+  "version": "1.11.0",
+  "license": "Apache-2.0",
+  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions, Continental vs Insular Celtic and Gallic & Gallo-Roman Migration taxonomy, 26,368 cited AADR v66.p1 + Poseidon cohorts (62,644 individuals, 6,001 Y-DNA) across 14 sub-shards (< 331 KB raw each), deterministic Simplex QP with Known Group Pinning (default ON) and Migration Period default, Shared-LU Dual Ordinary Kriging, 1-to-4-channel RGB Blend (Affinity default + % alt), Hybrid Territories, Predominant Y-DNA (Macro/Subclade/Ancestral), HYDE 3.3 epoch density, Natural Earth topography/rivers/biomes, 1900 CE and Simulated 2026 modern eras, 367 lazy Famous Historical Figures, 10-axis Jacobi PCA, local duo phasing, 180 cited traits, CLI, and STDIO MCP server.",
   "type": "module",
   "repository": {
     "type": "git",
@@ -86,13 +87,37 @@
       "types": "./dist/shardMena.d.ts",
       "import": "./dist/shardMena.js"
     },
+    "./shardMenaAncient": {
+      "types": "./dist/shardMenaAncient.d.ts",
+      "import": "./dist/shardMenaAncient.js"
+    },
+    "./shardMenaModern": {
+      "types": "./dist/shardMenaModern.d.ts",
+      "import": "./dist/shardMenaModern.js"
+    },
     "./shardSouthAsia": {
       "types": "./dist/shardSouthAsia.d.ts",
       "import": "./dist/shardSouthAsia.js"
     },
+    "./shardSouthAsiaAncient": {
+      "types": "./dist/shardSouthAsiaAncient.d.ts",
+      "import": "./dist/shardSouthAsiaAncient.js"
+    },
+    "./shardSouthAsiaModern": {
+      "types": "./dist/shardSouthAsiaModern.d.ts",
+      "import": "./dist/shardSouthAsiaModern.js"
+    },
     "./shardEastAsia": {
       "types": "./dist/shardEastAsia.d.ts",
       "import": "./dist/shardEastAsia.js"
+    },
+    "./shardEastAsiaAncient": {
+      "types": "./dist/shardEastAsiaAncient.d.ts",
+      "import": "./dist/shardEastAsiaAncient.js"
+    },
+    "./shardEastAsiaModern": {
+      "types": "./dist/shardEastAsiaModern.d.ts",
+      "import": "./dist/shardEastAsiaModern.js"
     },
     "./shardSoutheastAsia": {
       "types": "./dist/shardSoutheastAsia.d.ts",
@@ -158,6 +183,26 @@
       "types": "./dist/historicalFigures.d.ts",
       "import": "./dist/historicalFigures.js"
     },
+    "./historicalFiguresExtended": {
+      "types": "./dist/historicalFiguresExtended.d.ts",
+      "import": "./dist/historicalFiguresExtended.js"
+    },
+    "./knownGroupPinning": {
+      "types": "./dist/knownGroupPinning.d.ts",
+      "import": "./dist/knownGroupPinning.js"
+    },
+    "./epochDensity": {
+      "types": "./dist/epochDensity.d.ts",
+      "import": "./dist/epochDensity.js"
+    },
+    "./naturalOverlays": {
+      "types": "./dist/naturalOverlays.d.ts",
+      "import": "./dist/naturalOverlays.js"
+    },
+    "./alternativeModernEras": {
+      "types": "./dist/alternativeModernEras.d.ts",
+      "import": "./dist/alternativeModernEras.js"
+    },
     "./territories": {
       "types": "./dist/territories.d.ts",
       "import": "./dist/territories.js"
@@ -187,6 +232,9 @@
     "bin",
     "dist",
     "src",
+    "LICENSE",
+    "NOTICE",
+    "CITATION.cff",
     "docs/AGENT_CONTROL.md",
     "README.md"
   ],
@@ -194,8 +242,8 @@
     "lint": "node scripts/check-code-hygiene.mjs",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "build": "node scripts/clean-dist.mjs && node node_modules/typescript/bin/tsc",
-    "test": "node --test tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-functions=85 tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs",
+    "test": "node --test tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-functions=85 tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs",
     "check:policy": "node scripts/check-repo-policy.mjs",
     "check:leaks": "node scripts/check-public-leaks.mjs --repo",
     "check:all": "npm run lint && npm run typecheck && npm run build && npm run test:coverage && npm run check:policy && npm run check:leaks"

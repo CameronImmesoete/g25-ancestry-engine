@@ -25,6 +25,11 @@ import {
   type WorldScopeId,
 } from './types.js';
 import { ANCIENT_COHORTS, G25_MODEL_PRESETS, MODERN_POPULATIONS } from './datasets.js';
+import {
+  DEFAULT_SOURCE_BASIS,
+  resolveKnownGroupPins,
+  type KnownGroupPin,
+} from './knownGroupPinning.js';
 import { averageVectors, foldSearchText, formatG25Line } from './parser.js';
 import { MAP_REGION_BOUNDS } from './worldGeo.js';
 import {
@@ -85,6 +90,8 @@ function runSingleSlotSimplex(
   target: G25Vector,
   adcPenalty: AdcPenalty,
   rng: () => number,
+  origTargetForAdc?: G25Vector,
+  adcOffset = 0,
 ): Float64Array {
   const n = sources.length;
   const weights = new Float64Array(n);
@@ -96,21 +103,24 @@ function runSingleSlotSimplex(
 
   const dim = adcPenalty > 0 ? G25_DIMENSIONS + 1 : G25_DIMENSIONS;
   const invSlots = 1 / SLOT_COUNT;
+  const adcRef = origTargetForAdc ?? target;
 
   // Build shifted per-slot step vectors: (x_i - target) / SLOT_COUNT
   const shifted: Float64Array[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const src = sources[i].coords;
     const row = new Float64Array(dim);
-    let distSq = 0;
+    let distSqAdc = 0;
     for (let k = 0; k < G25_DIMENSIONS; k++) {
-      const diff = src[k] - target[k];
-      row[k] = diff * invSlots;
-      distSq += diff * diff;
+      row[k] = (src[k] - target[k]) * invSlots;
+      if (adcPenalty > 0) {
+        const diffAdc = src[k] - adcRef[k];
+        distSqAdc += diffAdc * diffAdc;
+      }
     }
     if (adcPenalty > 0) {
-      // Appended penalty column shrinks weights on far sources proportionally to adcPenalty * ||x_i - y||
-      row[G25_DIMENSIONS] = Math.sqrt(distSq) * adcPenalty * 0.5 * invSlots;
+      // Appended penalty column uses exact distances to the original unshifted target y
+      row[G25_DIMENSIONS] = Math.sqrt(distSqAdc) * adcPenalty * 0.5 * invSlots;
     }
     shifted[i] = row;
   }
@@ -119,6 +129,9 @@ function runSingleSlotSimplex(
   const proposal = new Int32Array(SLOT_COUNT);
   const residual = new Float64Array(dim);
   const candidate = new Float64Array(dim);
+  if (adcPenalty > 0 && adcOffset !== 0) {
+    residual[G25_DIMENSIONS] = adcOffset;
+  }
 
   const pickDifferent = (current: number): number => {
     let idx = Math.floor(rng() * n);
@@ -229,6 +242,9 @@ export function fitAdmixture(
   targetLabel = 'Target',
   adcPenalty: AdcPenalty = 0,
   orderedGroups?: readonly string[],
+  options?: {
+    readonly groupLowerBounds?: Readonly<Record<string, number>>;
+  },
 ): AdmixtureFitResultWithSpread {
   if (sources.length === 0) {
     throw new Error('At least one source sample is required to fit admixture.');
@@ -236,8 +252,70 @@ export function fitAdmixture(
 
   const boundedSources =
     sources.length > MAX_SOLVER_SOURCES ? sources.slice(0, MAX_SOLVER_SOURCES) : sources;
+
+  // Exact shifted-simplex lower-bound pinning (m12-6): if groupLowerBounds specifies positive
+  // conservative floors for groups present in boundedSources, shift target to residual simplex
+  // y' = (y - A*l) / (1 - sum(l)), solve u on Delta^{K-1}, and recover exact w = l + (1 - sum(l)) * u.
+  const sourceFloors = new Float64Array(boundedSources.length);
+  let totalPinnedFloor = 0;
+  if (options?.groupLowerBounds) {
+    const countsByGroup = new Map<string, number>();
+    for (let i = 0; i < boundedSources.length; i++) {
+      const g = boundedSources[i].group;
+      countsByGroup.set(g, (countsByGroup.get(g) ?? 0) + 1);
+    }
+    const rawFloors = new Map<string, number>();
+    let rawSum = 0;
+    for (const [grp, val] of Object.entries(options.groupLowerBounds)) {
+      if (Number.isFinite(val) && val > 0 && countsByGroup.has(grp)) {
+        rawFloors.set(grp, val);
+        rawSum += val;
+      }
+    }
+    if (rawSum > 0) {
+      const scale = rawSum > 0.9 ? 0.9 / rawSum : 1;
+      for (let i = 0; i < boundedSources.length; i++) {
+        const g = boundedSources[i].group;
+        const gFloor = rawFloors.get(g);
+        if (gFloor !== undefined) {
+          const perSrc = (gFloor * scale) / (countsByGroup.get(g) ?? 1);
+          sourceFloors[i] = perSrc;
+          totalPinnedFloor += perSrc;
+        }
+      }
+    }
+  }
+  const hasLowerBounds = totalPinnedFloor > 1e-12 && totalPinnedFloor < 0.999999;
+  const residualMass = hasLowerBounds ? 1 - totalPinnedFloor : 1;
+  let effectiveTarget: G25Vector = target;
+  let shiftedAdcOffset = 0;
+  if (hasLowerBounds) {
+    const shifted = new Array<number>(G25_DIMENSIONS);
+    for (let d = 0; d < G25_DIMENSIONS; d++) {
+      let pinnedCoord = 0;
+      for (let i = 0; i < boundedSources.length; i++) {
+        if (sourceFloors[i] > 0) pinnedCoord += sourceFloors[i] * boundedSources[i].coords[d];
+      }
+      shifted[d] = (target[d] - pinnedCoord) / residualMass;
+    }
+    effectiveTarget = shifted as unknown as G25Vector;
+    if (adcPenalty > 0) {
+      let pinnedPen = 0;
+      for (let i = 0; i < boundedSources.length; i++) {
+        if (sourceFloors[i] <= 0) continue;
+        let dSq = 0;
+        for (let d = 0; d < G25_DIMENSIONS; d++) {
+          const df = boundedSources[i].coords[d] - target[d];
+          dSq += df * df;
+        }
+        pinnedPen += sourceFloors[i] * 0.5 * adcPenalty * Math.sqrt(dSq);
+      }
+      shiftedAdcOffset = pinnedPen / residualMass;
+    }
+  }
+
   const avgWeights = new Float64Array(boundedSources.length);
-  const baseSeed = hashTargetSeed(target, adcPenalty);
+  const baseSeed = hashTargetSeed(effectiveTarget, adcPenalty);
   const invRuns = 1 / ENSEMBLE_RUNS;
 
   const groupIndexMap = new Map<string, number>();
@@ -256,11 +334,18 @@ export function fitAdmixture(
 
   for (let run = 0; run < ENSEMBLE_RUNS; run++) {
     const rng = createSeededRng((baseSeed + Math.imul(run + 1, 2654435761)) >>> 0);
-    const runWeights = runSingleSlotSimplex(boundedSources, target, adcPenalty, rng);
+    const runWeights = runSingleSlotSimplex(
+      boundedSources,
+      effectiveTarget,
+      adcPenalty,
+      rng,
+      hasLowerBounds ? target : undefined,
+      shiftedAdcOffset,
+    );
     const runOffset = run * numGroups;
     let runSum = 0;
     for (let i = 0; i < boundedSources.length; i++) {
-      const w = runWeights[i];
+      const w = hasLowerBounds ? sourceFloors[i] + residualMass * runWeights[i] : runWeights[i];
       avgWeights[i] += w * invRuns;
       runGroupShares[runOffset + sourceGroupIdx[i]] += w;
       runSum += w;
@@ -696,6 +781,116 @@ export function solveCentroidSimplex(
   prepared: PreparedCentroidSimplex,
   targetCoords: G25Vector,
   adcPenalty: AdcPenalty = 0,
+  lowerBounds?: Readonly<Record<string, number>> | Float64Array,
+): CentroidSimplexSolution {
+  if (lowerBounds && prepared.k > 0) {
+    const k = prepared.k;
+    const floors = new Float64Array(k);
+    let sumL = 0;
+    if (lowerBounds instanceof Float64Array) {
+      for (let i = 0; i < k && i < lowerBounds.length; i++) {
+        const v = lowerBounds[i];
+        if (Number.isFinite(v) && v > 0) {
+          floors[i] = v;
+          sumL += v;
+        }
+      }
+    } else {
+      for (let i = 0; i < k; i++) {
+        const v = lowerBounds[prepared.sources[i].group];
+        if (Number.isFinite(v) && v > 0) {
+          floors[i] = v;
+          sumL += v;
+        }
+      }
+    }
+    if (sumL > 1e-12) {
+      if (sumL > 0.9) {
+        const sc = 0.9 / sumL;
+        sumL = 0;
+        for (let i = 0; i < k; i++) {
+          floors[i] *= sc;
+          sumL += floors[i];
+        }
+      }
+      const rem = 1 - sumL;
+      const shifted = new Array<number>(G25_DIMENSIONS);
+      const flat = prepared.coordsFlat;
+      for (let d = 0; d < G25_DIMENSIONS; d++) {
+        let pinC = 0;
+        for (let i = 0; i < k; i++) {
+          if (floors[i] > 0) pinC += floors[i] * flat[i * G25_DIMENSIONS + d];
+        }
+        shifted[d] = (targetCoords[d] - pinC) / rem;
+      }
+      // Compute exact ADC penalty vector against original unshifted targetCoords + linear offset c = (p^T l) / rem
+      let origPenVec: Float64Array | undefined;
+      let adcOffset = 0;
+      if (adcPenalty > 0) {
+        origPenVec = new Float64Array(k);
+        let ySq = 0;
+        for (let d = 0; d < G25_DIMENSIONS; d++) ySq += targetCoords[d] * targetCoords[d];
+        let pDotL = 0;
+        for (let i = 0; i < k; i++) {
+          let dot = 0;
+          const off = i * G25_DIMENSIONS;
+          for (let d = 0; d < G25_DIMENSIONS; d++) dot += flat[off + d] * targetCoords[d];
+          const pi = 0.5 * adcPenalty * Math.sqrt(Math.max(0, prepared.normSq[i] + ySq - 2 * dot));
+          origPenVec[i] = pi;
+          if (floors[i] > 0) pDotL += floors[i] * pi;
+        }
+        adcOffset = pDotL / rem;
+      }
+      const resSol = solveCentroidSimplexCore(
+        prepared,
+        shifted as unknown as G25Vector,
+        adcPenalty,
+        origPenVec,
+        adcOffset,
+      );
+      const weights = new Float64Array(k);
+      let wSum = 0;
+      for (let i = 0; i < k; i++) {
+        weights[i] = floors[i] + rem * resSol.weights[i];
+        wSum += weights[i];
+      }
+      if (wSum > 0 && Math.abs(wSum - 1) > 1e-12) {
+        for (let i = 0; i < k; i++) weights[i] /= wSum;
+      }
+      let distSq = 0;
+      for (let d = 0; d < G25_DIMENSIONS; d++) {
+        let fitD = 0;
+        for (let i = 0; i < k; i++) {
+          if (weights[i] > 0) fitD += weights[i] * flat[i * G25_DIMENSIONS + d];
+        }
+        const diff = fitD - targetCoords[d];
+        distSq += diff * diff;
+      }
+      const distance = Math.sqrt(Math.max(0, distSq));
+      let penSum = 0;
+      if (origPenVec) {
+        for (let i = 0; i < k; i++) {
+          if (weights[i] > 0) penSum += weights[i] * origPenVec[i];
+        }
+      }
+      return {
+        weights,
+        distance,
+        objective: distSq + penSum * penSum,
+        dualityGap: resSol.dualityGap * rem * rem,
+        iterations: resSol.iterations,
+      };
+    }
+  }
+  return solveCentroidSimplexCore(prepared, targetCoords, adcPenalty);
+}
+
+function solveCentroidSimplexCore(
+  prepared: PreparedCentroidSimplex,
+  targetCoords: G25Vector,
+  adcPenalty: AdcPenalty = 0,
+  overridePenVec?: Float64Array,
+  adcOffset = 0,
 ): CentroidSimplexSolution {
   const {
     k,
@@ -774,18 +969,25 @@ export function solveCentroidSimplex(
     for (let d = 0; d < G25_DIMENSIONS; d++) {
       dot += centeredFlat[off + d] * yCentered[d];
     }
-    yDotA[i] = dot;
     let penSq = 0;
+    let pi = 0;
     if (hasAdc) {
-      const dSq = Math.max(0, centeredNormSq[i] + yNormSq - 2 * dot);
-      const pi = halfAdc * Math.sqrt(dSq);
+      if (overridePenVec) {
+        pi = overridePenVec[i];
+      } else {
+        const dSq = Math.max(0, centeredNormSq[i] + yNormSq - 2 * dot);
+        pi = halfAdc * Math.sqrt(dSq);
+      }
       penVec[i] = pi;
       penSq = pi * pi;
     } else {
       penVec[i] = 0;
     }
-    // ||a_i - y||^2 + p_i^2 = centeredNormSq[i] - 2*yDotA[i] + yNormSq + penSq (yNormSq constant).
-    const fi = centeredNormSq[i] - 2 * dot + penSq;
+    // Fold linear ADC offset term (+2 * adcOffset * pi * u_i) cleanly into effective linear term yDotA[i]
+    const effDot = hasAdc && adcOffset !== 0 ? dot - adcOffset * pi : dot;
+    yDotA[i] = effDot;
+    // ||a_i - y'||^2 + (p_i + adcOffset)^2 = centeredNormSq[i] - 2*effDot + penSq + const
+    const fi = centeredNormSq[i] - 2 * effDot + penSq;
     if (fi < bestVertexObj) {
       bestVertexObj = fi;
       bestV = i;
@@ -1552,16 +1754,30 @@ const PRESET_CANONICAL_EPOCH: Readonly<Partial<Record<ModelPresetId, Exclude<Map
   mena_copper_bronze: 'copper_bronze',
   south_asia_bronze: 'copper_bronze',
   east_asia_bronze: 'copper_bronze',
+  southeast_asia_bronze: 'copper_bronze',
+  sub_saharan_africa_bronze: 'copper_bronze',
+  americas_bronze: 'copper_bronze',
   european_iron_age: 'iron_age',
   mena_iron_age: 'iron_age',
+  south_asia_iron_age: 'iron_age',
   east_asia_iron_age: 'iron_age',
+  southeast_asia_iron_age: 'iron_age',
+  sub_saharan_africa_iron_age: 'iron_age',
+  americas_iron_age: 'iron_age',
   migration_period_europe: 'migration',
   mena_migration: 'migration',
+  south_asia_migration: 'migration',
   east_asia_migration: 'migration',
+  southeast_asia_migration: 'migration',
+  sub_saharan_africa_migration: 'migration',
+  americas_migration: 'migration',
   medieval_europe: 'medieval',
   mena_medieval: 'medieval',
   south_asia_medieval: 'medieval',
   east_asia_medieval: 'medieval',
+  southeast_asia_medieval: 'medieval',
+  sub_saharan_africa_medieval: 'medieval',
+  americas_medieval: 'medieval',
 };
 
 const ANCIENT_EPOCHS_LIST: readonly Exclude<MapEpoch, 'modern'>[] = [
@@ -2068,10 +2284,26 @@ export function buildGroupCentroids(
   const addedSet = new Set(options.addedGroups ?? []);
 
   if (sourceEpoch === 'modern') {
-    const combinedModern =
-      options.extraModern && options.extraModern.length > 0
-        ? [...modern, ...options.extraModern]
-        : modern;
+    let combinedModern: readonly ModernPopulation[];
+    if (options.extraModern && options.extraModern.length > 0) {
+      const seenMod = new Set<string>();
+      const deduped: ModernPopulation[] = [];
+      for (let i = 0; i < modern.length; i++) {
+        if (!seenMod.has(modern[i].id)) {
+          seenMod.add(modern[i].id);
+          deduped.push(modern[i]);
+        }
+      }
+      for (let i = 0; i < options.extraModern.length; i++) {
+        if (!seenMod.has(options.extraModern[i].id)) {
+          seenMod.add(options.extraModern[i].id);
+          deduped.push(options.extraModern[i]);
+        }
+      }
+      combinedModern = deduped;
+    } else {
+      combinedModern = modern;
+    }
     const baseScoped =
       options.worldScope && options.worldScope !== 'global'
         ? filterModernByScope(combinedModern, options.worldScope, Boolean(options.includePeriphery))
@@ -2413,8 +2645,8 @@ function canonicalStringListKey(
  */
 export function computeMapAncestryPies(
   mapEpoch: MapEpoch,
-  sourceBasis: MapEpoch,
-  region: MapRegionId,
+  sourceBasis: MapEpoch = DEFAULT_SOURCE_BASIS,
+  region: MapRegionId = 'europe',
   options: {
     readonly granularity?: GranularityMode;
     readonly presetId?: ModelPresetId;
@@ -2423,6 +2655,8 @@ export function computeMapAncestryPies(
     readonly excludedGroups?: ReadonlySet<string> | readonly string[];
     readonly addedGroups?: readonly string[];
     readonly adcPenalty?: AdcPenalty;
+    /** Enable conservative Known Group Pinning lower bounds (m12-6). Default: true. */
+    readonly knownGroupPinning?: boolean;
     readonly extraModern?: readonly ModernPopulation[];
     readonly extraAncient?: readonly AncientCohort[];
   } = {},
@@ -2433,6 +2667,7 @@ export function computeMapAncestryPies(
   const bounds = MAP_REGION_BOUNDS[safeRegion];
   const granularity = options.granularity ?? 'parent';
   const adcPenalty = options.adcPenalty ?? 0;
+  const knownGroupPinning = options.knownGroupPinning ?? true;
   const resolvedScope = options.worldScope ?? inferRegionalScopeFromMapRegion(safeRegion);
   const includePeriphery = Boolean(options.includePeriphery);
 
@@ -2445,6 +2680,7 @@ export function computeMapAncestryPies(
     resolvedScope ?? '',
     includePeriphery ? '1' : '0',
     String(adcPenalty),
+    knownGroupPinning ? 'pin1' : 'pin0',
     canonicalStringListKey(options.excludedGroups),
     canonicalStringListKey(options.addedGroups),
     getArrayCacheSignature(cohorts),
@@ -2491,8 +2727,35 @@ export function computeMapAncestryPies(
 
   const fastFit = (
     target: G25Vector,
-  ): { readonly distance: number; readonly slices: readonly { readonly key: string; readonly share: number }[] } => {
-    const solved = solveCentroidSimplex(prepared, target, adcPenalty);
+    pinDescriptor?: {
+      readonly id: string;
+      readonly display: string;
+      readonly country: string;
+      readonly macroGroup?: string;
+      readonly subgroup?: string;
+      readonly parentGroup?: string;
+      readonly isDemographicComposite?: boolean;
+    },
+  ): {
+    readonly distance: number;
+    readonly slices: readonly { readonly key: string; readonly share: number }[];
+    readonly appliedPins?: readonly KnownGroupPin[];
+  } => {
+    let lowerBounds: Readonly<Record<string, number>> | undefined;
+    let appliedPins: readonly KnownGroupPin[] = [];
+    if (knownGroupPinning && pinDescriptor) {
+      const resolvedPins = resolveKnownGroupPins(
+        { ...pinDescriptor, targetEpoch: mapEpoch },
+        sourceBasis,
+        granularity,
+        centroidGroups,
+      );
+      if (resolvedPins.appliedPins.length > 0) {
+        lowerBounds = resolvedPins.lowerBounds;
+        appliedPins = resolvedPins.appliedPins;
+      }
+    }
+    const solved = solveCentroidSimplex(prepared, target, adcPenalty, lowerBounds);
     const weights = solved.weights;
     const slices: { key: string; share: number }[] = [];
     for (let i = 0; i < weights.length; i++) {
@@ -2502,7 +2765,11 @@ export function computeMapAncestryPies(
       }
     }
     slices.sort((a, b) => b.share - a.share || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-    return { distance: solved.distance, slices };
+    return {
+      distance: solved.distance,
+      slices,
+      ...(appliedPins.length > 0 ? { appliedPins } : {}),
+    };
   };
 
   const inBounds = (lon: number, lat: number): boolean =>
@@ -2514,7 +2781,14 @@ export function computeMapAncestryPies(
     for (let i = 0; i < effectiveModern.length; i++) {
       const m = effectiveModern[i];
       if (!inBounds(m.lon, m.lat)) continue;
-      const res = fastFit(m.coords);
+      const res = fastFit(m.coords, {
+        id: m.id,
+        display: m.display,
+        country: m.country,
+        macroGroup: m.macroGroup,
+        subgroup: m.subgroup,
+        isDemographicComposite: (m as { readonly isDemographicComposite?: boolean }).isDemographicComposite,
+      });
       out.push({
         id: m.id,
         display: m.display,
@@ -2535,7 +2809,13 @@ export function computeMapAncestryPies(
       const c = effectiveCohorts[i];
       if (!cohortMatchesEpoch(c, mapEpoch)) continue;
       if (!inBounds(c.lon, c.lat)) continue;
-      const res = fastFit(c.coords);
+      const res = fastFit(c.coords, {
+        id: c.id,
+        display: c.display,
+        country: c.region,
+        parentGroup: c.parentGroup,
+        subgroup: c.subgroup,
+      });
       out.push({
         id: c.id,
         display: c.display,

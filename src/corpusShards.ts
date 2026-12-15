@@ -13,12 +13,13 @@ import type {
 /**
  * Lightweight static shard manifest and dynamic regional/epoch shard loader (g25-ancestry-engine/corpusShards).
  * Contains zero coordinate vectors so UIs and CLIs can inspect per-region counts before loading a shard.
- * Europe is sub-sharded into 5 lean epoch shards so loadRegionShard('europe', epoch) fetches only one epoch.
+ * Europe is sub-sharded into 5 lean epoch shards, and MENA, South Asia, and East Asia are sub-sharded
+ * into lean Ancient and Modern slices so loadRegionShard(scope, epoch) fetches only the needed chunk.
  */
 
 export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
-  "version": "1.10.0",
-  "aadrRelease": "v66.p1 (10.7910/DVN/FFIDCW) + Audited Track 2 2025-2026 Studies",
+  "version": "1.11.0",
+  "aadrRelease": "v66.p1 (10.7910/DVN/FFIDCW) + Poseidon 2023-2026 + Audited Wave B/C Studies",
   "regions": {
     "europe": {
       "scope": "europe",
@@ -30,269 +31,365 @@ export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
         "medieval": "./shardEuropeMedieval",
         "modern": "./shardEuropeModern"
       },
-      "coreModernCount": 136,
+      "coreModernCount": 137,
       "shardModernCount": 3225,
-      "totalModernCount": 3361,
+      "totalModernCount": 3362,
       "coreAncientCount": 322,
-      "shardAncientCount": 8020,
-      "totalAncientCount": 8342,
-      "totalCount": 11703,
-      "shardIndividuals": 14380,
-      "totalIndividuals": 18508,
-      "yDnaEnrichedAncientCount": 2438,
+      "shardAncientCount": 8767,
+      "totalAncientCount": 9089,
+      "totalCount": 12451,
+      "shardIndividuals": 15422,
+      "totalIndividuals": 22466,
+      "yDnaEnrichedAncientCount": 2750,
+      "yDnaEnrichedModernCount": 906,
       "byEpoch": {
-        "copper_bronze": 2477,
-        "iron_age": 1834,
-        "migration": 2147,
-        "medieval": 1562,
+        "copper_bronze": 2601,
+        "iron_age": 1930,
+        "migration": 2503,
+        "medieval": 1733,
         "modern": 3225
       },
       "totalByEpoch": {
-        "copper_bronze": 2536,
-        "iron_age": 1951,
-        "migration": 2233,
-        "medieval": 1622,
-        "modern": 3361
+        "copper_bronze": 2660,
+        "iron_age": 2046,
+        "migration": 2590,
+        "medieval": 1793,
+        "modern": 3362
       }
     },
     "mena": {
       "scope": "mena",
       "exportSubpath": "./shardMena",
-      "coreModernCount": 21,
-      "shardModernCount": 2682,
-      "totalModernCount": 2703,
+      "sliceSubpaths": {
+        "ancient": "./shardMenaAncient",
+        "modern": "./shardMenaModern"
+      },
+      "epochSubpaths": {
+        "copper_bronze": "./shardMenaAncient",
+        "iron_age": "./shardMenaAncient",
+        "migration": "./shardMenaAncient",
+        "medieval": "./shardMenaAncient",
+        "modern": "./shardMenaModern"
+      },
+      "coreModernCount": 20,
+      "shardModernCount": 2869,
+      "totalModernCount": 2889,
       "coreAncientCount": 48,
-      "shardAncientCount": 1033,
-      "totalAncientCount": 1081,
-      "totalCount": 3784,
-      "shardIndividuals": 9570,
-      "totalIndividuals": 10685,
-      "yDnaEnrichedAncientCount": 307,
+      "shardAncientCount": 1120,
+      "totalAncientCount": 1168,
+      "totalCount": 4057,
+      "shardIndividuals": 10221,
+      "totalIndividuals": 11421,
+      "yDnaEnrichedAncientCount": 396,
+      "yDnaEnrichedModernCount": 72,
       "byEpoch": {
-        "copper_bronze": 541,
-        "iron_age": 285,
-        "migration": 136,
-        "medieval": 71,
-        "modern": 2682
+        "copper_bronze": 595,
+        "iron_age": 305,
+        "migration": 144,
+        "medieval": 76,
+        "modern": 2869
       },
       "totalByEpoch": {
-        "copper_bronze": 555,
-        "iron_age": 298,
-        "migration": 147,
-        "medieval": 81,
-        "modern": 2703
+        "copper_bronze": 609,
+        "iron_age": 318,
+        "migration": 155,
+        "medieval": 86,
+        "modern": 2889
       }
     },
     "south_asia": {
       "scope": "south_asia",
       "exportSubpath": "./shardSouthAsia",
+      "sliceSubpaths": {
+        "ancient": "./shardSouthAsiaAncient",
+        "modern": "./shardSouthAsiaModern"
+      },
+      "epochSubpaths": {
+        "copper_bronze": "./shardSouthAsiaAncient",
+        "iron_age": "./shardSouthAsiaAncient",
+        "migration": "./shardSouthAsiaAncient",
+        "medieval": "./shardSouthAsiaAncient",
+        "modern": "./shardSouthAsiaModern"
+      },
       "coreModernCount": 6,
-      "shardModernCount": 2628,
-      "totalModernCount": 2634,
+      "shardModernCount": 2258,
+      "totalModernCount": 2264,
       "coreAncientCount": 20,
-      "shardAncientCount": 246,
-      "totalAncientCount": 266,
-      "totalCount": 2900,
-      "shardIndividuals": 6384,
-      "totalIndividuals": 6899,
-      "yDnaEnrichedAncientCount": 85,
+      "shardAncientCount": 249,
+      "totalAncientCount": 269,
+      "totalCount": 2533,
+      "shardIndividuals": 5884,
+      "totalIndividuals": 6399,
+      "yDnaEnrichedAncientCount": 91,
+      "yDnaEnrichedModernCount": 197,
       "byEpoch": {
-        "copper_bronze": 82,
-        "iron_age": 118,
-        "migration": 31,
-        "medieval": 15,
-        "modern": 2628
+        "copper_bronze": 84,
+        "iron_age": 124,
+        "migration": 27,
+        "medieval": 14,
+        "modern": 2258
       },
       "totalByEpoch": {
-        "copper_bronze": 89,
-        "iron_age": 125,
-        "migration": 32,
-        "medieval": 20,
-        "modern": 2634
+        "copper_bronze": 91,
+        "iron_age": 131,
+        "migration": 28,
+        "medieval": 19,
+        "modern": 2264
       }
     },
     "east_asia": {
       "scope": "east_asia",
       "exportSubpath": "./shardEastAsia",
+      "sliceSubpaths": {
+        "ancient": "./shardEastAsiaAncient",
+        "modern": "./shardEastAsiaModern"
+      },
+      "epochSubpaths": {
+        "copper_bronze": "./shardEastAsiaAncient",
+        "iron_age": "./shardEastAsiaAncient",
+        "migration": "./shardEastAsiaAncient",
+        "medieval": "./shardEastAsiaAncient",
+        "modern": "./shardEastAsiaModern"
+      },
       "coreModernCount": 9,
-      "shardModernCount": 1985,
-      "totalModernCount": 1994,
+      "shardModernCount": 1926,
+      "totalModernCount": 1935,
       "coreAncientCount": 35,
-      "shardAncientCount": 1735,
-      "totalAncientCount": 1770,
-      "totalCount": 3764,
-      "shardIndividuals": 8290,
-      "totalIndividuals": 9354,
-      "yDnaEnrichedAncientCount": 458,
+      "shardAncientCount": 2100,
+      "totalAncientCount": 2135,
+      "totalCount": 4070,
+      "shardIndividuals": 8740,
+      "totalIndividuals": 9804,
+      "yDnaEnrichedAncientCount": 508,
+      "yDnaEnrichedModernCount": 342,
       "byEpoch": {
-        "copper_bronze": 815,
-        "iron_age": 489,
-        "migration": 202,
-        "medieval": 229,
-        "modern": 1985
+        "copper_bronze": 971,
+        "iron_age": 614,
+        "migration": 263,
+        "medieval": 252,
+        "modern": 1926
       },
       "totalByEpoch": {
-        "copper_bronze": 826,
-        "iron_age": 498,
-        "migration": 210,
-        "medieval": 236,
-        "modern": 1994
+        "copper_bronze": 982,
+        "iron_age": 623,
+        "migration": 271,
+        "medieval": 259,
+        "modern": 1935
       }
     },
     "southeast_asia": {
       "scope": "southeast_asia",
       "exportSubpath": "./shardSoutheastAsia",
       "coreModernCount": 6,
-      "shardModernCount": 600,
-      "totalModernCount": 606,
+      "shardModernCount": 616,
+      "totalModernCount": 622,
       "coreAncientCount": 17,
-      "shardAncientCount": 176,
-      "totalAncientCount": 193,
-      "totalCount": 799,
-      "shardIndividuals": 3463,
-      "totalIndividuals": 3869,
-      "yDnaEnrichedAncientCount": 79,
+      "shardAncientCount": 228,
+      "totalAncientCount": 245,
+      "totalCount": 867,
+      "shardIndividuals": 3571,
+      "totalIndividuals": 3977,
+      "yDnaEnrichedAncientCount": 102,
+      "yDnaEnrichedModernCount": 59,
       "byEpoch": {
         "copper_bronze": 11,
         "iron_age": 32,
-        "migration": 81,
-        "medieval": 52,
-        "modern": 600
+        "migration": 94,
+        "medieval": 91,
+        "modern": 616
       },
       "totalByEpoch": {
         "copper_bronze": 16,
         "iron_age": 36,
-        "migration": 86,
-        "medieval": 55,
-        "modern": 606
+        "migration": 99,
+        "medieval": 94,
+        "modern": 622
       }
     },
     "sub_saharan_africa": {
       "scope": "sub_saharan_africa",
       "exportSubpath": "./shardSubSaharanAfrica",
       "coreModernCount": 7,
-      "shardModernCount": 986,
-      "totalModernCount": 993,
+      "shardModernCount": 1013,
+      "totalModernCount": 1020,
       "coreAncientCount": 15,
-      "shardAncientCount": 109,
-      "totalAncientCount": 124,
-      "totalCount": 1117,
-      "shardIndividuals": 4329,
-      "totalIndividuals": 5042,
-      "yDnaEnrichedAncientCount": 46,
+      "shardAncientCount": 113,
+      "totalAncientCount": 128,
+      "totalCount": 1148,
+      "shardIndividuals": 4278,
+      "totalIndividuals": 4991,
+      "yDnaEnrichedAncientCount": 52,
+      "yDnaEnrichedModernCount": 44,
       "byEpoch": {
-        "copper_bronze": 11,
-        "iron_age": 20,
-        "migration": 27,
-        "medieval": 51,
-        "modern": 986
+        "copper_bronze": 12,
+        "iron_age": 21,
+        "migration": 31,
+        "medieval": 49,
+        "modern": 1013
       },
       "totalByEpoch": {
-        "copper_bronze": 15,
-        "iron_age": 24,
-        "migration": 31,
-        "medieval": 54,
-        "modern": 993
+        "copper_bronze": 16,
+        "iron_age": 25,
+        "migration": 35,
+        "medieval": 52,
+        "modern": 1020
       }
     },
     "americas": {
       "scope": "americas",
       "exportSubpath": "./shardAmericas",
       "coreModernCount": 5,
-      "shardModernCount": 162,
-      "totalModernCount": 167,
+      "shardModernCount": 153,
+      "totalModernCount": 158,
       "coreAncientCount": 21,
-      "shardAncientCount": 1017,
-      "totalAncientCount": 1038,
-      "totalCount": 1205,
-      "shardIndividuals": 2362,
-      "totalIndividuals": 2710,
-      "yDnaEnrichedAncientCount": 393,
+      "shardAncientCount": 1063,
+      "totalAncientCount": 1084,
+      "totalCount": 1242,
+      "shardIndividuals": 3238,
+      "totalIndividuals": 3586,
+      "yDnaEnrichedAncientCount": 481,
+      "yDnaEnrichedModernCount": 1,
       "byEpoch": {
-        "copper_bronze": 85,
+        "copper_bronze": 88,
         "iron_age": 93,
         "migration": 116,
-        "medieval": 723,
-        "modern": 162
+        "medieval": 766,
+        "modern": 153
       },
       "totalByEpoch": {
-        "copper_bronze": 90,
+        "copper_bronze": 93,
         "iron_age": 98,
         "migration": 121,
-        "medieval": 729,
-        "modern": 167
+        "medieval": 772,
+        "modern": 158
       }
     }
   },
   "totalCoreCount": 668,
-  "totalShardCount": 24604,
-  "totalCombinedCount": 25272,
-  "totalIndividuals": 57067,
-  "totalYDnaEnrichedAncient": 3806,
-  "uniqueCitationCount": 308
+  "totalShardCount": 25700,
+  "totalCombinedCount": 26368,
+  "totalIndividuals": 62644,
+  "totalYDnaEnrichedAncient": 4380,
+  "totalYDnaEnrichedModern": 1621,
+  "uniqueCitationCount": 320
 } as const;
 
 export const SHARD_COMBINED_STATS: ExtendedCorpusStats = {
   "coreModernCount": 190,
-  "extendedModernCount": 12268,
-  "totalModernCount": 12458,
+  "extendedModernCount": 12060,
+  "totalModernCount": 12250,
   "coreAncientCount": 478,
-  "extendedAncientCount": 12336,
-  "totalAncientCount": 12814,
-  "totalCombinedCount": 25272,
+  "extendedAncientCount": 13640,
+  "totalAncientCount": 14118,
+  "totalCombinedCount": 26368,
   "byEpoch": {
     "modern": {
       "core": 190,
-      "extended": 12268,
-      "total": 12458
+      "extended": 12060,
+      "total": 12250
     },
     "copper_bronze": {
       "core": 105,
-      "extended": 4022,
-      "total": 4127
+      "extended": 4362,
+      "total": 4467
     },
     "iron_age": {
-      "core": 159,
-      "extended": 2871,
-      "total": 3030
+      "core": 158,
+      "extended": 3119,
+      "total": 3277
     },
     "migration": {
-      "core": 120,
-      "extended": 2740,
-      "total": 2860
+      "core": 121,
+      "extended": 3178,
+      "total": 3299
     },
     "medieval": {
       "core": 94,
-      "extended": 2703,
-      "total": 2797
+      "extended": 2981,
+      "total": 3075
     }
   },
-  "totalIndividuals": 57067,
-  "rejectedQuality": 4667,
-  "rejectedEpoch": 2518,
-  "rejectedDedup": 7744,
-  "rejectedGeocode": 286,
-  "rejectedOutliers": 1159,
+  "totalIndividuals": 62644,
+  "rejectedQuality": 5831,
+  "rejectedEpoch": 4160,
+  "rejectedDedup": 10444,
+  "rejectedGeocode": 380,
+  "rejectedOutliers": 1043,
   "citationCoveragePct": 100,
-  "yDnaEnrichedAncientCount": 3806,
-  "uniqueCitationCount": 308
+  "yDnaEnrichedAncientCount": 4380,
+  "yDnaEnrichedModernCount": 1621,
+  "uniqueCitationCount": 320
 } as const;
 
 const EUROPE_COMBINED_STATS: RegionShardStats = {
   "scope": "europe",
   "modernCount": 3225,
-  "ancientCount": 8020,
-  "totalCount": 11245,
-  "totalIndividuals": 14380,
-  "yDnaEnrichedAncientCount": 2438,
-  "uniqueCitationCount": 170,
+  "ancientCount": 8767,
+  "totalCount": 11992,
+  "totalIndividuals": 15422,
+  "yDnaEnrichedAncientCount": 2750,
+  "yDnaEnrichedModernCount": 906,
+  "uniqueCitationCount": 172,
   "byEpoch": {
-    "copper_bronze": 2477,
-    "iron_age": 1834,
-    "migration": 2147,
-    "medieval": 1562,
+    "copper_bronze": 2601,
+    "iron_age": 1930,
+    "migration": 2503,
+    "medieval": 1733,
     "modern": 3225
   }
+} as const;
+const SPLIT_COMBINED_STATS: Readonly<Record<'mena' | 'south_asia' | 'east_asia', RegionShardStats>> = {
+  mena: {
+  "scope": "mena",
+  "modernCount": 2869,
+  "ancientCount": 1120,
+  "totalCount": 3989,
+  "totalIndividuals": 10221,
+  "yDnaEnrichedAncientCount": 396,
+  "yDnaEnrichedModernCount": 72,
+  "uniqueCitationCount": 56,
+  "byEpoch": {
+    "copper_bronze": 595,
+    "iron_age": 305,
+    "migration": 144,
+    "medieval": 76,
+    "modern": 2869
+  }
+},
+  south_asia: {
+  "scope": "south_asia",
+  "modernCount": 2258,
+  "ancientCount": 249,
+  "totalCount": 2507,
+  "totalIndividuals": 5884,
+  "yDnaEnrichedAncientCount": 91,
+  "yDnaEnrichedModernCount": 197,
+  "uniqueCitationCount": 22,
+  "byEpoch": {
+    "copper_bronze": 84,
+    "iron_age": 124,
+    "migration": 27,
+    "medieval": 14,
+    "modern": 2258
+  }
+},
+  east_asia: {
+  "scope": "east_asia",
+  "modernCount": 1926,
+  "ancientCount": 2100,
+  "totalCount": 4026,
+  "totalIndividuals": 8740,
+  "yDnaEnrichedAncientCount": 508,
+  "yDnaEnrichedModernCount": 342,
+  "uniqueCitationCount": 71,
+  "byEpoch": {
+    "copper_bronze": 971,
+    "iron_age": 614,
+    "migration": 263,
+    "medieval": 252,
+    "modern": 1926
+  }
+},
 } as const;
 
 interface RawShardModule {
@@ -302,10 +399,11 @@ interface RawShardModule {
   readonly SHARD_STATS: RegionShardStats;
 }
 
-const NON_EUROPE_SCOPES: readonly Exclude<RegionalWorldScopeId, 'europe'>[] = [
-  'mena',
-  'south_asia',
-  'east_asia',
+type SplitSliceScope = 'mena' | 'south_asia' | 'east_asia';
+type UnsplitNonEuropeScope = 'southeast_asia' | 'sub_saharan_africa' | 'americas';
+
+const SPLIT_SCOPES: readonly SplitSliceScope[] = ['mena', 'south_asia', 'east_asia'];
+const UNSPLIT_NON_EUROPE_SCOPES: readonly UnsplitNonEuropeScope[] = [
   'southeast_asia',
   'sub_saharan_africa',
   'americas',
@@ -321,13 +419,18 @@ const ALL_EPOCHS: readonly MapEpoch[] = [
 
 const VALID_EPOCH_SET: ReadonlySet<string> = new Set<string>(ALL_EPOCHS);
 
-const SHARD_CACHE = new Map<Exclude<RegionalWorldScopeId, 'europe'>, Promise<RawShardModule>>();
+const UNSPLIT_SHARD_CACHE = new Map<UnsplitNonEuropeScope, Promise<RawShardModule>>();
+const SPLIT_SLICE_CACHE = new Map<string, Promise<RawShardModule>>();
 const EUROPE_EPOCH_CACHE = new Map<MapEpoch, Promise<RawShardModule>>();
 
 function assertValidEpoch(epoch: MapEpoch): void {
   if (!VALID_EPOCH_SET.has(String(epoch))) {
     throw new RangeError(`Invalid MapEpoch: "${String(epoch)}"`);
   }
+}
+
+function isSplitSliceScope(scope: RegionalWorldScopeId): scope is SplitSliceScope {
+  return scope === 'mena' || scope === 'south_asia' || scope === 'east_asia';
 }
 
 function importEuropeEpochShard(epoch: MapEpoch): Promise<RawShardModule> {
@@ -380,20 +483,44 @@ async function importEuropeAllEpochs(): Promise<RawShardModule> {
   };
 }
 
-function importNonEuropeShard(scope: Exclude<RegionalWorldScopeId, 'europe'>): Promise<RawShardModule> {
-  const existing = SHARD_CACHE.get(scope);
+function importSplitSliceShard(scope: SplitSliceScope, slice: 'ancient' | 'modern'): Promise<RawShardModule> {
+  const cacheKey = `${scope}|${slice}`;
+  const existing = SPLIT_SLICE_CACHE.get(cacheKey);
+  if (existing) return existing;
+  let loadPromise: Promise<RawShardModule>;
+  if (scope === 'mena') {
+    loadPromise = slice === 'modern' ? import('./shardMenaModern.js') : import('./shardMenaAncient.js');
+  } else if (scope === 'south_asia') {
+    loadPromise = slice === 'modern' ? import('./shardSouthAsiaModern.js') : import('./shardSouthAsiaAncient.js');
+  } else {
+    loadPromise = slice === 'modern' ? import('./shardEastAsiaModern.js') : import('./shardEastAsiaAncient.js');
+  }
+  const pending = loadPromise.catch((err: unknown) => {
+    SPLIT_SLICE_CACHE.delete(cacheKey);
+    throw err;
+  });
+  SPLIT_SLICE_CACHE.set(cacheKey, pending);
+  return pending;
+}
+
+async function importSplitAllSlices(scope: SplitSliceScope): Promise<RawShardModule> {
+  const [ancMod, modMod] = await Promise.all([
+    importSplitSliceShard(scope, 'ancient'),
+    importSplitSliceShard(scope, 'modern'),
+  ]);
+  return {
+    SHARD_SCOPE: scope,
+    SHARD_MODERN_POPULATIONS: modMod.SHARD_MODERN_POPULATIONS,
+    SHARD_ANCIENT_COHORTS: ancMod.SHARD_ANCIENT_COHORTS,
+    SHARD_STATS: SPLIT_COMBINED_STATS[scope],
+  };
+}
+
+function importUnsplitShard(scope: UnsplitNonEuropeScope): Promise<RawShardModule> {
+  const existing = UNSPLIT_SHARD_CACHE.get(scope);
   if (existing) return existing;
   let loadPromise: Promise<RawShardModule>;
   switch (scope) {
-    case 'mena':
-      loadPromise = import('./shardMena.js');
-      break;
-    case 'south_asia':
-      loadPromise = import('./shardSouthAsia.js');
-      break;
-    case 'east_asia':
-      loadPromise = import('./shardEastAsia.js');
-      break;
     case 'southeast_asia':
       loadPromise = import('./shardSoutheastAsia.js');
       break;
@@ -405,10 +532,10 @@ function importNonEuropeShard(scope: Exclude<RegionalWorldScopeId, 'europe'>): P
       break;
   }
   const pending = loadPromise.catch((err: unknown) => {
-    SHARD_CACHE.delete(scope);
+    UNSPLIT_SHARD_CACHE.delete(scope);
     throw err;
   });
-  SHARD_CACHE.set(scope, pending);
+  UNSPLIT_SHARD_CACHE.set(scope, pending);
   return pending;
 }
 
@@ -421,10 +548,12 @@ function buildFilteredEpochStats(
   const citSet = new Set<string>();
   let totalIndividuals = 0;
   let yDnaEnrichedAncientCount = 0;
+  let yDnaEnrichedModernCount = 0;
   for (let i = 0; i < modernPopulations.length; i++) {
     const m = modernPopulations[i];
     totalIndividuals += m.n ?? 1;
     if (m.citationId) citSet.add(m.citationId);
+    if (m.ySubcladeShares) yDnaEnrichedModernCount++;
   }
   for (let i = 0; i < ancientCohorts.length; i++) {
     const c = ancientCohorts[i];
@@ -439,6 +568,7 @@ function buildFilteredEpochStats(
     totalCount: modernPopulations.length + ancientCohorts.length,
     totalIndividuals,
     yDnaEnrichedAncientCount,
+    yDnaEnrichedModernCount,
     uniqueCitationCount: citSet.size,
     byEpoch: {
       copper_bronze: epoch === 'copper_bronze' ? ancientCohorts.length : 0,
@@ -458,10 +588,12 @@ function buildFilteredGlobalEpochStats(
   const citSet = new Set<string>();
   let totalIndividuals = 0;
   let yDnaEnrichedAncientCount = 0;
+  let yDnaEnrichedModernCount = 0;
   for (let i = 0; i < modernPopulations.length; i++) {
     const m = modernPopulations[i];
     totalIndividuals += m.n ?? 1;
     if (m.citationId) citSet.add(m.citationId);
+    if (m.ySubcladeShares) yDnaEnrichedModernCount++;
   }
   for (let i = 0; i < ancientCohorts.length; i++) {
     const c = ancientCohorts[i];
@@ -502,6 +634,7 @@ function buildFilteredGlobalEpochStats(
     rejectedOutliers: SHARD_COMBINED_STATS.rejectedOutliers,
     citationCoveragePct: SHARD_COMBINED_STATS.citationCoveragePct,
     yDnaEnrichedAncientCount,
+    yDnaEnrichedModernCount,
     uniqueCitationCount: citSet.size,
   };
 }
@@ -509,17 +642,20 @@ function buildFilteredGlobalEpochStats(
 /**
  * Dynamically load ONLY the requested regional shard, or all 7 shards in parallel for 'global'.
  * When `scope === 'europe'` and a single `epoch` is passed, dynamically imports ONLY that
- * epoch's compact Europe sub-shard. When `epoch` is omitted for Europe, imports all 5 in
- * parallel and merges them. Fails closed with RangeError on unrecognized scope or epoch identifiers.
+ * epoch's compact Europe sub-shard. For 'mena', 'south_asia', and 'east_asia', passing an `epoch`
+ * dynamically imports ONLY the Modern or Ancient sub-shard. Fails closed with RangeError on invalid inputs.
  */
 export async function loadRegionShard(scope: WorldScopeId, epoch?: MapEpoch): Promise<RegionShardData> {
   if (epoch !== undefined) {
     assertValidEpoch(epoch);
   }
   if (scope === 'global') {
+    const slice: 'ancient' | 'modern' | null =
+      epoch === undefined ? null : epoch === 'modern' ? 'modern' : 'ancient';
     const [europeMod, ...otherMods] = await Promise.all([
       epoch !== undefined ? importEuropeEpochShard(epoch) : importEuropeAllEpochs(),
-      ...NON_EUROPE_SCOPES.map(s => importNonEuropeShard(s)),
+      ...SPLIT_SCOPES.map(s => (slice ? importSplitSliceShard(s, slice) : importSplitAllSlices(s))),
+      ...UNSPLIT_NON_EUROPE_SCOPES.map(s => importUnsplitShard(s)),
     ]);
     const modernPopulations: ModernPopulation[] = [];
     const ancientCohorts: AncientCohort[] = [];
@@ -581,7 +717,37 @@ export async function loadRegionShard(scope: WorldScopeId, epoch?: MapEpoch): Pr
       stats: combined.SHARD_STATS,
     };
   }
-  const mod = await importNonEuropeShard(scope);
+  if (isSplitSliceScope(scope)) {
+    if (epoch === undefined) {
+      const combined = await importSplitAllSlices(scope);
+      return {
+        scope: combined.SHARD_SCOPE,
+        modernPopulations: combined.SHARD_MODERN_POPULATIONS,
+        ancientCohorts: combined.SHARD_ANCIENT_COHORTS,
+        stats: combined.SHARD_STATS,
+      };
+    }
+    if (epoch === 'modern') {
+      const mod = await importSplitSliceShard(scope, 'modern');
+      return {
+        scope: mod.SHARD_SCOPE,
+        epoch,
+        modernPopulations: mod.SHARD_MODERN_POPULATIONS,
+        ancientCohorts: [],
+        stats: buildFilteredEpochStats(mod.SHARD_SCOPE, epoch, mod.SHARD_MODERN_POPULATIONS, []),
+      };
+    }
+    const ancMod = await importSplitSliceShard(scope, 'ancient');
+    const ancientCohorts = ancMod.SHARD_ANCIENT_COHORTS.filter(c => c.epoch === epoch);
+    return {
+      scope: ancMod.SHARD_SCOPE,
+      epoch,
+      modernPopulations: [],
+      ancientCohorts,
+      stats: buildFilteredEpochStats(ancMod.SHARD_SCOPE, epoch, [], ancientCohorts),
+    };
+  }
+  const mod = await importUnsplitShard(scope);
   if (epoch === undefined) {
     return {
       scope: mod.SHARD_SCOPE,

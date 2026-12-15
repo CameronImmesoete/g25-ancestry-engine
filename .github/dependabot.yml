@@ -1,0 +1,20 @@
+version: 2
+updates:
+  # Codified regular non-spammy maintenance (m12-14): at most 1 batched monthly minor/patch PR
+  # plus a single grouped security-updates catch-all; semver-major bumps handled deliberately.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      monthly-minor-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+      all-security-updates:
+        applies-to: security-updates
+        patterns:
+          - "*"

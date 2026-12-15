@@ -39,10 +39,23 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   'East Germanic': { color: '#0369a1', ink: '#ffffff' },
   // Celtic subgroups (warm emerald / forest / olive)
   Celtic: { color: '#15803d', ink: '#ffffff' },
+  'Continental Celtic': { color: '#15803d', ink: '#ffffff' },
+  'Insular Celtic': { color: '#047857', ink: '#ffffff' },
   'Gaulish (La Tene)': { color: '#15803d', ink: '#ffffff' },
   'Hallstatt & Central Celtic': { color: '#166534', ink: '#ffffff' },
   'Insular Celtic (Brittonic)': { color: '#047857', ink: '#ffffff' },
+  'Brythonic (Britain & Wales)': { color: '#047857', ink: '#ffffff' },
+  'Gaelic & Pictish (Scotland & Ireland)': { color: '#065f46', ink: '#ffffff' },
   Celtiberian: { color: '#3f6212', ink: '#ffffff' },
+  'Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
+  'Northern Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
+  'Southern Gallo-Romance (Narbonensis / Aquitania)': { color: '#c026d3', ink: '#ffffff' },
+  'Italic & Roman': { color: '#b45309', ink: '#ffffff' },
+  'Italic Roman': { color: '#b45309', ink: '#ffffff' },
+  'Alpine Roman': { color: '#92400e', ink: '#ffffff' },
+  'Balkan Roman': { color: '#c2410c', ink: '#ffffff' },
+  'Daco-Roman & Paleo-Balkan': { color: '#9a3412', ink: '#ffffff' },
+  'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
   // Italic / Roman / Med (terracotta / amber / burgundy)
   Italic: { color: '#b45309', ink: '#ffffff' },
   'Latin & Italic': { color: '#b45309', ink: '#ffffff' },
@@ -316,37 +329,58 @@ export function computePeopleGroupTerritories(
 
   const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
   const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
-  // Smooth kernel bandwidth & maximum influence radius (degrees) scaled cleanly to map region
-  const sigmaDeg = safeRegion === 'world' ? 9.5 : granularity === 'subgroup' ? 2.45 : 3.2;
-  const maxReachDeg = safeRegion === 'world' ? 24 : epoch === 'modern' ? 8.5 : 10.5;
+
+  // Spatially decluster co-located sites per (groupKey, grid cell) BEFORE KDE so dense urban/regional
+  // sampling (e.g. 150 French or Italian burials at one locality) never swamps adjacent groups.
+  const declusterDeg = safeRegion === 'world' ? 1.2 : 0.5;
+  const bucketMap = new Map<
+    string,
+    { gIdx: number; lonSum: number; latSum: number; nSum: number; count: number }
+  >();
+  for (let i = 0; i < activePts.length; i++) {
+    const pt = activePts[i];
+    const gIdx = groupIndexByKey.get(pt.groupKey)!;
+    const bx = Math.round(pt.lon / declusterDeg);
+    const by = Math.round(pt.lat / declusterDeg);
+    const bKey = `${gIdx}|${bx}|${by}`;
+    let b = bucketMap.get(bKey);
+    if (!b) {
+      b = { gIdx, lonSum: 0, latSum: 0, nSum: 0, count: 0 };
+      bucketMap.set(bKey, b);
+    }
+    const nVal = Math.max(1, pt.n);
+    b.lonSum += pt.lon * nVal;
+    b.latSum += pt.lat * nVal;
+    b.nSum += nVal;
+    b.count += 1;
+  }
+
+  const declustered = Array.from(bucketMap.values());
+  const ptCount = declustered.length;
+  const ptLon = new Float64Array(ptCount);
+  const ptLat = new Float64Array(ptCount);
+  const ptGroupIdx = new Int32Array(ptCount);
+  const ptWeight = new Float64Array(ptCount);
+  for (let i = 0; i < ptCount; i++) {
+    const b = declustered[i];
+    ptLon[i] = b.lonSum / b.nSum;
+    ptLat[i] = b.latSum / b.nSum;
+    ptGroupIdx[i] = b.gIdx;
+    // Bounded weak log-n weight [1.0, 1.45] preserves well-sampled anchors without allowing sample-size swamping.
+    ptWeight[i] = Math.min(1.45, 1 + Math.log1p(b.nSum) * 0.08);
+  }
+
+  // Tight local kernel bandwidth & maximum influence radius (degrees) scaled cleanly to map region.
+  const sigmaDeg = safeRegion === 'world' ? 3.8 : granularity === 'subgroup' ? 1.55 : 1.95;
+  const maxReachDeg = safeRegion === 'world' ? 13.5 : epoch === 'modern' ? 6.0 : 7.5;
   const maxReachSq = maxReachDeg * maxReachDeg;
   const invTwoSigmaSq = 1 / (2 * sigmaDeg * sigmaDeg);
 
   const scores = new Float64Array(gCount);
   const groupSum = new Float64Array(gCount);
   const groupMax = new Float64Array(gCount);
-  const groupSiteInvSqrt = new Float64Array(gCount);
-  for (let g = 0; g < gCount; g++) {
-    groupSiteInvSqrt[g] = 1 / Math.sqrt(Math.max(1, sitesByGroup[g].length));
-  }
+  const groupLocalCount = new Int32Array(gCount);
   const cellCounts = new Int32Array(gCount);
-  const lonSums = new Float64Array(gCount);
-  const latSums = new Float64Array(gCount);
-  const weightSums = new Float64Array(gCount);
-
-  // Precompute per-point group index, coordinates, and log-scaled weight for fast hot loops
-  const ptCount = activePts.length;
-  const ptLon = new Float64Array(ptCount);
-  const ptLat = new Float64Array(ptCount);
-  const ptGroupIdx = new Int32Array(ptCount);
-  const ptWeight = new Float64Array(ptCount);
-  for (let i = 0; i < ptCount; i++) {
-    const pt = activePts[i];
-    ptLon[i] = pt.lon;
-    ptLat[i] = pt.lat;
-    ptGroupIdx[i] = groupIndexByKey.get(pt.groupKey)!;
-    ptWeight[i] = 1 + Math.log1p(Math.max(1, pt.n)) * 0.12;
-  }
 
   for (let r = 0; r < rows; r++) {
     const latFrac = rows > 1 ? r / (rows - 1) : 0;
@@ -360,6 +394,7 @@ export function computePeopleGroupTerritories(
       scores.fill(0);
       groupSum.fill(0);
       groupMax.fill(0);
+      groupLocalCount.fill(0);
       let minDistSq = Infinity;
       for (let i = 0; i < ptCount; i++) {
         const dx = (lon - ptLon[i]) * cosMidLat;
@@ -368,11 +403,10 @@ export function computePeopleGroupTerritories(
         if (dSq < minDistSq) minDistSq = dSq;
         if (dSq > maxReachSq) continue;
         const gIdx = ptGroupIdx[i];
-        // Blend peak nearest-site affinity (prevents dense neighbors erasing sparse local groups at their own sites)
-        // with site-count-normalized KDE so regional horizons remain smooth and balanced.
         const kVal = ptWeight[i] * Math.exp(-dSq * invTwoSigmaSq);
         if (kVal > groupMax[gIdx]) groupMax[gIdx] = kVal;
         groupSum[gIdx] += kVal;
+        groupLocalCount[gIdx] += 1;
       }
 
       if (minDistSq > maxReachSq) continue;
@@ -382,7 +416,11 @@ export function computePeopleGroupTerritories(
       let totalScore = 0;
       for (let g = 0; g < gCount; g++) {
         if (groupMax[g] <= 0) continue;
-        const s = groupMax[g] * 0.78 + groupSum[g] * groupSiteInvSqrt[g] * 0.22;
+        // O(1) sample-size-invariant local score: peak nearest-anchor affinity plus capped mean local KDE.
+        // Immune to O(sqrt(N)) swamping so dense neighbors cannot erase adjacent groups on top of their own sites.
+        const localMean = groupSum[g] / Math.max(1, groupLocalCount[g]);
+        const cappedSupport = Math.min(groupMax[g] * 1.35, localMean * 1.15);
+        const s = groupMax[g] * 0.72 + cappedSupport * 0.28;
         scores[g] = s;
         totalScore += s;
         if (s > bestScore) {
@@ -397,13 +435,148 @@ export function computePeopleGroupTerritories(
         const conf = Math.min(1, Math.max(0.12, dominance * 0.65 + proximity * 0.35));
         groupIndexGrid[cellIdx] = bestIdx;
         confidenceGrid[cellIdx] = conf;
-
         cellCounts[bestIdx] += 1;
-        const w = conf * conf;
-        lonSums[bestIdx] += lon * w;
-        latSums[bestIdx] += lat * w;
-        weightSums[bestIdx] += w;
       }
+    }
+  }
+
+  // Extract largest-connected-component interior centroids via 4-neighbor BFS so disconnected
+  // hemispheres (e.g. Northern Europe + South Africa Afrikaners) never average labels into the Sahara
+  // and never let an isolated 1-site diaspora circle outrank the primary multi-site homeland.
+  const cellSiteHits = new Int32Array(totalCells);
+  for (let i = 0; i < ptCount; i++) {
+    const sc = Math.max(
+      0,
+      Math.min(cols - 1, Math.round(((ptLon[i] - bounds.minLon) / Math.max(1e-9, bounds.maxLon - bounds.minLon)) * (cols - 1))),
+    );
+    const sr = Math.max(
+      0,
+      Math.min(rows - 1, Math.round(((bounds.maxLat - ptLat[i]) / Math.max(1e-9, bounds.maxLat - bounds.minLat)) * (rows - 1))),
+    );
+    const cellIdx = sr * cols + sc;
+    if (groupIndexGrid[cellIdx] === ptGroupIdx[i]) {
+      cellSiteHits[cellIdx] += 1;
+    }
+  }
+
+  const visited = new Uint8Array(totalCells);
+  const bestCompWeight = new Float64Array(gCount);
+  const bestCompLon = new Float64Array(gCount);
+  const bestCompLat = new Float64Array(gCount);
+  const hasCompCentroid = new Uint8Array(gCount);
+  const queue = new Int32Array(totalCells);
+  const compCells = new Int32Array(totalCells);
+
+  for (let start = 0; start < totalCells; start++) {
+    const gIdx = groupIndexGrid[start];
+    if (gIdx < 0 || visited[start]) continue;
+
+    let qHead = 0;
+    let qTail = 0;
+    let compLen = 0;
+    visited[start] = 1;
+    queue[qTail++] = start;
+
+    let wSum = 0;
+    let lonSum = 0;
+    let latSum = 0;
+    let compSites = 0;
+
+    while (qHead < qTail) {
+      const curr = queue[qHead++];
+      compCells[compLen++] = curr;
+      compSites += cellSiteHits[curr];
+      const r = Math.floor(curr / cols);
+      const c = curr - r * cols;
+      const latFrac = rows > 1 ? r / (rows - 1) : 0;
+      const lonFrac = cols > 1 ? c / (cols - 1) : 0;
+      const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
+      const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
+      const conf = confidenceGrid[curr];
+      const areaCos = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+      const w = conf * conf * areaCos;
+      wSum += w;
+      lonSum += lon * w;
+      latSum += lat * w;
+
+      if (c > 0) {
+        const nb = curr - 1;
+        if (!visited[nb] && groupIndexGrid[nb] === gIdx) {
+          visited[nb] = 1;
+          queue[qTail++] = nb;
+        }
+      }
+      if (c + 1 < cols) {
+        const nb = curr + 1;
+        if (!visited[nb] && groupIndexGrid[nb] === gIdx) {
+          visited[nb] = 1;
+          queue[qTail++] = nb;
+        }
+      }
+      if (r > 0) {
+        const nb = curr - cols;
+        if (!visited[nb] && groupIndexGrid[nb] === gIdx) {
+          visited[nb] = 1;
+          queue[qTail++] = nb;
+        }
+      }
+      if (r + 1 < rows) {
+        const nb = curr + cols;
+        if (!visited[nb] && groupIndexGrid[nb] === gIdx) {
+          visited[nb] = 1;
+          queue[qTail++] = nb;
+        }
+      }
+    }
+
+    const compScore = wSum * (1 + compSites * 2.5);
+    if (compScore > bestCompWeight[gIdx]) {
+      bestCompWeight[gIdx] = compScore;
+      const meanLon = lonSum / wSum;
+      const meanLat = latSum / wSum;
+      // Verify whether arithmetic mean lands inside this component; otherwise snap to best interior cell.
+      const meanC = Math.round(((meanLon - bounds.minLon) / Math.max(1e-9, bounds.maxLon - bounds.minLon)) * (cols - 1));
+      const meanR = Math.round(((bounds.maxLat - meanLat) / Math.max(1e-9, bounds.maxLat - bounds.minLat)) * (rows - 1));
+      const inBoundsMean =
+        meanC >= 0 && meanC < cols && meanR >= 0 && meanR < rows && groupIndexGrid[meanR * cols + meanC] === gIdx;
+
+      if (inBoundsMean) {
+        bestCompLon[gIdx] = meanLon;
+        bestCompLat[gIdx] = meanLat;
+      } else {
+        let pickLon = meanLon;
+        let pickLat = meanLat;
+        let bestDist = Infinity;
+        for (let k = 0; k < compLen; k++) {
+          const cell = compCells[k];
+          const r = Math.floor(cell / cols);
+          const c = cell - r * cols;
+          const latFrac = rows > 1 ? r / (rows - 1) : 0;
+          const lonFrac = cols > 1 ? c / (cols - 1) : 0;
+          const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
+          const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
+          const dSq = ((lon - meanLon) * cosMidLat) ** 2 + (lat - meanLat) ** 2;
+          // Prefer cells fully surrounded by same-group interior neighbors when snapping.
+          const isInterior =
+            c > 0 &&
+            c + 1 < cols &&
+            r > 0 &&
+            r + 1 < rows &&
+            groupIndexGrid[cell - 1] === gIdx &&
+            groupIndexGrid[cell + 1] === gIdx &&
+            groupIndexGrid[cell - cols] === gIdx &&
+            groupIndexGrid[cell + cols] === gIdx;
+          const penalty = isInterior ? dSq * 0.72 : dSq;
+          if (penalty < bestDist) {
+            bestDist = penalty;
+            pickLon = lon;
+            pickLat = lat;
+          }
+        }
+        bestCompLon[gIdx] = pickLon;
+        bestCompLat[gIdx] = pickLat;
+      }
+      hasCompCentroid[gIdx] = 1;
     }
   }
 
@@ -445,9 +618,9 @@ export function computePeopleGroupTerritories(
     const sw = swatchForTerritory(key, idx);
     let centroidLon: number;
     let centroidLat: number;
-    if (weightSums[idx] > 0) {
-      centroidLon = lonSums[idx] / weightSums[idx];
-      centroidLat = latSums[idx] / weightSums[idx];
+    if (hasCompCentroid[idx]) {
+      centroidLon = bestCompLon[idx];
+      centroidLat = bestCompLat[idx];
     } else {
       centroidLon = sites.reduce((acc, s) => acc + s.lon, 0) / Math.max(1, sites.length);
       centroidLat = sites.reduce((acc, s) => acc + s.lat, 0) / Math.max(1, sites.length);

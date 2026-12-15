@@ -1191,6 +1191,312 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly ScopedHaplogroupKeyEntry[] = [
   },
 ];
 
+/**
+ * Ancestral-Group Y-DNA interpretive key (m12-12): groups phylogenetically distinct paternal
+ * subclades into historically attested paternal expansion clusters (Germanic, Balto-Slavic,
+ * Celtic & Atlantic, Italic & Alpine, Iberian & Vasconic, etc.) alongside Macro and Subclades.
+ */
+export const HAPLOGROUP_ANCESTRAL_KEY: readonly ScopedHaplogroupKeyEntry[] = [
+  {
+    id: 'Germanic',
+    label: 'Germanic (I1 + U106 + M223 + Z284)',
+    macroGroup: 'Germanic',
+    isMacro: false,
+    synonyms: ['I1-M253', 'R1b-U106', 'I2a2a-M223', 'R1a-Z284'],
+    associatedLabel: 'Nordic, North Sea, Elbe & West Germanic Paternal Cluster',
+    geographicPeak: 'Scandinavia, Netherlands, Northern & Central Germany, England',
+    horizon: 'Funnelbeaker + Battle Axe + Lower Rhine Beaker -> Iron Age & Migration Germanic',
+    color: '#1d4ed8',
+    ink: '#ffffff',
+    explanation:
+      'Aggregates the four signature paternal lineages co-expanding across Nordic Bronze Age, Iron Age Germanic, Anglo-Saxon, Langobard, and Viking cemeteries: I1-M253, R1b-U106 (S21), Funnelbeaker-derived I2a2a-M223, and Scandinavian R1a-Z284.',
+    citationIds: ['rootsi2004', 'myres2011', 'mccoll2026', 'gretzinger2022', 'olalde2026'],
+    worldScopes: ['europe', 'global'],
+  },
+  {
+    id: 'Balto-Slavic',
+    label: 'Balto-Slavic (M458 + Z280 + L621)',
+    macroGroup: 'Balto-Slavic',
+    isMacro: false,
+    synonyms: ['R1a-M458', 'R1a-Z280', 'I2a-L621'],
+    associatedLabel: 'West, East & South Slavic and Baltic Paternal Cluster',
+    geographicPeak: 'Poland, Belarus, Ukraine, Western Russia, Croatia, Bosnia, Serbia, Lithuania',
+    horizon: 'Forest-Steppe Balto-Slavic -> Early Medieval Slavic expansion (550 to 900 CE)',
+    color: '#eab308',
+    ink: '#010133',
+    explanation:
+      'Aggregates R1a-M458 (West Slavic), R1a-Z280 (Balto-Slavic), and I2a1b-L621 / CTS10228 (Early Slavic and Dinaric expansion), capturing the core patrilineal signature of Early Medieval Slavic and Baltic groups.',
+    citationIds: ['underhill2015', 'gretzinger2025', 'olalde2023', 'saag2019'],
+    worldScopes: ['europe', 'global'],
+  },
+  {
+    id: 'Celtic & Atlantic',
+    label: 'Celtic & Atlantic (L21 + Basal P312)',
+    macroGroup: 'Celtic & Atlantic',
+    isMacro: false,
+    synonyms: ['R1b-L21', 'R1b-Other'],
+    associatedLabel: 'Insular & Atlantic Celtic Paternal Cluster',
+    geographicPeak: 'Ireland, Scotland, Wales, Brittany & Western Britain',
+    horizon: 'Atlantic Bell Beaker -> Insular Brittonic & Gaelic Celtic',
+    color: '#15803d',
+    ink: '#ffffff',
+    explanation:
+      'Aggregates Insular/Atlantic R1b-L21 (S145) and undifferentiated Western Bell Beaker R1b-P312/L51 clades dominating Iron Age and modern Ireland, Scotland, Wales, and Brittany.',
+    citationIds: ['olalde2018', 'patterson2022', 'cassidy2025', 'morez2023'],
+    worldScopes: ['europe', 'global'],
+  },
+  {
+    id: 'Italic & Alpine',
+    label: 'Italic, Gaulish & Alpine (U152 + M26)',
+    macroGroup: 'Italic & Alpine',
+    isMacro: false,
+    synonyms: ['R1b-U152', 'I2a1a-M26'],
+    associatedLabel: 'Alpine Celtic, Gaulish, Italic & Tyrrhenian Paternal Cluster',
+    geographicPeak: 'Northern & Central Italy, Switzerland, France, Southern Germany, Sardinia',
+    horizon: 'Hallstatt / La Tene Gaulish, Latin-Etruscan Italic & Nuragic Sardinia',
+    color: '#b91c1c',
+    ink: '#ffffff',
+    explanation:
+      'Aggregates R1b-U152 (S28), shared across Hallstatt/La Tene Gaulish, Etruscan, Picene, and Latin Italic burials, together with Western Mediterranean I2a1a-M26.',
+    citationIds: ['fischer2022', 'gretzinger2024', 'posth2021', 'moots2023'],
+    worldScopes: ['europe', 'global'],
+  },
+  {
+    id: 'Iberian & Vasconic',
+    label: 'Iberian & Vasconic (R1b-DF27)',
+    macroGroup: 'Iberian & Vasconic',
+    isMacro: false,
+    synonyms: ['R1b-DF27'],
+    associatedLabel: 'Iberian, Celtiberian & Basque Paternal Cluster',
+    geographicPeak: 'Basque Country (~72%), Spain, Portugal & Aquitania',
+    horizon: 'Iberian Bronze Age turnover -> Celtiberian & Basque continuity',
+    color: '#e11d48',
+    ink: '#ffffff',
+    explanation:
+      'Represents R1b-DF27, the primary paternal lineage of the Iberian Peninsula and Aquitania since ~2000 BCE.',
+    citationIds: ['solemorata2017df27', 'olalde2019'],
+    worldScopes: ['europe', 'global'],
+  },
+  {
+    id: 'Paleo-Balkan & Aegean',
+    label: 'Paleo-Balkan & Aegean (E-V13 + J2b + J2a)',
+    macroGroup: 'Paleo-Balkan & Aegean',
+    isMacro: false,
+    synonyms: ['E-V13', 'J2b-L283', 'J2a'],
+    associatedLabel: 'Thracian, Illyrian, Hellenic & Anatolian Paternal Cluster',
+    geographicPeak: 'Greece, Albania, Bulgaria, Southern Italy, Anatolia & Levant',
+    horizon: 'Aegean Minoan/Mycenaean, Illyrian Cetina & Thracian Iron Age',
+    color: '#9333ea',
+    ink: '#ffffff',
+    explanation:
+      'Aggregates Thracian/Balkan E1b1b-V13, Illyrian/Adriatic J2b2a-L283, and Aegean/Anatolian J2a-M410.',
+    citationIds: ['cruciani2007', 'lazaridis2022', 'skourtanioti2023'],
+    worldScopes: ['europe', 'mena', 'south_asia', 'global'],
+  },
+  {
+    id: 'Uralic & Finnic',
+    label: 'Uralic & Finnic (N1c-Tat)',
+    macroGroup: 'Uralic & Finnic',
+    isMacro: false,
+    synonyms: ['N1c-Tat'],
+    associatedLabel: 'Finnic, Uralic, Siberian & Eastern Baltic Paternal Cluster',
+    geographicPeak: 'Finland, Estonia, Latvia, Lithuania, Karelia & Siberia',
+    horizon: 'Late Bronze to Iron Age Siberian -> Finnic-Baltic expansion',
+    color: '#c2410c',
+    ink: '#ffffff',
+    explanation:
+      'Represents N1c-Tat (M46 / L392), tracking Uralic, Finnic, and Siberian paternal gene flow into Fennoscandia and the Eastern Baltic.',
+    citationIds: ['rootsi2007', 'saag2019', 'lamnidis2018'],
+    worldScopes: ['europe', 'east_asia', 'global'],
+  },
+  {
+    id: 'Steppe & Indo-Iranian',
+    label: 'Steppe & Indo-Iranian (Z93 + Z2103 + Q)',
+    macroGroup: 'Steppe & Indo-Iranian',
+    isMacro: false,
+    synonyms: ['R1a-Z93', 'R1b-Z2103', 'Q'],
+    associatedLabel: 'Yamnaya, Sintashta, Scythian, Sarmatian & Indo-Iranian Cluster',
+    geographicPeak: 'Central Asia, Northern South Asia, Volga-Ural, Armenia & Steppe',
+    horizon: 'Yamnaya / Sintashta -> Scythian, Sarmatian & Indo-Iranian',
+    color: '#a16207',
+    ink: '#ffffff',
+    explanation:
+      'Aggregates eastern steppe R1a-Z93, Yamnaya-descended R1b-Z2103, and Eurasian Steppe/Siberian Q-M242.',
+    citationIds: ['haak2015', 'krzewinska2018', 'damgaard2018', 'narasimhan2019'],
+    worldScopes: ['europe', 'mena', 'south_asia', 'east_asia', 'global'],
+  },
+  {
+    id: 'Caucasian & Early Farmer',
+    label: 'Caucasian & Early Farmer (G2a)',
+    macroGroup: 'Caucasian & Early Farmer',
+    isMacro: false,
+    synonyms: ['G2a'],
+    associatedLabel: 'Caucasus Highland & Anatolian Neolithic Farmer Cluster',
+    geographicPeak: 'Georgia, North Caucasus, Tyrol, Switzerland & Sardinia',
+    horizon: 'Anatolian Neolithic -> Caucasus Bronze/Iron Age & Alpine survival',
+    color: '#0f766e',
+    ink: '#ffffff',
+    explanation:
+      'Represents G2a (L497 / P15), linking Anatolian Neolithic farmers, Hallstatt Alpine elites, and modern Caucasus populations.',
+    citationIds: ['rootsi2012', 'lazaridis2022'],
+    worldScopes: ['europe', 'mena', 'global'],
+  },
+  {
+    id: 'Semitic & North African',
+    label: 'Semitic & North African (J1 + E-M81 + E-M123 + T)',
+    macroGroup: 'Semitic & North African',
+    isMacro: false,
+    synonyms: ['J1', 'E-M81', 'E-Other', 'T'],
+    associatedLabel: 'Arabian, Levantine, Amazigh & Horn Afroasiatic Cluster',
+    geographicPeak: 'Arabia, Levant, Maghreb, Egypt & Horn of Africa',
+    horizon: 'Holocene Afroasiatic, Amazigh, Levantine & Arabian expansions',
+    color: '#a21caf',
+    ink: '#ffffff',
+    explanation:
+      'Aggregates J1-M267 (Arabian/Levantine), E1b1b-M81 (Maghreb/Amazigh), E-M123/M78/V32 (Levantine/Egyptian/Horn), and T-M184.',
+    citationIds: ['chiaroni2010', 'solemorata2017em81', 'semino2004', 'mendez2011'],
+    worldScopes: ['europe', 'mena', 'sub_saharan_africa', 'global'],
+  },
+  {
+    id: 'East Asian & Steppe',
+    label: 'East Asian & Eastern Steppe (O2 + O1b + C2 + D1a)',
+    macroGroup: 'East Asian & Steppe',
+    isMacro: false,
+    synonyms: ['O2-M122', 'O1b-M268', 'C2-M217', 'D1a-M174'],
+    associatedLabel: 'Sino-Tibetan, Japonic-Koreanic, Mongolic-Turkic & Jomon Cluster',
+    geographicPeak: 'China, Japan, Korea, Mongolia, Tibet & Kazakhstan',
+    horizon: 'Yellow River, Jomon/Yayoi & Eastern Steppe paternal expansions',
+    color: '#1e40af',
+    ink: '#ffffff',
+    explanation:
+      'Aggregates Sino-Tibetan O2-M122, Yayoi/Mainland O1b-M268, Mongolic/Kazakh C2-M217, and Jomon/Tibetan D1a-M174.',
+    citationIds: ['karmin2015', 'poznik2016', 'wang2021eas', 'cooke2021', 'jeong2020'],
+    worldScopes: ['east_asia', 'southeast_asia', 'global'],
+  },
+  {
+    id: 'South Asian',
+    label: 'Indigenous South Asian (H + L + R2)',
+    macroGroup: 'South Asian',
+    isMacro: false,
+    synonyms: ['H-M69', 'L-M20', 'R2-M479'],
+    associatedLabel: 'Dravidian, Indus & Peninsular South Asian Cluster',
+    geographicPeak: 'India, Pakistan, Sri Lanka & Bangladesh',
+    horizon: 'Holocene Peninsular & Indus Valley paternal continuity',
+    color: '#b45309',
+    ink: '#ffffff',
+    explanation:
+      'Aggregates Peninsular H-M69, Indus/Western L-M20, and South Asian R2-M479.',
+    citationIds: ['karmin2015', 'poznik2016', 'narasimhan2019'],
+    worldScopes: ['south_asia', 'mena', 'global'],
+  },
+  {
+    id: 'Austronesian & Sahul',
+    label: 'Austronesian & Sahul (O1a + C1 + M/S)',
+    macroGroup: 'Austronesian & Sahul',
+    isMacro: false,
+    synonyms: ['O1a-M119', 'C1-F3393', 'M-P256'],
+    associatedLabel: 'Austronesian, Polynesian, Papuan & Melanesian Cluster',
+    geographicPeak: 'Taiwan, Philippines, Indonesia, Polynesia & Papua New Guinea',
+    horizon: 'Pleistocene Sahul & Austronesian / Lapita maritime dispersal',
+    color: '#0369a1',
+    ink: '#ffffff',
+    explanation:
+      'Aggregates Austronesian O1a-M119, Polynesian/Oceanian C1-F3393, and Papuan/Melanesian M-P256/S-B254.',
+    citationIds: ['karmin2015', 'skoglund2016oc', 'lipson2018sea'],
+    worldScopes: ['southeast_asia', 'east_asia', 'global'],
+  },
+  {
+    id: 'Sub-Saharan African',
+    label: 'Sub-Saharan African (E-M2 + A + B)',
+    macroGroup: 'Sub-Saharan African',
+    isMacro: false,
+    synonyms: ['E-M2', 'A-M13', 'B-M60'],
+    associatedLabel: 'Niger-Congo/Bantu, Khoisan, Nilotic & Forager Cluster',
+    geographicPeak: 'West, Central, East & Southern Africa',
+    horizon: 'Deep African root lineages & Holocene Bantu expansion',
+    color: '#166534',
+    ink: '#ffffff',
+    explanation:
+      'Aggregates Niger-Congo/Bantu E1b1a-M2 together with deep basal African A-M13 and B-M60.',
+    citationIds: ['karmin2015', 'poznik2016', 'skoglund2017afr', 'lipson2020afr'],
+    worldScopes: ['sub_saharan_africa', 'americas', 'global'],
+  },
+  {
+    id: 'Indigenous American',
+    label: 'Indigenous American (Q-M3)',
+    macroGroup: 'Indigenous American',
+    isMacro: false,
+    synonyms: ['Q-M3'],
+    associatedLabel: 'Pan-American Indigenous Founder Cluster',
+    geographicPeak: 'North, Central & South America',
+    horizon: 'Terminal Pleistocene Beringian -> Pan-American settlement',
+    color: '#4338ca',
+    ink: '#ffffff',
+    explanation:
+      'Represents Pan-American founder subclade Q1b1a1a-M3 across Indigenous North, Central, and South America.',
+    citationIds: ['grugni2019', 'morenomayar2018'],
+    worldScopes: ['americas', 'global'],
+  },
+  {
+    id: 'Other',
+    label: 'Other / Minor Lineages',
+    macroGroup: 'Other',
+    isMacro: false,
+    synonyms: ['Other'],
+    associatedLabel: 'Trace & Unassigned Regional Clades',
+    geographicPeak: 'Global residual lineages',
+    horizon: 'Trace paternal lineages outside primary clusters',
+    color: '#475569',
+    ink: '#ffffff',
+    explanation:
+      'Groups residual or low-coverage paternal calls that do not resolve into a primary ancestral lineage cluster.',
+    citationIds: ['karmin2015'],
+    worldScopes: ['europe', 'mena', 'south_asia', 'east_asia', 'southeast_asia', 'sub_saharan_africa', 'americas', 'global'],
+  },
+];
+
+const SUBCLADE_TO_ANCESTRAL: Readonly<Record<string, string>> = {
+  'R1b-U106': 'Germanic',
+  'I1-M253': 'Germanic',
+  'I2a2a-M223': 'Germanic',
+  'R1a-Z284': 'Germanic',
+  'R1a-M458': 'Balto-Slavic',
+  'R1a-Z280': 'Balto-Slavic',
+  'I2a-L621': 'Balto-Slavic',
+  'R1b-L21': 'Celtic & Atlantic',
+  'R1b-Other': 'Celtic & Atlantic',
+  'R1b-U152': 'Italic & Alpine',
+  'I2a1a-M26': 'Italic & Alpine',
+  'R1b-DF27': 'Iberian & Vasconic',
+  'E-V13': 'Paleo-Balkan & Aegean',
+  'J2b-L283': 'Paleo-Balkan & Aegean',
+  J2a: 'Paleo-Balkan & Aegean',
+  'N1c-Tat': 'Uralic & Finnic',
+  'R1a-Z93': 'Steppe & Indo-Iranian',
+  'R1b-Z2103': 'Steppe & Indo-Iranian',
+  Q: 'Steppe & Indo-Iranian',
+  G2a: 'Caucasian & Early Farmer',
+  J1: 'Semitic & North African',
+  'E-M81': 'Semitic & North African',
+  'E-Other': 'Semitic & North African',
+  T: 'Semitic & North African',
+  'O2-M122': 'East Asian & Steppe',
+  'O1b-M268': 'East Asian & Steppe',
+  'C2-M217': 'East Asian & Steppe',
+  'D1a-M174': 'East Asian & Steppe',
+  'H-M69': 'South Asian',
+  'L-M20': 'South Asian',
+  'R2-M479': 'South Asian',
+  'O1a-M119': 'Austronesian & Sahul',
+  'C1-F3393': 'Austronesian & Sahul',
+  'M-P256': 'Austronesian & Sahul',
+  'E-M2': 'Sub-Saharan African',
+  'A-M13': 'Sub-Saharan African',
+  'B-M60': 'Sub-Saharan African',
+  'Q-M3': 'Indigenous American',
+  Other: 'Other',
+};
+
 const CLADE_ALIAS_MAP: Readonly<Record<string, string>> = {
   'J1-M267': 'J1',
   'T-M184': 'T',
@@ -1201,7 +1507,7 @@ const SUBCLADE_TO_MACRO: Readonly<Record<string, string>> = Object.fromEntries(
 );
 
 const KEY_BY_ID: Readonly<Record<string, ScopedHaplogroupKeyEntry>> = Object.fromEntries(
-  [...HAPLOGROUP_MACRO_KEY, ...HAPLOGROUP_SUBCLADE_KEY].map(entry => [entry.id, entry]),
+  [...HAPLOGROUP_ANCESTRAL_KEY, ...HAPLOGROUP_MACRO_KEY, ...HAPLOGROUP_SUBCLADE_KEY].map(entry => [entry.id, entry]),
 );
 
 /** Normalize canonical SNP-qualified clade aliases (e.g. J1-M267 -> J1, T-M184 -> T). */
@@ -1225,7 +1531,12 @@ export function getHaplogroupKey(
   worldScope: WorldScopeId = 'europe',
   includePeriphery = false,
 ): readonly ScopedHaplogroupKeyEntry[] {
-  const full = granularity === 'macro' ? HAPLOGROUP_MACRO_KEY : HAPLOGROUP_SUBCLADE_KEY;
+  const full =
+    granularity === 'macro'
+      ? HAPLOGROUP_MACRO_KEY
+      : granularity === 'ancestral'
+        ? HAPLOGROUP_ANCESTRAL_KEY
+        : HAPLOGROUP_SUBCLADE_KEY;
   if (worldScope === 'global') return full;
   if (!includePeriphery) {
     return full.filter(entry => entry.worldScopes.includes(worldScope));
@@ -1240,13 +1551,41 @@ export function getPeripheryHaplogroupKey(
   worldScope: WorldScopeId = 'europe',
 ): readonly ScopedHaplogroupKeyEntry[] {
   if (worldScope === 'global') return [];
-  const full = granularity === 'macro' ? HAPLOGROUP_MACRO_KEY : HAPLOGROUP_SUBCLADE_KEY;
+  const full =
+    granularity === 'macro'
+      ? HAPLOGROUP_MACRO_KEY
+      : granularity === 'ancestral'
+        ? HAPLOGROUP_ANCESTRAL_KEY
+        : HAPLOGROUP_SUBCLADE_KEY;
   const peripherySet = new Set<WorldScopeId>(getPeripheryScopes(worldScope));
   return full.filter(
     entry =>
       !entry.worldScopes.includes(worldScope) &&
       entry.worldScopes.some(ws => peripherySet.has(ws)),
   );
+}
+
+/** Roll up a deep subclade share map into historically attested ancestral paternal clusters (sum === 1). */
+export function rollupSubcladesToAncestral(
+  subcladeShares: Readonly<Record<string, number>>,
+): Readonly<Record<string, number>> {
+  const acc: Record<string, number> = {};
+  let total = 0;
+  for (const [clade, val] of Object.entries(subcladeShares)) {
+    if (!Number.isFinite(val) || val <= 0) continue;
+    const canonical = normalizeCladeAlias(clade);
+    const anc = Object.hasOwn(SUBCLADE_TO_ANCESTRAL, canonical)
+      ? SUBCLADE_TO_ANCESTRAL[canonical]
+      : 'Other';
+    acc[anc] = (acc[anc] ?? 0) + val;
+    total += val;
+  }
+  if (total <= 0) return {};
+  const normalized: Record<string, number> = {};
+  for (const [k, v] of Object.entries(acc)) {
+    normalized[k] = v / total;
+  }
+  return normalized;
 }
 
 /** Roll up a deep subclade share map into macro haplogroup shares (normalized to sum === 1). */
@@ -1328,7 +1667,9 @@ export function computeHaplogroupMapPoints(
       const raw =
         granularity === 'macro'
           ? rollupSubcladesToMacro(m.ySubcladeShares)
-          : normalizeSubcladeShares(m.ySubcladeShares);
+          : granularity === 'ancestral'
+            ? rollupSubcladesToAncestral(m.ySubcladeShares)
+            : normalizeSubcladeShares(m.ySubcladeShares);
       const slices = sharesToSlices(raw);
       if (slices.length === 0) continue;
       out.push({
@@ -1360,7 +1701,9 @@ export function computeHaplogroupMapPoints(
     const raw =
       granularity === 'macro'
         ? rollupSubcladesToMacro(c.ySubcladeShares)
-        : normalizeSubcladeShares(c.ySubcladeShares);
+        : granularity === 'ancestral'
+          ? rollupSubcladesToAncestral(c.ySubcladeShares)
+          : normalizeSubcladeShares(c.ySubcladeShares);
     const slices = sharesToSlices(raw);
     if (slices.length === 0) continue;
     out.push({
@@ -1415,7 +1758,10 @@ export function computeMultiHaplogroupKriging(
         .filter(id => allowedClades.has(id)),
     ),
   );
-  const activeClades = uniqueClades.length > 0 ? uniqueClades : [granularity === 'macro' ? 'R1b' : 'R1b-U106'];
+  const activeClades =
+    uniqueClades.length > 0
+      ? uniqueClades
+      : [granularity === 'macro' ? 'R1b' : granularity === 'ancestral' ? 'Germanic' : 'R1b-U106'];
   const cladeSet = new Set(activeClades);
 
   const allPoints = computeHaplogroupMapPoints(epoch, granularity, 'world', options);
@@ -1437,17 +1783,47 @@ export function computeMultiHaplogroupKriging(
     return Math.min(1, Math.max(0, combined));
   };
 
+  // Keep co-located sibling annotations via collapseCoLocatedAnchors('max') for UI drawer;
+  // for ancient epochs, pool co-located n=1 male burials by sample-size weighted empirical frequency
+  // so 1 minority burial among 14 majority burials cannot inflate to 100% on the Kriging surface.
   const { surfaceAnchors, annotatedAnchors } = collapseCoLocatedAnchors(
     active,
     getCombinedShare,
     'max',
   );
 
-  const scalarAnchors = surfaceAnchors.map(pt => ({
-    lon: pt.lon,
-    lat: pt.lat,
-    value: getCombinedShare(pt),
-  }));
+  let scalarAnchors: { readonly lon: number; readonly lat: number; readonly value: number }[];
+  if (epoch === 'modern') {
+    scalarAnchors = surfaceAnchors.map(pt => ({
+      lon: pt.lon,
+      lat: pt.lat,
+      value: getCombinedShare(pt),
+    }));
+  } else {
+    const clusterDeg = 0.55;
+    const buckets = new Map<string, { lonSum: number; latSum: number; valSum: number; wSum: number }>();
+    for (let i = 0; i < active.length; i++) {
+      const pt = active[i];
+      const w = Math.max(1, typeof pt.n === 'number' && Number.isFinite(pt.n) ? pt.n : 1);
+      const bx = Math.round(pt.lon / clusterDeg);
+      const by = Math.round(pt.lat / clusterDeg);
+      const key = `${bx}|${by}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = { lonSum: 0, latSum: 0, valSum: 0, wSum: 0 };
+        buckets.set(key, b);
+      }
+      b.lonSum += pt.lon * w;
+      b.latSum += pt.lat * w;
+      b.valSum += getCombinedShare(pt) * w;
+      b.wSum += w;
+    }
+    scalarAnchors = Array.from(buckets.values()).map(b => ({
+      lon: b.lonSum / b.wSum,
+      lat: b.latSum / b.wSum,
+      value: b.valSum / b.wSum,
+    }));
+  }
 
   const maxObserved = scalarAnchors.reduce((mx, a) => (a.value > mx ? a.value : mx), 0.1);
   const scaleCeil = Math.min(1, Math.max(0.25, Math.ceil(maxObserved * 10) / 10));

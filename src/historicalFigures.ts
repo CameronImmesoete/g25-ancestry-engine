@@ -328,3 +328,30 @@ export const HISTORICAL_FIGURES: readonly HistoricalFigure[] = [
     coords: [-0.050082, -0.11577, -0.090886, 0.073644, 0.027082, -0.018128, -0.00376, -0.004384, 0.0452, 0.010387, 0.006008, -0.001798, 0.000149, -0.003991, 0.004614, -0.001724, -0.004955, 0.004687, -0.005154, 0.015382, 0.006613, 0.008532, -0.007641, -0.014942, 0.007784],
   },
 ];
+
+/**
+ * Lazily load the extended Famous Historical Figures catalog (353 additional entries across
+ * Direct Sequenced aDNA, Verified Dynastic/Close-Kin aDNA, and SIMULATED BASED ON KNOWN ANCESTRY)
+ * without adding bytes to the initial core bundle.
+ */
+export async function loadExtendedHistoricalFigures(): Promise<{
+  readonly figures: readonly HistoricalFigure[];
+  readonly allFigures: readonly HistoricalFigure[];
+  readonly citations: Readonly<Record<string, CitationRecord>>;
+  readonly notice: string;
+}> {
+  const mod = await import('./historicalFiguresExtended.js');
+  const extended = mod.getExtendedHistoricalFigures();
+  const coreTagged: HistoricalFigure[] = HISTORICAL_FIGURES.map(f => ({
+    ...f,
+    provenanceTier: f.provenanceTier ?? 'direct_adna',
+    provenanceBadge: f.provenanceBadge ?? 'Direct Sequenced aDNA',
+    isSimulated: f.isSimulated ?? false,
+  }));
+  return {
+    figures: extended,
+    allFigures: [...coreTagged, ...extended],
+    citations: { ...HISTORICAL_FIGURE_CITATIONS, ...mod.EXTENDED_HISTORICAL_FIGURE_CITATIONS },
+    notice: mod.EXTENDED_HISTORICAL_FIGURES_NOTICE,
+  };
+}

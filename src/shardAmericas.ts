@@ -11,1205 +11,1242 @@ import { decodeAncientShardTsv, decodeModernShardTsv } from './shardDecode.js';
 /**
  * Regional Global25 corpus shard for world scope "americas" (compact TSV + Int16 Base64).
  * Generated deterministically by scripts/build-aadr-v17-corpus.mjs using Harvard Reich Lab
- * AADR v66.p1 (CC0-1.0), Ajeje/ilabv G25-Ancients, Davidski Official G25, and preserved v1.6.0 cohorts.
+ * AADR v66.p1 (CC0-1.0), Poseidon 2023-2026 archives, Ajeje/ilabv G25-Ancients, Davidski G25, and preserved cohorts.
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = "americas";
 
-const T_PREFIX: readonly string[] = ["DominicanRepublic_Ceramic","Colombia_Nueva_Esperanza_Muisca","Argentina_SantiagodelEstero_400BP","Cuba_PreCeramic","Peru_South_500BP","Mexico_LateClassic","Argentina_Cordoba_700BP","Colombia_Alameda_de_Tibanica_Muisca","DominicanRepublic_LateCeramic","Peru_500BP","Colombia_Portalegre_Muisca","PuertoRico_Ceramic","Peru_MachuPicchu_LH","Argentina_Cordoba_600BP","Colombia_Candelaria_La_Nueva_Muisca","Colombia_Marin_Muisca","USA_California_600BP","Argentina_BuenosAires_2600BP","Argentina_SantiagodelEstero_500BP","Greenlander_East","Greenlander_West","USA_1600BP","Colombia_Cable_Bogota_Muisca","Mexico_1100BP","Mexico_Tayopa_1000BP","SaintLucia_Ceramic","USA_4800BP","Venezuela_Ceramic","Bahamas_Andros_Ceramic","Bahamas_Eleuthera_Ceramic","Colombia_Cercado_Grande_de_los_Santuarios_La_Muela_Muisca","Colombia_El_Venado_Muisca","Colombia_LagunadeLaHerrera_Formative","USA_California_800BP","Colombia_Aguazuque_Pre_Herrera","Colombia_Nueva_Esperanza_Herrera","Mayan","Panama_PreColonial_PAPV","Peru_Chincha_LasHuacas_Ossuary_LH","Argentina_Cordoba_1800BP","Argentina_Cordoba_2500BP","Argentina_Cordoba_800BP","Chile_South_500BP","DominicanRepublic_Samana_Ceramic","Mixtec","Peru_900BP","Peru_Ollantaytambo_LIP","Surui","Argentina_Jujuy_700BP","Colombia_Las_Delicias_Muisca","Curacao_Ceramic","Karitiana","Mexico_600BP_TradicionTrincheras","Mexico_Medieval","Piapoco","USA_1500BP","USA_900BP","USA_California_LateHolocene_Chumash_Barbareno","Zapotec","Amerindian_North","Argentina_BuenosAires_900BP","Argentina_TierradelFuego_400BP_Haush","Bahamas_Long_Ceramic","Bolivia_Akapana_1000BP_Tiwanaku","Colombia_Checua","Colombia_Terreros_Muisca","Guadeloupe_Ceramic","Peru_ChinchaValley_LateHorizon_UC12","USA_California_3000BP","Argentina_Catamarca_2400BP","Argentina_Catamarca_700BP","Argentina_ParanaRiverLowerDelta_670BP","Argentina_SouthernPampas_480BP","Bahamas_Abaco_Ceramic","Belize_Archaic_4400BP_Maya","Belize_Archaic_5300BP_Maya","Bolivia_MirafloresTiticacaBasin_MHorizon_1100BP","Bolivian_LaPaz","Brazil_SouthSantaCatarina_LateHolocene_2400BP_HG","Chile_Conchali_700BP","Colombia_Cercado_Grande_de_los_Santuarios_Hoja_Caduca_Muisca","Colombia_Cercado_Grande_de_los_Santuarios_Zanja_Electrica_Muisca","Colombia_San_Francisco_Muisca","Haiti_Ceramic","Honduras_Copan_Classic_Maya","Peru_1600BP","Peru_Chincha_MiddleValley_LH","Peru_Chincha_MiddleValley_LIP","Peru_Cusco_Torontoy_450BP_LH","Peru_Kusicancha1_LH","Peru_LIP_600BP_LaGalgada","Peru_LIP_650BP","Peru_LIP_Chimu","USA_1850BP","USA_California_4800BP","USA_California_900BP","Argentina_BuenosAires_800BP","Argentina_Catamarca_1600BP","Argentina_Cordoba_1700BP","Argentina_Cordoba_3900BP","Argentina_Cordoba_900BP","Argentina_EntreRios_700BP_GoyaMalabrigo","Argentina_NorthTierradelFuego_500BP_Selknam","Argentina_ParanaRiverLowerDelta_770BP","Bahamas_Crooked_Ceramic","Belize_Archaic_4600BP_Maya","Bolivia_Lukurmata_900BP_Tiwanaku","Bolivia_MHorizon","Brazil_EastEspiritoSanto_LateHolocene_1800BP_HG","Brazil_SouthSantaCatarina_LateHolocene_2200BP","Brazil_SouthSantaCatarina_LateHolocene_3200BP_HG","Brazil_SouthSantaCatarina_LateHolocene_HG","Colombia_LasDelicias_Early_Muisca","Colombia_Purnia_Guane","DominicanRepublic_PreCeramic","Mexico_500BP_Pericues","Peru_Antaura_Tiwanaku","Peru_Chincha_MiddleValley_NorthCoastMigrant_LIP","Peru_ChinchaValley_LateHorizon_UC8","Peru_Cotahuasi_Tiwanaku","Peru_Cullcunche_Tiwanaku","Peru_EIP_1300BP","Peru_EIP_1350BP","Peru_EIP_Moche","Peru_LIP_550BP","Peru_LIP_Ychsma","Peru_Maucallacta_Tiwanaku","Peru_MHorizon_LIP_Lambayeque","USA_California_1000BP_Chumash_Barbareno","USA_California_1400BP","USA_California_1500BP","USA_California_3200BP","USA_California_3400BP","USA_California_400BP","USA_California_4900BP","USA_NewMexico_Chaco"];
-const T_COUNTRY: readonly string[] = ["Canada","Americas","Argentina","Peru","Bolivia / Peru","Brazil","Chile","United States","Colombia","Cuba","Greenland","Mexico","Mexico / Guatemala","Nicaragua","Canada / USA","Paraguay","Puerto Rico","El Salvador","Uruguay","Venezuela","Venezuela / Colombia","United States (Alaska)","Bolivia","Bahamas","Belize","Curacao","Guadeloupe","Haiti","Saint Lucia","Dominican Republic","Honduras","Panama"];
-const T_MOD_PARENT: readonly ModernParentGroup[] = ["North American & Arctic","Mesoamerican","Andean & South American"];
-const T_MOD_SUB: readonly ModernSubgroup[] = ["North American & Beringian","Mesoamerican & Caribbean","Amazonian & Southern Cone","Andean"];
-const T_CIT: readonly string[] = ["lazaridis2014","byrska2022","bergstrom2020","mallick2016","aadr_patterson2012","pagani2016","aadr_prufer2013","posth2018","nakatsuka2020","morenomayar2018","aadr_nakatsuka2020","aadr_study2025_2","krettek2026","aadr_fernandes2021","aadr_schroeder2018","aadr_nagele2020","aadr_kennett2022","aadr_popovic2021","aadr_ferraz2023","aadr_scheib2018","aadr_study2018","sirak2026","aadr_krettek2025","aadr_murray2025","aadr_nakatsuka2023","aadr_raghavan2015","aadr_barquera2024","aadr_study2023","aadr_sedig2024","aadr_capodiferro2021","aadr_lindo2018","bongers2026","aadr_bongers2020","salazar2023","aadr_lindo2022","aadr_kennett2017"];
+const T_PREFIX: readonly string[] = ["DominicanRepublic_Ceramic","Colombia_Nueva_Esperanza_Muisca","Peru_South_500BP","Cuba_PreCeramic","Mexico_LateClassic","Peru_500BP","DominicanRepublic_LateCeramic","Colombia_Alameda_de_Tibanica_Muisca","Argentina_Cordoba_700BP","Argentina_SantiagodelEstero_400BP","Peru_MachuPicchu_LH","Chile_South_500BP","PuertoRico_Ceramic","Argentina_Cordoba_600BP","Colombia_Candelaria_La_Nueva_Muisca","USA_California_600BP","Argentina_BuenosAires_2600BP","Greenlander_East","Greenlander_West","USA_1600BP","Argentina_SantiagodelEstero_500BP","Mexico_1100BP","Mexico_Tayopa_1000BP","SaintLucia_Ceramic","USA_4800BP","Venezuela_Ceramic","Bahamas_Andros_Ceramic","Bahamas_Eleuthera_Ceramic","Colombia_Aguazuque_Pre_Herrera","Colombia_Cable_Bogota_Muisca","Colombia_Cercado_Grande_de_los_Santuarios_La_Muela_Muisca","Colombia_El_Venado_Muisca","Colombia_LagunadeLaHerrera_Formative","Colombia_Marin_Muisca","USA_California_800BP","Argentina_SouthernPampas_480BP","Colombia_Nueva_Esperanza_Herrera","Panama_PreColonial_PAPV","Peru_Chincha_LasHuacas_Ossuary_LH","Argentina_Cordoba_1800BP","Argentina_Cordoba_2500BP","Argentina_Cordoba_800BP","Colombia_Portalegre_Muisca","DominicanRepublic_Samana_Ceramic","Mixtec","Peru_900BP","Peru_Ollantaytambo_LIP","Argentina_Jujuy_700BP","Colombia_Las_Delicias_Muisca","Curacao_Ceramic","Mexico_600BP_TradicionTrincheras","Mexico_Medieval","USA_1500BP","USA_900BP","USA_California_LateHolocene_Chumash_Barbareno","Zapotec","Amerindian_North","Argentina_BuenosAires_900BP","Argentina_TierradelFuego_400BP_Haush","Bahamas_Long_Ceramic","Bolivia_Akapana_1000BP_Tiwanaku","Colombia_Checua","Colombia_Terreros_Muisca","Guadeloupe_Ceramic","Peru_Chincha_MiddleValley_LH","Peru_Chincha_MiddleValley_LIP","Peru_ChinchaValley_LateHorizon_UC12","Quechua","USA_California_3000BP","Argentina_Catamarca_2400BP","Argentina_Catamarca_700BP","Argentina_ParanaRiverLowerDelta_670BP","Argentina_ParanaRiverLowerDelta_770BP","Bahamas_Abaco_Ceramic","Belize_Archaic_4400BP_Maya","Belize_Archaic_5300BP_Maya","Bolivia_MirafloresTiticacaBasin_MHorizon_1100BP","Bolivian_LaPaz","Brazil_SouthSantaCatarina_LateHolocene_2400BP_HG","Chile_Conchali_700BP","Colombia_Cercado_Grande_de_los_Santuarios_Hoja_Caduca_Muisca","Colombia_Cercado_Grande_de_los_Santuarios_Zanja_Electrica_Muisca","Colombia_Checua_Pre_Herrera","Colombia_San_Francisco_Muisca","Haiti_Ceramic","Honduras_Copan_Classic_Maya","Peru_1600BP","Peru_Cusco_Torontoy_450BP_LH","Peru_Kusicancha1_LH","Peru_LIP_600BP_LaGalgada","Peru_LIP_650BP","Peru_LIP_Chimu","USA_1850BP","USA_Alaska_NeoAleut","USA_Alaska_PaleoAleut","USA_California_4800BP","USA_California_900BP","Argentina_BuenosAires_800BP","Argentina_Catamarca_1600BP","Argentina_Cordoba_1700BP","Argentina_Cordoba_3900BP","Argentina_Cordoba_900BP","Argentina_EntreRios_700BP_GoyaMalabrigo","Bahamas_Crooked_Ceramic","Belize_Archaic_4600BP_Maya","Bolivia_Lukurmata_900BP_Tiwanaku","Bolivia_MHorizon","Bolivian_Pando","Brazil_EastEspiritoSanto_LateHolocene_1800BP_HG","Brazil_SouthSantaCatarina_LateHolocene_2200BP","Brazil_SouthSantaCatarina_LateHolocene_3200BP_HG","Brazil_SouthSantaCatarina_LateHolocene_HG","Colombia_LasDelicias_Early_Muisca","Colombia_Purnia_Guane","DominicanRepublic_PreCeramic","Mexico_500BP_Pericues","Peru_Chincha_MiddleValley_NorthCoastMigrant_LIP","Peru_ChinchaValley_LateHorizon_UC8","Peru_Cotahuasi_Tiwanaku","Peru_Cullcunche_Tiwanaku","Peru_EIP_1300BP","Peru_EIP_1350BP","Peru_EIP_Moche","Peru_LIP_550BP","Peru_LIP_Ychsma","Peru_Maucallacta_Tiwanaku","Peru_MHorizon_LIP_Lambayeque","USA_Alaska_Ancient_1100BP_Athabaskan","USA_California_1000BP_Chumash_Barbareno","USA_California_1400BP","USA_California_1500BP","USA_California_3200BP","USA_California_3400BP","USA_California_400BP","USA_California_4900BP","USA_NewMexico_Chaco"];
+const T_COUNTRY: readonly string[] = ["United States","Brazil","Puerto Rico","Canada","Bolivia","Americas","Argentina","Peru","Bolivia / Peru","Chile","Colombia","Cuba","Greenland","Mexico","Mexico / Guatemala","Nicaragua","Canada / USA","Paraguay","El Salvador","Uruguay","Venezuela","Venezuela / Colombia","United States (Alaska)","Bahamas","Belize","Curacao","Guadeloupe","Haiti","Saint Lucia","Dominican Republic","Honduras","Panama"];
+const T_MOD_PARENT: readonly ModernParentGroup[] = ["North American & Arctic","Andean & South American","Americas Post-1492 Admixed","Mesoamerican"];
+const T_MOD_SUB: readonly ModernSubgroup[] = ["North American & Beringian","Amazonian & Southern Cone","Americas Post-1492 Admixed","Andean","Mesoamerican & Caribbean"];
+const T_CIT: readonly string[] = ["byrska2022","lazaridis2014","bergstrom2020","mallick2016","aadr_patterson2012","pagani2016","aadr_prufer2013","posth2018","nakatsuka2020","morenomayar2018","aadr_nakatsuka2020","aadr_study2025_2","krettek2026","aadr_fernandes2021","aadr_schroeder2018","aadr_nagele2020","aadr_kennett2022","aadr_popovic2021","aadr_ferraz2023","aadr_raghavan2015","aadr_scheib2018","aadr_raghavan2014","aadr_study2018","sirak2026","aadr_krettek2025","aadr_murray2025","aadr_nakatsuka2023","aadr_barquera2024","aadr_study2023","aadr_sedig2024","aadr_capodiferro2021","aadr_lindo2018","bongers2026","aadr_bongers2020","salazar2023","aadr_lindo2022","aadr_rohland2022","aadr_flegontov2019","aadr_kennett2017"];
 const T_ANC_PARENT: readonly string[] = ["South American Lowland & Cone","Mesoamerican & Caribbean Ancient","Andean Ancient","North American & Arctic Ancient"];
-const T_ANC_SUB: readonly string[] = ["Pampas & Patagonian Cone","Caribbean Ceramic (Taino)","Ancient Maya & Mesoamerica","Late Intermediate & Inca Horizon","Pre-Inca & Moche/Tiwanaku Andes","Brazil Coastal & Amazonian","Western North America (California / Great Basin)","Southwest & Northeast (Chaco / Wendat)"];
-const T_DATE: readonly string[] = ["~300 to 750 CE","~800 BCE to 300 CE","~3600 to 1200 BCE","~750 to 1450 CE","~1450 CE","~450 CE","~550 BCE","~300 BCE","~450 BCE","~400 BCE","~800 BCE","~700 BCE","~750 BCE","~1150 CE","~1400 CE","~1050 CE","~1000 CE","~800 CE","~700 CE","~600 CE","~500 CE","~250 CE","~550 CE","~150 BCE","~650 BCE","~250 BCE","~1500 CE","~150 CE","~50 CE","~1750 BCE","~2550 BCE","~1350 BCE","~2600 BCE","~2200 BCE","~1250 CE","~1350 CE","~1300 CE","~1550 CE","~1100 CE","~900 CE","~1200 CE","~300 CE","~950 CE","~1600 CE","~900 BCE","~3550 BCE","~1900 BCE","~2450 BCE","~2500 BCE","~2700 BCE","~2800 BCE","~3000 BCE","~3100 BCE","~850 CE","~750 CE","~1 CE","~400 CE","~600 BCE","~2650 BCE","~500 BCE","~1600 BCE","~1200 BCE","~2900 BCE","~3150 BCE","~3200 BCE","~2250 BCE","~850 BCE","~50 BCE","~100 CE","~650 CE","~1250 BCE","~1150 BCE","~200 BCE","~1050 BCE","~350 CE","~2150 BCE","~200 CE","~3450 BCE","~1100 BCE","~1400 BCE","~1550 BCE","~1500 BCE","~1800 BCE","~2100 BCE","~2850 BCE"];
-const T_PRESET: readonly string[] = ["americas_ancient"];
-const T_YSHARE: readonly Readonly<Record<string, number>>[] = [{"Q-M3":1},{"Q":1},{"R1b-Z2103":1}];
+const T_ANC_SUB: readonly string[] = ["Pampas & Patagonian Cone","Caribbean Ceramic (Taino)","Ancient Maya & Mesoamerica","Late Intermediate & Inca Horizon","Pre-Inca & Moche/Tiwanaku Andes","Brazil Coastal & Amazonian","Southwest & Northeast (Chaco / Wendat)","Alaska Athabaskan & Beringian","Northern Andes (Colombia / Muisca)","Western North America (California / Great Basin)"];
+const T_DATE: readonly string[] = ["~300 to 750 CE","~800 BCE to 300 CE","~3600 to 1200 BCE","~750 to 1450 CE","~1450 CE","~450 CE","~550 BCE","~300 BCE","~450 BCE","~400 BCE","~800 BCE","~700 BCE","~750 BCE","~1150 CE","~1400 CE","~1050 CE","~1000 CE","~800 CE","~700 CE","~600 CE","~500 CE","~250 CE","~550 CE","~150 BCE","~650 BCE","~250 BCE","~1500 CE","~150 CE","~50 CE","~1750 BCE","~2550 BCE","~1350 BCE","~2600 BCE","~2200 BCE","~1250 CE","~1350 CE","~1300 CE","~1550 CE","~1100 CE","~900 CE","~1200 CE","~300 CE","~950 CE","~900 BCE","~3550 BCE","~1900 BCE","~2450 BCE","~2500 BCE","~2700 BCE","~2800 BCE","~3000 BCE","~3100 BCE","~850 CE","~750 CE","~1 CE","~400 CE","~600 BCE","~2650 BCE","~500 BCE","~1600 BCE","~1200 BCE","~2900 BCE","~3150 BCE","~3200 BCE","~2250 BCE","~850 BCE","~50 BCE","~100 CE","~650 CE","~1250 BCE","~1150 BCE","~200 BCE","~1050 BCE","~350 CE","~2150 BCE","~200 CE","~3450 BCE","~1100 BCE","~1400 BCE","~1550 BCE","~1500 BCE","~1800 BCE","~2100 BCE","~2850 BCE"];
+const T_PRESET: readonly string[] = ["americas_migration","americas_iron_age","americas_bronze","americas_medieval"];
+const T_YSHARE: readonly Readonly<Record<string, number>>[] = [{"Q-M3":1},{"Q":1},{"R1b-Z2103":1},{"Other":1}];
 
-const MOD_VECTORS_B64 = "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";
-const ANC_VECTORS_B64 = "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";
+const MOD_VECTORS_B64 = "G7c2C28EZAM+Ae4BD/wCBET7hAOGAAcAcAG2/3ABjP85AEoAMgAQABgAOQDu/00AAwC/sdcJggRPApoA+ACf+wAC1PvxAjkAfAA3ABoB9v5+ABT/nADi/xQAmQApABoB/P9nAInLeQpiBaACkADuAD/6Cv8g/YEDMAD6/1EAwP8XAcD+T/85AMT/v/+F/5X/HwDI/6L/9gl13FIQ9Apn8/T+z+bN36b/d/17AHz/UwB0ALr+FAFeAC4AjQDWAZQBaAAjAhgBZQBWCUHOvRL3Dpvtbv3a0HfHkP6X/tn/fP8wACYEaf6qABcBHP+M/zIAyf9YAQwAiP8CAAEITdKeEC8OB+/d/UbToclO/jb9QQAi/7//0QIC/pb/QwEFAAUAuv97/tYB+/8EARgAKQkt0yYReg3M7yD+5NZzz/39gv2l/77/4v8xA/7+twCcAfb//f8UAIP/vADl/6z/9v+7E0IVHAkcBjEGSwJ8AOUA6gDzABb/1wA9/mv+2QKKALH+dgCIAGoAvgCAAPz/rwELAL4TlBUECBkF3gUtAdYBcQEvAVcA0/+cAGv/u/74ArQA6/9oAfsA9QD2/+gAsf/nAaD/JRRPFTsJfAY9BoACjADaAOcA3gBD/8EAC/48/gYDrgDX/lgANABpALsAewDr/+MB8f/9E2sVmQnPBjgGjAKvAOwA5QC/ABH/ywAs/of+7AKoALz+SwCEAFoAvACWAMb/4AHv/0YUlBUECjgH9gWHAiYANwBaAMb/eP/wAO/98P2RAhQBC/+JACj/qgD/AAYBHgA+AuEAKhW5EiMKkAYbBusBJgAAANUAggFX/9QBof2z/+MBfwCN/4kA2AD6ALQAwgGY/zQBgQBVFGAVYAmeBmIGgAKLAPEA/ADjACD/8gD0/T/+DQO7ALj+YQCAAG4AwgCGAO3//QHl/7MRcRNdBncAzATH/8T9ZP3kAgMEcf+hAAf+B/71AZcAhP9pAPL/sv+UAGsAif+jAA8AeAhqzkISEg8p7jf9YNAYx5z9gv3b/9L/TQC1AwX/hgCkALv/n/+i/1AAlABw/wcAmf/PCNnPrBL6DhDuc/1q0UjIFf5k/SD/4f/V/0cDEf+oAC8BQABpAP3/cv/OAMH/JQDU/3sJQuK+DkIKavR//Yjdhdd1/1v/fv8JAPr/6gHV/7gAugAcAMv/WAAXAGwAw//4//n/5Aghz58SiQ4Q7rz949Dcx3/+cP3z/yQASP+dA+H9igAUAQoAuv9kAMT/owCUAA4A0v7DCHbP2BI+D/3tEv390IXHrP36/HT/4f/Z/+QD9f67ADkB7f9FAND/vf+rAJb/r/+T/5UK8xC7BVAANQRl/0n8tPxAAnoDtP+mAJf++/6xACYAFgD4/6L/wf8pANv/AwACAPv/EOvXCb8FKQIQAgQALvl3+5QA/gLa/48AdP9k/xMBJgBCADMAo/8uAFkAHgD4//f/LACDBc3mZQMy/W0FuwDO/Rn/cAEpAo364P/i/4X/O//r/iP/hACl/2r/ygKZ/mEA9v+U+zoITdKeESgOhe8o/VLTnMpM/hb+tf/H/0AAkAP+/qoAfgFIAPj/1P/O/+EAwv+//xcAbBNADoAJcQWmA4EB2P23/e4AAwFk/+EAFP6M/mIC6v/W/lwAlQBAAGoAw//j/58BggDqB4XOihHOD4Xu6v2Hz3TGe/0F/e//Uf/v/zoEbv4MAR8BKACu/xkAvf9pANL+g//r/okIfs7qEaUPve5X/LTQgMd3/ib+0ABM/7gA+gMH/vQANAE9AHkAR/9fAMYAO/+4/n0Asg1ACHsFzwBxAW79kvVt9JkB7wJx/6IATQDZ/+QAwwEeA2j/oQC0AJf/tv+J/h0ATQCJCLPN2hDACurvbv2U43zePv4H/KABE/84Adz/D/64/+b/aACQAY4BqgCI/i8AxgD5ALcITdIXEUYN2vBY/YDbaNRG/rr83QC+/3EBuwKJ/nkBfQCiAKYAPAAQ/7cANv8nAFj/awju0ZASHQ7J7j39e9I4yf/9tv1k/4r/dQBmA0L/eQEiAef/NABSACv/9wDs/00Avf/uDlkNJQcHAegCK//n+HP46ALnA77/BgEC/lD/iwGI/5T+2/9h/2f/DgAYAKj/Sv9EAJ4Gxv86CRYEnP7P/v7wQO9SAaECq/99AOv+/v+QABAA2v/2/6z/1v8aAAoAkf+L/yQAM+nP/7UHFAQl/l3/2fFn8+X+0gKS/x8AUQBcANkAUv+o/yUA7P8fADYA7v/x/6r/7/9LC/fdSw+JCrrzzf505tnhZf/G/eP/qf9AADoAyP6sACQBHAD6AK8Am//8/iEA7wBNAIoNaBWdBRj/nwUV/+H+sP+dA1oExP+pAID+Nv4/Abz/mP/w/zz//P8oAGD/AgC8/zgAXxJ4FF0GhQLPBMwA2v82AC8B9wDF/1gAjP81AHEAAgC+/wUAOwD//zsAEgApAIsADwCPEVAWWwWH/6kFY/+t/yAAbwKtA0T/RgBI/uT+XAA2AAMA2P+AAMP/7f/O/yMA+P9AANwT8hRjCCYF6gW3ASIAIQHgALoBSP9CACz/IQAeARABugB/AJIB1wAN/4EAngAUAd4A9QfQyXUSbger7TT6Je2A6oMAd/2hA/j+xQEw/Bn6hP3e/48C6wXmAm4EL/ipARoF6wZXDf7ozQ4BCD34uv1A9cDzagCB/k4BtP/Y/8X9yv3W/j3/hwEABEQCIgO9+/MAlQQdBOQIk84IEhoIb+9c+1nvd+tmAHf9OQNM/1kBlfxu+8j9kv/uATQFmQLXAyT5LwEVBXkGmA2a6pkO9gck+AX+Lvbe9NwArf4XAkz/JACP/mT+lf64/icB/wIeAswC//sZAfEDqwPbCOTNTRKOD5/uAf1A0NLGlv1M/X7//P8TAPcDcv5BANgA0/+t/4T/UgBmAYr/yf+e/1wISc8XEvMPve5N/rzVV80N/sj8rP/0/30AgQND/gsAQwEeAOIAtf8jAIoAT/+8AEYBmRSFFdMJrgfuBZwCegC8AKAA2QDV/jUBTv3//fED5/8+/VEAawBMALwAggDH/x8Ctf9WEisXEgQo/isF/f78/5n/0wHhA5r/3QDz/db+2v+QAJwAMgB1AI//KwAqAL3/DAAUALEDRb4UAmv48wUgAoEA5wCF/5AC8vRY/mMBQ/+I/ZP+PQA2AGAAPv6hBGz9rAEXABr64xDyFmIFmf9UBpz/6/7H/jYDaQTw/yYBE/6r/rgBuf8cAC0AyP47/20AnP+X/0MABQCpCHLQHBIeDvfuEP1q0/3J7v3G/cH/v/9VAH8Do/6NALQASgAkABMAyP9BAFD/gP9v/0AJRdZSEGANkPBj/VPW5M4N/jz+6f4YADYAgQMn/3oA+gBMAAX/oABuANP/7P/8/nr/KQlE2wUQQQvZ8g7+xtrq05/+9v6h/woA2//ZAXn/wgCeAZv/lv/u/83/0wDu/+b/u/8MBhneQw8wC1bzpv1S3DbWFf/8/sb/5v9RAMsBh/8XAZkACgDP/8H/EQA2AcD/8P/1/1sEmtRxEFMNHPC8/U7WTs8y/qP9Sv/u/18ACwLF/p8AZgAZAA8ATv9Z/wYBm/++ANr/ZwjZzggSiQ7Z7kj9GtPpyvP9cf1Z/7P/kwBIA1/+TQDvAOj/9//G/5r/KgHT/0sAz/+CDgkNagZiAcUC7P5j+Ub5RwLwA7T/uwA5/5z+SQG4AKr/3/9K/5T/3v+N/7n/2f8aAA4IlvSxCg0G+/qG/m3rPeigAEYBx/9EAHn/XwAjAIAAMAAFAOX/8f/h//f/0v/4/ygAoAg6zvESzg4N76X9fNSsywD+xP0N/0b/MQD4AtT+rgChABQAIgDE/xUA5wB9ALL/1v99B0fROxGwDgLwYf3U1SDN//3U/Qr/Pv9iAJkCkP6NAAIBCQBjABoAZf/RAB4AJwAPAFwIw9SAEYcNePCK/T7X2c8q/o39gf8r/+7/qwPA/n0AWQDDAAgAof/T/6YAtP+9/9L/5Ahm0CYR+w1Q7xX+cdXizdz9f/3P/tz/9P/RAk3/CAJ9AEIAfgB5/xD/wQBY/2UAxADOCBnOahFADXzvFf2m3drVXP9q/NP/DACSAAAC/v7M/uT9lQCoAEEANABH/3j/kQAMAUAGZPxSCU0E5fyD/hHvAu7/AD4Bs//c/1wAvgBXADv/p/6wAI3//gCO/z4Ax//u/xcAMgqy160Qkwvt8cP9nOHH21H+DP3M/4T+4v9DAb7+QQBxAAwAqwA+AHT/0v9+/+D/jABcCP3yyQpCBsD5kP6H6S3lmwCCAcL+ogBm/sP/PADpACkCqv+6/4wAGQBLAY//qf+xAKj97e1FC/0GzPjo/prmOeO8/t8A+f8JALD/1gHB/xwA0v/v/7X/rf88AA4A5P+7/+//+Af0zcMS6A9a7q/9+M/exl/+VP1B/xkAMwDtAx//lABLAZj/7v+z/7n//gBs/6L/Q/8rCLbPMBFBDjPvmv0e1p/NMf55/QAAb//OAPoC9f5QAckAlACrAG//qv/LAFn/bAAmAIkIadMlEAUN2vBM/Y7ZPNHi/tz+YQAwAHcApQKl/q8AXQHD/0sAdP8FAMwB3f9XAD4AzwI1C9QGSQEmAh7/Ofi0+AUCugO//7sA5v4P/yEB2P/W/8X/Tv/r/yEAn//6/3H/AQDVCJjYoxAODVzyqf2e1gDPOf4f/rL/dP+f/4wDm/+nAfUAGwBDABEA9P+MAYcAjABLAP4IF9DeEtQONO7U/JfRk8jD/Uv9pf+4/1QAhQP3/rkAPQEHAAkA9f8rAN8Asv8KAKD/cgbU998JxAX/+4r+wuzW6coAQwHO/xwAJ/8cALP/zwAcAT8A9/8IAJ//6/91/2gA+P8TCGLOchJ+D+rtb/0U0NXGqP1y/db/uv9EABwE8f66AO4Avf+Z//3/AwAuAUz/HQBr/1wIIc9iEW0NFfBj/q3cmdW5/p38dQDE/wAA+ABD/mUASQG5/0sAkQAu/7H/mP8KAAwBbQld1PgQHw098bz9SN8G2cz9af22ACoA9ABbAdv+eQEvACMAUQHi/xX/MQCeAG8AeADkCOvNRhKrENftDP1rzDnCff3p/FkAcv8LALwFvP1JALoB9f/8/zgAZf8dAs/+vf6K/lkJnNAwEv8N3e+9/arVDc0C/7b93v6k/xwAdgMZ/60AtwGr/zgApf9u/0wAJgBS/58AeAdp3csPAQv99Ar+ZufA4cH+EP7dADr/m/9uALn/eP7I/S0CnQKCACsBuv4x/4sBiQFJCavPQhOyDuTt/vzw0NrHDf47/eH/vf84AB8EGf8JAVoB1v9SAA8A0P/HAHj//f/g/xIJSA7WBkEACgTT/kH82/v5AjAE0/8gAST/NP86AtMBVP5RAAD/yf/x/2r+VADV/3MANAPKCj8HGgAeApwA8fnW+ZcCTgInAGYAlf8RAFwAe/99AEX/PACVAc0AK/9KAZoAOQArCI7OxxJjDyjtBv1Xz6HGDP4X/d//8f8eAL4EWf4BAUYB9P9/AFsAwf+iARcAm/+c/8gJ39qlD5gM4/H+/KPYZtF7/hv+hf/r/zAAawN8/uQAwwHB/9//RABj/+sAGP/v/87/bAh20voRdQ4q7379S9Odysn9of2D/83/YABbAzr/hQDbAID/0P8VAN//9wCU/xIAo/9iCYDZgBCWDK3xqP0V2D3Qi/4o/uH/4f/s//ACd/9tAKQA8//m/ycA7P+MANf/7v8NAGAIg88rElEPau4p/RnRr8eK/UD9/f+l/5wAXgNT/5sAmQCw/7r/5f/P/yMBjP+//4n/KQk82rUQqwzv8Y/9jdds0CH+ov6i/wkAa/8eA7n/CQFlAdr/Mv8FAAUAmQAAAPb/JACJCKfOYhGLD6Tuxvxp0C3HTv6N/Wf+7P6VAM4DTv4UAeoBrADi/x4AFABaATYADgD0/h0Hm8WfEqEF4+wx+XHxv+85Ab795ARV//UB6vwi+/z9N/+RA9UF1AMpBev39gAHBLMGeAdnxncSWAa47B35B/CQ7REBUv6aBEr/HQEF/VP6Fv1X/6wCwwUWA20EPfgSAXoEpwVRBxTH2xLpBibtY/mk7wTt6gDi/ZcEN/+yATn97frc/e7/JgKQBfkCewQw+HwBGwSZBksHncZvEiQGYu3N+Ifxg+/EAC3+1gSI/wYBRP2/+l79Xv9OAtoF3QKfBMb3MAJNBF8Gsg0z6DQP7Acx9v78d/kv+W3/Yf2XAtD/ggJb/+38dv9P/2gBVwOWAHoCRfyAABMB2AIuCL/MJhGCC6fvY/1i4Bvalv+N/REBOv/iABEAtv2W//b/6QD3Af8AXwB0/lj/5wAkAYkIOc35ER8NB+9X/JPfytoL//v8OAFq/2UBBgCF/Sf/FQCOAPwBWQFkAJb9tgCaARgCXAgRzRcRUAz67kH9YOEd257/W/wVAmT/dwEDAXX9If8v/4QAeQGGAU4BIP6jALIArwEBCPTLzBF1C/3vhP2y4j7dbf+H/NAA1v9BAPL+3P1R/3MADwDFAbkAWgAc/wABrgDhAC4IotVxEeEN5/CE/O3UYc1X/rL9Sv+cAKH/KQM9/1oAXgD7/+v+dP/DAHMBDv+k/7sAmwlizScTOw6V7Qr+ltHHxm/+5P76/xD/+v83BCj+mgByAWj/jP9QAHMA2wGoAMH/8v8BCKLVFxF3DB/v3fx61V7MqP76/R/+pv+DAMMBoP1eAacAP/95ANP/Zf/A/53+jADh/hIJIc9TErIPou3S/B7QJsix/kv+uf/o/2UAFgSq/roAvADQ/oz/FAAf/9UAcf9O/xMAXAgD2DUSEg3n8IT9b9Y1zpL9lP6l/5YAof8OA9X+HgEvAJMAlv+gAOsAKAAPAGUAOQC3CI3aFxEDDNPyY/4U2WjQqP6+AMT9BgBfAAMFqf88/4j+ywBqAG4A8f8AAKL/LP8M/zoITdKeESgOhe8o/VLTnMpM/hb+tf/H/0AAkAP+/qoAfgFIAPj/1P/O/+EAwv+//xcA5AgtzkQRswq/77v8R+QC3zb+C/wXARz/LwHv//z9PP9Z/y4AxQEYAb4AQ/42ABwBvQEuCDnNcRDNChXwIP7h4vfdRv4D/CgCCv9BAcn/Iv41AHMAogBbAQMClgDN/icAbwA1AGsI7tGQEh0Oye49/XvSOMn//bb9ZP+K/3UAZgNC/3kBIgHn/zQAUgAr//cA7P9NAL3/pgdOyFMShQdY7a/6BO056h4Bx/02BIb+awHl+yv6Of00ADoDUwZIAywE9vePAe8ErgYNDt3ucA5uCPH5Fv+Q9i/13QAX/0UBoP/W/4/8wP6W/x8AVgKJA2wC/wP3/I8BjwPWA24Rav4GDbkH2/9k/xT7V/ohAEr/kv9CAAb/0f7ZAFz/MP5vAD0CDQLBAY3+qACxA+QBSwclyHIS+QdJ7Jj5De156ikAf/02BED/rAF//Cb67/yS/z0CvAXpAisFfPgjAo4EUQc6DrTubw3qBi76Fv8d9+f1cwBC/8cBZgAG/8z+1v3O/QH+fAHPA7QAVQM8/K0A5QS+A5sJIc+BEpIHXe8f+8Dt6OqTANf8pAIE/2oCq/zf+Rj+9v89AgwFmQJjBHz4IwH9BKQGyAmW1ukQEwga8kv7vO9c7VoATP3uATT/1gAI/R/7GP5p/14B+ARIA88Ch/leAeAFPQU0C2XaNBDiCB3zxvvB8fTvSgCU/fsBCv99AKL9ZfxW/3gABQJxBd8CwwNp+XsA5QTbBUsHq8eQEqkGru1s+cLsZ+oxAMD9cwMW/5QBs/s2+s79vP+JAo8GywL/A8/3zwHuBQkH6guV4AcP7Aed9bv8cfPC8YsAqf48Anb/XwCd/WT9nf4KAToBJAN3Aa8DyfoAAcMEpASyDcHt2Q04B9b4j/0d90T2FgEX/zUCXv+DACT/Tv6Z/RH+xgBMAiYCxQLz/MAA6wNcBDoO6e33DXYGCvp6/tL2nvVgATv/nQIE/+j/Zv1N/38Akv93ATMCUgMHAkX8uwCnAy4DhA317AcPoQh9927+KfYB9e0Aqf5YAfj+3P9N/qv9v/xa/tUAHwOtAvcCovs3ASkEsgK3CM/OcRGSB47vCPsc74XrmwBM/R8DOv9NASf8mPqp/Vn/yAHQBHECeANP+MUARgUjBhIJVs6fEqEIUO+w+5bvaesxAKP9UwNe/2UBA/1F/Oj9zP8UApkFwQI2BPn5mQHlBNAGAhD19p0NYQh9/PT+sfhk+NUA3P4XAWT/4v/y/qn/HP/x/fgAsQIxAVwCEf4QAtwDTQJMD8jzBg5HCAz7Qv/C+VL4vACx/g4CuP9x/6L/CwCW//v+2gA5A8IBmAJM/c8B2AKoAn4KRdatENUIevG7/Ebxu+6DAIb9GAMo/wAB4v5g/O79Fv32AU0ERAIuA/34HgBjBNYFQAn0zZwSBRFn7sD9Yc32w579Tv0nAIv/vP9JBFH/4wDgAWkAAwD9//z+xwEH/73/9P7kCC3O6hGBEHDtev4+zqDFgv02/SAAxP/K/zEEIf+2//UAYAAKALr/4v9VAaz/7f7h/t4I6tFPERoOnu+M/efUp8zN/X/9u//Y/ysAIAOh/pYAPQHZ/8r/sv+Y/+EAKAABAA4A5AiKzVMSFw9p7/T+PdPBy8n+7fwm/kD/jwDGAuv+ZQBjATgAaf/Y/zcAwQDtAOj/Rf/2CafO6xPuDUTvhPwT1RTMB/1a/UcA8v42AJoCM/4EAfAAlv9qAMD+CgAQAZ4AZv+v/+QIYs02EzsOc+7d/HHVlcwV/jz+YP4m/l8AMQRI/vv/2wEjAGUAv/9l/5YBLAAKALYAmwlWzvkSvQ4H7xX+3dPqybn+1v2u/rD+QQBSBGP+rwCXACkALQCc/1MBowDi/+j/jf/TB4rNrhO/D/3vbv0K1bHM/f0t/vb+1v8XAuQBWP8OAQAAQgBB/z3/8f+KAA8Ba/9Y/7cIFNByErAO8O94/NjVMs3R/p38Hf/Q/yr/uAOE/m4BRADS/3kBnP/7/54Axf95/1T/bQmu1FMSBQ2d8I/8y9ch0f39uf1+/+z+JAB2A3T+lv/bADgAAABb/8n/bgGi/73/df/TB47Q6hFlD0fwx/2N1bHM9P01/u3/tv6b/pcBef7H/tsAhAD2/8D+dP+UAPv+wf+7AIkIZtDMETsO5O9Y/UvV6cz9/Wj+wv6S/psANAFt/88ArAD9ABQAXwC//5wCygBT/sv/HQck0iUQSA6p8EH9VdUyzUn9qv2H/o7/UwGlAoT+vwBTAd3/CgAiAbz+3f9AAMYAqv/iBwTOzBL7D9Xupv34z8TGX/6G/RD/DAAEAIcDb/94ACYBdP/d/5//uP/kAFr/uP/3/okIBM69Ej4P0+3//WDQd8dn/ob9DQC0AE0A5wTb/g4BggGg/0sAHgCN/0EBXf/Q/3r/Ewghz9QQJw4674L909XczAv+O/1+/6f/1wALA5P+tgH6AAEBuQCC/5z/sgCx/38AhQBtCTjXvBCtDcTxhf4a1mzOuf42/QAA5v6P/yQD1f++AfoAfwCrAYwAYP/VABkAOv/e/+QIgdtiEIQMlvLd/ZDY6dDi/mH+ZP94AEcBuAPV/oICtgG5/5H/aQBBAFoBjwHYAY3/LggQ18sQ+Ay68pr8L9WqzQ/9x/6y//7+B/7JAyYAtAAvABkAjP89/zwAdALs/5EAdgEuCJvPchKjDpXt//2y0RTI/f2y/YX/TgCb/yYEXv67/5wAIf9G/24A5//BALH/kQCU/gkJZs5NEq0QOO6Y/RfNzMJC/cH8UwBF/10AmwXk/RcAtAHO/woAMwBy//oB8f7W/pL+XAh+ziITyA8z7UX9a8+mxjD+Sf0eAIL/BgCyBNT+pgBaAab/zABrAMH/XAHI/8X/2v/kCMPPUxKwDoLvK/6z1dnNmP6N/Zj/tv4pAWYDPf7r/7wAPQBL/2MBtf+WAdT/OgAKANMHjtCeEVgP5O+m/TnVFMy5/j39rv6M/vT/zgPa/63+c//d/2oCg/9C/9AA3gDy/+3/AQhZ0RcRYg7M7//9eNb0zfL+jvxk/7D+ZQDnAnn+7wAKASb/Rv8L/+z/7QB2/zoAr/+JCBjTNRHUDbPvTP3d12zOI/9o/kD+oP/cAB4D5f/EACQBMwAjAMgAIwDx/93/rv+x/uQIJNKtEZMN/e9t/PXVXsxt/x7/LQDu//r/bgL7/tb/1v/x/+wAQQAL/9UADwA6AKwA";
+const ANC_VECTORS_B64 = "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";
 
-const MOD_TSV = `Algonquin_(European-Mixed)_(n=1)	0	0	0	46500	-76500		0	xmod_algonquin_european_mixed
-Amerindian_Bolivia_La_Paz_(n=2)	1	1	1	15000	-88000	2	0	x
-Amerindian_Bolivia_Pando_(n=1)	1	1	1	15027	-87925		0	x
-Amerindian_Mexico_(n=2)	1	1	1	15073	-87966	2	0	x
-Argentine_Euro-Mestizo_(n=3)	2	2	2	-34600	-58400	3	0	x
-Ashaninka_(n=8)	3	2	2	-11000	-74500	8	0	x
-Aymara_Bolivia_(n=13)	4	2	3	-16500	-68200	13	0	x
-Aymara_Bolivia_(European-Mixed)_(n=16)	4	2	3	-16473	-68125	16	0	x
-Aymara_Peru_(n=1)	4	2	3	-16427	-68166		0	x
-Aymara_Peru_Titicaca_(n=11)	4	2	3	-16425	-68227	11	0	x
-Brazilian_Branco_(n=209)	5	2	2	-15800	-47900	209	0	x
-Brazilian_Pardo_(n=105)	5	2	2	-15773	-47825	105	0	x
-Brazilian_Pardo_(Amarelo-Mixed)_(n=5)	5	2	2	-15727	-47866	5	0	x
-Cachi_(n=4)	2	2	3	-25100	-66200	4	0	x
-Cashibo_(n=6)	3	2	2	-8800	-75300	6	0	x
-Chane_(n=1)	2	2	2	-22500	-63800		0	x
-Chilean_Euro-Mestizo_(n=1)	6	2	2	-33400	-70600		0	x
-Chipewyan_(n=2)	0	0	0	59500	-108000	2	0	x
-Choctaw_(n=1)	7	0	0	32800	-89100		0	x
-Colla_(n=3)	2	2	3	-23500	-65500	3	0	x
-Colombian_Euro-Mestizo_(n=18)	8	2	2	4600	-74100	18	1	x
-Colombian_Mestizo_(n=74)	8	2	2	4627	-74025	74	1	x
-Colombian_Mestizo_(Highly_SSA-Mixed)_(n=5)	8	2	2	4673	-74066	5	1	x
-Cree_(European-Mixed)_(n=4)	0	0	0	53500	-98000	4	0	x
-Cuban_Blanco_(n=11)	9	1	1	23100	-82400	11	0	x
-19~(n=4)	10	0	0	64200	-51700	4	0	x
-Greenlander_East_(European-Mixed)_(n=5)	10	0	0	64227	-51625	5	0	x
-20~(n=2)	10	0	0	64273	-51666	2	0	x
-Greenlander_West_(European-Mixed)_(n=7)	10	0	0	64275	-51727	7	0	x
-Huambisa_(n=5)	3	2	2	-4200	-77700	5	0	x
-Huichol_(n=1)	11	1	1	22000	-104200		0	x
-Mapuche_Huilliche_Chile_(n=10)	6	2	2	-38700	-72600	10	0	x
-Mapuche_Huilliche_Chile_(European-Mixed)_(n=1)	6	2	2	-38673	-72525		0	x
-Maya_(European-Mixed)_(n=6)	12	1	1	19800	-89500	6	2	x
-Maya_(European+SSA-Mixed)_(n=3)	12	1	1	19827	-89425	3	2	x
-Maya_(SSA-Mixed)_(n=2)	12	1	1	19873	-89466	2	2	x
-Maya_Tzotzil_(n=17)	12	1	1	19875	-89527	17	2	x
-Mexican_Euro-Mestizo_(n=7)	11	1	1	20500	-101000	7	1	x
-Mexican_Mestizo_(n=131)	11	1	1	20527	-100925	131	1	x
-Mixe_(n=12)	11	1	1	17100	-96000	12	3	x
-44~(n=9)	11	1	1	17300	-97700	9	3	x
-Mixtec_(European-Mixed)_(n=2)	11	1	1	17327	-97625	2	3	x
-Nahua_(n=1)	11	1	1	19200	-98600		0	x
-Navajo_(n=2)	7	0	0	36100	-109500	2	0	x
-Nicaraguan_Mestizo_(n=2)	13	1	1	12100	-86300	2	0	x
-Ojibwe_(European-Mixed)_(n=3)	14	0	0	48500	-89500	3	0	x
-Paraguayan_Mestizo_(n=1)	15	2	2	-25300	-57600		0	x
-Peruvian_Mestizo_(SSA-Mixed)_(n=11)	3	2	3	-12000	-77000	11	1	x
-54~(n=5)	8	2	2	4000	-68500	5	0	x
-Pima_(n=12)	11	1	1	28400	-108900	12	2	x
-Pima_(European-Mixed)_(n=1)	11	1	1	28427	-108825		2	x
-Puerto_Rican_(n=107)	16	1	1	18227	-66425	107	1	x
-Quechua_Peru_(European-Mixed)_(n=3)	3	2	3	-13500	-72000	3	3	x
-Quechua_Peru_Titicaca_(n=16)	3	2	3	-13473	-71925	16	3	x
-Salvadoran_Mestizo_(n=4)	17	1	1	13700	-89200	4	0	x
-Shipibo_(n=10)	3	2	2	-8400	-74600	10	0	x
-Sioux_Lakota_(n=1)	7	0	0	44000	-101000		0	x
-Sioux_Lakota_(European-Mixed)_(n=1)	7	0	0	44027	-100925		0	x
-47~(n=8)	5	2	2	-10900	-61100	8	2	x
-Totonac_(n=9)	11	1	1	20400	-97300	9	0	x
-Tsimshian_(European-Mixed)_(n=1)	0	0	0	54300	-130000		0	x
-Uros_Peru_Titicaca_(n=5)	3	2	3	-15800	-69900	5	0	x
-Uruguayan_Euro-Mestizo_(n=1)	18	2	2	-34900	-56200		0	x
-Venezuelan_Blanco_(n=1)	19	2	2	10000	-66900		0	x
-Wichi_(n=15)	2	2	2	-23200	-62500	15	0	x
-Wichi_(European-Mixed)_(n=2)	2	2	2	-23173	-62425	2	0	x
-Yanesha_High_Selva_(n=11)	3	2	2	-10500	-75200	11	0	x
-Yanesha_High_Selva_(European-Mixed)_(n=8)	3	2	2	-10473	-75125	8	0	x
-Yanesha_Intermediate_Selva_(n=12)	3	2	2	-10427	-75166	12	0	x
-Yanesha_Intermediate_Selva_(European-Mixed)_(n=2)	3	2	2	-10425	-75227	2	0	x
-Yukpa_(n=1)	20	2	2	10000	-72800		0	x
-Yupik_Chaplin_(n=4)	21	0	0	61500	-162000	4	0	x
-Yupik_Chukotka_(n=3)	21	0	0	61527	-161925	3	0	x
-Yupik_Naukan_(n=15)	21	0	0	61573	-161966	15	0	x
-Yupik_Sireniki_(n=6)	21	0	0	61575	-162027	6	0	x
-Yupik_Sireniki_(European-Mixed)_(n=1)	21	0	0	61534	-162073		0	x
-59~AN1	0	0	0	56130	-106350		4
-59~AN2	0	0	0	56130	-106350		4
-59~AN3	0	0	0	56130	-106350		4
-59~AN4	0	0	0	56130	-106350		4
-Bolivian_Cochabamba_Bolivian81	22	2	3	-17380	-66170		0
-77~Bolivian39	22	2	3	-16500	-68150		0
-77~Bolivian41	22	2	3	-16500	-68150		0
-77~Bolivian46	22	2	3	-16500	-68150		0
-Bolivian_Pando_Bolivian71	22	2	3	-11180	-67180		0
-Cachi_GS000016938	2	2	3	-24790	-65410		5
-Cachi_GS000016939	2	2	3	-24790	-65410		5
-Cachi_GS000016940	2	2	3	-24790	-65410		5
-Cachi_GS000016942	2	2	3	-24790	-65410		5
-Chipewyan_S_Chipewyan-1	0	0	0	56130	-106350		3
-Chipewyan_S_Chipewyan-2	0	0	0	56130	-106350		3
-Colla_GS000016948	2	2	3	-24790	-65410		5
-Colla_GS000016949	2	2	3	-24790	-65410		5
-Colla_GS000016950	2	2	3	-24790	-65410		5
-Cree_S_Cree-1	0	0	0	56130	-106350		3
-Cree_S_Cree-2	0	0	0	56130	-106350		3
-19~GSM558766	10	0	0	65610	-37640		4
-19~GSM558767	10	0	0	65610	-37640		4
-19~GSM558768	10	0	0	65610	-37640		4
-19~GSM558769	10	0	0	65610	-37640		4
-19~GSM558770	10	0	0	65610	-37640		4
-19~GSM558771	10	0	0	65610	-37640		4
-19~GSM558772	10	0	0	65610	-37640		4
-19~GSM558773	10	0	0	65610	-37640		4
-19~GSM558774	10	0	0	65610	-37640		4
-20~GSM558762	10	0	0	64180	-51720		4
-20~GSM558763	10	0	0	64180	-51720		4
-20~GSM558764	10	0	0	64180	-51720		4
-20~GSM558765	10	0	0	64180	-51720		4
-20~GSM558775	10	0	0	64180	-51720		4
-20~GSM558776	10	0	0	64180	-51720		4
-20~GSM558777	10	0	0	64180	-51720		4
-20~GSM558778	10	0	0	64180	-51720		4
-20~GSM558779	10	0	0	64180	-51720		4
-Karitiana_B_Karitiana-3	5	2	2	-10000	-63000		6
-51~HGDP00995	5	2	2	-10000	-63000		4
-51~HGDP00998	5	2	2	-10000	-63000		4
-51~HGDP00999	5	2	2	-10000	-63000		4
-51~HGDP01000	5	2	2	-10000	-63000		4
-51~HGDP01001	5	2	2	-10000	-63000		4
-36~HGDP00855	11	1	1	19000	-91000		4
-36~HGDP00856	11	1	1	19000	-91000		4
-36~HGDP00857	11	1	1	19000	-91000		4
-36~HGDP00858	11	1	1	19000	-91000		4
-36~HGDP00859	11	1	1	19000	-91000		4
-36~HGDP00862	11	1	1	19000	-91000		4
-36~HGDP00864	11	1	1	19000	-91000		4
-Mixe_mixe0007	11	1	1	17450	-97220		0
-Mixe_mixe0009	11	1	1	17450	-97220		0
-Mixe_mixe0015	11	1	1	17450	-97220		0
-Mixe_mixe0018	11	1	1	17450	-97220		0
-Mixe_mixe0026	11	1	1	17450	-97220		0
-44~Mixa0001	11	1	1	17450	-97220		0
-44~Mixa0002	11	1	1	17450	-97220		0
-44~Mixa0016	11	1	1	17450	-97220		0
-44~Mixa0018	11	1	1	17450	-97220		0
-44~Mixa0024	11	1	1	17450	-97220		0
-54~HGDP00702	8	2	2	3000	-68000		4
-54~HGDP00704	8	2	2	3000	-68000		4
-54~HGDP00706	8	2	2	3000	-68000		4
-54~HGDP00710	8	2	2	3000	-68000		2
-Pima_HGDP01037	11	1	1	29000	-108000		4
-Pima_HGDP01041	11	1	1	29000	-108000		4
-Pima_HGDP01043	11	1	1	29000	-108000		4
-Pima_HGDP01044	11	1	1	29000	-108000		4
-Pima_HGDP01047	11	1	1	29000	-108000		4
-Quechua_NA11197	3	2	3	-13500	-72000		0
-Quechua_NA11199	3	2	3	-13500	-72000		0
-Quechua_NA11200	3	2	3	-13500	-72000		0
-47~HGDP00832	5	2	2	-11000	-62000		4
-47~HGDP00837	5	2	2	-11000	-62000		4
-47~HGDP00838	5	2	2	-11000	-62000		4
-47~HGDP00843	5	2	2	-11000	-62000		4
-47~HGDP00845	5	2	2	-11000	-62000		4
-Wichi_GS000016943	2	2	2	-24790	-65410		5
-Wichi_GS000016944	2	2	2	-24790	-65410		5
-Wichi_GS000016945	2	2	2	-24790	-65410		5
-58~Zapo0046	11	1	1	17450	-97220		0
-58~Zapo0059	11	1	1	17450	-97220		0
-58~Zapo0064	11	1	1	17450	-97220		0
-58~Zapo0072	11	1	1	17450	-97220		0
-58~Zapo0076	11	1	1	17450	-97220		0`;
+const MOD_TSV = `African_American_(n=115)	0	0	0	33700	-84400	115	0	x
+Afro-Brazilian_(n=4)	1	1	1	-12900	-38500	4	1	x
+Afro-Puerto_Rican_(n=3)	2	2	2	18200	-66500	3	1	x
+Algonquin_(European-Mixed)_(n=1)	3	2	2	46500	-76500		1	xmod_algonquin_european_mixed
+Amerindian_Bolivia_La_Paz_(n=2)	4	1	3	-16500	-68150	2	1	x
+Amerindian_Bolivia_Pando_(n=1)	4	1	1	-11020	-68760		1	x
+Amerindian_Mexico_(n=2)	5	3	4	15073	-87966	2	1	x
+Anglo-American_(n=43)	0	0	0	39000	-95000	43	0	x
+Anglo-American_Maryland_(n=1)	0	0	0	39027	-94925		0	x
+Anglo-American_Texas_(n=104)	0	0	0	31500	-99300	104	0	x
+Anglo-American_Utah_(n=78)	0	0	0	39073	-94966	78	0	x
+Anglo-Canadian_Alberta_(n=1)	3	0	0	45400	-75700		1	x
+Anglo-Canadian_British_Columbia_(n=1)	3	0	0	45427	-75625		1	x
+Anglo-Canadian_Newfoundland_and_Labrador_(n=407)	3	0	0	45473	-75666	407	1	x
+Argentine_Euro-Mestizo_(n=3)	6	2	2	-34600	-58400	3	1	x
+Ashaninka_(n=8)	7	1	3	-11000	-74500	8	1	x
+Aymara_Bolivia_(n=13)	8	1	3	-16500	-68200	13	1	x
+Aymara_Bolivia_(European-Mixed)_(n=16)	8	2	2	-16473	-68125	16	1	x
+Aymara_Peru_(n=1)	8	1	3	-16427	-68166		1	x
+Aymara_Peru_Titicaca_(n=11)	8	1	3	-16425	-68227	11	1	x
+Brazilian_Branco_(n=209)	1	2	2	-15800	-47900	209	1	x
+Brazilian_Pardo_(n=105)	1	2	2	-15773	-47825	105	1	x
+Brazilian_Pardo_(Amarelo-Mixed)_(n=5)	1	2	2	-15727	-47866	5	1	x
+Cachi_(n=4)	6	1	3	-25100	-66200	4	1	x
+Canadian_(Metis-Mixed)_Newfoundland_and_Labrador_(n=15)	3	2	2	45475	-75727	15	1	xmod_canadian_metis_mixed_newfoundland_and_labrad
+Cashibo_(n=6)	7	1	3	-8800	-75300	6	1	x
+Chane_(n=1)	6	1	1	-22500	-63800		1	x
+Chilean_Euro-Mestizo_(n=1)	9	2	2	-33400	-70600		1	x
+Chipewyan_(n=2)	3	0	0	59500	-108000	2	1	x
+Choctaw_(n=1)	0	0	0	32800	-89100		1	x
+Colla_(n=3)	6	1	3	-23500	-65500	3	1	x
+Colombian_Euro-Mestizo_(n=18)	10	2	2	4600	-74100	18	0	x
+Colombian_Mestizo_(n=74)	10	1	1	4627	-74025	74	0	x
+Colombian_Mestizo_(Highly_SSA-Mixed)_(n=5)	10	2	2	4673	-74066	5	0	x
+Cree_(European-Mixed)_(n=4)	3	2	2	53500	-98000	4	1	x
+Cuban_Blanco_(n=11)	11	2	2	23100	-82400	11	1	x
+Euro-Argentine_(n=2)	6	1	1	-34573	-58325	2	1	x
+Euro-Brazilian_(n=18)	1	1	1	-25400	-49300	18	1	x
+German-Brazilian_(n=3)	1	1	1	-29700	-51100	3	1	x
+17~(n=4)	12	0	0	64200	-51700	4	1	x
+Greenlander_East_(European-Mixed)_(n=5)	12	2	2	64227	-51625	5	1	x
+18~(n=2)	12	0	0	64273	-51666	2	1	x
+Greenlander_West_(European-Mixed)_(n=7)	12	2	2	64275	-51727	7	1	x
+Huambisa_(n=5)	7	1	3	-4200	-77700	5	1	x
+Huichol_(n=1)	13	3	4	22000	-104200		1	x
+Irish-Canadian_Newfoundland_and_Labrador_(n=16)	3	0	0	44600	-63600	16	1	x
+Italo-Brazilian_(n=11)	1	1	1	-23500	-46600	11	1	x
+Japanese-Brazilian_(n=4)	1	1	1	-23473	-46525	4	1	x
+Luso-Brazilian_(n=4)	1	1	1	-22900	-43200	4	1	x
+Mapuche_Huilliche_Chile_(n=10)	9	1	1	-38700	-72600	10	1	x
+Mapuche_Huilliche_Chile_(European-Mixed)_(n=1)	9	2	2	-38673	-72525		1	x
+Maya_(European-Mixed)_(n=6)	14	2	2	19800	-89500	6	2	x
+Maya_(European+SSA-Mixed)_(n=3)	14	2	2	19827	-89425	3	2	x
+Maya_(SSA-Mixed)_(n=2)	14	2	2	19873	-89466	2	2	x
+Maya_Tzotzil_(n=17)	14	3	4	19875	-89527	17	2	x
+Mexican_Euro-Mestizo_(n=7)	13	2	2	20500	-101000	7	0	x
+Mexican_Mestizo_(n=131)	13	3	4	20527	-100925	131	0	x
+Mixe_(n=12)	13	3	4	17100	-96000	12	3	x
+44~(n=9)	13	3	4	17300	-97700	9	3	x
+Mixtec_(European-Mixed)_(n=2)	13	2	2	17327	-97625	2	3	x
+Nahua_(n=1)	13	3	4	19200	-98600		1	x
+Navajo_(n=2)	0	0	0	36100	-109500	2	1	x
+Nicaraguan_Mestizo_(n=2)	15	3	4	12100	-86300	2	1	x
+Ojibwe_(European-Mixed)_(n=3)	16	0	0	48500	-89500	3	1	x
+Paraguayan_Mestizo_(n=1)	17	1	1	-25300	-57600		1	x
+Peruvian_Mestizo_(SSA-Mixed)_(n=11)	7	2	2	-12000	-77000	11	0	x
+Piapoco_(n=5)	10	1	1	4000	-68500	5	1	x
+Pima_(n=12)	13	3	4	28400	-108900	12	2	x
+Pima_(European-Mixed)_(n=1)	13	2	2	28427	-108825		2	x
+Puerto_Rican_(n=107)	2	2	2	18227	-66425	107	0	x
+Quechua_Peru_(European-Mixed)_(n=3)	7	2	2	-13500	-72000	3	3	x
+Quechua_Peru_Titicaca_(n=16)	7	1	3	-13473	-71925	16	3	x
+Salvadoran_Mestizo_(n=4)	18	3	4	13700	-89200	4	1	x
+Shipibo_(n=10)	7	1	3	-8400	-74600	10	1	x
+Sioux_Lakota_(n=1)	0	0	0	44000	-101000		1	x
+Sioux_Lakota_(European-Mixed)_(n=1)	0	2	2	44027	-100925		1	x
+Surui_(n=8)	1	1	1	-10900	-61100	8	2	x
+Totonac_(n=9)	13	3	4	20400	-97300	9	1	x
+Tsimshian_(European-Mixed)_(n=1)	3	2	2	54300	-130000		1	x
+Uros_Peru_Titicaca_(n=5)	7	1	3	-15800	-69900	5	1	x
+Uruguayan_Euro-Mestizo_(n=1)	19	2	2	-34900	-56200		1	x
+Venezuelan_Blanco_(n=1)	20	2	2	10000	-66900		1	x
+Wichi_(n=15)	6	1	1	-23200	-62500	15	1	x
+Wichi_(European-Mixed)_(n=2)	6	2	2	-23173	-62425	2	1	x
+Yanesha_High_Selva_(n=11)	7	1	3	-10500	-75200	11	1	x
+Yanesha_High_Selva_(European-Mixed)_(n=8)	7	2	2	-10473	-75125	8	1	x
+Yanesha_Intermediate_Selva_(n=12)	7	1	3	-10427	-75166	12	1	x
+Yanesha_Intermediate_Selva_(European-Mixed)_(n=2)	7	2	2	-10425	-75227	2	1	x
+Yukpa_(n=1)	21	1	1	10000	-72800		1	x
+Yupik_Chaplin_(n=4)	22	0	0	61500	-162000	4	1	x
+Yupik_Chukotka_(n=3)	22	0	0	61527	-161925	3	1	x
+Yupik_Naukan_(n=15)	22	0	0	61573	-161966	15	1	x
+Yupik_Sireniki_(n=6)	22	0	0	61575	-162027	6	1	x
+Yupik_Sireniki_(European-Mixed)_(n=1)	22	0	0	61534	-162073		1	x
+56~AN1	3	0	0	56130	-106350		4
+56~AN2	3	0	0	56130	-106350		4
+56~AN3	3	0	0	56130	-106350		4
+56~AN4	3	0	0	56130	-106350		4
+Bolivian_Cochabamba_Bolivian81	4	1	3	-17380	-66170		1
+77~Bolivian39	4	1	3	-16500	-68150		1
+77~Bolivian41	4	1	3	-16500	-68150		1
+77~Bolivian46	4	1	3	-16500	-68150		1
+107~Bolivian71	4	1	3	-11180	-67180		1
+107~Bolivian72	4	1	3	-11180	-67180		1
+Cachi	6	1	3	-24790	-65410	4	5
+Chipewyan_S_Chipewyan-1	3	0	0	56130	-106350		3
+Chipewyan_S_Chipewyan-2	3	0	0	56130	-106350		3
+Colla	6	1	3	-24790	-65410	3	5
+17~GSM558766	12	0	0	65610	-37640		4
+17~GSM558767	12	0	0	65610	-37640		4
+17~GSM558768	12	0	0	65610	-37640		4
+17~GSM558769	12	0	0	65610	-37640		4
+17~GSM558770	12	0	0	65610	-37640		4
+17~GSM558771	12	0	0	65610	-37640		4
+17~GSM558772	12	0	0	65610	-37640		4
+17~GSM558773	12	0	0	65610	-37640		4
+17~GSM558774	12	0	0	65610	-37640		4
+18~GSM558762	12	0	0	64180	-51720		4
+18~GSM558763	12	0	0	64180	-51720		4
+18~GSM558764	12	0	0	64180	-51720		4
+18~GSM558765	12	0	0	64180	-51720		4
+18~GSM558775	12	0	0	64180	-51720		4
+18~GSM558776	12	0	0	64180	-51720		4
+18~GSM558777	12	0	0	64180	-51720		4
+18~GSM558778	12	0	0	64180	-51720		4
+18~GSM558779	12	0	0	64180	-51720		4
+Karitiana	1	1	1	-10000	-63000	5	4
+Karitiana_B_Karitiana-3	1	1	1	-10000	-63000		6		0
+Mayan	13	3	4	19000	-91000	7	4
+Mixe_mixe0007	13	3	4	17450	-97220		1
+Mixe_mixe0009	13	3	4	17450	-97220		1
+Mixe_mixe0015	13	3	4	17450	-97220		1
+Mixe_mixe0018	13	3	4	17450	-97220		1
+Mixe_mixe0026	13	3	4	17450	-97220		1
+44~Mixa0001	13	3	4	17450	-97220		1
+44~Mixa0002	13	3	4	17450	-97220		1
+44~Mixa0016	13	3	4	17450	-97220		1
+44~Mixa0018	13	3	4	17450	-97220		1
+44~Mixa0024	13	3	4	17450	-97220		1
+Piapoco	10	1	1	3000	-68000	3	4
+Piapoco_HGDP00710	10	1	1	3000	-68000		2
+Pima	13	3	4	29000	-108000	5	4
+67~NA11197	7	1	3	-13500	-72000		1
+67~NA11198	7	1	3	-13500	-72000		1
+67~NA11199	7	1	3	-13500	-72000		1
+67~NA11200	7	1	3	-13500	-72000		1
+Surui	1	1	1	-11000	-62000	5	4
+Wichi	6	1	1	-24790	-65410	3	5
+55~Zapo0046	13	3	4	17450	-97220		1
+55~Zapo0059	13	3	4	17450	-97220		1
+55~Zapo0064	13	3	4	17450	-97220		1
+55~Zapo0072	13	3	4	17450	-97220		1
+55~Zapo0076	13	3	4	17450	-97220		1`;
 
-const ANC_TSV = `Argentina_Aconquija_1600BP_(n=3)	0	0	2	0	3	-33500	-65500	7	2	0		x
-Argentina_Antofagasta_1200BP_(n=7)	0	0	2	0	7	-33473	-65425	7	2	0		x
-Argentina_Antofagasta_2100BP_(n=2)	0	0	2	1	2	-33427	-65466	7	1	0		x
-Argentina_Antofagasta_4600BP_(n=1)	0	0	2	2		-33425	-65527	7	0	0		x
-Argentina_Antofagasta_500BP_(n=1)	0	0	2	3		-33466	-65573	7	3	0		x
-Argentina_Belen_700BP_(n=4)	0	0	2	3	4	-33527	-65575	7	3	0		x
-Argentina_Comechingones_1200BP_(n=1)	0	0	2	0		-33573	-65534	7	2	0		x
-Argentina_Comechingones_4100BP_(n=1)	0	0	2	2		-33575	-65473	7	0	0		x
-Argentina_Comechingones_500BP_(n=1)	0	0	2	3		-33534	-65427	7	3	0		x
-Argentina_Hualfin_2400BP_(n=3)	0	0	2	1	3	-33419	-65404	7	1	0		x
-Argentina_Humid_Chaco_1400BP_(n=1)	0	0	2	0		-33375	-65489	7	2	0		x
-Argentina_Laguna_Toro_2400BP_(n=1)	0	0	2	1		-33404	-65581	7	1	0		x
-Argentina_Mar_Chiquita_1800BP_(n=6)	0	0	2	1	6	-33489	-65625	7	1	0		x
-Argentina_Mar_Chiquita_2500BP_(n=4)	0	0	2	1	4	-33581	-65596	7	1	0		x
-Argentina_Mar_Chiquita_3900BP_(n=2)	0	0	2	2	2	-33625	-65511	7	0	0		x
-Argentina_Mar_Chiquita_700BP_(n=11)	0	0	2	3	11	-33596	-65419	7	3	0		x
-Argentina_North_Dulce_River_500BP_(n=10)	0	0	2	3	10	-33511	-65375	7	3	0		x
-Argentina_North_Punilla_700BP_(n=2)	0	0	2	3	2	-33353	-65415	7	3	0		x
-Argentina_Occientales_1900BP_(n=1)	0	0	2	1		-33336	-65544	7	1	0		x
-Argentina_Parana_River_Lower_Delta_1600BP_(n=1)	0	0	2	0		-33415	-65647	7	2	0		x
-Argentina_Parana_River_Lower_Delta_900BP_(n=4)	0	0	2	3	4	-33544	-65664	7	3	0		x
-Argentina_Parana_River_Salado_Rivers_800BP_(n=3)	0	0	2	3	3	-33647	-65585	7	3	0		x
-Argentina_Parana_River_Upper_Delta_700BP_(n=2)	0	0	2	3	2	-33664	-65456	7	3	0		x
-Argentina_Prepuna_600BP_(n=1)	0	0	2	3		-33585	-65353	7	3	0		x
-Argentina_Santa_Rosa_de_Tastil_600BP_(n=1)	0	0	2	3		-33456	-65336	7	3	0		x
-Argentina_Selknam_500BP_(n=6)	0	0	2	3	6	-33288	-65463	7	3	0		x
-Argentina_South_Punilla_2800BP_(n=1)	0	0	2	2		-33324	-65624	7	0	0		x
-Argentina_South_Punilla_600BP_(n=5)	0	0	2	3	5	-33463	-65712	7	3	0		x
-Argentina_South_Salado_River_3300BP_(n=1)	0	0	2	2		-33624	-65676	7	0	0		x
-Argentina_South_Salado_River_800BP_(n=2)	0	0	2	3	2	-33712	-65537	7	3	0		x
-Argentina_Traslasierra_2500BP_(n=3)	0	0	2	1	3	-33676	-65376	7	1	0		x
-Argentina_Traslasierra_800BP_(n=7)	0	0	2	3	7	-33537	-65288	7	3	0		x
-Argentina_Yamana_1500BP_(n=1)	0	0	2	0		-33376	-65324	7	2	0		x
-Bahamas_Ceramic_(n=28)	1	1	23	3	28	24200	-76000	7	3	0		x
-Belize_Saki_Tzul_4600BP_(n=2)	1	2	24	2	2	17200	-88700	7	0	0		x
-Belize_Saki_Tzul_4900BP_(n=1)	1	2	24	2		17227	-88625	7	0	0		x
-Bolivia_Carangas_1000-1470_CE_(n=1)	2	3	22	3		-16500	-65500	8	3	0		x
-Bolivia_La_Paz_Tiwanaku_1100BP_(n=1)	2	4	22	0		-16473	-65425	8	2	0		x
-Bolivia_La_Paz_Tiwanaku_900BP_(n=1)	2	4	22	0		-16427	-65466	8	2	0		x
-Bolivia_Lukurmata_Tiwanaku_1000BP_(n=2)	2	4	22	0	2	-16425	-65527	8	2	0		x
-Bolivia_Lukurmata_Tiwanaku_1700BP_(n=1)	2	4	22	0		-16466	-65573	8	2	0		x
-Bolivia_Lukurmata_Tiwanaku_400BP_(n=1)	2	4	22	0		-16527	-65575	8	2	0		x
-Bolivia_Monolito_Descabezado_Tiwanaku_1000BP_(n=1)	2	4	22	0		-16573	-65534	8	2	0		x
-Bolivia_Pumapunku_Tiwanaku_1200BP_(n=1)	2	4	22	0		-16575	-65473	8	2	0		x
-Bolivia_Putuni_Tiwanaku_1200BP_(n=1)	2	4	22	0		-16534	-65427	8	2	0		x
-Bolivia_Totocachi_Tiwanaku_500BP_(n=1)	2	4	22	0		-16419	-65404	8	2	0		x
-Brazil_Laranjeiras_I_4300BP_(n=3)	0	5	5	2	3	-14200	-51900	7	0	0		x
-Brazil_Pedra_do_Alexandre_4150BP_(n=1)	0	5	5	2		-14173	-51825	7	0	0		x
-Brazil_Taquara-Itarare_Galheta_1250BP_(n=1)	0	5	5	0		-14127	-51866	7	2	0		x
-Brazil_Una_Vau_1_600BP_(n=1)	0	5	5	3		-14125	-51927	7	3	0		x
-Chile_Ayayema_5100BP_(n=1)	2	4	6	2		-31000	-70800	8	0	0		x
-Chile_Caleta_Huelen_MH_1100BP_(n=2)	2	4	6	0	2	-30973	-70725	8	2	0		x
-79~(n=2)	2	3	6	3	2	-30927	-70766	8	3	0		x
-Chile_Kaweskar_1000BP_(n=2)	2	3	6	3	2	-30925	-70827	8	3	0		x
-Chile_Los_Rieles_5100BP_(n=1)	2	4	6	2		-30966	-70873	8	0	0		x
-Chile_Pukara_600BP_(n=1)	2	3	6	3		-31027	-70875	8	3	0		x
-Chile_Pukara_700BP_(n=1)	2	3	6	3		-31073	-70834	8	3	0		x
-Chile_Yamana_1000BP_(n=2)	2	3	6	3	2	-31075	-70773	8	3	0		x
-Cuba_Ceramic_(n=32)	1	1	9	3	32	21500	-79500	7	3	0		x
-50~(n=4)	1	1	25	3	4	12170	-68990	7	3	0		x
-66~(n=4)	1	1	26	3	4	16260	-61550	7	3	0		x
-83~(n=2)	1	1	27	3	2	19000	-72400	7	3	0		x
-Mexico_Classic-Postclassic_Tayopa_(n=9)	1	2	11	3	9	20500	-101000	7	3	0		x
-Mexico_Postclassic_Sierra_Tarahumara_(n=1)	1	2	11	3		20527	-100925	7	3	0		x
-Mexico_Postclassic_Toluquilla_(n=2)	1	2	11	3	2	20573	-100966	7	3	0		x
-Mexico_Postclassic-Postconquest_Las_Palmas_Culture_Pericues_(n=3)	1	2	11	3	3	20575	-101027	7	3	0		x
-Paraguay_Pantanal_1600BP_(n=1)	0	0	15	0		-23400	-58400	7	2	0		x
-116~(n=1)	2	4	3	0		-12000	-75200	8	2	0		x
-Peru_Campanayuq_LIP_Chanka_(n=1)	2	3	3	3		-11973	-75125	8	3	0		x
-Peru_Charrangochayoc_LIP_Chanka_(n=1)	2	3	3	3		-11927	-75166	8	3	0		x
-Peru_Chincha_LH_(n=6)	2	3	3	3	6	-11925	-75227	8	3	0		x
-Peru_Chinchawas_LIP_Chimu_(n=3)	2	3	3	3	3	-11966	-75273	8	3	0		x
-Peru_Chinchawas_MH_(n=1)	2	4	3	0		-12027	-75275	8	2	0		x
-119~(n=1)	2	4	3	0		-12073	-75234	8	2	0		x
-120~(n=1)	2	4	3	0		-12075	-75173	8	2	0		x
-Peru_Cuzco_Casa_Concha_LH_(n=1)	2	3	3	3		-13500	-72000	8	3	0		x
-Peru_Cuzco_Kusicancha_LH_(n=4)	2	3	3	3	4	-13473	-71925	8	3	0		x
-Peru_Cuzco_Qotakalli_LH_(n=4)	2	3	3	3	4	-13427	-71966	8	3	0		x
-Peru_Cuzco_Sacsahuaman_LH_(n=5)	2	3	3	3	5	-13425	-72027	8	3	0		x
-Peru_El_Brujo_EIP_1300BP_(n=2)	2	4	3	0	2	-12034	-75127	8	2	0		x
-Peru_El_Brujo_MH-LIP_850BP_(n=1)	2	3	3	3		-11919	-75104	8	3	0		x
-Peru_Kanamarka_LH_(n=4)	2	3	3	3	4	-11875	-75189	8	3	0		x
-Peru_La_Galgada_4100BP_(n=1)	2	4	3	2		-11904	-75281	8	0	0		x
-Peru_Laguna_de_los_Condores_LIP_Chachapoyas_(n=1)	2	3	3	3		-11989	-75325	8	3	0		x
-Peru_Laramate_900BP_(n=6)	2	3	3	3	6	-12081	-75296	8	3	0		x
-Peru_Laramate_LIP_600BP_(n=3)	2	3	3	3	3	-12125	-75211	8	3	0		x
-Peru_Las_Huacas_LIP_(n=8)	2	3	3	3	8	-12096	-75119	8	3	0		x
-Peru_Lauricocha_3500BP_(n=1)	2	4	3	2		-12011	-75075	8	0	0		x
-Peru_Lima_EIP_1450BP_(n=1)	2	4	3	0		-11853	-75115	8	2	0		x
-Peru_Lima_LIP_650BP_(n=3)	2	3	3	3	3	-11836	-75244	8	3	0		x
-Peru_Lima_LIP_800BP_(n=2)	2	3	3	3	2	-11915	-75347	8	3	0		x
-126~(n=1)	2	4	3	0		-12044	-75364	8	2	0		x
-Peru_Mesayocpata_LH_Inca_(n=1)	2	3	3	3		-12147	-75285	8	3	0		x
-Peru_Middle_Chincha_Valley_LIP_(n=13)	2	3	3	3	13	-12164	-75156	8	3	0		x
-46~(n=5)	2	3	3	3	5	-12085	-75053	8	3	0		x
-Peru_Palpa_LIP_550BP_(n=2)	2	3	3	3	2	-11956	-75036	8	3	0		x
-Peru_San_Sebastian_LH_Inca_500BP_(n=1)	2	3	3	3		-11788	-75163	8	3	0		x
-Peru_San_Sebastian_LIP_Inca_600BP_(n=1)	2	3	3	3		-11824	-75324	8	3	0		x
-Peru_Titicaca_1310-1424_CE_(n=1)	2	3	3	3		-11963	-75412	8	3	0		x
-Peru_Ullujaya_EIP_1350BP_(n=2)	2	4	3	0	2	-12124	-75376	8	2	0		x
-Peru_Ullujaya_MH_950BP_(n=1)	2	3	3	3		-12212	-75237	8	3	0		x
-Puerto_Rico_Ceramic_(n=18)	1	1	16	3	18	18220	-66450	7	3	0		x
-Saint_Lucia_Ceramic_(n=10)	1	1	28	3	10	13900	-60980	7	3	0		x
-Uruguay_Rocha_600BP_(n=1)	0	0	18	3		-32500	-55800	7	3	0		x
-USA_Santa_Rosa_Island_3000BP_(n=3)	3	6	7	2	3	39500	-105000	9	0	0		x
-USA_Santa_Rosa_Island_3200BP_(n=2)	3	6	7	2	2	39527	-104925	9	0	0		x
-USA_Santa_Rosa_Island_4900BP_(n=1)	3	6	7	2		39573	-104966	9	0	0		x
-27~(n=8)	0	5	19	3	8	7500	-66000	7	3	0		x
-Argentina_500BP_Inca_Aconcagua_Aconcagua	0	0	2	4		-32650	-70010	9	3	0	0
-Argentina_BeagleChannel_1500BP_LateHorizon_Yamana_I12355	0	0	2	5		-54850	-68520	10	2	0	0
-17~I12370	0	0	2	6		-38680	-59650	11	1	0	0
-17~I12371	0	0	2	7		-38680	-59650	11	1	0	1
-17~I12372	0	0	2	6		-38680	-59650	11	1	0	0
-17~I12373	0	0	2	8		-38680	-59650	11	1	0	1
-17~I12374	0	0	2	8		-38680	-59650	11	1	0	1
-17~I12376	0	0	2	9		-38840	-61420	10	1	0	
-17~I34661	0	0	2	10		-38450	-58250	11	0	0	1
-17~I34667	0	0	2	11		-38450	-58250	11	1	0	0
-17~I42078	0	0	2	12		-38450	-58250	11	1	0	1
-17~I42079	0	0	2	12		-38450	-58250	11	1	0	0
-96~I12368	0	0	2	13		-37700	-57380	11	3	0	0
-96~I12369	0	0	2	13		-37700	-57380	11	3	0	
-60~I34940	0	0	2	14		-34020	-58680	11	3	0	0
-60~I34943	0	0	2	15		-34380	-58650	11	3	0	
-60~I34946	0	0	2	16		-34380	-58650	11	3	0	0
-60~I34947	0	0	2	17		-34380	-58650	11	2	0	1
-Argentina_Catamarca_1000BP_ARG_22647	0	0	2	16		-26030	-67340	11	3	0	
-Argentina_Catamarca_1200BP_Agropastoral_I12758	0	0	2	18		-26030	-67340	11	2	0	0
-Argentina_Catamarca_1200BP_I34833	0	0	2	17		-27950	-65860	11	2	0	
-Argentina_Catamarca_1400BP_ARG_22645	0	0	2	19		-26030	-67340	11	2	0	
-Argentina_Catamarca_1500BP_ARG_22664_66	0	0	2	20		-26030	-67340	11	2	0	0
-97~I19245	0	0	2	21		-27490	-66020	11	2	0	1
-97~I19246	0	0	2	22		-27440	-66020	11	2	0	0
-Argentina_Catamarca_2100BP_Agropastoral_I12757	0	0	2	23		-26030	-67340	11	1	0	
-69~I12944	0	0	2	9		-27330	-67050	11	1	0	
-69~I12945	0	0	2	24		-27330	-67050	11	1	0	1
-69~I19226	0	0	2	25		-27330	-67050	11	1	0	0
-70~I39328	0	0	2	13		-27710	-67150	11	3	0	0
-70~I40458	0	0	2	4		-27720	-67250	11	3	0	
-70~I40461	0	0	2	13		-27690	-67190	11	3	0	
-Argentina_Catamarca_700BP_Inca_I12744	0	0	2	26		-27690	-67190	11	3	0	0
-Argentina_Cordoba_1600BP_I35514	0	0	2	19		-31480	-64570	11	2	0	
-98~I12604	0	0	2	23		-30850	-64290	11	1	0	
-98~I12720	0	0	2	5		-30540	-64570	11	2	0	0
-39~I12606	0	0	2	27		-30740	-62940	11	1	0	0
-39~I12754	0	0	2	20		-30890	-62650	11	2	0	
-39~I17027	0	0	2	27		-30890	-62840	11	1	0	
-39~I34464	0	0	2	28		-30710	-63030	11	1	0	0
-39~I34471	0	0	2	28		-30900	-62780	11	1	0	
-39~I34689	0	0	2	28		-30900	-62780	11	1	0	
-40~I12717	0	0	2	8		-30890	-62840	11	1	0	
-40~I13562	0	0	2	7		-30890	-62840	11	1	0	0
-40~I17038	0	0	2	6		-31750	-65010	11	1	0	0
-40~I34468	0	0	2	24		-30930	-62890	11	1	0	1
-40~I34686	0	0	2	6		-32260	-65070	11	1	0	1
-40~I40452	0	0	2	6		-30850	-65000	11	1	0	
-Argentina_Cordoba_2600BP_I17031	0	0	2	24		-32160	-64510	11	1	0	1
-Argentina_Cordoba_3700BP_I17030	0	0	2	29		-32280	-63490	11	0	0	
-99~I13563	0	0	2	30		-30740	-62940	11	0	0	1
-99~I17032	0	0	2	31		-30740	-62940	11	0	0	1
-Argentina_Cordoba_4100BP_I12726	0	0	2	32		-30770	-64410	11	0	0	0
-Argentina_Cordoba_4200BP_I12601	0	0	2	33		-32200	-64510	11	0	0	1
-13~I17034	0	0	2	34		-31450	-63080	11	3	0	1
-13~I17036	0	0	2	35		-32250	-63660	11	3	0	0
-13~I17041	0	0	2	35		-31550	-64630	11	3	0	1
-13~I19224	0	0	2	34		-31450	-63080	11	3	0	0
-13~I19234	0	0	2	34		-31580	-64570	11	3	0	
-13~I34463	0	0	2	35		-31420	-63050	11	3	0	0
-13~I34675	0	0	2	26		-31340	-63610	11	3	0	
-13~I34678	0	0	2	36		-31500	-63370	11	3	0	0
-13~I39333	0	0	2	37		-31450	-64430	11	3	0	0
-13~I40454	0	0	2	16		-31480	-64580	11	3	0	1
-13~I40463	0	0	2	37		-31450	-64430	11	3	0	1
-6~I12603	0	0	2	35		-30630	-62850	11	3	0	1
-6~I12713	0	0	2	37		-30650	-64520	11	3	0	0
-6~I12719	0	0	2	36		-30890	-62840	11	3	0	0
-6~I12724	0	0	2	4		-32100	-64540	11	3	0	
-6~I12731	0	0	2	14		-31120	-64480	11	3	0	0
-6~I12755	0	0	2	36		-30850	-62450	11	3	0	
-6~I12765	0	0	2	38		-30770	-64410	11	3	0	1
-6~I13564	0	0	2	15		-31650	-64490	11	3	0	0
-6~I17026	0	0	2	39		-30890	-62840	11	3	0	0
-6~I17028	0	0	2	40		-31790	-64540	11	3	0	
-6~I17029	0	0	2	35		-30890	-62840	11	3	0	
-6~I19223	0	0	2	15		-30910	-62670	11	3	0	
-6~I34465	0	0	2	35		-31670	-64430	11	3	0	0
-6~I34466	0	0	2	36		-31820	-64290	11	3	0	
-6~I34681	0	0	2	34		-30430	-64350	11	3	0	0
-6~I34691	0	0	2	36		-30890	-62830	11	3	0	
-6~I39331	0	0	2	38		-30910	-64540	11	3	0	
-6~I40453	0	0	2	35		-32230	-64510	11	3	0	
-6~I40457	0	0	2	14		-30890	-62840	11	3	0	
-6~I40460	0	0	2	13		-31770	-64530	11	3	0	1
-6~I42319	0	0	2	34		-30300	-63290	11	3	0	0
-41~I12718	0	0	2	38		-32220	-65030	11	3	0	1
-41~I12727	0	0	2	13		-31940	-65070	11	3	0	0
-41~I12751	0	0	2	13		-31940	-65070	11	3	0	0
-41~I17037	0	0	2	26		-31580	-65030	11	3	0	1
-41~I17043	0	0	2	36		-30980	-65410	11	3	0	0
-41~I34688	0	0	2	39		-31670	-65100	11	3	0	0
-100~I12602	0	0	2	13		-30090	-63930	11	3	0	1
-100~I42320	0	0	2	16		-30230	-63930	11	3	0	
-101~I12946	0	0	2	14		-32490	-60640	11	3	0	0
-101~I19249	0	0	2	35		-33240	-60200	11	3	0	
-48~I19253	0	0	2	40		-23020	-66050	11	3	0	1
-48~I34835	0	0	2	4		-22820	-66070	11	3	0	0
-48~I34837	0	0	2	34		-22820	-66070	11	3	0	
-48~I34839	0	0	2	34		-22820	-66070	11	3	0	
-48~I36288	0	0	2	40		-23020	-66050	11	3	0	
-Argentina_NorthTierradelFuego_500BP_LateHorizon_Selknam_I12354	0	0	2	26		-53780	-67700	10	3	0	0
-102~I12363	0	0	2	37		-53280	-68470	10	3	0	0
-102~I12364	0	0	2	40		-53820	-67650	10	3	0	
-Argentina_Pampas_1600BP_I8351	0	0	2	41		-36080	-62350	8	2	0	
-71~TPAG002	0	0	2	36		-34200	-58900	12	3	0	
-71~TPAG003	0	0	2	36		-34200	-58900	12	3	0	
-71~TPAG004	0	0	2	36		-34200	-58900	12	3	0	
-103~TPGU001	0	0	2	34		-34200	-58900	12	3	0	
-103~TPGU002	0	0	2	40		-34200	-58900	12	3	0	
-Argentina_SantaFe_LateHolocene_GoyaMalabrigo_I42407	0	0	2	16		-30220	-60600	11	3	0	0
-Argentina_SantiagodelEstero_1000BP_Sunchituyoj_I30889	0	0	2	42		-29080	-62650	11	3	0	0
-Argentina_SantiagodelEstero_1400BP_I35531	0	0	2	22		-28350	-64780	11	2	0	
-Argentina_SantiagodelEstero_1700BP_I14564	0	0	2	21		-27540	-63400	11	2	0	1
-2~I12723	0	0	2	43		-28460	-62840	11	3	0	0
-2~I12730	0	0	2	43		-28460	-62840	11	3	0	
-2~I12732	0	0	2	37		-28600	-62890	11	3	0	0
-2~I12734	0	0	2	43		-28660	-62870	11	3	0	0
-2~I12737	0	0	2	37		-28680	-62870	11	3	0	1
-2~I12739	0	0	2	43		-28460	-62840	11	3	0	0
-2~I12740	0	0	2	37		-28650	-62870	11	3	0	1
-2~I12741	0	0	2	43		-28400	-63390	11	3	0	0
-2~I12742	0	0	2	37		-28460	-62840	11	3	0	
-2~I12743	0	0	2	37		-28580	-62890	11	3	0	
-2~I12745	0	0	2	37		-27540	-63400	11	3	0	0
-2~I14554	0	0	2	37		-27540	-63400	11	3	0	0
-2~I14555	0	0	2	37		-27540	-63400	11	3	0	1
-2~I14556	0	0	2	37		-27540	-63400	11	3	0	1
-2~I14557	0	0	2	37		-28490	-62910	11	3	0	
-2~I14558	0	0	2	37		-27540	-63400	11	3	0	
-2~I14559	0	0	2	43		-28660	-62870	11	3	0	
-2~I14561	0	0	2	26		-27540	-63400	11	3	0	1
-2~I14562	0	0	2	37		-28490	-62910	11	3	0	0
-2~I14563	0	0	2	37		-28490	-62910	11	3	0	0
-2~I14565	0	0	2	37		-27540	-63400	11	3	0	0
-2~I14566	0	0	2	37		-28460	-62880	11	3	0	
-2~I14567	0	0	2	37		-28680	-62840	11	3	0	0
-2~I14568	0	0	2	37		-28460	-62880	11	3	0	0
-2~I14569	0	0	2	37		-28650	-63280	11	3	0	
-2~I14571	0	0	2	43		-28660	-62870	11	3	0	
-2~I14572	0	0	2	43		-28660	-62870	11	3	0	
-2~I14573	0	0	2	37		-27540	-63400	11	3	0	0
-2~I14574	0	0	2	37		-27540	-63400	11	3	0	
-2~I14575	0	0	2	37		-27540	-63400	11	3	0	
-18~I14576	0	0	2	26		-27740	-64280	11	3	0	
-18~I14577	0	0	2	26		-27740	-64280	11	3	0	
-18~I14578	0	0	2	26		-27740	-64280	11	3	0	1
-18~I14579	0	0	2	26		-27740	-64280	11	3	0	0
-18~I14582	0	0	2	37		-27680	-64320	11	3	0	
-18~I14583	0	0	2	35		-27740	-64280	11	3	0	
-18~I14584	0	0	2	26		-27740	-64280	11	3	0	0
-18~I30890	0	0	2	14		-26610	-62860	11	3	0	
-18~I35526	0	0	2	37		-27770	-64160	11	3	0	1
-18~I35528	0	0	2	15		-27770	-64160	11	3	0	0
-Argentina_SantiagodelEstero_700BP_I30888	0	0	2	38		-30370	-62120	11	3	0	0
-Argentina_SouthernPampas_2700BP_PRIM001	0	0	2	44		-38000	-60500	12	0	0	
-Argentina_SouthernPampas_400BP_LAPE002	0	0	2	4		-38000	-60500	12	3	0	
-Argentina_SouthernPampas_4800BP_CANT001	0	0	2	45		-38000	-60500	12	0	0	
-72~ALSI001	0	0	2	4		-38000	-60500	12	3	0	
-72~ALSI006	0	0	2	4		-38000	-60500	12	3	0	
-72~ALSI010	0	0	2	4		-38000	-60500	12	3	0	
-61~I12358	0	0	2	26		-54700	-65350	10	3	0	0
-61~I12359	0	0	2	35		-54700	-65350	10	3	0	1
-61~I12360	0	0	2	37		-54700	-65350	10	3	0	1
-61~I12361	0	0	2	37		-54600	-65580	10	3	0	0
-Argentina_Tucuman_1600BP_I19263	0	0	2	41		-26940	-65710	11	2	0	1
-73~I13320	1	1	23	38		25870	-77190	13	3	0	0
-73~I14875	1	1	23	39		26500	-76990	13	3	0	1
-73~I14922	1	1	23	42		26530	-76960	13	3	0	
-28~I13558	1	1	23	35		24100	-77560	13	3	0	
-28~I13559	1	1	23	40		24100	-77560	13	3	0	1
-28~I13560	1	1	23	36		24120	-77560	13	3	0	0
-28~I14879	1	1	23	36		24100	-77560	13	3	0	1
-28~I14880	1	1	23	35		24100	-77560	13	3	0	1
-28~I14881	1	1	23	35		24100	-77560	13	3	0	
-28~I14882	1	1	23	36		24100	-77560	13	3	0	1
-28~I14883	1	1	23	35		24100	-77560	13	3	0	1
-104~I13318	1	1	23	40		22830	-74320	13	3	0	1
-104~I13319	1	1	23	40		22830	-74320	13	3	0	
-29~I13321	1	1	23	40		24910	-76180	13	3	0	0
-29~I13736	1	1	23	40		25370	-76520	13	3	0	
-29~I14876	1	1	23	35		25550	-76710	13	3	0	0
-29~I14920	1	1	23	16		25370	-76520	13	3	0	
-29~I14921	1	1	23	34		25370	-76520	13	3	0	
-29~PC537	1	1	23	42		25560	-76700	14	3	0	
-29~PCV003	1	1	23	15		25560	-76700	15	3	0	1
-29~PCV004	1	1	23	38		25560	-76700	15	3	0	
-62~I13322	1	1	23	42		23100	-74980	13	3	0	
-62~I13737	1	1	23	40		23100	-74980	13	3	0	1
-62~I13738	1	1	23	35		23100	-74980	13	3	0	
-62~I13739	1	1	23	35		23100	-74980	13	3	0	
-Bahamas_Moores_Ceramic_I14923	1	1	23	35		26310	-77550	13	3	0	
-Belize_5600BP_Archaic_Maya_I13267	1	2	24	45		16490	-88910	16	0	0	
-Belize_Archaic_4000BP_Maya_I7543	1	2	24	46		16490	-88910	16	0	0	0
-74~I13266	1	2	24	47		16490	-88910	16	0	0	
-74~I5455	1	2	24	48		16490	-88910	16	0	0	0
-74~I6236	1	2	24	30		16520	-88880	16	0	0	
-105~I19950	1	2	24	49		16520	-88880	16	0	0	0
-105~I6235	1	2	24	30		16490	-88910	16	0	0	0
-Belize_Archaic_5000BP_Maya_I24542	1	2	24	50		16490	-88910	16	0	0	
-75~I19942	1	2	24	51		16520	-88880	16	0	0	
-75~I5454	1	2	24	52		16490	-88910	16	0	0	0
-75~I7544	1	2	24	50		16490	-88910	16	0	0	
-Bolivia_1050BP_IO2	2	3	22	42		-17960	-67150	8	3	0	
-63~TW004	2	3	22	42		-16560	-68670	17	3	0	0
-63~TW008	2	3	22	42		-16560	-68670	17	3	0	0
-63~TW060	2	3	22	16		-16560	-68670	17	3	0	
-63~TW097	2	3	22	42		-16560	-68670	17	3	0	0
-Bolivia_Akapana_900BP_Tiwanaku_TW061	2	3	22	15		-16560	-68670	17	3	0	
-Bolivia_Lukurmata_1700BP_Tiwanaku_TW013	2	4	22	41		-16440	-68710	17	2	0	
-Bolivia_Lukurmata_500BP_Tiwanaku_TW028	2	3	22	26		-16440	-68710	17	3	0	0
-106~TW020	2	3	22	38		-16440	-68710	17	3	0	
-106~TW027	2	3	22	16		-16440	-68710	17	3	0	1
-107~I0976	2	3	22	15		-16550	-68670	8	3	0	1
-107~I0978	2	3	22	38		-16550	-68670	8	3	0	0
-76~MIS3	2	4	22	53		-16490	-68120	8	2	0	
-76~MIS5	2	3	22	53		-16490	-68120	8	3	0	
-76~MIS7	2	3	22	53		-16490	-68120	8	3	0	
-Bolivia_MonolitoDescabezado_1000BP_Tiwanaku_TW056	2	3	22	42		-16550	-68670	17	3	0	
-Bolivia_Pumapunku_1200BP_Tiwanaku_TW059	2	4	22	18		-16560	-68680	17	2	0	0
-Bolivia_Putuni_1200BP_Tiwanaku_TW063	2	4	22	54		-16550	-68670	17	2	0	
-Bolivia_Totocachi_500BP_Tiwanaku_TW033	2	3	22	14		-16560	-68670	17	3	0	
-108~EPS003	0	5	5	28		-20320	-40330	18	1	0	
-108~EPS004	0	5	5	27		-20320	-40330	18	1	0	1
-Brazil_EastEspiritoSanto_LateHolocene_1900BP_HG_EPS005	0	5	5	55		-20320	-40330	18	1	0	
-Brazil_EastEspiritoSanto_LateHolocene_2700BP_HG_EPS002	0	5	5	12		-20320	-40330	18	1	0	1
-Brazil_EastEspiritoSanto_LateHolocene_500BP_TupiguaraniPottery_EPS001	0	5	5	26		-20320	-40330	18	3	0	
-Brazil_EastEspiritoSanto_LateHolocene_HG_EPS011	0	5	5	56		-20320	-40330	18	2	0	
-Brazil_NorthSantaCatarina_LateHolocene_2500BP_HG_CUB002	0	5	5	57		-26200	-48770	18	1	0	
-Brazil_Para_LateHolocene_500BP_TupiguaraniPottery_Koriabo_PLM001	0	5	5	4		-7790	-58990	18	3	0	1
-Brazil_RioGrandeNorte_MiddleLateHolocene_HG_TDA002	0	5	5	58		-6550	-36520	18	0	0	0
-Brazil_SoutheastBahia_Vau_600BP_UnaPottery_VSM001	0	5	5	35		-13250	-45290	18	3	0	0
-Brazil_SouthSantaCatarina_LateHolocene_1200BP_GA4002	0	5	5	18		-27120	-48510	18	2	0	
-Brazil_SouthSantaCatarina_LateHolocene_2100BP_HG_I9054	0	5	5	23		-28590	-48960	7	1	0	
-109~JBT021	0	5	5	7		-28590	-48960	18	1	0	1
-109~JBT026	0	5	5	7		-28590	-48960	18	1	0	0
-Brazil_SouthSantaCatarina_LateHolocene_2300BP_HG_JBT009	0	5	5	7		-28590	-48960	18	1	0	0
-78~JBT010	0	5	5	59		-28590	-48960	18	1	0	
-78~JBT013	0	5	5	8		-28590	-48960	18	1	0	0
-78~JBT025	0	5	5	8		-28590	-48960	18	1	0	0
-Brazil_SouthSantaCatarina_LateHolocene_2500BP_HG_I9058	0	5	5	6		-28590	-48960	7	1	0	
-110~CBE003	0	5	5	60		-26920	-48640	18	0	0	0
-110~CBE004	0	5	5	61		-26920	-48640	18	0	0	0
-111~JBT022	0	5	5	8		-28590	-48960	18	1	0	
-111~JBT023	0	5	5	59		-28590	-48960	18	1	0	
-Canada_ASO_4800BP_CK-13	3	7	0	62		42220	-83070	19	0	0	
-Chile_CaletaHuelen_1100BP_I2540	2	3	6	42		-21440	-70030	8	3	0	0
-Chile_CerroJohnny_400BP_Aonikenk_I8575	2	3	6	37		-52040	-70030	10	3	0	1
-79~I1752	2	3	6	35		-33370	-70670	7	3	0	0
-79~I1754	2	3	6	13		-33370	-70670	7	3	0	1
-Chile_HosteIsland_800BP_IPY08	2	3	6	42		-55250	-69020	20	3	0	0
-Chile_LosRieles_5100BP_I1753	2	4	6	63		-31920	-71500	7	0	0	0
-Chile_Patagonia_1200BP_IPK13	2	4	6	54		-50100	-75240	20	2	0	1
-Chile_Patagonia_5100BP_A460	2	4	6	64		-50100	-75240	9	0	0	0
-Chile_PicaOchoPica8_700BP_I2537	2	3	6	36		-20510	-69330	7	3	0	0
-Chile_Precordillera_LIP_600BP_Pukara_I17497	2	3	6	35		-17800	-69310	8	3	0	0
-Chile_Precordillera_LIP_700BP_Pukara_I14009	2	3	6	40		-17800	-69310	8	3	0	2
-Chile_PuertoWilliams_800BP_IPY10	2	3	6	40		-54930	-67620	20	3	0	0
-Chile_PuntaSantaMaria_800BP_IPK12	2	3	6	38		-53350	-70970	20	3	0	
-42~PP027	2	3	6	4		-38740	-72600	10	3	0	
-42~PP028	2	3	6	4		-38740	-72600	10	3	0	
-42~PP029	2	3	6	4		-38740	-72600	10	3	0	
-42~PP034	2	3	6	4		-38740	-72600	10	3	0	
-42~PP035	2	3	6	4		-38740	-72600	10	3	0	
-42~PP036	2	3	6	4		-38740	-72600	10	3	0	
-34~I13218	0	5	8	65		4610	-74240	21	0	0	
-34~I23672	0	5	8	58		4610	-74240	21	0	0	
-34~I23673	0	5	8	58		4610	-74240	21	0	0	
-34~I23783	0	5	8	66		4610	-74240	21	0	0	
-34~I23786	0	5	8	30		4610	-74240	21	0	0	
-34~I23787	0	5	8	58		4610	-74240	21	0	0	
-34~I23789	0	5	8	58		4610	-74240	21	0	0	
-7~I22698	0	5	8	4		4590	-74200	21	3	0	
-7~I22699	0	5	8	4		4590	-74200	21	3	0	
-7~I22701	0	5	8	36		4590	-74200	21	3	0	
-7~I23738	0	5	8	4		4590	-74200	21	3	0	
-7~I23739	0	5	8	35		4590	-74200	21	3	0	
-7~I23740	0	5	8	36		4590	-74200	21	3	0	
-7~I23743	0	5	8	36		4590	-74200	21	3	0	
-7~I23745	0	5	8	36		4590	-74200	21	3	0	
-7~I23746	0	5	8	36		4590	-74200	21	3	0	
-7~I23747	0	5	8	36		4590	-74200	21	3	0	
-7~I23748	0	5	8	36		4590	-74200	21	3	0	
-7~I23749	0	5	8	36		4590	-74200	21	3	0	
-7~I24391	0	5	8	4		4590	-74200	21	3	0	
-7~I24393	0	5	8	4		4590	-74200	21	3	0	
-7~I24394	0	5	8	4		4590	-74200	21	3	0	
-7~I24395	0	5	8	4		4590	-74200	21	3	0	
-7~I24397	0	5	8	35		4590	-74200	21	3	0	
-7~I24398	0	5	8	4		4590	-74200	21	3	0	
-7~I24399	0	5	8	4		4590	-74200	21	3	0	
-7~I24400	0	5	8	35		4590	-74200	21	3	0	
-7~I24401	0	5	8	4		4590	-74200	21	3	0	
-22~I10928	0	5	8	43		4650	-74060	21	3	0	
-22~I10929	0	5	8	37		4650	-74060	21	3	0	
-22~I10930	0	5	8	4		4650	-74060	21	3	0	
-22~I11195	0	5	8	4		4650	-74060	21	3	0	
-22~I11196	0	5	8	4		4650	-74060	21	3	0	
-22~I11197	0	5	8	37		4650	-74060	21	3	0	
-22~I11198	0	5	8	37		4650	-74060	21	3	0	
-22~I11199	0	5	8	37		4650	-74060	21	3	0	
-22~I11215	0	5	8	35		4650	-74060	21	3	0	
-14~I22457	0	5	8	35		4570	-74160	21	3	0	
-14~I22458	0	5	8	35		4570	-74160	21	3	0	
-14~I22459	0	5	8	35		4570	-74160	21	3	0	
-14~I22460	0	5	8	35		4570	-74160	21	3	0	
-14~I22462	0	5	8	35		4570	-74160	21	3	0	
-14~I22463	0	5	8	35		4570	-74160	21	3	0	
-14~I22464	0	5	8	35		4570	-74160	21	3	0	
-14~I22465	0	5	8	35		4570	-74160	21	3	0	
-14~I22466	0	5	8	35		4570	-74160	21	3	0	
-14~I22467	0	5	8	35		4570	-74160	21	3	0	
-14~I22468	0	5	8	35		4570	-74160	21	3	0	
-80~I22481	0	5	8	36		5550	-73360	21	3	0	
-80~I22629	0	5	8	36		5550	-73360	21	3	0	
-80~I22630	0	5	8	36		5550	-73360	21	3	0	
-Colombia_Cercado_Grande_de_los_Santuarios_La_Muela_Herrera_I22633	0	5	8	21		5550	-73360	21	2	0	
-30~I22482	0	5	8	36		5550	-73360	21	3	0	
-30~I22483	0	5	8	36		5550	-73360	21	3	0	
-30~I22484	0	5	8	36		5550	-73360	21	3	0	
-30~I22485	0	5	8	36		5550	-73360	21	3	0	
-30~I22631	0	5	8	36		5550	-73360	21	3	0	
-30~I22632	0	5	8	36		5550	-73360	21	3	0	
-30~I22634	0	5	8	36		5550	-73360	21	3	0	
-30~I22635	0	5	8	36		5550	-73360	21	3	0	
-Colombia_Cercado_Grande_de_los_Santuarios_Lab_Ing_2_Muisca_I22636	0	5	8	36		5550	-73360	21	3	0	
-81~I22820	0	5	8	36		5550	-73360	21	3	0	
-81~I22821	0	5	8	36		5550	-73360	21	3	0	
-81~I24402	0	5	8	36		5550	-73360	21	3	0	
-Colombia_Checua_Pre_Herrera_I22621	0	5	8	45		5050	-73920	21	0	0	
-64~PREC001	0	5	8	45		5120	-73880	22	0	0	1
-64~PREC003	0	5	8	45		5120	-73880	22	0	0	0
-64~PREC005	0	5	8	45		5120	-73880	22	0	0	0
-64~PREC006	0	5	8	45		5120	-73880	22	0	0	1
-31~I22471	0	5	8	38		5530	-73360	21	3	0	
-31~I22472	0	5	8	35		5530	-73360	21	3	0	
-31~I22473	0	5	8	40		5530	-73360	21	3	0	
-31~I22474	0	5	8	40		5530	-73360	21	3	0	
-31~I22475	0	5	8	40		5530	-73360	21	3	0	
-31~I22476	0	5	8	40		5530	-73360	21	3	0	
-31~I22478	0	5	8	26		5530	-73360	21	3	0	
-31~I22480	0	5	8	26		5530	-73360	21	3	0	
-32~FORM001	0	5	8	67		4730	-74280	22	1	0	1
-32~FORM002	0	5	8	28		4730	-74280	22	1	0	0
-32~FORM003	0	5	8	67		4730	-74280	22	1	0	
-32~FORM005	0	5	8	67		4730	-74280	22	1	0	
-32~FORM006	0	5	8	67		4730	-74280	22	1	0	
-32~FORM007	0	5	8	67		4730	-74280	22	1	0	0
-32~FORM008	0	5	8	67		4730	-74280	22	1	0	
-32~FORM009	0	5	8	67		4730	-74280	22	1	0	
-49~I22486	0	5	8	16		4600	-74150	21	3	0	
-49~I22487	0	5	8	16		4600	-74150	21	3	0	
-49~I22488	0	5	8	16		4600	-74150	21	3	0	
-49~I22489	0	5	8	16		4600	-74150	21	3	0	
-49~I22490	0	5	8	16		4600	-74150	21	3	0	
-112~EMUI001	0	5	8	54		4600	-74150	22	2	0	
-112~EMUI002	0	5	8	42		4600	-74150	22	3	0	0
-15~I22491	0	5	8	36		4650	-74100	21	3	0	
-15~I22492	0	5	8	36		4650	-74100	21	3	0	
-15~I22493	0	5	8	36		4650	-74100	21	3	0	
-15~I22494	0	5	8	36		4650	-74100	21	3	0	
-15~I22495	0	5	8	36		4650	-74100	21	3	0	
-15~I22496	0	5	8	40		4650	-74100	21	3	0	
-15~I22801	0	5	8	36		4650	-74100	21	3	0	
-15~I22802	0	5	8	36		4650	-74100	21	3	0	
-15~I22803	0	5	8	35		4650	-74100	21	3	0	
-15~I22804	0	5	8	36		4650	-74100	21	3	0	
-15~I22805	0	5	8	36		4650	-74100	21	3	0	
-35~I23721	0	5	8	28		4580	-74220	21	1	0	
-35~I23722	0	5	8	55		4580	-74220	21	1	0	
-35~I23723	0	5	8	28		4580	-74220	21	1	0	
-35~I23724	0	5	8	68		4580	-74220	21	1	0	
-35~I23725	0	5	8	55		4580	-74220	21	1	0	
-35~I23726	0	5	8	55		4580	-74220	21	1	0	
-35~I24389	0	5	8	28		4580	-74220	21	1	0	
-1~I22637	0	5	8	36		4580	-74220	21	3	0	
-1~I22638	0	5	8	36		4580	-74220	21	3	0	
-1~I22696	0	5	8	39		4580	-74220	21	3	0	
-1~I22702	0	5	8	53		4580	-74220	21	3	0	
-1~I22703	0	5	8	53		4580	-74220	21	3	0	
-1~I22705	0	5	8	53		4580	-74220	21	3	0	
-1~I22706	0	5	8	36		4580	-74220	21	3	0	
-1~I22707	0	5	8	38		4580	-74220	21	3	0	
-1~I22708	0	5	8	36		4580	-74220	21	3	0	
-1~I22709	0	5	8	36		4580	-74220	21	3	0	
-1~I22710	0	5	8	36		4580	-74220	21	3	0	
-1~I22711	0	5	8	42		4580	-74220	21	3	0	
-1~I22712	0	5	8	53		4580	-74220	21	3	0	
-1~I22713	0	5	8	53		4580	-74220	21	3	0	
-1~I22714	0	5	8	53		4580	-74220	21	3	0	
-1~I22715	0	5	8	53		4580	-74220	21	3	0	
-1~I22806	0	5	8	53		4580	-74220	21	3	0	
-1~I23728	0	5	8	69		4580	-74220	21	2	0	
-1~I23730	0	5	8	53		4580	-74220	21	3	0	
-1~I23731	0	5	8	53		4580	-74220	21	3	0	
-1~I23733	0	5	8	36		4580	-74220	21	3	0	
-1~I23734	0	5	8	53		4580	-74220	21	3	0	
-1~I23735	0	5	8	36		4580	-74220	21	3	0	
-1~I23736	0	5	8	42		4580	-74220	21	3	0	
-1~I23737	0	5	8	15		4580	-74220	21	3	0	
-1~I24390	0	5	8	40		4580	-74220	21	3	0	
-1~I25418	0	5	8	53		4580	-74220	21	3	0	
-1~I25419	0	5	8	54		4580	-74220	21	2	0	
-1~I25420	0	5	8	36		4580	-74220	21	3	0	
-1~I25421	0	5	8	36		4580	-74220	21	3	0	
-1~I25422	0	5	8	36		4580	-74220	21	3	0	
-1~I25423	0	5	8	40		4580	-74220	21	3	0	
-10~I22807	0	5	8	13		4620	-74160	21	3	0	
-10~I22808	0	5	8	13		4620	-74160	21	3	0	
-10~I22809	0	5	8	13		4620	-74160	21	3	0	
-10~I22810	0	5	8	35		4620	-74160	21	3	0	
-10~I22811	0	5	8	13		4620	-74160	21	3	0	
-10~I22812	0	5	8	35		4620	-74160	21	3	0	
-10~I22813	0	5	8	37		4620	-74160	21	3	0	
-10~I22814	0	5	8	13		4620	-74160	21	3	0	
-10~I22815	0	5	8	13		4620	-74160	21	3	0	
-10~I22816	0	5	8	37		4620	-74160	21	3	0	
-10~I22817	0	5	8	13		4620	-74160	21	3	0	
-10~I22818	0	5	8	37		4620	-74160	21	3	0	
-10~MUIS001	0	5	8	4		4590	-74210	22	3	0	0
-113~GUAN001	0	5	8	14		6940	-73040	22	3	0	
-113~GUAN002	0	5	8	38		6940	-73040	22	3	0	1
-82~I10931	0	5	8	37		4980	-74290	21	3	0	
-82~I10932	0	5	8	4		4980	-74290	21	3	0	
-82~I11773	0	5	8	4		4980	-74290	21	3	0	
-65~I10934	0	5	8	42		4600	-74200	21	3	0	
-65~I10935	0	5	8	38		4600	-74200	21	3	0	
-65~I10936	0	5	8	36		4600	-74200	21	3	0	
-65~I11777	0	5	8	35		4600	-74200	21	3	0	
-3~CAO001	1	1	9	38		23040	-81500	15	3	0	0
-3~CAO002008	1	1	9	19		23040	-81500	15	2	0	
-3~CAO006	1	1	9	67		23040	-81500	15	1	0	1
-3~CAO010	1	1	9	67		23040	-81500	15	1	0	0
-3~CAO011	1	1	9	15		23040	-81500	15	3	0	0
-3~CAO014	1	1	9	56		23040	-81500	15	2	0	0
-3~CAO017	1	1	9	67		23040	-81500	15	1	0	1
-3~CAO019	1	1	9	70		23040	-81500	15	0	0	
-3~CAO020	1	1	9	71		23040	-81500	15	0	0	
-3~CAO021	1	1	9	40		23040	-81500	15	3	0	
-3~CAO022026	1	1	9	69		23040	-81500	15	2	0	0
-3~CAO023025	1	1	9	16		23040	-81500	15	3	0	0
-3~CAO024	1	1	9	69		23040	-81500	15	2	0	0
-3~CAO027	1	1	9	69		23040	-81500	15	2	0	0
-3~CAO028	1	1	9	34		23040	-81500	15	3	0	1
-3~CAO029	1	1	9	69		23040	-81500	15	2	0	0
-3~CAO030	1	1	9	69		23040	-81500	15	2	0	
-3~CAO031	1	1	9	69		23040	-81500	15	2	0	
-3~CIP007012	1	1	9	19		22960	-83270	15	2	0	1
-3~CIP009	1	1	9	10		22960	-83270	15	1	0	0
-3~CIP010	1	1	9	22		22960	-83270	15	2	0	
-3~CUC002	1	1	9	67		23050	-81320	15	1	0	0
-3~CUC004	1	1	9	67		23050	-81320	15	1	0	1
-3~GUY001	1	1	9	72		22300	-80920	15	1	0	1
-3~GUY002	1	1	9	6		22300	-80920	15	1	0	1
-3~GUY003	1	1	9	41		22300	-80920	15	2	0	1
-3~PDM003	1	1	9	55		20550	-76990	15	1	0	0
-3~PDM004	1	1	9	27		20550	-76990	15	1	0	0
-3~PDM008	1	1	9	27		20550	-76990	15	1	0	1
-3~PDM009	1	1	9	28		20550	-76990	15	1	0	0
-50~I10758	1	1	25	36		12300	-69150	13	3	0	
-50~I11892	1	1	25	35		12150	-68960	13	3	0	
-50~I12967	1	1	25	36		12150	-68960	13	3	0	0
-50~I13472	1	1	25	35		12150	-68960	13	3	0	
-0~I12341	1	1	29	13		18450	-69190	13	3	0	0
-0~I12344	1	1	29	13		18450	-69190	13	3	0	0
-0~I12347	1	1	29	13		18450	-69190	13	3	0	1
-0~I12350	1	1	29	13		18450	-69190	13	3	0	
-0~I13189	1	1	29	40		18450	-69190	13	3	0	1
-0~I13190	1	1	29	34		18450	-69190	13	3	0	0
-0~I13192	1	1	29	34		18450	-69190	13	3	0	1
-0~I13195	1	1	29	35		18450	-69190	13	3	0	0
-0~I13201	1	1	29	35		18430	-69410	13	3	0	
-0~I13208	1	1	29	36		18430	-69410	13	3	0	0
-0~I14990	1	1	29	34		19800	-71200	13	3	0	0
-0~I15050	1	1	29	38		18450	-69690	13	3	0	
-0~I15051	1	1	29	38		18450	-69690	13	3	0	0
-0~I15081	1	1	29	38		18450	-69690	13	3	0	1
-0~I15105	1	1	29	34		18390	-68610	13	3	0	0
-0~I15106	1	1	29	34		18390	-68610	13	3	0	
-0~I15107	1	1	29	35		18390	-68610	13	3	0	
-0~I15108	1	1	29	4		18390	-68610	13	3	0	
-0~I15109	1	1	29	4		18390	-68610	13	3	0	
-0~I15111	1	1	29	35		18390	-68610	13	3	0	0
-0~I15112	1	1	29	34		18390	-68610	13	3	0	
-0~I15587	1	1	29	38		18450	-69690	13	3	0	0
-0~I15592	1	1	29	38		18450	-69690	13	3	0	1
-0~I15593	1	1	29	16		18450	-69690	13	3	0	
-0~I15594	1	1	29	38		18450	-69690	13	3	0	
-0~I15595	1	1	29	69		18450	-69690	13	2	0	1
+const ANC_TSV = `Argentina_Aconquija_1600BP_(n=3)	0	0	6	0	3	-33500	-65500	7	2	0		x
+Argentina_Antofagasta_1200BP_(n=7)	0	0	6	0	7	-33473	-65425	7	2	0		x
+Argentina_Antofagasta_2100BP_(n=2)	0	0	6	1	2	-33427	-65466	7	1	1		x
+Argentina_Antofagasta_4600BP_(n=1)	0	0	6	2		-33425	-65527	7	0	2		x
+Argentina_Antofagasta_500BP_(n=1)	0	0	6	3		-33466	-65573	7	3	3		x
+Argentina_Belen_700BP_(n=4)	0	0	6	3	4	-33527	-65575	7	3	3		x
+Argentina_Comechingones_1200BP_(n=1)	0	0	6	0		-33573	-65534	7	2	0		x
+Argentina_Comechingones_4100BP_(n=1)	0	0	6	2		-33575	-65473	7	0	2		x
+Argentina_Comechingones_500BP_(n=1)	0	0	6	3		-33534	-65427	7	3	3		x
+Argentina_Hualfin_2400BP_(n=3)	0	0	6	1	3	-33419	-65404	7	1	1		x
+Argentina_Humid_Chaco_1400BP_(n=1)	0	0	6	0		-33375	-65489	7	2	0		x
+Argentina_Laguna_Toro_2400BP_(n=1)	0	0	6	1		-33404	-65581	7	1	1		x
+Argentina_Mar_Chiquita_1800BP_(n=6)	0	0	6	1	6	-33489	-65625	7	1	1		x
+Argentina_Mar_Chiquita_2500BP_(n=4)	0	0	6	1	4	-33581	-65596	7	1	1		x
+Argentina_Mar_Chiquita_3900BP_(n=2)	0	0	6	2	2	-33625	-65511	7	0	2		x
+Argentina_Mar_Chiquita_700BP_(n=11)	0	0	6	3	11	-33596	-65419	7	3	3		x
+Argentina_North_Dulce_River_500BP_(n=10)	0	0	6	3	10	-33511	-65375	7	3	3		x
+Argentina_North_Punilla_700BP_(n=2)	0	0	6	3	2	-33353	-65415	7	3	3		x
+Argentina_Occientales_1900BP_(n=1)	0	0	6	1		-33336	-65544	7	1	1		x
+Argentina_Parana_River_Lower_Delta_1600BP_(n=1)	0	0	6	0		-33415	-65647	7	2	0		x
+Argentina_Parana_River_Lower_Delta_900BP_(n=4)	0	0	6	3	4	-33544	-65664	7	3	3		x
+Argentina_Parana_River_Salado_Rivers_800BP_(n=3)	0	0	6	3	3	-33647	-65585	7	3	3		x
+Argentina_Parana_River_Upper_Delta_700BP_(n=2)	0	0	6	3	2	-33664	-65456	7	3	3		x
+Argentina_Prepuna_600BP_(n=1)	0	0	6	3		-33585	-65353	7	3	3		x
+Argentina_Santa_Rosa_de_Tastil_600BP_(n=1)	0	0	6	3		-33456	-65336	7	3	3		x
+Argentina_Selknam_500BP_(n=6)	0	0	6	3	6	-33288	-65463	7	3	3		x
+Argentina_South_Punilla_2800BP_(n=1)	0	0	6	2		-33324	-65624	7	0	2		x
+Argentina_South_Punilla_600BP_(n=5)	0	0	6	3	5	-33463	-65712	7	3	3		x
+Argentina_South_Salado_River_3300BP_(n=1)	0	0	6	2		-33624	-65676	7	0	2		x
+Argentina_South_Salado_River_800BP_(n=2)	0	0	6	3	2	-33712	-65537	7	3	3		x
+Argentina_Traslasierra_2500BP_(n=3)	0	0	6	1	3	-33676	-65376	7	1	1		x
+Argentina_Traslasierra_800BP_(n=7)	0	0	6	3	7	-33537	-65288	7	3	3		x
+Argentina_Yamana_1500BP_(n=1)	0	0	6	0		-33376	-65324	7	2	0		x
+Bahamas_Ceramic_(n=28)	1	1	23	3	28	24200	-76000	7	3	3		x
+Belize_Saki_Tzul_4600BP_(n=2)	1	2	24	2	2	17200	-88700	7	0	2		x
+Belize_Saki_Tzul_4900BP_(n=1)	1	2	24	2		17227	-88625	7	0	2		x
+Bolivia_Carangas_1000-1470_CE_(n=1)	2	3	4	3		-16500	-65500	8	3	3		x
+Bolivia_La_Paz_Tiwanaku_1100BP_(n=1)	2	4	4	0		-16473	-65425	8	2	0		x
+Bolivia_La_Paz_Tiwanaku_900BP_(n=1)	2	4	4	0		-16427	-65466	8	2	0		x
+Bolivia_Lukurmata_Tiwanaku_1000BP_(n=2)	2	4	4	0	2	-16425	-65527	8	2	0		x
+Bolivia_Lukurmata_Tiwanaku_1700BP_(n=1)	2	4	4	0		-16466	-65573	8	2	0		x
+Bolivia_Lukurmata_Tiwanaku_400BP_(n=1)	2	4	4	0		-16527	-65575	8	2	0		x
+Bolivia_Monolito_Descabezado_Tiwanaku_1000BP_(n=1)	2	4	4	0		-16573	-65534	8	2	0		x
+Bolivia_Pumapunku_Tiwanaku_1200BP_(n=1)	2	4	4	0		-16575	-65473	8	2	0		x
+Bolivia_Putuni_Tiwanaku_1200BP_(n=1)	2	4	4	0		-16534	-65427	8	2	0		x
+Bolivia_Totocachi_Tiwanaku_500BP_(n=1)	2	4	4	0		-16419	-65404	8	2	0		x
+Brazil_Laranjeiras_I_4300BP_(n=3)	0	5	1	2	3	-14200	-51900	7	0	2		x
+Brazil_Pedra_do_Alexandre_4150BP_(n=1)	0	5	1	2		-14173	-51825	7	0	2		x
+Brazil_Taquara-Itarare_Galheta_1250BP_(n=1)	0	5	1	0		-14127	-51866	7	2	0		x
+Brazil_Una_Vau_1_600BP_(n=1)	0	5	1	3		-14125	-51927	7	3	3		x
+Chile_Ayayema_5100BP_(n=1)	2	4	9	2		-31000	-70800	8	0	2		x
+Chile_Caleta_Huelen_MH_1100BP_(n=2)	2	4	9	0	2	-30973	-70725	8	2	0		x
+79~(n=2)	2	3	9	3	2	-30927	-70766	8	3	3		x
+Chile_Kaweskar_1000BP_(n=2)	2	3	9	3	2	-30925	-70827	8	3	3		x
+Chile_Los_Rieles_5100BP_(n=1)	2	4	9	2		-30966	-70873	8	0	2		x
+Chile_Pukara_600BP_(n=1)	2	3	9	3		-31027	-70875	8	3	3		x
+Chile_Pukara_700BP_(n=1)	2	3	9	3		-31073	-70834	8	3	3		x
+Chile_Yamana_1000BP_(n=2)	2	3	9	3	2	-31075	-70773	8	3	3		x
+Cuba_Ceramic_(n=32)	1	1	11	3	32	21500	-79500	7	3	3		x
+49~(n=4)	1	1	25	3	4	12170	-68990	7	3	3		x
+63~(n=4)	1	1	26	3	4	16260	-61550	7	3	3		x
+84~(n=2)	1	1	27	3	2	19000	-72400	7	3	3		x
+Mexico_Classic-Postclassic_Tayopa_(n=9)	1	2	13	3	9	20500	-101000	7	3	3		x
+Mexico_Postclassic_Sierra_Tarahumara_(n=1)	1	2	13	3		20527	-100925	7	3	3		x
+Mexico_Postclassic_Toluquilla_(n=2)	1	2	13	3	2	20573	-100966	7	3	3		x
+Mexico_Postclassic-Postconquest_Las_Palmas_Culture_Pericues_(n=3)	1	2	13	3	3	20575	-101027	7	3	3		x
+Paraguay_Pantanal_1600BP_(n=1)	0	0	17	0		-23400	-58400	7	2	0		x
+Peru_Antaura_Tiwanaku_(n=1)	2	4	7	0		-12000	-75200	8	2	0		x
+Peru_Campanayuq_LIP_Chanka_(n=1)	2	3	7	3		-11973	-75125	8	3	3		x
+Peru_Charrangochayoc_LIP_Chanka_(n=1)	2	3	7	3		-11927	-75166	8	3	3		x
+Peru_Chincha_LH_(n=6)	2	3	7	3	6	-11925	-75227	8	3	3		x
+Peru_Chinchawas_LIP_Chimu_(n=3)	2	3	7	3	3	-11966	-75273	8	3	3		x
+Peru_Chinchawas_MH_(n=1)	2	4	7	0		-12027	-75275	8	2	0		x
+118~(n=1)	2	4	7	0		-12073	-75234	8	2	0		x
+119~(n=1)	2	4	7	0		-12075	-75173	8	2	0		x
+Peru_Cuzco_Casa_Concha_LH_(n=1)	2	3	7	3		-13500	-72000	8	3	3		x
+Peru_Cuzco_Kusicancha_LH_(n=4)	2	3	7	3	4	-13473	-71925	8	3	3		x
+Peru_Cuzco_Qotakalli_LH_(n=4)	2	3	7	3	4	-13427	-71966	8	3	3		x
+Peru_Cuzco_Sacsahuaman_LH_(n=5)	2	3	7	3	5	-13425	-72027	8	3	3		x
+Peru_El_Brujo_EIP_1300BP_(n=2)	2	4	7	0	2	-12034	-75127	8	2	0		x
+Peru_El_Brujo_MH-LIP_850BP_(n=1)	2	3	7	3		-11919	-75104	8	3	3		x
+Peru_Kanamarka_LH_(n=4)	2	3	7	3	4	-11875	-75189	8	3	3		x
+Peru_La_Galgada_4100BP_(n=1)	2	4	7	2		-11904	-75281	8	0	2		x
+Peru_Laguna_de_los_Condores_LIP_Chachapoyas_(n=1)	2	3	7	3		-11989	-75325	8	3	3		x
+Peru_Laramate_900BP_(n=6)	2	3	7	3	6	-12081	-75296	8	3	3		x
+Peru_Laramate_LIP_600BP_(n=3)	2	3	7	3	3	-12125	-75211	8	3	3		x
+Peru_Las_Huacas_LIP_(n=8)	2	3	7	3	8	-12096	-75119	8	3	3		x
+Peru_Lauricocha_3500BP_(n=1)	2	4	7	2		-12011	-75075	8	0	2		x
+Peru_Lima_EIP_1450BP_(n=1)	2	4	7	0		-11853	-75115	8	2	0		x
+Peru_Lima_LIP_650BP_(n=3)	2	3	7	3	3	-11836	-75244	8	3	3		x
+Peru_Lima_LIP_800BP_(n=2)	2	3	7	3	2	-11915	-75347	8	3	3		x
+125~(n=1)	2	4	7	0		-12044	-75364	8	2	0		x
+Peru_Mesayocpata_LH_Inca_(n=1)	2	3	7	3		-12147	-75285	8	3	3		x
+Peru_Middle_Chincha_Valley_LIP_(n=13)	2	3	7	3	13	-12164	-75156	8	3	3		x
+46~(n=5)	2	3	7	3	5	-12085	-75053	8	3	3		x
+Peru_Palpa_LIP_550BP_(n=2)	2	3	7	3	2	-11956	-75036	8	3	3		x
+Peru_San_Sebastian_LH_Inca_500BP_(n=1)	2	3	7	3		-11788	-75163	8	3	3		x
+Peru_San_Sebastian_LIP_Inca_600BP_(n=1)	2	3	7	3		-11824	-75324	8	3	3		x
+Peru_Titicaca_1310-1424_CE_(n=1)	2	3	7	3		-11963	-75412	8	3	3		x
+Peru_Ullujaya_EIP_1350BP_(n=2)	2	4	7	0	2	-12124	-75376	8	2	0		x
+Peru_Ullujaya_MH_950BP_(n=1)	2	3	7	3		-12212	-75237	8	3	3		x
+Puerto_Rico_Ceramic_(n=18)	1	1	2	3	18	18220	-66450	7	3	3		x
+Saint_Lucia_Ceramic_(n=10)	1	1	28	3	10	13900	-60980	7	3	3		x
+Uruguay_Rocha_600BP_(n=1)	0	0	19	3		-32500	-55800	7	3	3		x
+USA_Santa_Rosa_Island_3000BP_(n=3)	3	6	0	2	3	39500	-105000	9	0	2		x
+USA_Santa_Rosa_Island_3200BP_(n=2)	3	6	0	2	2	39527	-104925	9	0	2		x
+USA_Santa_Rosa_Island_4900BP_(n=1)	3	6	0	2		39573	-104966	9	0	2		x
+25~(n=8)	0	5	20	3	8	7500	-66000	7	3	3		x
+Argentina_500BP_Inca_Aconcagua_Aconcagua	0	0	6	4		-32650	-70010	9	3	3	0
+Argentina_BeagleChannel_1500BP_LateHorizon_Yamana_I12355	0	0	6	5		-54850	-68520	10	2	0	0
+16~I12370	0	0	6	6		-38680	-59650	11	1	1	0
+16~I12371	0	0	6	7		-38680	-59650	11	1	1	1
+16~I12372	0	0	6	6		-38680	-59650	11	1	1	0
+16~I12373	0	0	6	8		-38680	-59650	11	1	1	1
+16~I12374	0	0	6	8		-38680	-59650	11	1	1	1
+16~I12376	0	0	6	9		-38840	-61420	10	1	1	
+16~I34661	0	0	6	10		-38450	-58250	11	0	2	1
+16~I34667	0	0	6	11		-38450	-58250	11	1	1	0
+16~I42078	0	0	6	12		-38450	-58250	11	1	1	1
+16~I42079	0	0	6	12		-38450	-58250	11	1	1	0
+97~I12368	0	0	6	13		-37700	-57380	11	3	3	0
+97~I12369	0	0	6	13		-37700	-57380	11	3	3	
+57~I34940	0	0	6	14		-34020	-58680	11	3	3	0
+57~I34943	0	0	6	15		-34380	-58650	11	3	3	
+57~I34946	0	0	6	16		-34380	-58650	11	3	3	0
+57~I34947	0	0	6	17		-34380	-58650	11	2	0	1
+Argentina_Catamarca_1000BP_ARG_22647	0	0	6	16		-26030	-67340	11	3	3	
+Argentina_Catamarca_1200BP_Agropastoral_I12758	0	0	6	18		-26030	-67340	11	2	0	0
+Argentina_Catamarca_1200BP_I34833	0	0	6	17		-27950	-65860	11	2	0	
+Argentina_Catamarca_1400BP_ARG_22645	0	0	6	19		-26030	-67340	11	2	0	
+Argentina_Catamarca_1500BP_ARG_22664_66	0	0	6	20		-26030	-67340	11	2	0	0
+98~I19245	0	0	6	21		-27490	-66020	11	2	0	1
+98~I19246	0	0	6	22		-27440	-66020	11	2	0	0
+Argentina_Catamarca_2100BP_Agropastoral_I12757	0	0	6	23		-26030	-67340	11	1	1	
+69~I12944	0	0	6	9		-27330	-67050	11	1	1	
+69~I12945	0	0	6	24		-27330	-67050	11	1	1	1
+69~I19226	0	0	6	25		-27330	-67050	11	1	1	0
+70~I39328	0	0	6	13		-27710	-67150	11	3	3	0
+70~I40458	0	0	6	4		-27720	-67250	11	3	3	
+70~I40461	0	0	6	13		-27690	-67190	11	3	3	
+Argentina_Catamarca_700BP_Inca_I12744	0	0	6	26		-27690	-67190	11	3	3	0
+Argentina_Cordoba_1600BP_I35514	0	0	6	19		-31480	-64570	11	2	0	
+99~I12604	0	0	6	23		-30850	-64290	11	1	1	
+99~I12720	0	0	6	5		-30540	-64570	11	2	0	0
+39~I12606	0	0	6	27		-30740	-62940	11	1	1	0
+39~I12754	0	0	6	20		-30890	-62650	11	2	0	
+39~I17027	0	0	6	27		-30890	-62840	11	1	1	
+39~I34464	0	0	6	28		-30710	-63030	11	1	1	0
+39~I34471	0	0	6	28		-30900	-62780	11	1	1	
+39~I34689	0	0	6	28		-30900	-62780	11	1	1	
+40~I12717	0	0	6	8		-30890	-62840	11	1	1	
+40~I13562	0	0	6	7		-30890	-62840	11	1	1	0
+40~I17038	0	0	6	6		-31750	-65010	11	1	1	0
+40~I34468	0	0	6	24		-30930	-62890	11	1	1	1
+40~I34686	0	0	6	6		-32260	-65070	11	1	1	1
+40~I40452	0	0	6	6		-30850	-65000	11	1	1	
+Argentina_Cordoba_2600BP_I17031	0	0	6	24		-32160	-64510	11	1	1	1
+Argentina_Cordoba_3700BP_I17030	0	0	6	29		-32280	-63490	11	0	2	
+100~I13563	0	0	6	30		-30740	-62940	11	0	2	1
+100~I17032	0	0	6	31		-30740	-62940	11	0	2	1
+Argentina_Cordoba_4100BP_I12726	0	0	6	32		-30770	-64410	11	0	2	0
+Argentina_Cordoba_4200BP_I12601	0	0	6	33		-32200	-64510	11	0	2	1
+13~I17034	0	0	6	34		-31450	-63080	11	3	3	1
+13~I17036	0	0	6	35		-32250	-63660	11	3	3	0
+13~I17041	0	0	6	35		-31550	-64630	11	3	3	1
+13~I19224	0	0	6	34		-31450	-63080	11	3	3	0
+13~I19234	0	0	6	34		-31580	-64570	11	3	3	
+13~I34463	0	0	6	35		-31420	-63050	11	3	3	0
+13~I34675	0	0	6	26		-31340	-63610	11	3	3	
+13~I34678	0	0	6	36		-31500	-63370	11	3	3	0
+13~I39333	0	0	6	37		-31450	-64430	11	3	3	0
+13~I40454	0	0	6	16		-31480	-64580	11	3	3	1
+13~I40463	0	0	6	37		-31450	-64430	11	3	3	1
+8~I12603	0	0	6	35		-30630	-62850	11	3	3	1
+8~I12713	0	0	6	37		-30650	-64520	11	3	3	0
+8~I12719	0	0	6	36		-30890	-62840	11	3	3	0
+8~I12724	0	0	6	4		-32100	-64540	11	3	3	
+8~I12731	0	0	6	14		-31120	-64480	11	3	3	0
+8~I12755	0	0	6	36		-30850	-62450	11	3	3	
+8~I12765	0	0	6	38		-30770	-64410	11	3	3	1
+8~I13564	0	0	6	15		-31650	-64490	11	3	3	0
+8~I17026	0	0	6	39		-30890	-62840	11	3	3	0
+8~I17028	0	0	6	40		-31790	-64540	11	3	3	
+8~I17029	0	0	6	35		-30890	-62840	11	3	3	
+8~I19223	0	0	6	15		-30910	-62670	11	3	3	
+8~I34465	0	0	6	35		-31670	-64430	11	3	3	0
+8~I34466	0	0	6	36		-31820	-64290	11	3	3	
+8~I34681	0	0	6	34		-30430	-64350	11	3	3	0
+8~I34691	0	0	6	36		-30890	-62830	11	3	3	
+8~I39331	0	0	6	38		-30910	-64540	11	3	3	
+8~I40453	0	0	6	35		-32230	-64510	11	3	3	
+8~I40457	0	0	6	14		-30890	-62840	11	3	3	
+8~I40460	0	0	6	13		-31770	-64530	11	3	3	1
+8~I42319	0	0	6	34		-30300	-63290	11	3	3	0
+41~I12718	0	0	6	38		-32220	-65030	11	3	3	1
+41~I12727	0	0	6	13		-31940	-65070	11	3	3	0
+41~I12751	0	0	6	13		-31940	-65070	11	3	3	0
+41~I17037	0	0	6	26		-31580	-65030	11	3	3	1
+41~I17043	0	0	6	36		-30980	-65410	11	3	3	0
+41~I34688	0	0	6	39		-31670	-65100	11	3	3	0
+101~I12602	0	0	6	13		-30090	-63930	11	3	3	1
+101~I42320	0	0	6	16		-30230	-63930	11	3	3	
+102~I12946	0	0	6	14		-32490	-60640	11	3	3	0
+102~I19249	0	0	6	35		-33240	-60200	11	3	3	
+47~I19253	0	0	6	40		-23020	-66050	11	3	3	1
+47~I34835	0	0	6	4		-22820	-66070	11	3	3	0
+47~I34837	0	0	6	34		-22820	-66070	11	3	3	
+47~I34839	0	0	6	34		-22820	-66070	11	3	3	
+47~I36288	0	0	6	40		-23020	-66050	11	3	3	
+Argentina_NorthTierradelFuego_500BP_LateHorizon_Selknam_I12354	0	0	6	26		-53780	-67700	10	3	3	0
+Argentina_NorthTierradelFuego_500BP_Selknam_I12364	0	0	6	40		-53820	-67650	10	3	3	
+Argentina_NorthTierradelFuego_Selknam_500BP_I12367	0	0	6	34		-53820	-67650	10	3	3	
+Argentina_Pampas_1600BP_I8351	0	0	6	41		-36080	-62350	8	2	0	
+Argentina_ParanaRiverLowerDelta_650BP_TBLG001	0	0	6	35		-34200	-58900	12	3	3	
+71~TPAG002	0	0	6	36		-34200	-58900	12	3	3	
+71~TPAG003	0	0	6	36		-34200	-58900	12	3	3	
+71~TPAG004	0	0	6	36		-34200	-58900	12	3	3	
+72~TPGU001	0	0	6	34		-34200	-58900	12	3	3	
+72~TPGU002	0	0	6	40		-34200	-58900	12	3	3	
+72~TPGU003	0	0	6	40		-34200	-58900	12	3	3	
+Argentina_SantaFe_LateHolocene_GoyaMalabrigo_I42407	0	0	6	16		-30220	-60600	11	3	3	0
+Argentina_SantiagodelEstero_1000BP_Sunchituyoj_I30889	0	0	6	42		-29080	-62650	11	3	3	0
+Argentina_SantiagodelEstero_1400BP_I35531	0	0	6	22		-28350	-64780	11	2	0	
+Argentina_SantiagodelEstero_1700BP_I14564	0	0	6	21		-27540	-63400	11	2	0	1
+9~I12732	0	0	6	37		-28600	-62890	11	3	3	0
+9~I12737	0	0	6	37		-28680	-62870	11	3	3	1
+9~I12740	0	0	6	37		-28650	-62870	11	3	3	1
+9~I12743	0	0	6	37		-28580	-62890	11	3	3	
+9~I12745	0	0	6	37		-27540	-63400	11	3	3	0
+9~I14554	0	0	6	37		-27540	-63400	11	3	3	0
+9~I14555	0	0	6	37		-27540	-63400	11	3	3	1
+9~I14556	0	0	6	37		-27540	-63400	11	3	3	1
+9~I14557	0	0	6	37		-28490	-62910	11	3	3	
+9~I14558	0	0	6	37		-27540	-63400	11	3	3	
+9~I14561	0	0	6	26		-27540	-63400	11	3	3	1
+9~I14562	0	0	6	37		-28490	-62910	11	3	3	0
+9~I14563	0	0	6	37		-28490	-62910	11	3	3	0
+9~I14565	0	0	6	37		-27540	-63400	11	3	3	0
+9~I14566	0	0	6	37		-28460	-62880	11	3	3	
+9~I14567	0	0	6	37		-28680	-62840	11	3	3	0
+9~I14568	0	0	6	37		-28460	-62880	11	3	3	0
+9~I14573	0	0	6	37		-27540	-63400	11	3	3	0
+9~I14574	0	0	6	37		-27540	-63400	11	3	3	
+20~I14576	0	0	6	26		-27740	-64280	11	3	3	
+20~I14577	0	0	6	26		-27740	-64280	11	3	3	
+20~I14578	0	0	6	26		-27740	-64280	11	3	3	1
+20~I14579	0	0	6	26		-27740	-64280	11	3	3	0
+20~I14583	0	0	6	35		-27740	-64280	11	3	3	
+20~I14584	0	0	6	26		-27740	-64280	11	3	3	0
+20~I30890	0	0	6	14		-26610	-62860	11	3	3	
+20~I35526	0	0	6	37		-27770	-64160	11	3	3	1
+20~I35528	0	0	6	15		-27770	-64160	11	3	3	0
+Argentina_SantiagodelEstero_700BP_I30888	0	0	6	38		-30370	-62120	11	3	3	0
+Argentina_SouthernPampas_2700BP_PRIM001	0	0	6	43		-38000	-60500	12	0	2	
+Argentina_SouthernPampas_300BP_LAPE001	0	0	6	37		-38000	-60500	12	3	3	
+Argentina_SouthernPampas_400BP_LAPE002	0	0	6	4		-38000	-60500	12	3	3	
+Argentina_SouthernPampas_4800BP_CANT001	0	0	6	44		-38000	-60500	12	0	2	
+35~ALSI001	0	0	6	4		-38000	-60500	12	3	3	
+35~ALSI004	0	0	6	4		-38000	-60500	12	3	3	
+35~ALSI006	0	0	6	4		-38000	-60500	12	3	3	
+35~ALSI007	0	0	6	4		-38000	-60500	12	3	3	
+35~ALSI008	0	0	6	4		-38000	-60500	12	3	3	
+35~ALSI009	0	0	6	4		-38000	-60500	12	3	3	
+35~ALSI010	0	0	6	4		-38000	-60500	12	3	3	
+58~I12358	0	0	6	26		-54700	-65350	10	3	3	0
+58~I12359	0	0	6	35		-54700	-65350	10	3	3	1
+58~I12360	0	0	6	37		-54700	-65350	10	3	3	1
+58~I12361	0	0	6	37		-54600	-65580	10	3	3	0
+Argentina_Tucuman_1600BP_I19263	0	0	6	41		-26940	-65710	11	2	0	1
+73~I13320	1	1	23	38		25870	-77190	13	3	3	0
+73~I14875	1	1	23	39		26500	-76990	13	3	3	1
+73~I14922	1	1	23	42		26530	-76960	13	3	3	
+26~I13558	1	1	23	35		24100	-77560	13	3	3	
+26~I13559	1	1	23	40		24100	-77560	13	3	3	1
+26~I13560	1	1	23	36		24120	-77560	13	3	3	0
+26~I14879	1	1	23	36		24100	-77560	13	3	3	1
+26~I14880	1	1	23	35		24100	-77560	13	3	3	1
+26~I14881	1	1	23	35		24100	-77560	13	3	3	
+26~I14882	1	1	23	36		24100	-77560	13	3	3	1
+26~I14883	1	1	23	35		24100	-77560	13	3	3	1
+103~I13318	1	1	23	40		22830	-74320	13	3	3	1
+103~I13319	1	1	23	40		22830	-74320	13	3	3	
+27~I13321	1	1	23	40		24910	-76180	13	3	3	0
+27~I13736	1	1	23	40		25370	-76520	13	3	3	
+27~I14876	1	1	23	35		25550	-76710	13	3	3	0
+27~I14920	1	1	23	16		25370	-76520	13	3	3	
+27~I14921	1	1	23	34		25370	-76520	13	3	3	
+27~PC537	1	1	23	42		25560	-76700	14	3	3	
+27~PCV003	1	1	23	15		25560	-76700	15	3	3	1
+27~PCV004	1	1	23	38		25560	-76700	15	3	3	
+59~I13322	1	1	23	42		23100	-74980	13	3	3	
+59~I13737	1	1	23	40		23100	-74980	13	3	3	1
+59~I13738	1	1	23	35		23100	-74980	13	3	3	
+59~I13739	1	1	23	35		23100	-74980	13	3	3	
+Bahamas_Moores_Ceramic_I14923	1	1	23	35		26310	-77550	13	3	3	
+Belize_5600BP_Archaic_Maya_I13267	1	2	24	44		16490	-88910	16	0	2	
+Belize_Archaic_4000BP_Maya_I7543	1	2	24	45		16490	-88910	16	0	2	0
+74~I13266	1	2	24	46		16490	-88910	16	0	2	
+74~I5455	1	2	24	47		16490	-88910	16	0	2	0
+74~I6236	1	2	24	30		16520	-88880	16	0	2	
+104~I19950	1	2	24	48		16520	-88880	16	0	2	0
+104~I6235	1	2	24	30		16490	-88910	16	0	2	0
+Belize_Archaic_5000BP_Maya_I24542	1	2	24	49		16490	-88910	16	0	2	
+75~I19942	1	2	24	50		16520	-88880	16	0	2	
+75~I5454	1	2	24	51		16490	-88910	16	0	2	0
+75~I7544	1	2	24	49		16490	-88910	16	0	2	
+Bolivia_1050BP_IO2	2	3	4	42		-17960	-67150	8	3	3	
+60~TW004	2	3	4	42		-16560	-68670	17	3	3	0
+60~TW008	2	3	4	42		-16560	-68670	17	3	3	0
+60~TW060	2	3	4	16		-16560	-68670	17	3	3	
+60~TW097	2	3	4	42		-16560	-68670	17	3	3	0
+Bolivia_Akapana_900BP_Tiwanaku_TW061	2	3	4	15		-16560	-68670	17	3	3	
+Bolivia_Lukurmata_1700BP_Tiwanaku_TW013	2	4	4	41		-16440	-68710	17	2	0	
+Bolivia_Lukurmata_500BP_Tiwanaku_TW028	2	3	4	26		-16440	-68710	17	3	3	0
+105~TW020	2	3	4	38		-16440	-68710	17	3	3	
+105~TW027	2	3	4	16		-16440	-68710	17	3	3	1
+106~I0976	2	3	4	15		-16550	-68670	8	3	3	1
+106~I0978	2	3	4	38		-16550	-68670	8	3	3	0
+76~MIS3	2	4	4	52		-16490	-68120	8	2	0	
+76~MIS5	2	3	4	52		-16490	-68120	8	3	3	
+76~MIS7	2	3	4	52		-16490	-68120	8	3	3	
+Bolivia_MonolitoDescabezado_1000BP_Tiwanaku_TW056	2	3	4	42		-16550	-68670	17	3	3	
+Bolivia_Pumapunku_1200BP_Tiwanaku_TW059	2	4	4	18		-16560	-68680	17	2	0	0
+Bolivia_Putuni_1200BP_Tiwanaku_TW063	2	4	4	53		-16550	-68670	17	2	0	
+Bolivia_Totocachi_500BP_Tiwanaku_TW033	2	3	4	14		-16560	-68670	17	3	3	
+108~EPS003	0	5	1	28		-20320	-40330	18	1	1	
+108~EPS004	0	5	1	27		-20320	-40330	18	1	1	1
+Brazil_EastEspiritoSanto_LateHolocene_1900BP_HG_EPS005	0	5	1	54		-20320	-40330	18	1	1	
+Brazil_EastEspiritoSanto_LateHolocene_2700BP_HG_EPS002	0	5	1	12		-20320	-40330	18	1	1	1
+Brazil_EastEspiritoSanto_LateHolocene_500BP_TupiguaraniPottery_EPS001	0	5	1	26		-20320	-40330	18	3	3	
+Brazil_EastEspiritoSanto_LateHolocene_HG_EPS011	0	5	1	55		-20320	-40330	18	2	0	
+Brazil_NorthSantaCatarina_LateHolocene_2500BP_HG_CUB002	0	5	1	56		-26200	-48770	18	1	1	
+Brazil_Para_LateHolocene_500BP_TupiguaraniPottery_Koriabo_PLM001	0	5	1	4		-7790	-58990	18	3	3	1
+Brazil_RioGrandeNorte_MiddleLateHolocene_HG_TDA002	0	5	1	57		-6550	-36520	18	0	2	0
+Brazil_SoutheastBahia_Vau_600BP_UnaPottery_VSM001	0	5	1	35		-13250	-45290	18	3	3	0
+Brazil_SouthSantaCatarina_LateHolocene_1200BP_GA4002	0	5	1	18		-27120	-48510	18	2	0	
+Brazil_SouthSantaCatarina_LateHolocene_2100BP_HG_I9054	0	5	1	23		-28590	-48960	7	1	1	
+109~JBT021	0	5	1	7		-28590	-48960	18	1	1	1
+109~JBT026	0	5	1	7		-28590	-48960	18	1	1	0
+Brazil_SouthSantaCatarina_LateHolocene_2300BP_HG_JBT009	0	5	1	7		-28590	-48960	18	1	1	0
+78~JBT010	0	5	1	58		-28590	-48960	18	1	1	
+78~JBT013	0	5	1	8		-28590	-48960	18	1	1	0
+78~JBT025	0	5	1	8		-28590	-48960	18	1	1	0
+Brazil_SouthSantaCatarina_LateHolocene_2500BP_HG_I9058	0	5	1	6		-28590	-48960	7	1	1	
+110~CBE003	0	5	1	59		-26920	-48640	18	0	2	0
+110~CBE004	0	5	1	60		-26920	-48640	18	0	2	0
+111~JBT022	0	5	1	8		-28590	-48960	18	1	1	
+111~JBT023	0	5	1	58		-28590	-48960	18	1	1	
+Canada_700BP_MARC1492	3	6	3	34		47990	-66710	19	3	3	
+Canada_ASO_4800BP_CK-13	3	6	3	61		42220	-83070	20	0	2	
+Canada_ASO_600BP_CK-09	3	6	3	37		42220	-83070	20	3	3	
+Canada_Thule_XIV_C_748	3	7	3	35		64500	-84500	21	3	3	1
+Chile_CaletaHuelen_1100BP_I2540	2	3	9	42		-21440	-70030	8	3	3	0
+Chile_CerroJohnny_400BP_Aonikenk_I8575	2	3	9	37		-52040	-70030	10	3	3	1
+79~I1752	2	3	9	35		-33370	-70670	7	3	3	0
+79~I1754	2	3	9	13		-33370	-70670	7	3	3	1
+Chile_HosteIsland_800BP_IPY08	2	3	9	42		-55250	-69020	22	3	3	0
+Chile_LosRieles_5100BP_I1753	2	4	9	62		-31920	-71500	7	0	2	0
+Chile_Patagonia_1200BP_IPK13	2	4	9	53		-50100	-75240	22	2	0	1
+Chile_Patagonia_5100BP_A460	2	4	9	63		-50100	-75240	9	0	2	0
+Chile_PicaOchoPica8_700BP_I2537	2	3	9	36		-20510	-69330	7	3	3	0
+Chile_Precordillera_LIP_600BP_Pukara_I17497	2	3	9	35		-17800	-69310	8	3	3	0
+Chile_Precordillera_LIP_700BP_Pukara_I14009	2	3	9	40		-17800	-69310	8	3	3	2
+Chile_PuertoWilliams_800BP_IPY10	2	3	9	40		-54930	-67620	22	3	3	0
+Chile_PuntaSantaMaria_800BP_IPK12	2	3	9	38		-53350	-70970	22	3	3	
+11~PP024	2	3	9	4		-38740	-72600	10	3	3	
+11~PP025	2	3	9	4		-38740	-72600	10	3	3	
+11~PP026	2	3	9	4		-38740	-72600	10	3	3	
+11~PP027	2	3	9	4		-38740	-72600	10	3	3	
+11~PP028	2	3	9	4		-38740	-72600	10	3	3	
+11~PP029	2	3	9	4		-38740	-72600	10	3	3	
+11~PP030	2	3	9	4		-38740	-72600	10	3	3	
+11~PP031	2	3	9	4		-38740	-72600	10	3	3	
+11~PP032	2	3	9	4		-38740	-72600	10	3	3	
+11~PP033	2	3	9	4		-38740	-72600	10	3	3	
+11~PP034	2	3	9	4		-38740	-72600	10	3	3	
+11~PP035	2	3	9	4		-38740	-72600	10	3	3	
+11~PP036	2	3	9	4		-38740	-72600	10	3	3	
+28~I13218	2	8	10	64		4610	-74240	23	0	2	
+28~I23672	2	8	10	57		4610	-74240	23	0	2	
+28~I23673	2	8	10	57		4610	-74240	23	0	2	
+28~I23783	2	8	10	65		4610	-74240	23	0	2	0
+28~I23786	2	8	10	30		4610	-74240	23	0	2	
+28~I23787	2	8	10	57		4610	-74240	23	0	2	1
+28~I23789	2	8	10	57		4610	-74240	23	0	2	1
+28~I24987	2	8	10	49		4610	-74240	23	0	2	
+7~I22698	2	8	10	4		4590	-74200	23	3	3	0
+7~I22699	2	8	10	4		4590	-74200	23	3	3	
+7~I22701	2	8	10	36		4590	-74200	23	3	3	0
+7~I23738	2	8	10	4		4590	-74200	23	3	3	0
+7~I23739	2	8	10	35		4590	-74200	23	3	3	
+7~I23740	2	8	10	36		4590	-74200	23	3	3	0
+7~I23742	2	8	10	36		4590	-74200	23	3	3	
+7~I23743	2	8	10	36		4590	-74200	23	3	3	0
+7~I23745	2	8	10	36		4590	-74200	23	3	3	
+7~I23746	2	8	10	36		4590	-74200	23	3	3	
+7~I23747	2	8	10	36		4590	-74200	23	3	3	1
+7~I23748	2	8	10	36		4590	-74200	23	3	3	0
+7~I23749	2	8	10	36		4590	-74200	23	3	3	0
+7~I24391	2	8	10	4		4590	-74200	23	3	3	0
+7~I24393	2	8	10	4		4590	-74200	23	3	3	0
+7~I24394	2	8	10	4		4590	-74200	23	3	3	
+7~I24395	2	8	10	4		4590	-74200	23	3	3	0
+7~I24397	2	8	10	35		4590	-74200	23	3	3	0
+7~I24398	2	8	10	4		4590	-74200	23	3	3	0
+7~I24399	2	8	10	4		4590	-74200	23	3	3	
+7~I24400	2	8	10	35		4590	-74200	23	3	3	
+7~I24401	2	8	10	4		4590	-74200	23	3	3	
+29~I10929	2	8	10	37		4650	-74060	23	3	3	
+29~I10930	2	8	10	4		4650	-74060	23	3	3	
+29~I11195	2	8	10	4		4650	-74060	23	3	3	1
+29~I11196	2	8	10	4		4650	-74060	23	3	3	
+29~I11197	2	8	10	37		4650	-74060	23	3	3	1
+29~I11198	2	8	10	37		4650	-74060	23	3	3	0
+29~I11215	2	8	10	35		4650	-74060	23	3	3	1
+29~I11218	2	8	10	4		4650	-74060	23	3	3	
+14~I22457	2	8	10	35		4570	-74160	23	3	3	0
+14~I22458	2	8	10	35		4570	-74160	23	3	3	
+14~I22459	2	8	10	35		4570	-74160	23	3	3	
+14~I22460	2	8	10	35		4570	-74160	23	3	3	0
+14~I22462	2	8	10	35		4570	-74160	23	3	3	
+14~I22463	2	8	10	35		4570	-74160	23	3	3	
+14~I22464	2	8	10	35		4570	-74160	23	3	3	
+14~I22465	2	8	10	35		4570	-74160	23	3	3	
+14~I22466	2	8	10	35		4570	-74160	23	3	3	
+14~I22467	2	8	10	35		4570	-74160	23	3	3	
+14~I22468	2	8	10	35		4570	-74160	23	3	3	0
+80~I22481	2	8	10	36		5550	-73360	23	3	3	0
+80~I22629	2	8	10	36		5550	-73360	23	3	3	1
+80~I22630	2	8	10	36		5550	-73360	23	3	3	
+Colombia_Cercado_Grande_de_los_Santuarios_La_Muela_Herrera_I22633	2	8	10	21		5550	-73360	23	2	0	0
+30~I22482	2	8	10	36		5550	-73360	23	3	3	0
+30~I22483	2	8	10	36		5550	-73360	23	3	3	0
+30~I22484	2	8	10	36		5550	-73360	23	3	3	0
+30~I22485	2	8	10	36		5550	-73360	23	3	3	
+30~I22631	2	8	10	36		5550	-73360	23	3	3	
+30~I22632	2	8	10	36		5550	-73360	23	3	3	0
+30~I22634	2	8	10	36		5550	-73360	23	3	3	
+30~I22635	2	8	10	36		5550	-73360	23	3	3	0
+Colombia_Cercado_Grande_de_los_Santuarios_Lab_Ing_2_Muisca_I22636	2	8	10	36		5550	-73360	23	3	3	0
+81~I22820	2	8	10	36		5550	-73360	23	3	3	
+81~I22821	2	8	10	36		5550	-73360	23	3	3	
+81~I24402	2	8	10	36		5550	-73360	23	3	3	1
+82~I22322	2	8	10	44		5050	-73920	23	0	2	0
+82~I22328	2	8	10	44		5050	-73920	23	0	2	
+82~I22621	2	8	10	44		5050	-73920	23	0	2	
+61~PREC001	2	8	10	44		5120	-73880	24	0	2	1
+61~PREC003	2	8	10	44		5120	-73880	24	0	2	0
+61~PREC005	2	8	10	44		5120	-73880	24	0	2	0
+61~PREC006	2	8	10	44		5120	-73880	24	0	2	1
+31~I22471	2	8	10	38		5530	-73360	23	3	3	1
+31~I22472	2	8	10	35		5530	-73360	23	3	3	0
+31~I22473	2	8	10	40		5530	-73360	23	3	3	
+31~I22474	2	8	10	40		5530	-73360	23	3	3	
+31~I22475	2	8	10	40		5530	-73360	23	3	3	0
+31~I22476	2	8	10	40		5530	-73360	23	3	3	
+31~I22478	2	8	10	26		5530	-73360	23	3	3	
+31~I22480	2	8	10	26		5530	-73360	23	3	3	
+32~FORM001	2	8	10	66		4730	-74280	24	1	1	1
+32~FORM002	2	8	10	28		4730	-74280	24	1	1	0
+32~FORM003	2	8	10	66		4730	-74280	24	1	1	
+32~FORM005	2	8	10	66		4730	-74280	24	1	1	
+32~FORM006	2	8	10	66		4730	-74280	24	1	1	
+32~FORM007	2	8	10	66		4730	-74280	24	1	1	0
+32~FORM008	2	8	10	66		4730	-74280	24	1	1	
+32~FORM009	2	8	10	66		4730	-74280	24	1	1	
+48~I22486	2	8	10	16		4600	-74150	23	3	3	
+48~I22487	2	8	10	16		4600	-74150	23	3	3	
+48~I22488	2	8	10	16		4600	-74150	23	3	3	
+48~I22489	2	8	10	16		4600	-74150	23	3	3	0
+48~I22490	2	8	10	16		4600	-74150	23	3	3	
+112~EMUI001	2	8	10	53		4600	-74150	24	2	0	
+112~EMUI002	2	8	10	42		4600	-74150	24	3	3	0
+33~I22491	2	8	10	36		4650	-74100	23	3	3	
+33~I22492	2	8	10	36		4650	-74100	23	3	3	
+33~I22493	2	8	10	36		4650	-74100	23	3	3	0
+33~I22494	2	8	10	36		4650	-74100	23	3	3	0
+33~I22495	2	8	10	36		4650	-74100	23	3	3	0
+33~I22496	2	8	10	40		4650	-74100	23	3	3	1
+33~I22804	2	8	10	36		4650	-74100	23	3	3	
+33~I22805	2	8	10	36		4650	-74100	23	3	3	
+36~I23721	2	8	10	28		4580	-74220	23	1	1	
+36~I23722	2	8	10	54		4580	-74220	23	1	1	
+36~I23723	2	8	10	28		4580	-74220	23	1	1	0
+36~I23724	2	8	10	67		4580	-74220	23	1	1	0
+36~I23725	2	8	10	54		4580	-74220	23	1	1	
+36~I23726	2	8	10	54		4580	-74220	23	1	1	0
+36~I24389	2	8	10	28		4580	-74220	23	1	1	
+1~I22637	2	8	10	36		4580	-74220	23	3	3	1
+1~I22638	2	8	10	36		4580	-74220	23	3	3	0
+1~I22694	2	8	10	36		4580	-74220	23	3	3	
+1~I22695	2	8	10	36		4580	-74220	23	3	3	
+1~I22696	2	8	10	39		4580	-74220	23	3	3	
+1~I22702	2	8	10	52		4580	-74220	23	3	3	
+1~I22703	2	8	10	52		4580	-74220	23	3	3	0
+1~I22704	2	8	10	52		4580	-74220	23	3	3	0
+1~I22705	2	8	10	52		4580	-74220	23	3	3	0
+1~I22706	2	8	10	36		4580	-74220	23	3	3	1
+1~I22707	2	8	10	38		4580	-74220	23	3	3	0
+1~I22708	2	8	10	36		4580	-74220	23	3	3	0
+1~I22709	2	8	10	36		4580	-74220	23	3	3	0
+1~I22710	2	8	10	36		4580	-74220	23	3	3	0
+1~I22711	2	8	10	42		4580	-74220	23	3	3	
+1~I22712	2	8	10	52		4580	-74220	23	3	3	
+1~I22713	2	8	10	52		4580	-74220	23	3	3	1
+1~I22714	2	8	10	52		4580	-74220	23	3	3	0
+1~I22715	2	8	10	52		4580	-74220	23	3	3	0
+1~I22806	2	8	10	52		4580	-74220	23	3	3	
+1~I23720	2	8	10	40		4580	-74220	23	3	3	0
+1~I23727	2	8	10	52		4580	-74220	23	3	3	0
+1~I23728	2	8	10	68		4580	-74220	23	2	0	0
+1~I23729	2	8	10	36		4580	-74220	23	3	3	1
+1~I23730	2	8	10	52		4580	-74220	23	3	3	0
+1~I23731	2	8	10	52		4580	-74220	23	3	3	
+1~I23732	2	8	10	52		4580	-74220	23	3	3	0
+1~I23733	2	8	10	36		4580	-74220	23	3	3	
+1~I23734	2	8	10	52		4580	-74220	23	3	3	0
+1~I23735	2	8	10	36		4580	-74220	23	3	3	
+1~I23736	2	8	10	42		4580	-74220	23	3	3	0
+1~I23737	2	8	10	15		4580	-74220	23	3	3	0
+1~I23970	2	8	10	52		4580	-74220	23	3	3	0
+1~I24390	2	8	10	40		4580	-74220	23	3	3	0
+1~I25418	2	8	10	52		4580	-74220	23	3	3	
+1~I25419	2	8	10	53		4580	-74220	23	2	0	0
+1~I25420	2	8	10	36		4580	-74220	23	3	3	
+1~I25421	2	8	10	36		4580	-74220	23	3	3	0
+1~I25422	2	8	10	36		4580	-74220	23	3	3	
+1~I25423	2	8	10	40		4580	-74220	23	3	3	0
+42~I22813	2	8	10	37		4620	-74160	23	3	3	
+42~I22814	2	8	10	13		4620	-74160	23	3	3	0
+42~I22815	2	8	10	13		4620	-74160	23	3	3	
+42~I22816	2	8	10	37		4620	-74160	23	3	3	0
+42~I22818	2	8	10	37		4620	-74160	23	3	3	0
+42~MUIS001	2	8	10	4		4590	-74210	24	3	3	0
+113~GUAN001	2	8	10	14		6940	-73040	24	3	3	
+113~GUAN002	2	8	10	38		6940	-73040	24	3	3	1
+83~I10931	2	8	10	37		4980	-74290	23	3	3	
+83~I10932	2	8	10	4		4980	-74290	23	3	3	0
+83~I11773	2	8	10	4		4980	-74290	23	3	3	
+62~I10934	2	8	10	42		4600	-74200	23	3	3	
+62~I10935	2	8	10	38		4600	-74200	23	3	3	0
+62~I10936	2	8	10	36		4600	-74200	23	3	3	1
+62~I11777	2	8	10	35		4600	-74200	23	3	3	0
+3~CAO001	1	1	11	38		23040	-81500	15	3	3	0
+3~CAO002008	1	1	11	19		23040	-81500	15	2	0	
+3~CAO006	1	1	11	66		23040	-81500	15	1	1	1
+3~CAO010	1	1	11	66		23040	-81500	15	1	1	0
+3~CAO011	1	1	11	15		23040	-81500	15	3	3	0
+3~CAO014	1	1	11	55		23040	-81500	15	2	0	0
+3~CAO017	1	1	11	66		23040	-81500	15	1	1	1
+3~CAO019	1	2	11	69		23040	-81500	15	0	2	
+3~CAO020	1	2	11	70		23040	-81500	15	0	2	
+3~CAO021	1	1	11	40		23040	-81500	15	3	3	
+3~CAO022026	1	1	11	68		23040	-81500	15	2	0	0
+3~CAO023025	1	1	11	16		23040	-81500	15	3	3	0
+3~CAO024	1	1	11	68		23040	-81500	15	2	0	0
+3~CAO027	1	1	11	68		23040	-81500	15	2	0	0
+3~CAO028	1	1	11	34		23040	-81500	15	3	3	1
+3~CAO029	1	1	11	68		23040	-81500	15	2	0	0
+3~CAO030	1	1	11	68		23040	-81500	15	2	0	
+3~CAO031	1	1	11	68		23040	-81500	15	2	0	
+3~CIP007012	1	1	11	19		22960	-83270	15	2	0	1
+3~CIP009	1	1	11	10		22960	-83270	15	1	1	0
+3~CIP010	1	1	11	22		22960	-83270	15	2	0	1
+3~CUC002	1	1	11	66		23050	-81320	15	1	1	0
+3~CUC004	1	1	11	66		23050	-81320	15	1	1	1
+3~GUY001	1	1	11	71		22300	-80920	15	1	1	1
+3~GUY002	1	1	11	6		22300	-80920	15	1	1	1
+3~GUY003	1	1	11	41		22300	-80920	15	2	0	1
+3~PDM003	1	1	11	54		20550	-76990	15	1	1	0
+3~PDM004	1	1	11	27		20550	-76990	15	1	1	0
+3~PDM008	1	1	11	27		20550	-76990	15	1	1	1
+3~PDM009	1	1	11	28		20550	-76990	15	1	1	0
+49~I10758	1	1	25	36		12300	-69150	13	3	3	
+49~I11892	1	1	25	35		12150	-68960	13	3	3	
+49~I12967	1	1	25	36		12150	-68960	13	3	3	0
+49~I13472	1	1	25	35		12150	-68960	13	3	3	
+0~I12341	1	1	29	13		18450	-69190	13	3	3	0
+0~I12344	1	1	29	13		18450	-69190	13	3	3	0
+0~I12347	1	1	29	13		18450	-69190	13	3	3	1
+0~I12350	1	1	29	13		18450	-69190	13	3	3	
+0~I13189	1	1	29	40		18450	-69190	13	3	3	1
+0~I13190	1	1	29	34		18450	-69190	13	3	3	0
+0~I13192	1	1	29	34		18450	-69190	13	3	3	1
+0~I13195	1	1	29	35		18450	-69190	13	3	3	0
+0~I13201	1	1	29	35		18430	-69410	13	3	3	
+0~I13208	1	1	29	36		18430	-69410	13	3	3	0
+0~I14990	1	1	29	34		19800	-71200	13	3	3	0
+0~I15050	1	1	29	38		18450	-69690	13	3	3	
+0~I15051	1	1	29	38		18450	-69690	13	3	3	0
+0~I15081	1	1	29	38		18450	-69690	13	3	3	1
+0~I15105	1	1	29	34		18390	-68610	13	3	3	0
+0~I15106	1	1	29	34		18390	-68610	13	3	3	
+0~I15107	1	1	29	35		18390	-68610	13	3	3	
+0~I15108	1	1	29	4		18390	-68610	13	3	3	
+0~I15109	1	1	29	4		18390	-68610	13	3	3	
+0~I15111	1	1	29	35		18390	-68610	13	3	3	0
+0~I15112	1	1	29	34		18390	-68610	13	3	3	
+0~I15587	1	1	29	38		18450	-69690	13	3	3	0
+0~I15592	1	1	29	38		18450	-69690	13	3	3	1
+0~I15593	1	1	29	16		18450	-69690	13	3	3	
+0~I15594	1	1	29	38		18450	-69690	13	3	3	
+0~I15595	1	1	29	68		18450	-69690	13	2	0	1
 0~I15597	1	1	29	18		18450	-69690	13	2	0	
-0~I15598	1	1	29	38		18450	-69690	13	3	0	
-0~I15600	1	1	29	54		18450	-69690	13	2	0	0
+0~I15598	1	1	29	38		18450	-69690	13	3	3	
+0~I15599	1	1	29	16		18450	-69690	13	3	3	0
+0~I15600	1	1	29	53		18450	-69690	13	2	0	0
 0~I15601	1	1	29	18		18450	-69690	13	2	0	0
 0~I15602	1	1	29	18		18450	-69690	13	2	0	0
-0~I15604	1	1	29	38		18450	-69690	13	3	0	
-0~I15672	1	1	29	38		18450	-69690	13	3	0	
-0~I15675	1	1	29	16		18450	-69690	13	3	0	0
-0~I15678	1	1	29	16		18450	-69690	13	3	0	0
-0~I15679	1	1	29	16		18450	-69690	13	3	0	
-0~I15682	1	1	29	42		18450	-69690	13	3	0	
-0~I15963	1	1	29	54		18450	-69690	13	2	0	0
-0~I15965	1	1	29	15		18450	-69690	13	3	0	0
-0~I15966	1	1	29	40		18450	-69690	13	3	0	0
-0~I15968	1	1	29	16		18450	-69690	13	3	0	
-0~I15969	1	1	29	42		18450	-69690	13	3	0	0
-0~I15970	1	1	29	42		18450	-69690	13	3	0	0
-0~I15975	1	1	29	38		18450	-69690	13	3	0	
-0~I15976	1	1	29	53		18450	-69690	13	2	0	0
-0~I15977	1	1	29	42		18450	-69690	13	3	0	
-0~I15978	1	1	29	16		18450	-69690	13	3	0	0
-0~I16173	1	1	29	36		18450	-69690	13	3	0	0
-0~I16174	1	1	29	15		18450	-69690	13	3	0	0
-0~I16180	1	1	29	38		18450	-69690	13	3	0	0
-0~I16519	1	1	29	16		18450	-69690	13	3	0	
-0~I16539	1	1	29	38		18450	-69690	13	3	0	0
-0~I16556	1	1	29	42		18450	-69690	13	3	0	
-0~I17899	1	1	29	26		18390	-68610	13	3	0	0
-0~I17900	1	1	29	14		18390	-68610	13	3	0	0
-0~I17901	1	1	29	4		18390	-68610	13	3	0	0
-0~I17902	1	1	29	36		18390	-68610	13	3	0	
-0~I17903	1	1	29	53		18390	-68610	13	2	0	0
-0~I17905	1	1	29	35		18390	-68610	13	3	0	1
-0~I17907	1	1	29	35		18390	-68610	13	3	0	
-0~I17908	1	1	29	4		18390	-68610	13	3	0	
-0~I18300	1	1	29	13		18390	-68610	13	3	0	
-0~I18301	1	1	29	38		18390	-68610	13	3	0	0
-0~I20527	1	1	29	42		18450	-69190	13	3	0	0
-0~I7972	1	1	29	16		18780	-68530	13	3	0	
-0~I7973	1	1	29	38		18780	-68530	13	3	0	0
-0~I7974	1	1	29	42		18780	-68530	13	3	0	
-0~I7976	1	1	29	15		18780	-68530	13	3	0	
-0~I8118	1	1	29	36		18450	-69190	13	3	0	0
-0~I8121	1	1	29	13		18450	-69190	13	3	0	
-0~I8122	1	1	29	13		18450	-69190	13	3	0	
+0~I15604	1	1	29	38		18450	-69690	13	3	3	
+0~I15665	1	1	29	34		18450	-69690	13	3	3	
+0~I15671	1	1	29	16		18450	-69690	13	3	3	
+0~I15672	1	1	29	38		18450	-69690	13	3	3	
+0~I15675	1	1	29	16		18450	-69690	13	3	3	0
+0~I15678	1	1	29	16		18450	-69690	13	3	3	0
+0~I15679	1	1	29	16		18450	-69690	13	3	3	
+0~I15682	1	1	29	42		18450	-69690	13	3	3	
+0~I15963	1	1	29	53		18450	-69690	13	2	0	0
+0~I15965	1	1	29	15		18450	-69690	13	3	3	0
+0~I15966	1	1	29	40		18450	-69690	13	3	3	0
+0~I15968	1	1	29	16		18450	-69690	13	3	3	
+0~I15969	1	1	29	42		18450	-69690	13	3	3	0
+0~I15970	1	1	29	42		18450	-69690	13	3	3	0
+0~I15975	1	1	29	38		18450	-69690	13	3	3	
+0~I15976	1	1	29	52		18450	-69690	13	2	0	0
+0~I15977	1	1	29	42		18450	-69690	13	3	3	
+0~I15978	1	1	29	16		18450	-69690	13	3	3	0
+0~I16173	1	1	29	36		18450	-69690	13	3	3	0
+0~I16174	1	1	29	15		18450	-69690	13	3	3	0
+0~I16180	1	1	29	38		18450	-69690	13	3	3	0
+0~I16519	1	1	29	16		18450	-69690	13	3	3	
+0~I16539	1	1	29	38		18450	-69690	13	3	3	0
+0~I16556	1	1	29	42		18450	-69690	13	3	3	
+0~I17899	1	1	29	26		18390	-68610	13	3	3	0
+0~I17900	1	1	29	14		18390	-68610	13	3	3	0
+0~I17901	1	1	29	4		18390	-68610	13	3	3	0
+0~I17902	1	1	29	36		18390	-68610	13	3	3	
+0~I17903	1	1	29	52		18390	-68610	13	2	0	0
+0~I17905	1	1	29	35		18390	-68610	13	3	3	1
+0~I17907	1	1	29	35		18390	-68610	13	3	3	
+0~I17908	1	1	29	4		18390	-68610	13	3	3	
+0~I18300	1	1	29	13		18390	-68610	13	3	3	
+0~I18301	1	1	29	38		18390	-68610	13	3	3	0
+0~I20527	1	1	29	42		18450	-69190	13	3	3	0
+0~I7972	1	1	29	16		18780	-68530	13	3	3	
+0~I7973	1	1	29	38		18780	-68530	13	3	3	0
+0~I7974	1	1	29	42		18780	-68530	13	3	3	
+0~I7976	1	1	29	15		18780	-68530	13	3	3	
+0~I8118	1	1	29	36		18450	-69190	13	3	3	0
+0~I8121	1	1	29	13		18450	-69190	13	3	3	
+0~I8122	1	1	29	13		18450	-69190	13	3	3	
 0~I8548	1	1	29	21		18440	-69640	13	2	0	0
-0~I8549	1	1	29	34		18440	-69640	13	3	0	0
-DominicanRepublic_DynastyII_LateCeramic_I15674	1	1	29	35		18450	-69690	13	3	0	
-8~I13198	1	1	29	4		18430	-69410	13	3	0	0
-8~I13199	1	1	29	14		18430	-69410	13	3	0	
-8~I13206	1	1	29	4		18430	-69410	13	3	0	
-8~I13207	1	1	29	4		18430	-69410	13	3	0	
-8~I14991	1	1	29	35		19880	-71060	13	3	0	0
-8~I14992	1	1	29	14		19790	-71180	13	3	0	0
-8~I14994	1	1	29	34		19830	-71220	13	3	0	
-8~I15082	1	1	29	36		18450	-69690	13	3	0	0
-8~I15591	1	1	29	35		18450	-69690	13	3	0	0
-8~I15667	1	1	29	4		18450	-69690	13	3	0	0
-8~I15668	1	1	29	35		18450	-69690	13	3	0	
-8~I15676	1	1	29	26		18450	-69690	13	3	0	0
-8~I15962	1	1	29	4		18450	-69690	13	3	0	0
-8~I15971	1	1	29	34		18450	-69690	13	3	0	0
-8~I15972	1	1	29	14		18450	-69690	13	3	0	0
-8~I15973	1	1	29	36		18450	-69690	13	3	0	0
-8~I16175	1	1	29	36		18450	-69690	13	3	0	
-8~I16176	1	1	29	34		18450	-69690	13	3	0	0
-8~I7969	1	1	29	35		19800	-70690	13	3	0	0
-8~I7970	1	1	29	35		19800	-70690	13	3	0	0
-8~I7971	1	1	29	35		19800	-70690	13	3	0	
-114~I10126	1	1	29	73		18440	-69640	13	0	0	
-114~I7977	1	1	29	28		17870	-71650	13	1	0	
-43~I18134	1	1	29	53		19200	-69220	13	2	0	0
-43~I18437	1	1	29	53		19200	-69220	13	3	0	0
+0~I8549	1	1	29	34		18440	-69640	13	3	3	0
+0~SiteMean	1	1	29	38		18450	-69690	13	3	3	1
+DominicanRepublic_DynastyII_LateCeramic_I15674	1	1	29	35		18450	-69690	13	3	3	
+6~I13198	1	1	29	4		18430	-69410	13	3	3	0
+6~I13199	1	1	29	14		18430	-69410	13	3	3	
+6~I13206	1	1	29	4		18430	-69410	13	3	3	
+6~I13207	1	1	29	4		18430	-69410	13	3	3	
+6~I14991	1	1	29	35		19880	-71060	13	3	3	0
+6~I14992	1	1	29	14		19790	-71180	13	3	3	0
+6~I14994	1	1	29	34		19830	-71220	13	3	3	
+6~I15082	1	1	29	36		18450	-69690	13	3	3	0
+6~I15591	1	1	29	35		18450	-69690	13	3	3	0
+6~I15667	1	1	29	4		18450	-69690	13	3	3	0
+6~I15668	1	1	29	35		18450	-69690	13	3	3	
+6~I15676	1	1	29	26		18450	-69690	13	3	3	0
+6~I15962	1	1	29	4		18450	-69690	13	3	3	0
+6~I15971	1	1	29	34		18450	-69690	13	3	3	0
+6~I15972	1	1	29	14		18450	-69690	13	3	3	0
+6~I15973	1	1	29	36		18450	-69690	13	3	3	0
+6~I16175	1	1	29	36		18450	-69690	13	3	3	
+6~I16176	1	1	29	34		18450	-69690	13	3	3	0
+6~I16178	1	1	29	34		18450	-69690	13	3	3	
+6~I16181	1	1	29	36		18450	-69690	13	3	3	0
+6~I7969	1	1	29	35		19800	-70690	13	3	3	0
+6~I7970	1	1	29	35		19800	-70690	13	3	3	0
+6~I7971	1	1	29	35		19800	-70690	13	3	3	
+114~I10126	1	2	29	72		18440	-69640	13	0	2	
+114~I7977	1	1	29	28		17870	-71650	13	1	1	
+43~I18134	1	1	29	52		19200	-69220	13	2	0	0
+43~I18437	1	1	29	52		19200	-69220	13	3	3	0
 43~I7965	1	1	29	18		19240	-69200	13	2	0	1
 43~I7966	1	1	29	18		19240	-69200	13	2	0	
 43~I7967	1	1	29	18		19240	-69200	13	2	0	
-43~I7968	1	1	29	42		19240	-69200	13	3	0	
-66~ALG001	1	1	26	16		16260	-61220	15	3	0	0
-66~ALG002	1	1	26	42		16260	-61220	15	3	0	
-66~ALG003	1	1	26	36		16260	-61220	15	3	0	0
-83~I12575	1	1	27	16		19680	-71870	13	3	0	
-83~I12576	1	1	27	16		19680	-71870	13	3	0	1
-84~CpM0203	1	2	30	18		14840	-89140	23	2	0	
-84~CpM0506	1	2	30	18		14840	-89140	23	2	0	
-84~CpM12	1	2	30	19		14840	-89140	23	2	0	0
-23~I11983	1	2	11	54		25810	-105790	24	2	0	1
-23~I11984	1	2	11	17		25810	-105790	24	2	0	
-23~I11985	1	2	11	17		25810	-105790	24	2	0	
-23~I11986	1	2	11	54		25810	-105790	24	2	0	
-23~I11987	1	2	11	54		25810	-105790	24	2	0	
-23~I11988	1	2	11	18		25810	-105790	24	2	0	
-23~I12570	1	2	11	42		25810	-105790	24	3	0	1
-23~I12571	1	2	11	17		25810	-105790	24	2	0	1
-23~I12572	1	2	11	39		25810	-105790	24	3	0	1
-Mexico_1100BP_TradicionTrincheras_I23708	1	2	11	14		30390	-111530	24	3	0	
-Mexico_1900BP_TradicionTrincheras_I23704	1	2	11	68		30390	-111530	24	1	0	
-Mexico_2500BP_TradicionTrincheras_I23706	1	2	11	57		30390	-111530	24	1	0	1
-Mexico_2800BP_TradicionTrincheras_I23705	1	2	11	66		30390	-111530	24	0	0	0
-115~BC25	1	2	11	4		24180	-110300	25	3	0	
-115~BC30	1	2	11	4		24180	-110300	25	3	0	0
-52~I23707	1	2	11	35		30390	-111530	24	3	0	0
-52~I23709	1	2	11	35		30390	-111530	24	3	0	
-52~I23710	1	2	11	14		30390	-111530	24	3	0	0
-52~I23712	1	2	11	35		30390	-111530	24	3	0	0
-52~I8363	1	2	11	35		30390	-111530	24	3	0	0
-Mexico_900BP_TradicionTrincheras_I23711	1	2	11	15		30390	-111530	24	3	0	
-Mexico_950BP_I1864	1	2	11	16		25420	-100960	24	3	0	0
-5~YCH001	1	2	11	39		20680	-88570	26	3	0	0
-5~YCH002	1	2	11	39		20680	-88570	26	3	0	1
-5~YCH003	1	2	11	53		20680	-88570	26	3	0	1
-5~YCH004	1	2	11	39		20680	-88570	26	3	0	0
-5~YCH006	1	2	11	39		20680	-88570	26	3	0	1
-5~YCH011	1	2	11	42		20680	-88570	26	3	0	0
-5~YCH012	1	2	11	16		20680	-88570	26	3	0	0
-5~YCH013	1	2	11	39		20680	-88570	26	3	0	1
-5~YCH015	1	2	11	39		20680	-88570	26	3	0	0
-5~YCH017	1	2	11	39		20680	-88570	26	3	0	0
-5~YCH022	1	2	11	39		20680	-88570	26	3	0	0
-5~YCH023	1	2	11	39		20680	-88570	26	3	0	
-5~YCH024	1	2	11	39		20680	-88570	26	3	0	1
-5~YCH027	1	2	11	16		20680	-88570	26	3	0	0
-5~YCH031	1	2	11	39		20680	-88570	26	3	0	0
-5~YCH033	1	2	11	42		20680	-88570	26	3	0	0
-5~YCH034	1	2	11	39		20680	-88570	26	3	0	1
-5~YCH035	1	2	11	39		20680	-88570	26	3	0	0
-5~YCH036	1	2	11	17		20680	-88570	26	2	0	0
-5~YCH039	1	2	11	39		20680	-88570	26	3	0	0
-5~YCH040	1	2	11	16		20680	-88570	26	3	0	0
-5~YCH043	1	2	11	39		20680	-88570	26	3	0	0
-5~YCH045	1	2	11	39		20680	-88570	26	3	0	1
-5~YCH050	1	2	11	39		20680	-88570	26	3	0	1
-5~YCH051	1	2	11	38		20680	-88570	26	3	0	1
-5~YCH052	1	2	11	39		20680	-88570	26	3	0	0
-5~YCH053	1	2	11	39		20680	-88570	26	3	0	0
-5~YCH055	1	2	11	39		20680	-88570	26	3	0	1
-5~YCH064	1	2	11	39		20680	-88570	26	3	0	1
-53~2417J	1	2	11	40		21410	-99470	27	3	0	
-53~2417Q	1	2	11	17		21410	-99470	27	2	0	0
-53~333B	1	2	11	35		21410	-99470	27	3	0	
-53~E8CdV	1	2	11	19		20860	-100930	27	2	0	0
-53~F9	1	2	11	38		32350	-112230	27	3	0	1
-Mexico_PreColumbian_Medio_I22220	1	2	11	35		30370	-107950	28	3	0	1
-24~I17113	1	2	11	42		29060	-108920	24	3	0	
-24~I17114	1	2	11	42		29060	-108920	24	3	0	1
-24~I17125	1	2	11	42		29060	-108920	24	3	0	1
-24~I8235	1	2	11	42		29060	-108920	24	3	0	1
-24~I8236	1	2	11	42		29060	-108920	24	3	0	
-24~I8237	1	2	11	42		29060	-108920	24	3	0	1
-24~I8238	1	2	11	42		29060	-108920	24	3	0	0
-24~I8239	1	2	11	42		29060	-108920	24	3	0	1
-24~I8240	1	2	11	42		29060	-108920	24	3	0	
-37~114	1	2	31	69		9010	-79490	29	2	0	0
-37~117	1	2	31	16		9010	-79490	29	3	0	0
-37~118	1	2	31	35		9010	-79490	29	3	0	0
-37~146	1	2	31	39		9000	-79490	29	3	0	1
-37~173	1	2	31	14		9000	-79500	29	3	0	0
-37~174	1	2	31	35		9000	-79500	29	3	0	0
-37~175	1	2	31	18		9000	-79500	29	2	0	
-85~IL3	2	4	3	21		-16200	-69700	30	2	0	
-85~IL5	2	4	3	41		-16200	-69700	30	2	0	
-85~IL7	2	4	3	27		-16200	-69700	30	1	0	0
-Peru_1800BP_IL2	2	4	3	74		-16200	-69700	30	2	0	
-Peru_3500BP_I0039	2	4	3	60		-10320	-76670	7	0	0	1
-Peru_4100BP_LaGalgada_I2261	2	4	3	75		-8470	-78150	7	0	0	
-9~PP089	2	3	3	4		-13520	-71970	8	3	0	
-9~PP090	2	3	3	4		-13520	-71970	8	3	0	
-9~PP092	2	3	3	4		-13520	-71970	8	3	0	
-9~PP093	2	3	3	4		-13520	-71970	8	3	0	
-9~PP094	2	3	3	4		-13520	-71970	8	3	0	
-9~PP095	2	3	3	4		-13520	-71970	8	3	0	
-9~PP096	2	3	3	4		-13520	-71970	8	3	0	
-9~PP097	2	3	3	4		-13520	-71970	8	3	0	
-9~PP098	2	3	3	4		-13520	-71970	8	3	0	
-9~PP099	2	3	3	4		-13520	-71970	8	3	0	
-9~PP104	2	3	3	4		-13520	-71970	8	3	0	
-9~PP105	2	3	3	4		-13520	-71970	8	3	0	
-9~PP111	2	3	3	4		-13520	-71970	8	3	0	
-9~PP112	2	3	3	4		-13520	-71970	8	3	0	
-9~PP113	2	3	3	4		-13520	-71970	8	3	0	
-9~PP114	2	3	3	4		-13520	-71970	8	3	0	
-45~I0237	2	3	3	38		-14280	-74840	7	3	0	0
-45~I1357	2	3	3	15		-14280	-74840	7	3	0	0
-45~I1484	2	3	3	13		-14280	-74840	7	3	0	0
-45~I1485	2	3	3	39		-14260	-74860	7	3	0	0
-45~I1742	2	4	3	53		-14260	-74860	7	2	0	
-45~I2551	2	3	3	13		-14260	-74860	7	3	0	
-116~CO154	2	3	3	37		-15690	-72620	17	3	0	
-38~LHA12	2	3	3	35		-13410	-76130	31	3	0	
-38~LHA13	2	3	3	4		-13410	-76130	31	3	0	
-38~LHA14	2	3	3	14		-13410	-76130	31	3	0	
-38~LHA2	2	3	3	4		-13410	-76130	31	3	0	
-38~LHA27	2	3	3	35		-13410	-76130	31	3	0	
-38~LHA30	2	3	3	35		-13410	-76130	31	3	0	
-38~LHA34	2	3	3	14		-13410	-76130	31	3	0	
-86~JUC19	2	3	3	26		-13410	-76130	31	3	0	
-86~JUC21	2	3	3	14		-13410	-76130	31	3	0	
-86~JUC33	2	3	3	4		-13410	-76130	31	3	0	
-87~JUC24	2	3	3	14		-13410	-76130	31	3	0	
-87~JUC29	2	3	3	35		-13410	-76130	31	3	0	
-87~JUC37	2	3	3	14		-13410	-76130	31	3	0	
-117~JUC35	2	3	3	36		-13410	-76130	31	3	0	
-117~JUC61	2	3	3	36		-13410	-76130	31	3	0	
-67~12	2	3	3	14		-13480	-76020	32	3	0	
-67~20	2	3	3	4		-13480	-76020	32	3	0	
-67~24	2	3	3	4		-13480	-76020	32	3	0	1
-67~25	2	3	3	4		-13480	-76020	32	3	0	
-118~8168	2	3	3	26		-13480	-76030	32	3	0	
-118~8173	2	3	3	14		-13480	-76030	32	3	0	
-119~CO193	2	3	3	35		-15210	-72890	17	3	0	
-120~CO001	2	3	3	39		-15550	-72650	17	3	0	
-88~TOY-1-1	2	3	3	26		-13230	-72460	8	3	0	
-88~TOY-4-5	2	3	3	26		-13230	-72460	8	3	0	
-88~TOY-7A-1	2	3	3	4		-13230	-72460	8	3	0	
-121~I2237	2	4	3	19		-7910	-79310	8	2	0	
-121~I2263	2	3	3	53		-7910	-79310	8	3	0	0
-122~I2557	2	4	3	22		-13900	-75660	8	2	0	
-122~I2558	2	4	3	69		-13900	-75660	8	2	0	0
-Peru_EIP_1450BP_I0045	2	4	3	56		-12110	-77030	8	2	0	0
-123~I2238	2	4	3	56		-7910	-79310	8	2	0	
-123~I2262	2	4	3	56		-7910	-79310	8	2	0	1
-89~KCA-1108	2	3	3	26		-13520	-71970	33	3	0	
-89~KCA-1298	2	3	3	26		-13520	-71970	33	3	0	
-89~KCA-1364	2	3	3	4		-13520	-71970	33	3	0	
-Peru_Kusicancha2_LH_KCA-3089	2	3	3	37		-13520	-71970	33	3	0	
-Peru_LateHolocene_500BP_I1743	2	3	3	4		-13240	-72430	8	3	0	0
-Peru_LateHolocene_Inca_I2545	2	3	3	26		-13810	-74190	8	3	0	0
-124~I1479	2	3	3	14		-14520	-75170	8	3	0	
-124~I2549	2	3	3	14		-14520	-75170	8	3	0	1
-Peru_LIP_600BP_I1744	2	3	3	35		-13240	-72430	8	3	0	0
-90~I0042	2	3	3	34		-14280	-74840	8	3	0	
-90~I1356	2	3	3	35		-14260	-74860	8	3	0	
-90~I1358	2	3	3	40		-14260	-74860	8	3	0	0
-91~I0044	2	3	3	35		-12110	-77030	8	3	0	
-91~I0964	2	3	3	14		-12110	-77030	8	3	0	
-91~I0965	2	3	3	14		-12110	-77030	8	3	0	
-92~I2250	2	3	3	34		-9580	-77700	8	3	0	0
-92~I2251	2	3	3	34		-9580	-77700	8	3	0	
-92~I2264	2	3	3	34		-9580	-77700	8	3	0	
-Peru_LIP_I2236	2	3	3	36		-13750	-74230	8	3	0	0
-Peru_LIP_I2544	2	3	3	36		-14200	-73460	8	3	0	
-125~I0966	2	3	3	40		-12110	-77030	8	3	0	0
-125~I0967	2	3	3	40		-12110	-77030	8	3	0	0
-12~MP23	2	3	3	37		-13160	-72540	33	3	0	
-12~MP27	2	3	3	4		-13160	-72540	33	3	0	
-12~MP32	2	3	3	37		-13160	-72540	33	3	0	
-12~MP3A	2	3	3	37		-13160	-72540	33	3	0	
-12~MP45A	2	3	3	37		-13160	-72540	33	3	0	
-12~MP4B	2	3	3	4		-13160	-72540	33	3	0	
-12~MP4F	2	3	3	14		-13160	-72540	33	3	0	
-12~MP4i	2	3	3	14		-13160	-72540	33	3	0	
-12~MP51	2	3	3	37		-13160	-72540	33	3	0	
-12~MP5A	2	3	3	14		-13160	-72540	33	3	0	
-12~MP61	2	3	3	37		-13160	-72540	33	3	0	
-12~MP63	2	3	3	37		-13160	-72540	33	3	0	
-126~CO066	2	3	3	37		-15680	-72620	17	3	0	0
-Peru_MHorizon_I2252	2	3	3	42		-9580	-77700	8	3	0	0
-Peru_MHorizon_LIP_850BP_I2242	2	3	3	34		-7910	-79310	8	3	0	
-127~I2241	2	3	3	15		-7910	-79310	8	3	0	0
-127~I2244	2	3	3	15		-7910	-79310	8	3	0	0
-Peru_MiddleHolocene_950BP_I2560	2	3	3	16		-13900	-75660	8	3	0	
-46~OTT-1144	2	3	3	38		-13260	-72260	33	3	0	
-46~OTT-1160	2	3	3	40		-13260	-72260	33	3	0	
-46~OTT-1165	2	3	3	35		-13260	-72260	33	3	0	
-46~OTT-1174	2	3	3	40		-13260	-72260	33	3	0	
-46~OTT-1187	2	3	3	40		-13260	-72260	33	3	0	
-4~PP252	2	3	3	4		-14070	-75730	8	3	0	
-4~PP253	2	3	3	4		-14070	-75730	8	3	0	
-4~PP254	2	3	3	4		-14070	-75730	8	3	0	
-4~PP254B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP256	2	3	3	4		-14070	-75730	8	3	0	
-4~PP256B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP257	2	3	3	4		-14070	-75730	8	3	0	
-4~PP257B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP259	2	3	3	4		-14070	-75730	8	3	0	
-4~PP260	2	3	3	4		-14070	-75730	8	3	0	
-4~PP260B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP261	2	3	3	4		-14070	-75730	8	3	0	
-4~PP261B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP262	2	3	3	4		-14070	-75730	8	3	0	
-4~PP262B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP263	2	3	3	4		-14070	-75730	8	3	0	
-4~PP264	2	3	3	4		-14070	-75730	8	3	0	
-4~PP264B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP265A	2	3	3	4		-14070	-75730	8	3	0	
-4~PP266	2	3	3	4		-14070	-75730	8	3	0	
-4~PP267	2	3	3	4		-14070	-75730	8	3	0	
-4~PP267B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP268	2	3	3	4		-14070	-75730	8	3	0	
-4~PP268B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP269	2	3	3	4		-14070	-75730	8	3	0	
-4~PP269B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP271B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP272B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP273B	2	3	3	4		-14070	-75730	8	3	0	
-4~PP274B	2	3	3	4		-14070	-75730	8	3	0	
-11~I13323	1	1	16	34		18440	-66250	13	3	0	
-11~I13324	1	1	16	34		18440	-66250	13	3	0	
-11~I13326	1	1	16	42		18380	-65730	13	3	0	0
-11~I13441	1	1	16	16		18000	-67170	13	3	0	0
-11~I13538	1	1	16	34		18440	-66250	13	3	0	
-11~I13539	1	1	16	69		18120	-66540	13	2	0	
-11~I13540	1	1	16	42		18380	-65730	13	3	0	0
-11~I13541	1	1	16	42		18380	-65730	13	3	0	
-11~PCA006	1	1	16	39		18090	-65790	15	3	0	1
-11~PDI009	1	1	16	15		18450	-66400	15	3	0	1
-11~PDI010	1	1	16	38		18450	-66400	15	3	0	0
-11~PDI011	1	1	16	13		18450	-66400	15	3	0	0
-11~PDI012013	1	1	16	15		18450	-66400	15	3	0	0
-25~LAV001	1	1	28	38		14090	-60930	15	3	0	0
-25~LAV002	1	1	28	34		14090	-60930	15	3	0	0
-25~LAV003	1	1	28	36		14090	-60930	15	3	0	0
-25~LAV004	1	1	28	34		14090	-60930	15	3	0	1
-25~LAV005	1	1	28	38		14090	-60930	15	3	0	
-25~LAV006	1	1	28	34		14090	-60930	15	3	0	0
-25~LAV007	1	1	28	36		14090	-60930	15	3	0	
-25~LAV008	1	1	28	36		14090	-60930	15	3	0	
-25~LAV010	1	1	28	36		14090	-60930	15	3	0	0
-Uruguay_PreColonial_CH19B	0	0	18	69		-34490	-54340	34	2	0	
-USA_1000BP_CR-01	3	6	7	42		34000	-119730	19	3	0	
-USA_1300BP_NC	3	6	7	19		34000	-119730	19	2	0	1
-55~PS-03	3	6	7	20		34000	-119730	19	2	0	0
-55~PS-06	3	6	7	20		34000	-119730	19	2	0	0
-55~PS-07	3	6	7	20		34000	-119730	19	2	0	0
-55~PS-18	3	6	7	56		34000	-119730	19	2	0	
-55~PS-34	3	6	7	56		34000	-119730	19	2	0	1
-21~SN-03	3	6	7	74		33250	-119500	19	2	0	
-21~SN-10	3	6	7	61		33250	-119500	19	0	0	
-21~SN-11	3	6	7	53		33250	-119500	19	3	0	1
-21~SN-13	3	6	7	13		33250	-119500	19	3	0	
-21~SN-15	3	6	7	76		33250	-119500	19	1	0	
-21~SN-16	3	6	7	61		33250	-119500	19	0	0	
-21~SN-38	3	6	7	61		33250	-119500	19	0	0	1
-21~SN-50	3	6	7	20		33250	-119500	19	2	0	
-21~SN-52	3	6	7	15		33250	-119500	19	3	0	
-21~SN-53	3	6	7	40		33250	-119500	19	3	0	
-93~Lovelock1	3	6	7	55		39960	-118560	9	1	0	
-93~Lovelock2	3	6	7	68		39960	-118560	9	1	0	
-93~Lovelock4	3	6	7	76		39960	-118560	9	1	0	1
-USA_400BP_CT-01	3	6	7	37		34000	-119730	19	3	0	0
-26~SN-17	3	6	7	64		33250	-119500	19	0	0	0
-26~SN-20	3	6	7	62		33250	-119500	19	0	0	1
-26~SN-25	3	6	7	47		33250	-119500	19	0	0	
-26~SN-32	3	6	7	63		33250	-119500	19	0	0	1
-26~SN-37	3	6	7	62		33250	-119500	19	0	0	
-26~SN-44	3	6	7	77		33250	-119500	19	0	0	0
-26~SN-48	3	6	7	62		33250	-119500	19	0	0	
-26~SN-54	3	6	7	48		33250	-119500	19	0	0	1
-26~SN-59	3	6	7	52		33250	-119500	19	0	0	1
-USA_600BP_Lovelock3	3	6	7	36		39960	-118560	9	3	0	
-USA_650BP_SM-01	3	6	7	35		34030	-120380	19	3	0	0
-USA_650BP_SM-02	3	6	7	34		34030	-120380	19	3	0	
-56~SC-01	3	6	7	16		33380	-118420	19	3	0	
-56~SC-04	3	6	7	13		33380	-118420	19	3	0	
-56~SC-05	3	6	7	42		32900	-118500	19	3	0	
-56~SC-06	3	6	7	16		33380	-118420	19	3	0	0
-56~SC-07	3	6	7	16		33380	-118420	19	3	0	
-128~I21250	3	6	7	16		34420	-119830	24	3	0	0
-128~I21452	3	6	7	16		34420	-119830	24	3	0	0
-USA_California_1000BP_I11245	3	6	7	42		36600	-121880	24	3	0	1
-USA_California_1100BP_I11293	3	6	7	53		34430	-119920	24	3	0	0
-129~I11559	3	6	7	20		34440	-119230	24	2	0	
-129~I11970	3	6	7	20		34440	-119230	24	2	0	0
-130~I11294	3	6	7	20		34430	-119920	24	2	0	
-130~I15170	3	6	7	5		38070	-120470	24	2	0	0
-USA_California_1700BP_I11283	3	6	7	20		34410	-119690	24	2	0	
-USA_California_1900BP_I11287	3	6	7	55		34420	-119860	24	1	0	
-USA_California_2600BP_I11296	3	6	7	10		34460	-120000	24	1	0	1
-68~I15479	3	6	7	78		34420	-119860	24	0	0	1
-68~I2708	3	6	7	70		34020	-120130	24	0	0	
-68~I3564	3	6	7	79		34020	-120130	24	0	0	
-68~I3565	3	6	7	71		34020	-120130	24	0	0	
-131~I11968	3	6	7	80		34000	-120180	24	0	0	0
-131~I11969	3	6	7	81		34000	-120180	24	0	0	
-132~I14825	3	6	7	70		34020	-118790	24	0	0	1
-132~I14826	3	6	7	82		34020	-118790	24	0	0	
-USA_California_4000BP_I11261	3	6	7	83		34380	-119480	24	0	0	1
-133~I11285	3	6	7	37		34570	-119950	24	3	0	0
-133~I11295	3	6	7	37		34440	-119960	24	3	0	
-94~I11288	3	6	7	62		34420	-119860	24	0	0	0
-94~I11289	3	6	7	84		34420	-119860	24	0	0	
-94~I15481	3	6	7	84		34420	-119860	24	0	0	0
-134~I15478	3	6	7	51		34420	-119660	24	0	0	0
-134~I2709	3	6	7	77		34000	-120180	24	0	0	
-16~I11256	3	6	7	37		36550	-121920	24	3	0	0
-16~I11257	3	6	7	37		36550	-121920	24	3	0	0
-16~I11259	3	6	7	37		36550	-121920	24	3	0	
-16~I11260	3	6	7	37		36550	-121920	24	3	0	0
-16~I11551	3	6	7	35		36550	-121920	24	3	0	0
-16~I15171	3	6	7	35		38200	-120680	24	3	0	
-16~I15172	3	6	7	35		38200	-120680	24	3	0	
-16~I15173	3	6	7	35		38200	-120680	24	3	0	0
-16~I15174	3	6	7	35		38200	-120680	24	3	0	0
-16~I15175	3	6	7	35		38200	-120680	24	3	0	
-16~I15176	3	6	7	35		38200	-120680	24	3	0	0
-33~I0748	3	6	7	13		32900	-118500	24	3	0	
-33~I0750	3	6	7	13		32900	-118500	24	3	0	0
-33~I0751	3	6	7	40		32900	-118500	24	3	0	
-33~I0752	3	6	7	13		32900	-118500	24	3	0	
-33~I0755	3	6	7	13		32900	-118500	24	3	0	
-33~I0756	3	6	7	13		32900	-118500	24	3	0	0
-33~I0758	3	6	7	13		32900	-118500	24	3	0	
-33~I0760	3	6	7	40		32900	-118500	24	3	0	
-95~I11244	3	6	7	38		36750	-121750	24	3	0	
-95~I11262	3	6	7	42		34420	-119620	24	3	0	
-95~I11282	3	6	7	16		34420	-119620	24	3	0	0
-57~I2703	3	6	7	35		34000	-120190	24	3	0	0
-57~I2704	3	6	7	35		34000	-120190	24	3	0	
-57~I2705	3	6	7	36		34000	-120190	24	3	0	
-57~I2706	3	6	7	35		34000	-120190	24	3	0	1
-57~I2707	3	6	7	35		34000	-120190	24	3	0	1
-135~I2717	3	7	7	38		36060	-107960	35	3	0	
-135~I2719	3	7	7	16		36060	-107960	35	3	0	1
-27~I17889	0	5	19	9		10030	-69640	13	1	0	0
-27~I17890	0	5	19	7		10030	-69640	13	1	0	0
-27~I17891	0	5	19	7		10030	-69640	13	1	0	0
-27~I17892	0	5	19	9		10030	-69640	13	1	0	0
-27~I17893	0	5	19	7		10030	-69640	13	1	0	
-27~I17894	0	5	19	7		10030	-69640	13	1	0	1
-27~I17895	0	5	19	7		10030	-69640	13	1	0	
-27~I17896	0	5	19	72		10030	-69640	13	1	0	0`;
+43~I7968	1	1	29	42		19240	-69200	13	3	3	
+63~ALG001	1	1	26	16		16260	-61220	15	3	3	0
+63~ALG002	1	1	26	42		16260	-61220	15	3	3	
+63~ALG003	1	1	26	36		16260	-61220	15	3	3	0
+84~I12575	1	1	27	16		19680	-71870	13	3	3	
+84~I12576	1	1	27	16		19680	-71870	13	3	3	1
+85~CpM0203	1	2	30	18		14840	-89140	25	2	0	
+85~CpM0506	1	2	30	18		14840	-89140	25	2	0	
+85~CpM12	1	2	30	19		14840	-89140	25	2	0	0
+21~I11983	1	2	13	53		25810	-105790	26	2	0	1
+21~I11984	1	2	13	17		25810	-105790	26	2	0	
+21~I11985	1	2	13	17		25810	-105790	26	2	0	
+21~I11986	1	2	13	53		25810	-105790	26	2	0	
+21~I11987	1	2	13	53		25810	-105790	26	2	0	
+21~I11988	1	2	13	18		25810	-105790	26	2	0	
+21~I12570	1	2	13	42		25810	-105790	26	3	3	1
+21~I12571	1	2	13	17		25810	-105790	26	2	0	1
+21~I12572	1	2	13	39		25810	-105790	26	3	3	1
+Mexico_1100BP_TradicionTrincheras_I23708	1	2	13	14		30390	-111530	26	3	3	
+Mexico_1900BP_TradicionTrincheras_I23704	1	2	13	67		30390	-111530	26	1	1	
+Mexico_2500BP_TradicionTrincheras_I23706	1	2	13	56		30390	-111530	26	1	1	1
+Mexico_2800BP_TradicionTrincheras_I23705	1	2	13	65		30390	-111530	26	0	2	0
+115~BC25	1	2	13	4		24180	-110300	19	3	3	3
+115~BC30	1	2	13	4		24180	-110300	19	3	3	0
+50~I23707	1	2	13	35		30390	-111530	26	3	3	0
+50~I23709	1	2	13	35		30390	-111530	26	3	3	
+50~I23710	1	2	13	14		30390	-111530	26	3	3	0
+50~I23712	1	2	13	35		30390	-111530	26	3	3	0
+50~I8363	1	2	13	35		30390	-111530	26	3	3	0
+Mexico_900BP_TradicionTrincheras_I23711	1	2	13	15		30390	-111530	26	3	3	
+Mexico_950BP_I1864	1	2	13	16		25420	-100960	26	3	3	0
+Mexico_ChichenItza_MayaLowlands_LClassic_YCH054	1	2	13	42		20680	-88570	27	3	3	1
+4~YCH001	1	2	13	39		20680	-88570	27	3	3	0
+4~YCH002	1	2	13	39		20680	-88570	27	3	3	1
+4~YCH003	1	2	13	52		20680	-88570	27	3	3	1
+4~YCH004	1	2	13	39		20680	-88570	27	3	3	0
+4~YCH006	1	2	13	39		20680	-88570	27	3	3	1
+4~YCH011	1	2	13	42		20680	-88570	27	3	3	0
+4~YCH012	1	2	13	16		20680	-88570	27	3	3	0
+4~YCH013	1	2	13	39		20680	-88570	27	3	3	1
+4~YCH015	1	2	13	39		20680	-88570	27	3	3	0
+4~YCH017	1	2	13	39		20680	-88570	27	3	3	0
+4~YCH022	1	2	13	39		20680	-88570	27	3	3	0
+4~YCH023	1	2	13	39		20680	-88570	27	3	3	1
+4~YCH024	1	2	13	39		20680	-88570	27	3	3	1
+4~YCH027	1	2	13	16		20680	-88570	27	3	3	0
+4~YCH031	1	2	13	39		20680	-88570	27	3	3	0
+4~YCH033	1	2	13	42		20680	-88570	27	3	3	0
+4~YCH034	1	2	13	39		20680	-88570	27	3	3	1
+4~YCH035	1	2	13	39		20680	-88570	27	3	3	0
+4~YCH036	1	2	13	17		20680	-88570	27	2	0	0
+4~YCH039	1	2	13	39		20680	-88570	27	3	3	0
+4~YCH040	1	2	13	16		20680	-88570	27	3	3	0
+4~YCH043	1	2	13	39		20680	-88570	27	3	3	0
+4~YCH045	1	2	13	39		20680	-88570	27	3	3	1
+4~YCH050	1	2	13	39		20680	-88570	27	3	3	1
+4~YCH051	1	2	13	38		20680	-88570	27	3	3	1
+4~YCH052	1	2	13	39		20680	-88570	27	3	3	0
+4~YCH053	1	2	13	39		20680	-88570	27	3	3	0
+4~YCH055	1	2	13	39		20680	-88570	27	3	3	1
+4~YCH064	1	2	13	39		20680	-88570	27	3	3	1
+51~2417J	1	2	13	40		21410	-99470	28	3	3	
+51~2417Q	1	2	13	17		21410	-99470	28	2	0	0
+51~333B	1	2	13	35		21410	-99470	28	3	3	
+51~E8CdV	1	2	13	19		20860	-100930	28	2	0	0
+51~F9	1	2	13	38		32350	-112230	28	3	3	1
+Mexico_PreColumbian_Medio_I22220	1	2	13	35		30370	-107950	29	3	3	1
+22~I17113	1	2	13	42		29060	-108920	26	3	3	
+22~I17114	1	2	13	42		29060	-108920	26	3	3	1
+22~I17125	1	2	13	42		29060	-108920	26	3	3	1
+22~I8235	1	2	13	42		29060	-108920	26	3	3	1
+22~I8236	1	2	13	42		29060	-108920	26	3	3	
+22~I8237	1	2	13	42		29060	-108920	26	3	3	1
+22~I8238	1	2	13	42		29060	-108920	26	3	3	0
+22~I8239	1	2	13	42		29060	-108920	26	3	3	1
+22~I8240	1	2	13	42		29060	-108920	26	3	3	
+37~114	1	2	31	68		9010	-79490	30	2	0	0
+37~117	1	2	31	16		9010	-79490	30	3	3	0
+37~118	1	2	31	35		9010	-79490	30	3	3	0
+37~146	1	2	31	39		9000	-79490	30	3	3	1
+37~173	1	2	31	14		9000	-79500	30	3	3	0
+37~174	1	2	31	35		9000	-79500	30	3	3	0
+37~175	1	2	31	18		9000	-79500	30	2	0	
+86~IL3	2	4	7	21		-16200	-69700	31	2	0	
+86~IL5	2	4	7	41		-16200	-69700	31	2	0	
+86~IL7	2	4	7	27		-16200	-69700	31	1	1	0
+Peru_1800BP_IL2	2	4	7	73		-16200	-69700	31	2	0	
+Peru_3500BP_I0039	2	4	7	59		-10320	-76670	7	0	2	1
+Peru_4100BP_LaGalgada_I2261	2	4	7	74		-8470	-78150	7	0	2	1
+5~PP083	2	3	7	4		-13520	-71970	8	3	3	
+5~PP085	2	3	7	4		-13520	-71970	8	3	3	
+5~PP086	2	3	7	4		-13520	-71970	8	3	3	
+5~PP087	2	3	7	4		-13520	-71970	8	3	3	
+5~PP088	2	3	7	4		-13520	-71970	8	3	3	
+5~PP090	2	3	7	4		-13520	-71970	8	3	3	
+5~PP091	2	3	7	4		-13520	-71970	8	3	3	
+5~PP092	2	3	7	4		-13520	-71970	8	3	3	
+5~PP093	2	3	7	4		-13520	-71970	8	3	3	
+5~PP094	2	3	7	4		-13520	-71970	8	3	3	
+5~PP095	2	3	7	4		-13520	-71970	8	3	3	
+5~PP096	2	3	7	4		-13520	-71970	8	3	3	
+5~PP097	2	3	7	4		-13520	-71970	8	3	3	
+5~PP098	2	3	7	4		-13520	-71970	8	3	3	
+5~PP099	2	3	7	4		-13520	-71970	8	3	3	
+5~PP103	2	3	7	4		-13520	-71970	8	3	3	
+5~PP104	2	3	7	4		-13520	-71970	8	3	3	
+5~PP105	2	3	7	4		-13520	-71970	8	3	3	
+5~PP108	2	3	7	4		-13520	-71970	8	3	3	
+5~PP109	2	3	7	4		-13520	-71970	8	3	3	
+5~PP110	2	3	7	4		-13520	-71970	8	3	3	
+5~PP111	2	3	7	4		-13520	-71970	8	3	3	
+5~PP112	2	3	7	4		-13520	-71970	8	3	3	
+5~PP113	2	3	7	4		-13520	-71970	8	3	3	
+5~PP114	2	3	7	4		-13520	-71970	8	3	3	
+45~I0237	2	3	7	38		-14280	-74840	7	3	3	0
+45~I1357	2	3	7	15		-14280	-74840	7	3	3	0
+45~I1484	2	3	7	13		-14280	-74840	7	3	3	0
+45~I1485	2	3	7	39		-14260	-74860	7	3	3	0
+45~I1742	2	4	7	52		-14260	-74860	7	2	0	
+45~I2551	2	3	7	13		-14260	-74860	7	3	3	
+38~LHA12	2	3	7	35		-13410	-76130	32	3	3	
+38~LHA13	2	3	7	4		-13410	-76130	32	3	3	
+38~LHA14	2	3	7	14		-13410	-76130	32	3	3	
+38~LHA2	2	3	7	4		-13410	-76130	32	3	3	
+38~LHA27	2	3	7	35		-13410	-76130	32	3	3	
+38~LHA30	2	3	7	35		-13410	-76130	32	3	3	
+38~LHA34	2	3	7	14		-13410	-76130	32	3	3	
+64~JUC17	2	3	7	4		-13410	-76130	32	3	3	
+64~JUC19	2	3	7	26		-13410	-76130	32	3	3	
+64~JUC21	2	3	7	14		-13410	-76130	32	3	3	
+64~JUC33	2	3	7	4		-13410	-76130	32	3	3	
+65~JUC15	2	3	7	14		-13410	-76130	32	3	3	
+65~JUC24	2	3	7	14		-13410	-76130	32	3	3	
+65~JUC29	2	3	7	35		-13410	-76130	32	3	3	
+65~JUC37	2	3	7	14		-13410	-76130	32	3	3	
+116~JUC35	2	3	7	36		-13410	-76130	32	3	3	
+116~JUC61	2	3	7	36		-13410	-76130	32	3	3	
+66~12	2	3	7	14		-13480	-76020	33	3	3	
+66~20	2	3	7	4		-13480	-76020	33	3	3	
+66~24	2	3	7	4		-13480	-76020	33	3	3	1
+66~25	2	3	7	4		-13480	-76020	33	3	3	
+117~8168	2	3	7	26		-13480	-76030	33	3	3	
+117~8173	2	3	7	14		-13480	-76030	33	3	3	
+118~CO193	2	3	7	35		-15210	-72890	17	3	3	
+119~CO001	2	3	7	39		-15550	-72650	17	3	3	
+87~TOY-1-1	2	3	7	26		-13230	-72460	8	3	3	
+87~TOY-4-5	2	3	7	26		-13230	-72460	8	3	3	
+87~TOY-7A-1	2	3	7	4		-13230	-72460	8	3	3	
+120~I2237	2	4	7	19		-7910	-79310	8	2	0	
+120~I2263	2	3	7	52		-7910	-79310	8	3	3	0
+121~I2557	2	4	7	22		-13900	-75660	8	2	0	
+121~I2558	2	4	7	68		-13900	-75660	8	2	0	0
+Peru_EIP_1450BP_I0045	2	4	7	55		-12110	-77030	8	2	0	0
+122~I2238	2	4	7	55		-7910	-79310	8	2	0	
+122~I2262	2	4	7	55		-7910	-79310	8	2	0	1
+88~KCA-1108	2	3	7	26		-13520	-71970	34	3	3	
+88~KCA-1298	2	3	7	26		-13520	-71970	34	3	3	
+88~KCA-1364	2	3	7	4		-13520	-71970	34	3	3	
+Peru_Kusicancha2_LH_KCA-3089	2	3	7	37		-13520	-71970	34	3	3	
+Peru_LateHolocene_500BP_I1743	2	3	7	4		-13240	-72430	8	3	3	0
+Peru_LateHolocene_Inca_I2545	2	3	7	26		-13810	-74190	8	3	3	0
+123~I1479	2	3	7	14		-14520	-75170	8	3	3	
+123~I2549	2	3	7	14		-14520	-75170	8	3	3	1
+Peru_LIP_600BP_I1744	2	3	7	35		-13240	-72430	8	3	3	0
+89~I0042	2	3	7	34		-14280	-74840	8	3	3	
+89~I1356	2	3	7	35		-14260	-74860	8	3	3	
+89~I1358	2	3	7	40		-14260	-74860	8	3	3	0
+90~I0044	2	3	7	35		-12110	-77030	8	3	3	
+90~I0964	2	3	7	14		-12110	-77030	8	3	3	
+90~I0965	2	3	7	14		-12110	-77030	8	3	3	
+91~I2250	2	3	7	34		-9580	-77700	8	3	3	0
+91~I2251	2	3	7	34		-9580	-77700	8	3	3	
+91~I2264	2	3	7	34		-9580	-77700	8	3	3	
+Peru_LIP_I2236	2	3	7	36		-13750	-74230	8	3	3	0
+Peru_LIP_I2544	2	3	7	36		-14200	-73460	8	3	3	
+124~I0966	2	3	7	40		-12110	-77030	8	3	3	0
+124~I0967	2	3	7	40		-12110	-77030	8	3	3	0
+10~MP23	2	3	7	37		-13160	-72540	34	3	3	
+10~MP27	2	3	7	4		-13160	-72540	34	3	3	
+10~MP32	2	3	7	37		-13160	-72540	34	3	3	
+10~MP3A	2	3	7	37		-13160	-72540	34	3	3	
+10~MP42A	2	3	7	4		-13160	-72540	34	3	3	
+10~MP42B	2	3	7	4		-13160	-72540	34	3	3	
+10~MP45A	2	3	7	37		-13160	-72540	34	3	3	
+10~MP48B	2	3	7	37		-13160	-72540	34	3	3	
+10~MP4B	2	3	7	4		-13160	-72540	34	3	3	
+10~MP4D	2	3	7	4		-13160	-72540	34	3	3	
+10~MP4F	2	3	7	14		-13160	-72540	34	3	3	
+10~MP4i	2	3	7	14		-13160	-72540	34	3	3	
+10~MP51	2	3	7	37		-13160	-72540	34	3	3	
+10~MP5A	2	3	7	14		-13160	-72540	34	3	3	
+10~MP61	2	3	7	37		-13160	-72540	34	3	3	
+10~MP63	2	3	7	37		-13160	-72540	34	3	3	
+10~MP71	2	3	7	4		-13160	-72540	34	3	3	
+125~CO066	2	3	7	37		-15680	-72620	17	3	3	0
+Peru_MHorizon_I2252	2	3	7	42		-9580	-77700	8	3	3	0
+Peru_MHorizon_LIP_850BP_I2242	2	3	7	34		-7910	-79310	8	3	3	
+126~I2241	2	3	7	15		-7910	-79310	8	3	3	0
+126~I2244	2	3	7	15		-7910	-79310	8	3	3	0
+Peru_MiddleHolocene_950BP_I2560	2	3	7	16		-13900	-75660	8	3	3	
+46~OTT-1144	2	3	7	38		-13260	-72260	34	3	3	
+46~OTT-1160	2	3	7	40		-13260	-72260	34	3	3	
+46~OTT-1165	2	3	7	35		-13260	-72260	34	3	3	
+46~OTT-1174	2	3	7	40		-13260	-72260	34	3	3	
+46~OTT-1187	2	3	7	40		-13260	-72260	34	3	3	
+2~PP252	2	3	7	4		-14070	-75730	8	3	3	
+2~PP252B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP253	2	3	7	4		-14070	-75730	8	3	3	
+2~PP253A	2	3	7	4		-14070	-75730	8	3	3	
+2~PP253B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP254	2	3	7	4		-14070	-75730	8	3	3	
+2~PP254B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP255	2	3	7	4		-14070	-75730	8	3	3	
+2~PP255B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP256	2	3	7	4		-14070	-75730	8	3	3	
+2~PP256B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP257	2	3	7	4		-14070	-75730	8	3	3	
+2~PP257B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP259	2	3	7	4		-14070	-75730	8	3	3	
+2~PP259B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP260	2	3	7	4		-14070	-75730	8	3	3	
+2~PP260B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP261	2	3	7	4		-14070	-75730	8	3	3	
+2~PP261B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP262	2	3	7	4		-14070	-75730	8	3	3	
+2~PP262B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP263	2	3	7	4		-14070	-75730	8	3	3	
+2~PP264	2	3	7	4		-14070	-75730	8	3	3	
+2~PP264B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP265A	2	3	7	4		-14070	-75730	8	3	3	
+2~PP266	2	3	7	4		-14070	-75730	8	3	3	
+2~PP266B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP267	2	3	7	4		-14070	-75730	8	3	3	
+2~PP267B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP268	2	3	7	4		-14070	-75730	8	3	3	
+2~PP268A	2	3	7	4		-14070	-75730	8	3	3	
+2~PP268B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP269	2	3	7	4		-14070	-75730	8	3	3	
+2~PP269B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP271B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP272B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP273B	2	3	7	4		-14070	-75730	8	3	3	
+2~PP274B	2	3	7	4		-14070	-75730	8	3	3	
+12~I13323	1	1	2	34		18440	-66250	13	3	3	
+12~I13324	1	1	2	34		18440	-66250	13	3	3	
+12~I13326	1	1	2	42		18380	-65730	13	3	3	0
+12~I13441	1	1	2	16		18000	-67170	13	3	3	0
+12~I13538	1	1	2	34		18440	-66250	13	3	3	
+12~I13539	1	1	2	68		18120	-66540	13	2	0	
+12~I13540	1	1	2	42		18380	-65730	13	3	3	0
+12~I13541	1	1	2	42		18380	-65730	13	3	3	
+12~PCA006	1	1	2	39		18090	-65790	15	3	3	1
+12~PDI009	1	1	2	15		18450	-66400	15	3	3	1
+12~PDI010	1	1	2	38		18450	-66400	15	3	3	0
+12~PDI011	1	1	2	13		18450	-66400	15	3	3	0
+12~PDI012013	1	1	2	15		18450	-66400	15	3	3	0
+23~LAV001	1	1	28	38		14090	-60930	15	3	3	0
+23~LAV002	1	1	28	34		14090	-60930	15	3	3	0
+23~LAV003	1	1	28	36		14090	-60930	15	3	3	0
+23~LAV004	1	1	28	34		14090	-60930	15	3	3	1
+23~LAV005	1	1	28	38		14090	-60930	15	3	3	
+23~LAV006	1	1	28	34		14090	-60930	15	3	3	0
+23~LAV007	1	1	28	36		14090	-60930	15	3	3	
+23~LAV008	1	1	28	36		14090	-60930	15	3	3	
+23~LAV010	1	1	28	36		14090	-60930	15	3	3	0
+Uruguay_PreColonial_CH19B	0	0	19	68		-34490	-54340	35	2	0	
+USA_1000BP_CR-01	3	9	0	42		34000	-119730	20	3	3	
+USA_1300BP_NC	3	9	0	19		34000	-119730	20	2	0	1
+52~PS-03	3	9	0	20		34000	-119730	20	2	0	0
+52~PS-06	3	9	0	20		34000	-119730	20	2	0	0
+52~PS-07	3	9	0	20		34000	-119730	20	2	0	0
+52~PS-18	3	9	0	55		34000	-119730	20	2	0	
+52~PS-34	3	9	0	55		34000	-119730	20	2	0	1
+19~SN-03	3	9	0	73		33250	-119500	20	2	0	
+19~SN-10	3	9	0	60		33250	-119500	20	0	2	
+19~SN-11	3	9	0	52		33250	-119500	20	3	3	1
+19~SN-13	3	9	0	13		33250	-119500	20	3	3	
+19~SN-15	3	9	0	75		33250	-119500	20	1	1	
+19~SN-16	3	9	0	60		33250	-119500	20	0	2	
+19~SN-38	3	9	0	60		33250	-119500	20	0	2	1
+19~SN-50	3	9	0	20		33250	-119500	20	2	0	
+19~SN-52	3	9	0	15		33250	-119500	20	3	3	
+19~SN-53	3	9	0	40		33250	-119500	20	3	3	
+92~Lovelock1	3	9	0	54		39960	-118560	9	1	1	
+92~Lovelock2	3	9	0	67		39960	-118560	9	1	1	
+92~Lovelock4	3	9	0	75		39960	-118560	9	1	1	1
+USA_400BP_CT-01	3	9	0	37		34000	-119730	20	3	3	0
+24~SN-17	3	9	0	63		33250	-119500	20	0	2	0
+24~SN-20	3	9	0	61		33250	-119500	20	0	2	1
+24~SN-25	3	9	0	46		33250	-119500	20	0	2	1
+24~SN-32	3	9	0	62		33250	-119500	20	0	2	1
+24~SN-37	3	9	0	61		33250	-119500	20	0	2	
+24~SN-44	3	9	0	76		33250	-119500	20	0	2	0
+24~SN-48	3	9	0	61		33250	-119500	20	0	2	
+24~SN-54	3	9	0	47		33250	-119500	20	0	2	1
+24~SN-59	3	9	0	51		33250	-119500	20	0	2	1
+USA_600BP_Lovelock3	3	9	0	36		39960	-118560	9	3	3	
+USA_650BP_SM-01	3	9	0	35		34030	-120380	20	3	3	0
+USA_650BP_SM-02	3	9	0	34		34030	-120380	20	3	3	
+53~SC-01	3	9	0	16		33380	-118420	20	3	3	
+53~SC-04	3	9	0	13		33380	-118420	20	3	3	
+53~SC-05	3	9	0	42		32900	-118500	20	3	3	
+53~SC-06	3	9	0	16		33380	-118420	20	3		0
+53~SC-07	3	9	0	16		33380	-118420	20	3	3	
+127~I5319	3	7	0	34		62950	-155590	36	3	3	0
+127~I5321	3	7	0	34		62950	-155590	37	3	3	
+93~I1125	3	7	0	14		53370	-167830	37	3	3	0
+93~I1127	3	7	0	26		52990	-169710	37	3	3	
+93~I1128	3	7	0	37		52990	-169710	37	3	3	
+94~I0712	3	7	0	39		52990	-168820	37	3	3	
+94~I0719	3	7	0	4		52990	-168820	37	3	3	1
+94~I1126	3	7	0	16		52990	-168820	37	3	3	1
+USA_CA_Goleta_800BP_I11284	3	9	0	38		34420	-119830	26	3	3	
+USA_CA_SantaRosa_300BP_I11967	3	9	0	16		34000	-120190	26	3	3	
+128~I21250	3	9	0	16		34420	-119830	26	3	3	0
+128~I21452	3	9	0	16		34420	-119830	26	3		0
+USA_California_1000BP_I11245	3	9	0	42		36600	-121880	26	3	3	1
+USA_California_1100BP_I11293	3	9	0	52		34430	-119920	26	3	3	0
+129~I11559	3	9	0	20		34440	-119230	26	2	0	
+129~I11970	3	9	0	20		34440	-119230	26	2	0	0
+130~I11294	3	9	0	20		34430	-119920	26	2	0	
+130~I15170	3	9	0	5		38070	-120470	26	2	0	0
+USA_California_1700BP_I11283	3	9	0	20		34410	-119690	26	2	0	
+USA_California_1900BP_I11287	3	9	0	54		34420	-119860	26	1	1	
+USA_California_2600BP_I11296	3	9	0	10		34460	-120000	26	1	1	1
+68~I15479	3	9	0	77		34420	-119860	26	0	2	1
+68~I2708	3	9	0	69		34020	-120130	26	0	2	
+68~I3564	3	9	0	78		34020	-120130	26	0	2	
+68~I3565	3	9	0	70		34020	-120130	26	0	2	
+131~I11968	3	9	0	79		34000	-120180	26	0	2	0
+131~I11969	3	9	0	80		34000	-120180	26	0	2	
+132~I14825	3	9	0	69		34020	-118790	26	0	2	1
+132~I14826	3	9	0	81		34020	-118790	26	0	2	
+USA_California_4000BP_I11261	3	9	0	82		34380	-119480	26	0	2	1
+133~I11285	3	9	0	37		34570	-119950	26	3	3	0
+133~I11295	3	9	0	37		34440	-119960	26	3	3	
+95~I11288	3	9	0	61		34420	-119860	26	0	2	0
+95~I11289	3	9	0	83		34420	-119860	26	0	2	
+95~I15481	3	9	0	83		34420	-119860	26	0	2	0
+134~I15478	3	9	0	50		34420	-119660	26	0	2	0
+134~I2709	3	9	0	76		34000	-120180	26	0	2	
+15~I11256	3	9	0	37		36550	-121920	26	3	3	0
+15~I11257	3	9	0	37		36550	-121920	26	3	3	0
+15~I11259	3	9	0	37		36550	-121920	26	3	3	
+15~I11260	3	9	0	37		36550	-121920	26	3		0
+15~I11551	3	9	0	35		36550	-121920	26	3		0
+15~I15171	3	9	0	35		38200	-120680	26	3		
+15~I15172	3	9	0	35		38200	-120680	26	3		
+15~I15173	3	9	0	35		38200	-120680	26	3		0
+15~I15174	3	9	0	35		38200	-120680	26	3		0
+15~I15175	3	9	0	35		38200	-120680	26	3		
+15~I15176	3	9	0	35		38200	-120680	26	3		0
+34~I0748	3	9	0	13		32900	-118500	26	3	3	
+34~I0750	3	9	0	13		32900	-118500	26	3	3	0
+34~I0751	3	9	0	40		32900	-118500	26	3	3	
+34~I0752	3	9	0	13		32900	-118500	26	3	3	
+34~I0755	3	9	0	13		32900	-118500	26	3		
+34~I0756	3	9	0	13		32900	-118500	26	3	3	0
+34~I0758	3	9	0	13		32900	-118500	26	3	3	
+34~I0760	3	9	0	40		32900	-118500	26	3	3	
+96~I11244	3	9	0	38		36750	-121750	26	3		
+96~I11262	3	9	0	42		34420	-119620	26	3		
+96~I11282	3	9	0	16		34420	-119620	26	3	3	0
+54~I2703	3	9	0	35		34000	-120190	26	3		0
+54~I2704	3	9	0	35		34000	-120190	26	3	3	
+54~I2705	3	9	0	36		34000	-120190	26	3	3	
+54~I2706	3	9	0	35		34000	-120190	26	3	3	1
+54~I2707	3	9	0	35		34000	-120190	26	3	3	1
+135~I2717	3	6	0	38		36060	-107960	38	3	3	
+135~I2719	3	6	0	16		36060	-107960	38	3	3	1
+25~I17889	0	5	20	9		10030	-69640	13	1	1	0
+25~I17890	0	5	20	7		10030	-69640	13	1	1	0
+25~I17891	0	5	20	7		10030	-69640	13	1	1	0
+25~I17892	0	5	20	9		10030	-69640	13	1	1	0
+25~I17893	0	5	20	7		10030	-69640	13	1	1	
+25~I17894	0	5	20	7		10030	-69640	13	1	1	1
+25~I17895	0	5	20	7		10030	-69640	13	1	1	
+25~I17896	0	5	20	71		10030	-69640	13	1	1	0`;
 
 export const SHARD_MODERN_POPULATIONS: readonly ModernPopulation[] = decodeModernShardTsv({
   scope: SHARD_SCOPE,
@@ -1218,6 +1255,7 @@ export const SHARD_MODERN_POPULATIONS: readonly ModernPopulation[] = decodeModer
   tModParent: T_MOD_PARENT,
   tModSub: T_MOD_SUB,
   tCit: T_CIT,
+  tYShare: T_YSHARE,
   vectorsB64: MOD_VECTORS_B64,
   tsv: MOD_TSV,
 });
@@ -1238,17 +1276,18 @@ export const SHARD_ANCIENT_COHORTS: readonly AncientCohort[] = decodeAncientShar
 
 export const SHARD_STATS: RegionShardStats = {
   "scope": "americas",
-  "modernCount": 162,
-  "ancientCount": 1017,
-  "totalCount": 1179,
-  "totalIndividuals": 2362,
-  "yDnaEnrichedAncientCount": 393,
-  "uniqueCitationCount": 36,
+  "modernCount": 153,
+  "ancientCount": 1063,
+  "totalCount": 1216,
+  "totalIndividuals": 3238,
+  "yDnaEnrichedAncientCount": 481,
+  "yDnaEnrichedModernCount": 1,
+  "uniqueCitationCount": 39,
   "byEpoch": {
-    "copper_bronze": 85,
+    "copper_bronze": 88,
     "iron_age": 93,
     "migration": 116,
-    "medieval": 723,
-    "modern": 162
+    "medieval": 766,
+    "modern": 153
   }
 } as const;
