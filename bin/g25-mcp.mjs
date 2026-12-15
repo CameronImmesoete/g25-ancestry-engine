@@ -10,108 +10,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import * as g25 from '../dist/index.js';
+import {
+  loadExtendedCorpus,
+  loadExtendedCorpusForRegion,
+  loadShardsModule,
+  resolvePeripheryAddedGroups,
+} from './shard-loader.mjs';
 
 export const PROTOCOL_VERSION = '2024-11-05';
 export const SERVER_INFO = Object.freeze({
   name: 'g25-ancestry-engine',
-  version: '1.7.0',
+  version: '1.8.0',
 });
-
-let cachedShardsModule = null;
-const cachedExtendedByScope = new Map();
-
-async function loadShardsModule() {
-  if (!cachedShardsModule) {
-    cachedShardsModule = await import('../dist/corpusShards.js');
-  }
-  return cachedShardsModule;
-}
-
-const REGIONAL_SCOPE_SET = new Set([
-  'europe',
-  'mena',
-  'south_asia',
-  'east_asia',
-  'southeast_asia',
-  'sub_saharan_africa',
-  'americas',
-]);
-
-async function loadExtendedCorpus(scope = null) {
-  const effectiveScope = scope && scope !== 'global' ? scope : 'global';
-  if (cachedExtendedByScope.has(effectiveScope)) {
-    return cachedExtendedByScope.get(effectiveScope);
-  }
-  const shards = await loadShardsModule();
-  const data = await shards.loadRegionShard(effectiveScope);
-  const bundle = {
-    scope: effectiveScope,
-    EXTENDED_MODERN_POPULATIONS: data.modernPopulations,
-    EXTENDED_ANCIENT_COHORTS: data.ancientCohorts,
-    ALL_MODERN_POPULATIONS: [...g25.MODERN_POPULATIONS, ...data.modernPopulations],
-    ALL_ANCIENT_COHORTS: [...g25.ANCIENT_COHORTS, ...data.ancientCohorts],
-    EXTENDED_CORPUS_STATS: shards.SHARD_COMBINED_STATS,
-    SHARD_STATS: data.stats,
-  };
-  cachedExtendedByScope.set(effectiveScope, bundle);
-  return bundle;
-}
-
-async function loadExtendedCorpusForRegion(region, scope = null) {
-  if (region === 'world') {
-    return loadExtendedCorpus('global');
-  }
-  const scopesToLoad = [];
-  if (region === 'mediterranean') {
-    scopesToLoad.push('europe', 'mena');
-  } else if (REGIONAL_SCOPE_SET.has(region)) {
-    scopesToLoad.push(region);
-  }
-  if (scope && REGIONAL_SCOPE_SET.has(scope) && !scopesToLoad.includes(scope)) {
-    scopesToLoad.push(scope);
-  }
-  if (scopesToLoad.length === 0) {
-    return loadExtendedCorpus(scope ?? 'global');
-  }
-  if (scopesToLoad.length === 1) {
-    return loadExtendedCorpus(scopesToLoad[0]);
-  }
-  const cacheKey = scopesToLoad.slice().sort().join('+');
-  if (cachedExtendedByScope.has(cacheKey)) {
-    return cachedExtendedByScope.get(cacheKey);
-  }
-  const shards = await loadShardsModule();
-  const loaded = await Promise.all(scopesToLoad.map(s => shards.loadRegionShard(s)));
-  const extMod = [];
-  const extAnc = [];
-  const seenMod = new Set();
-  const seenAnc = new Set();
-  for (const data of loaded) {
-    for (const m of data.modernPopulations) {
-      if (!seenMod.has(m.id)) {
-        seenMod.add(m.id);
-        extMod.push(m);
-      }
-    }
-    for (const c of data.ancientCohorts) {
-      if (!seenAnc.has(c.id)) {
-        seenAnc.add(c.id);
-        extAnc.push(c);
-      }
-    }
-  }
-  const bundle = {
-    scope: cacheKey,
-    EXTENDED_MODERN_POPULATIONS: extMod,
-    EXTENDED_ANCIENT_COHORTS: extAnc,
-    ALL_MODERN_POPULATIONS: [...g25.MODERN_POPULATIONS, ...extMod],
-    ALL_ANCIENT_COHORTS: [...g25.ANCIENT_COHORTS, ...extAnc],
-    EXTENDED_CORPUS_STATS: shards.SHARD_COMBINED_STATS,
-    SHARD_STATS: loaded[0].stats,
-  };
-  cachedExtendedByScope.set(cacheKey, bundle);
-  return bundle;
-}
 
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
 const MAX_RPC_FRAME_BYTES = 48 * 1024 * 1024;
@@ -170,11 +80,15 @@ function getPresetIds() {
   return g25.G25_MODEL_PRESETS.map(p => p.id);
 }
 
+function getTraitMapIds() {
+  return (g25.TRAIT_MAP_CATALOG ?? []).map(t => t.id);
+}
+
 export const MCP_TOOLS = Object.freeze([
   {
     name: 'g25_catalog',
     description:
-      'List engine reference catalogs: world scopes, epochs, ancient/modern comparison groups, Y-DNA haplogroups (macro or deep subclades), verified traits catalog, modern anchor populations, or verified historical figures.',
+      'List engine reference catalogs: world scopes, epochs, ancient/modern comparison groups, Y-DNA haplogroups (macro or deep subclades), 180 verified traits, 15 geographic/temporal Trait Maps, modern anchor populations, or verified historical figures.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -182,7 +96,7 @@ export const MCP_TOOLS = Object.freeze([
       properties: {
         kind: {
           type: 'string',
-          enum: ['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'modern_populations', 'historical_figures'],
+          enum: ['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'trait_maps', 'modern_populations', 'historical_figures'],
           description: 'Catalog type to query.',
         },
         scope: {
@@ -215,9 +129,13 @@ export const MCP_TOOLS = Object.freeze([
           maximum: 500,
           description: 'Optional maximum rows returned when kind is "modern_populations" (default: 190).',
         },
+        includePeriphery: {
+          type: 'boolean',
+          description: 'When true, include adjacent regional periphery groups or Y-DNA clades for the selected scope.',
+        },
         extended: {
           type: 'boolean',
-          description: 'When true, lazily load the optional regional-sharded extended corpus (14,700+ modern & ancient populations).',
+          description: 'When true, lazily load the optional regional-sharded extended corpus (18,500+ modern & ancient populations).',
         },
       },
     },
@@ -225,7 +143,7 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: 'g25_admixture',
     description:
-      'Run deterministic 16-run 500-slot simplex admixture modeling for a Global25 vector or population ID with optional WorldScopeId, group exclusions, additions, and ADC penalty.',
+      'Run deterministic 16-run 500-slot simplex admixture modeling for a Global25 vector or population ID with optional WorldScopeId, adjacent periphery groups, group exclusions, additions, and ADC penalty.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -264,6 +182,10 @@ export const MCP_TOOLS = Object.freeze([
           type: 'array',
           items: { type: 'string' },
           description: 'Optional additional cited ancient groups to add to the preset.',
+        },
+        includePeriphery: {
+          type: 'boolean',
+          description: 'When true, append adjacent regional periphery source groups onto the preset.',
         },
       },
     },
@@ -353,7 +275,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         extended: {
           type: 'boolean',
-          description: 'When true, search across core + regional-sharded extended corpus (14,700+ populations).',
+          description: 'When true, search across core + regional-sharded extended corpus (18,500+ populations).',
         },
       },
     },
@@ -361,7 +283,7 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: 'g25_kriging_summary',
     description:
-      'Run spherical-variogram Ordinary Kriging genetic distance interpolation across any of the 5 map epochs and return compact summary statistics, contour count, and nearest 12 anchors.',
+      'Run Net Greater spherical-variogram Ordinary Kriging genetic distance interpolation across any of the 5 map epochs and return compact summary statistics, contour count, and nearest 12 anchors.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -401,6 +323,10 @@ export const MCP_TOOLS = Object.freeze([
           type: 'array',
           items: { type: 'string' },
           description: 'Optional group names to exclude from Kriging anchors.',
+        },
+        includePeriphery: {
+          type: 'boolean',
+          description: 'When true, include adjacent regional periphery shards/anchors when interpolating.',
         },
         extended: {
           type: 'boolean',
@@ -458,6 +384,10 @@ export const MCP_TOOLS = Object.freeze([
           items: { type: 'string' },
           description: 'Optional extra ancient source groups to include.',
         },
+        includePeriphery: {
+          type: 'boolean',
+          description: 'When true, include adjacent regional periphery groups in source decomposition.',
+        },
         adc: {
           type: 'number',
           enum: ADC_LIST,
@@ -469,7 +399,7 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: 'g25_ydna_heatmap',
     description:
-      'Compute a single- or multi-clade Ordinary Kriging Y-DNA frequency heatmap summary across Modern or historical archaeological epochs.',
+      'Compute a single- or multi-clade Net Greater Ordinary Kriging Y-DNA frequency heatmap summary across Modern or historical archaeological epochs.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -500,6 +430,14 @@ export const MCP_TOOLS = Object.freeze([
           enum: REGION_LIST,
           description: 'Geographic viewport (default: scope default or "europe").',
         },
+        includePeriphery: {
+          type: 'boolean',
+          description: 'When true, include adjacent regional periphery Y-DNA clades and shards.',
+        },
+        extended: {
+          type: 'boolean',
+          description: 'When true, include regional shard ancient/modern Y-DNA sites.',
+        },
       },
     },
   },
@@ -515,6 +453,7 @@ export const MCP_TOOLS = Object.freeze([
         epoch: { type: 'string', enum: EPOCH_LIST, description: 'Target epoch (default: "iron_age").' },
         granularity: { type: 'string', enum: GRANULARITY_LIST, description: 'parent or subgroup (default: "parent").' },
         region: { type: 'string', enum: REGION_LIST, description: 'Map region (default: scope default or "europe").' },
+        includePeriphery: { type: 'boolean', description: 'When true, include adjacent regional periphery groups.' },
         extended: { type: 'boolean', description: 'When true, include extended corpus sites.' },
       },
     },
@@ -579,10 +518,68 @@ export const MCP_TOOLS = Object.freeze([
           maximum: 24,
           description: 'Maximum migration vectors to emit (default: 12).',
         },
+        includePeriphery: {
+          type: 'boolean',
+          description: 'When true, include adjacent regional periphery groups in source decomposition.',
+        },
         adc: {
           type: 'number',
           enum: ADC_LIST,
           description: 'Optional ADC distance penalty for ancestry-kind migration flows (default: 0).',
+        },
+      },
+    },
+  },
+  {
+    name: 'g25_trait_map',
+    description:
+      'Compute a Net Greater Ordinary Kriging geographic and temporal derived allele frequency surface plus exact population group breakdown and epoch-to-epoch delta for any of the 15 canonical evolutionary Trait Maps.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        traitId: {
+          type: 'string',
+          enum: getTraitMapIds(),
+          description: 'Canonical Trait Map ID (default: "slc24a5_light_skin"). Call g25_catalog({ kind: "trait_maps" }) to inspect all 15 IDs.',
+        },
+        epoch: {
+          type: 'string',
+          enum: EPOCH_LIST,
+          description: 'Target map epoch (default: "modern").',
+        },
+        region: {
+          type: 'string',
+          enum: REGION_LIST,
+          description: 'Geographic map viewport (default: scope default or "europe").',
+        },
+        scope: {
+          type: 'string',
+          enum: SCOPE_LIST,
+          description: 'Optional WorldScopeId filter and default viewport.',
+        },
+        granularity: {
+          type: 'string',
+          enum: GRANULARITY_LIST,
+          description: 'Population group breakdown granularity (default: "parent").',
+        },
+        includePeriphery: {
+          type: 'boolean',
+          description: 'When true, include adjacent regional periphery cohorts and groups.',
+        },
+        includePrehistoric: {
+          type: 'boolean',
+          description: 'When true, include prehistoric Copper/Bronze cohorts inside iron_age.',
+        },
+        extended: {
+          type: 'boolean',
+          description: 'When true, include regional shard cohorts alongside core anchors.',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 200,
+          description: 'Maximum top geolocated trait frequency points returned (default: 15).',
         },
       },
     },
@@ -626,7 +623,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         extended: {
           type: 'boolean',
-          description: 'When true, search all 2,436 combined modern populations lazily.',
+          description: 'When true, search all 7,600+ combined modern populations lazily.',
         },
       },
     },
@@ -915,11 +912,26 @@ async function executeTool(name, rawArgs) {
     case 'g25_catalog': {
       const kind = validateEnum(
         args.kind,
-        new Set(['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'modern_populations', 'historical_figures']),
+        new Set(['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'trait_maps', 'modern_populations', 'historical_figures']),
         'kind',
       );
       const extended = validateOptionalBoolean(args.extended, 'extended');
+      const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
       const scope = validateOptionalScope(args.scope);
+      if (kind === 'trait_maps') {
+        const maps = requireEngineExport('TRAIT_MAP_CATALOG').map(t => ({
+          id: t.id,
+          rsid: t.rsid,
+          gene: t.gene,
+          derivedAllele: t.derivedAllele,
+          title: t.title,
+          parentDomain: t.parentDomain,
+          traitSubgroup: t.traitSubgroup,
+          colorHex: t.colorHex,
+          citationIds: t.citationIds,
+        }));
+        return { kind, count: maps.length, traitMaps: maps };
+      }
       if (kind === 'scopes') {
         const shards = extended ? await loadShardsModule() : null;
         const scopes = g25.WORLD_SCOPES.map(ws => {
@@ -946,11 +958,11 @@ async function executeTool(name, rawArgs) {
         });
         return { kind, extended, count: scopes.length, scopes };
       }
-      const ext = extended ? await loadExtendedCorpus(scope) : null;
+      const ext = extended ? await loadExtendedCorpus(scope, includePeriphery) : null;
       const rawModern = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
       const rawAncient = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
-      const modernPool = scope ? g25.filterModernByScope(rawModern, scope) : rawModern;
-      const ancientPool = scope ? g25.filterAncientByScope(rawAncient, scope) : rawAncient;
+      const modernPool = scope ? g25.filterModernByScope(rawModern, scope, includePeriphery) : rawModern;
+      const ancientPool = scope ? g25.filterAncientByScope(rawAncient, scope, includePeriphery) : rawAncient;
       if (kind === 'epochs') {
         const epochs = g25.MAP_EPOCH_METADATA.map(meta => {
           const cohortCount =
@@ -981,13 +993,20 @@ async function executeTool(name, rawArgs) {
         const groups =
           epochRaw === 'all'
             ? g25.listAvailableGroups(granularity, ancientPool)
-            : g25.listEpochGroups(validateEnum(epochRaw, VALID_EPOCHS, 'epoch'), granularity, ancientPool, modernPool, scope ?? undefined);
-        return { kind, extended, ...(scope ? { scope } : {}), epoch: epochRaw, granularity, count: groups.length, groups };
+            : g25.listEpochGroups(
+                validateEnum(epochRaw, VALID_EPOCHS, 'epoch'),
+                granularity,
+                ancientPool,
+                modernPool,
+                scope ?? undefined,
+                includePeriphery,
+              );
+        return { kind, extended, includePeriphery, ...(scope ? { scope } : {}), epoch: epochRaw, granularity, count: groups.length, groups };
       }
       if (kind === 'haplogroups') {
         const granularity = validateEnum(args.granularity ?? 'subclade', VALID_HAPLO_GRANULARITIES, 'granularity');
         const hapScope = scope ?? 'europe';
-        const entries = g25.getHaplogroupKey(granularity, hapScope).map(e => ({
+        const entries = g25.getHaplogroupKey(granularity, hapScope, includePeriphery).map(e => ({
           id: e.id,
           label: e.label,
           macroGroup: e.macroGroup,
@@ -1004,6 +1023,7 @@ async function executeTool(name, rawArgs) {
           kind,
           granularity,
           scope: hapScope,
+          includePeriphery,
           count: entries.length,
           caveat: g25.YDNA_INTERPRETIVE_CAVEAT,
           haplogroups: entries,
@@ -1028,6 +1048,9 @@ async function executeTool(name, rawArgs) {
             ref: t.ref,
             alt: t.alt,
             category: t.category,
+            parentDomain: t.parentDomain,
+            traitSubgroup: t.traitSubgroup,
+            notableMode: t.notableMode,
             title: t.title,
             effectAllele: t.effectAllele,
             citationId: t.citationId,
@@ -1094,7 +1117,12 @@ async function executeTool(name, rawArgs) {
       const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
       const adc = validateAdc(args.adc);
       const excludedGroups = validateStringArray(args.excludedGroups, 'excludedGroups');
-      const addedGroups = validateStringArray(args.addedGroups, 'addedGroups');
+      const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
+      const explicitAdded = validateStringArray(args.addedGroups, 'addedGroups');
+      const peripheryAdded = includePeriphery
+        ? resolvePeripheryAddedGroups(preset, granularity, scope, excludedGroups)
+        : [];
+      const addedGroups = [...new Set([...explicitAdded, ...peripheryAdded])];
 
       const bundle = g25.buildCustomPresetSources(preset, granularity, {
         excludedGroups,
@@ -1130,6 +1158,7 @@ async function executeTool(name, rawArgs) {
         preset,
         granularity,
         adc,
+        includePeriphery,
         activeGroups: bundle.activeGroups,
         removedGroups: bundle.removedGroups,
         addedGroups: bundle.addedGroups,
@@ -1246,6 +1275,7 @@ async function executeTool(name, rawArgs) {
 
     case 'g25_kriging_summary': {
       const extended = validateOptionalBoolean(args.extended, 'extended');
+      const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
       const scope = validateOptionalScope(args.scope);
       const epoch = validateEnum(args.epoch ?? 'modern', VALID_EPOCHS, 'epoch');
       const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
@@ -1256,13 +1286,13 @@ async function executeTool(name, rawArgs) {
       }
       const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
       const excludedGroups = validateStringArray(args.excludedGroups, 'excludedGroups');
-      const ext = extended ? await loadExtendedCorpusForRegion(region, scope) : null;
+      const ext = extended ? await loadExtendedCorpusForRegion(region, scope, includePeriphery) : null;
       const target = resolveTarget(args.target, ext);
 
       const grid = g25.computeEpochKrigingHeatmap(target.coords, epoch, region, maxDistance, {
         granularity,
         excludedGroups,
-        ...(scope ? { worldScope: scope } : {}),
+        ...(scope ? { worldScope: includePeriphery ? 'global' : scope } : {}),
         ...(ext ? { populations: ext.ALL_MODERN_POPULATIONS, cohorts: ext.ALL_ANCIENT_COHORTS } : {}),
       });
       const stats = summarizeGridField(grid.values, grid.landMask);
@@ -1284,6 +1314,7 @@ async function executeTool(name, rawArgs) {
       return {
         target: target.label,
         extended,
+        includePeriphery,
         epoch,
         region: grid.region,
         maxDistance,
@@ -1313,11 +1344,13 @@ async function executeTool(name, rawArgs) {
       const limit = validateIntRange(args.limit, 25, 1, 250, 'limit');
       const excludedGroups = validateStringArray(args.excludedGroups, 'excludedGroups');
       const addedGroups = validateStringArray(args.addedGroups, 'addedGroups');
+      const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
       const adcPenalty = validateAdc(args.adc);
 
       const allPoints = g25.computeMapAncestryPies(mapEpoch, sourceBasis, region, {
         granularity,
         worldScope: scope ?? undefined,
+        includePeriphery,
         excludedGroups,
         addedGroups,
         adcPenalty,
@@ -1343,6 +1376,7 @@ async function executeTool(name, rawArgs) {
         sourceBasis,
         region,
         granularity,
+        includePeriphery,
         totalPoints: allPoints.length,
         returnedPoints: points.length,
         points,
@@ -1354,16 +1388,21 @@ async function executeTool(name, rawArgs) {
       const epoch = validateEnum(args.epoch ?? 'modern', VALID_EPOCHS, 'epoch');
       const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
       const region = validateEnum(args.region ?? defaultRegion, VALID_REGIONS, 'region');
+      const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
+      const extended = validateOptionalBoolean(args.extended, 'extended');
       const rawClades = validateStringArray(args.cladeIds, 'cladeIds');
       const granularity = inferHaploGranularity(rawClades, args.granularity);
       const defaults = scope
-        ? g25.getHaplogroupKey(granularity, scope).slice(0, 4).map(k => k.id)
+        ? g25.getHaplogroupKey(granularity, scope, includePeriphery).slice(0, 4).map(k => k.id)
         : granularity === 'macro'
           ? ['R1b']
           : ['I1-M253', 'R1b-U106', 'I2a2a-M223', 'R1a-Z284'];
       const cladeIds = validateCladeIds(rawClades.length > 0 ? rawClades : defaults, granularity);
+      const ext = extended ? await loadExtendedCorpusForRegion(region, scope, includePeriphery) : null;
 
-      const res = g25.computeMultiHaplogroupKriging(cladeIds, epoch, granularity, region);
+      const res = g25.computeMultiHaplogroupKriging(cladeIds, epoch, granularity, region, {
+        ...(ext ? { extraModern: ext.EXTENDED_MODERN_POPULATIONS, extraAncient: ext.EXTENDED_ANCIENT_COHORTS } : {}),
+      });
       const cladeSet = new Set(res.cladeIds);
       const stats = summarizeGridField(res.values, res.landMask);
       const topPoints = res.points
@@ -1395,6 +1434,8 @@ async function executeTool(name, rawArgs) {
         epoch: res.epoch,
         granularity: res.granularity,
         region: res.region,
+        includePeriphery,
+        extended,
         bounds: res.bounds,
         cols: res.cols,
         rows: res.rows,
@@ -1415,18 +1456,21 @@ async function executeTool(name, rawArgs) {
       const computePeopleGroupTerritories = requireEngineExport('computePeopleGroupTerritories');
       const scope = validateOptionalScope(args.scope);
       const extended = validateOptionalBoolean(args.extended, 'extended');
+      const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
       const epoch = validateEnum(args.epoch ?? 'iron_age', VALID_EPOCHS, 'epoch');
       const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
       const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
       const region = validateEnum(args.region ?? defaultRegion, VALID_REGIONS, 'region');
-      const ext = extended ? await loadExtendedCorpusForRegion(region, scope) : null;
+      const ext = extended ? await loadExtendedCorpusForRegion(region, scope, includePeriphery) : null;
       const grid = computePeopleGroupTerritories(epoch, granularity, region, {
         gridSize: { cols: 84, rows: 54 },
+        includePeriphery,
         ...(scope ? { worldScope: scope } : {}),
         ...(ext ? { cohorts: ext.ALL_ANCIENT_COHORTS, populations: ext.ALL_MODERN_POPULATIONS } : {}),
       });
       return {
         extended,
+        includePeriphery,
         ...(scope ? { scope } : {}),
         epoch: grid.epoch,
         granularity: grid.granularity,
@@ -1456,6 +1500,7 @@ async function executeTool(name, rawArgs) {
       const region = validateEnum(args.region ?? defaultRegion, VALID_REGIONS, 'region');
       const effectiveScope = scope ?? (VALID_SCOPES.has(region) ? region : undefined);
       const maxVectors = validateIntRange(args.maxVectors, 12, 3, 24, 'maxVectors');
+      const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
 
       let target;
       if (kind === 'ancestry') {
@@ -1468,15 +1513,15 @@ async function executeTool(name, rawArgs) {
         if (args.granularity !== undefined) {
           granularity = validateEnum(args.granularity, VALID_GRANULARITIES, 'granularity');
         } else {
-          const parentSet = new Set(g25.listEpochGroups(sourceBasis, 'parent', g25.ANCIENT_COHORTS, g25.MODERN_POPULATIONS, effectiveScope).map(g => g.group));
-          const subSet = new Set(g25.listEpochGroups(sourceBasis, 'subgroup', g25.ANCIENT_COHORTS, g25.MODERN_POPULATIONS, effectiveScope).map(g => g.group));
+          const parentSet = new Set(g25.listEpochGroups(sourceBasis, 'parent', g25.ANCIENT_COHORTS, g25.MODERN_POPULATIONS, effectiveScope, includePeriphery).map(g => g.group));
+          const subSet = new Set(g25.listEpochGroups(sourceBasis, 'subgroup', g25.ANCIENT_COHORTS, g25.MODERN_POPULATIONS, effectiveScope, includePeriphery).map(g => g.group));
           if (parentSet.has(groupName)) granularity = 'parent';
           else if (subSet.has(groupName)) granularity = 'subgroup';
           else {
             throw new Error(`Unknown ancestry group "${groupName}" in basis epoch "${sourceBasis}".`);
           }
         }
-        const validGroups = new Set(g25.listEpochGroups(sourceBasis, granularity, g25.ANCIENT_COHORTS, g25.MODERN_POPULATIONS, effectiveScope).map(g => g.group));
+        const validGroups = new Set(g25.listEpochGroups(sourceBasis, granularity, g25.ANCIENT_COHORTS, g25.MODERN_POPULATIONS, effectiveScope, includePeriphery).map(g => g.group));
         if (!validGroups.has(groupName)) {
           throw new Error(
             `Group "${groupName}" is not present in basis epoch "${sourceBasis}" at granularity "${granularity}".`,
@@ -1496,6 +1541,7 @@ async function executeTool(name, rawArgs) {
 
       const res = computeMigrationFlow(fromEpoch, toEpoch, target, region, {
         maxVectors,
+        includePeriphery,
         ...(effectiveScope ? { worldScope: effectiveScope } : {}),
       });
       return {
@@ -1532,6 +1578,90 @@ async function executeTool(name, rawArgs) {
           magnitude: Number(v.magnitude.toFixed(4)),
         })),
         elapsedMs: res.elapsedMs,
+      };
+    }
+
+    case 'g25_trait_map': {
+      const getTraitMapDescriptor = requireEngineExport('getTraitMapDescriptor');
+      const computeTraitMapSurface = requireEngineExport('computeTraitMapSurface');
+      const computeTraitGroupBreakdown = requireEngineExport('computeTraitGroupBreakdown');
+      const catalog = requireEngineExport('TRAIT_MAP_CATALOG');
+
+      const rawTraitId = validateOptionalString(args.traitId, 'traitId');
+      const traitId = rawTraitId === undefined ? catalog[0].id : rawTraitId.trim();
+      const descriptor = traitId ? getTraitMapDescriptor(traitId) : undefined;
+      if (!descriptor) {
+        throw new Error(
+          `Invalid "traitId": "${rawTraitId ?? ''}". Expected one of ${catalog.map(t => t.id).join(', ')}.`,
+        );
+      }
+
+      const scope = validateOptionalScope(args.scope);
+      const epoch = validateEnum(args.epoch ?? 'modern', VALID_EPOCHS, 'epoch');
+      const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
+      const region = validateEnum(args.region ?? defaultRegion, VALID_REGIONS, 'region');
+      const effectiveScope = scope ?? (VALID_SCOPES.has(region) ? region : 'global');
+      const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
+      const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
+      const includePrehistoric = validateOptionalBoolean(args.includePrehistoric, 'includePrehistoric');
+      const extended = validateOptionalBoolean(args.extended, 'extended');
+      const limit = validateIntRange(args.limit, 15, 1, 200, 'limit');
+      const ext = extended ? await loadExtendedCorpusForRegion(region, scope, includePeriphery) : null;
+
+      const opts = {
+        worldScope: effectiveScope,
+        includePeriphery,
+        includePrehistoric,
+        granularity,
+        ...(ext ? { extraModern: ext.EXTENDED_MODERN_POPULATIONS, extraAncient: ext.EXTENDED_ANCIENT_COHORTS } : {}),
+      };
+
+      const surface = computeTraitMapSurface(descriptor.id, epoch, region, opts);
+      const breakdown = computeTraitGroupBreakdown(descriptor.id, epoch, effectiveScope, opts);
+      const stats = summarizeGridField(surface.values, surface.landMask);
+
+      return {
+        traitId: surface.traitId,
+        rsid: surface.rsid,
+        gene: surface.gene,
+        derivedAllele: surface.derivedAllele,
+        title: surface.title,
+        epoch: surface.epoch,
+        prevEpoch: breakdown.prevEpoch,
+        region: surface.region,
+        worldScope: effectiveScope,
+        granularity,
+        includePeriphery,
+        extended,
+        bounds: surface.bounds,
+        cols: surface.cols,
+        rows: surface.rows,
+        landCells: stats.landCells,
+        minFreq: surface.minFreq,
+        maxFreq: surface.maxFreq,
+        meanLandFreq: stats.meanLandValue,
+        contourCount: surface.contours.length,
+        contourStep: surface.contourStep,
+        envelopeAnchorCount: surface.envelopeAnchorCount,
+        totalPoints: surface.points.length,
+        topPoints: surface.points.slice(0, limit).map(p => ({
+          id: p.id,
+          display: p.display,
+          country: p.country,
+          lat: p.lat,
+          lon: p.lon,
+          groupLabel: p.groupLabel,
+          frequency: p.frequency,
+          pct: Number((p.frequency * 100).toFixed(1)),
+          isColocatedWinner: p.isColocatedWinner,
+          colocatedClusterSize: p.colocatedClusterSize,
+          dateRange: p.dateRange ?? null,
+          citationId: p.citationId ?? null,
+        })),
+        groups: breakdown.groups,
+        citationIds: surface.citationIds,
+        methodologyNote: surface.methodologyNote,
+        elapsedMs: surface.elapsedMs,
       };
     }
 

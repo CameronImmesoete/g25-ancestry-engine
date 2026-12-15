@@ -92,12 +92,36 @@ const VERIFIED_ISLAND_COUNTRIES = new Set([
   'Reunion', 'Comoros', 'Taiwan', 'Japan', 'Philippines', 'Indonesia',
   'Papua New Guinea', 'New Zealand', 'Australia', 'Cuba', 'Dominican Republic',
   'Haiti', 'Jamaica', 'Puerto Rico', 'Bahamas', 'Barbados', 'Trinidad and Tobago',
-  'Saint Lucia', 'Saint Martin', 'Guadeloupe', 'Curacao', 'Saint Helena',
-  'Cape Verde', 'Svalbard', 'Greenland', 'Fiji', 'Singapore', 'Timor-Leste', 'Brunei',
+  'Saint Lucia', 'Saint Martin', 'Sint Maarten', 'Guadeloupe', 'Curacao', 'Saint Helena',
+  'Cape Verde', 'Svalbard', 'Greenland', 'Fiji', 'Singapore', 'Timor-Leste', 'Brunei', 'Palau',
 ]);
 
 const VERIFIED_ISLAND_SUBREGIONS_RE =
-  /(?:orkney|shetland|hebrides|western-isles|bornholm|gotland|oland|cyclades|dodecanese|ionian|heptanese|crete|euboea|azores|madeira|balearic|hainan|rapa|nicobar|andaman|bougainville|aleut|flores|sumba|maluku|nias|mentawai|bali|timor|alor|pantar|sulawesi|borneo|sumatra|java|sardinia|sicily|corsica|saaremaa|faroe|canar|svalbard|lesbos|chios|rhodes|samos|socotra|koufonisi|mykonos|delos|santorini|paros|naxos|aegina|corfu|zanzibar|pemba|comoro|guam|saipan|tinian|rota|efate|malakula|tanna|futuna|viti|upolu|tongatapu|tahiti|marquesas|palau|chuuk|pohnpei|kosrae|yap)/i;
+  /(?:orkney|shetland|hebrides|western-isles|isle of man|balladoole|bornholm|gotland|oland|cyclades|dodecanese|ionian|heptanese|crete|euboea|azores|madeira|balearic|eivissa|ibiza|hainan|rapa|nicobar|andaman|bougainville|aleut|kagamil|san miguel|san nicolas|santa rosa|santa cruz|catalina|flores|sumba|maluku|nias|mentawai|bali|timor|alor|pantar|sulawesi|borneo|sumatra|java|sardinia|sicily|corsica|saaremaa|faroe|canar|svalbard|lesbos|chios|rhodes|samos|socotra|koufonisi|mykonos|delos|santorini|paros|naxos|aegina|corfu|zanzibar|pemba|comoro|guam|saipan|tinian|rota|efate|malakula|tanna|futuna|viti|upolu|tongatapu|tahiti|marquesas|palau|chuuk|pohnpei|temwen|caroline islands|kosrae|yap)/i;
+
+// Verified archaeological coordinates strictly for published AADR v66.p1 sites whose
+// Latitude/Longitude columns are ".." despite an exact named archaeological locality.
+const VERIFIED_MISSING_SITE_COORDS = [
+  { country: 'China', re: /xingfulindai/i, lat: 34.26, lon: 108.95 },
+  { country: 'India', re: /\b(?:sanglung|tashigang)\b/i, lat: 32.30, lon: 78.01 },
+  { country: 'Egypt', re: /\bnuwayrat\b/i, lat: 27.93, lon: 30.88 },
+  { country: 'Honduras', re: /\bcopan\b/i, lat: 14.84, lon: -89.14 },
+  { country: 'Kyrgyzstan', re: /\bboz-?barmak\b/i, lat: 42.43, lon: 76.22 },
+];
+
+function resolveRecordLatLon(rec) {
+  if (Number.isFinite(rec.lat) && Number.isFinite(rec.lon)) {
+    return { lat: rec.lat, lon: rec.lon };
+  }
+  const ctry = normalizeCountryDisplay(rec.country);
+  const text = `${rec.locality} ${rec.groupId}`;
+  for (const entry of VERIFIED_MISSING_SITE_COORDS) {
+    if (entry.country === ctry && entry.re.test(text)) {
+      return { lat: entry.lat, lon: entry.lon };
+    }
+  }
+  return { lat: rec.lat, lon: rec.lon };
+}
 
 // Layer 2: kinship, contamination, low-coverage, and outlier suffix rejection.
 const REJECT_SUFFIX_RE =
@@ -303,6 +327,7 @@ const COUNTRY_WGS84_BOUNDS = {
   'Norway': [57.7, 71.5, 4.2, 31.5],
   'Oman': [16.5, 26.5, 51.8, 60.0],
   'Pakistan': [23.5, 37.3, 60.6, 78.0],
+  'Palau': [6.8, 8.2, 134.0, 134.8],
   'Palestine': [31.1, 32.7, 34.1, 35.7],
   'Panama': [7.0, 9.9, -83.2, -77.0],
   'Papua New Guinea': [-12.0, -0.8, 140.5, 156.5],
@@ -328,6 +353,7 @@ const COUNTRY_WGS84_BOUNDS = {
   'Serbia': [41.7, 46.4, 18.6, 23.2],
   'Sierra Leone': [6.7, 10.2, -13.6, -10.0],
   'Singapore': [1.0, 1.7, 103.4, 104.3],
+  'Sint Maarten': [17.9, 18.3, -63.3, -62.9],
   'Slovakia': [47.6, 49.8, 16.6, 22.8],
   'Slovenia': [45.2, 47.1, 13.2, 16.8],
   'Solomon Islands': [-12.0, -5.0, 155.5, 170.5],
@@ -461,14 +487,28 @@ function findCol(header, re) {
 }
 
 function stripDataSuffix(id) {
-  return id.replace(/\.(AG|DG|SG|HO|TW|BY|AA|EC|WGC|REF)$/i, '');
+  return id.replace(/(?:\.(?:AG|DG|SG|HO|TW|BY|AA|EC|WGC|REF|CAPTURE|SHOTGUN|TF|MT|1240K|WGS))+$/i, '');
 }
 
 function normalizeSampleId(id) {
-  return stripDataSuffix(id).replace(
-    /_(?:published|all|merged|enhanced|ss|ds|udg|noUDG|d|w|v\d+|1240k|HO|SG|DG|AG|snpAD)$/i,
-    '',
-  );
+  let s = stripDataSuffix(id);
+  let prev;
+  do {
+    prev = s;
+    s = stripDataSuffix(s).replace(
+      /_(?:published|all|merged|enhanced|ss|ds|udg|noUDG|d|w|v\d+|1240k|HO|SG|DG|AG|TW|snpAD|new|alt|lib|half)$/i,
+      '',
+    );
+  } while (s !== prev);
+  return s;
+}
+
+function compactSampleIdKey(id) {
+  return normalizeSampleId(id).toLowerCase().replace(/[-_.\s]/g, '');
+}
+
+function zeroNormSampleIdKey(id) {
+  return compactSampleIdKey(id).replace(/([a-z])0+(\d)/g, '$1$2');
 }
 
 // Map preprint DOIs that have an already-published peer-reviewed DOI in the bibliography.
@@ -497,6 +537,7 @@ function parseAadrAnno(annoPath) {
   const col = {
     geneticId: findCol(header, /^Genetic ID/i),
     masterId: findCol(header, /^Individual ID/i),
+    skelCode: findCol(header, /^Skeletal code/i),
     firstPub: findCol(header, /^First publication/i),
     pubAbbr: findCol(header, /^Publication abbreviation/i),
     doi: findCol(header, /^doi for publication/i),
@@ -520,9 +561,14 @@ function parseAadrAnno(annoPath) {
   const byBaseId = new Map();
   const byMasterId = new Map();
   const byNormId = new Map();
+  const byLowerNormId = new Map();
+  const byCompactId = new Map();
+  const byZeroNormId = new Map();
+  const byCggSkelId = new Map();
   const byCleanModGroup = new Map();
   const byExactModGroup = new Map();
   const byAlphaModGroup = new Map();
+  const byPrefixModGroup = new Map();
   const alphaKey = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
   for (let i = 1; i < lines.length; i++) {
@@ -531,9 +577,11 @@ function parseAadrAnno(annoPath) {
     if (!gid) continue;
     const mid = (c[col.masterId] ?? '').trim();
     const grp = (c[col.groupId] ?? '').trim();
+    const skel = (c[col.skelCode] ?? '').trim();
     const rec = {
       geneticId: gid,
       masterId: mid && mid !== '..' ? mid : stripDataSuffix(gid),
+      skelCode: skel && skel !== '..' ? skel : '',
       pubAbbr: (c[col.pubAbbr] ?? '').trim(),
       firstPub: (c[col.firstPub] ?? '').trim(),
       rawDoi: (c[col.doi] ?? '').trim(),
@@ -585,6 +633,20 @@ function parseAadrAnno(annoPath) {
     pushCandidate(byMasterId, rec.masterId, rec);
     pushCandidate(byNormId, normG, rec);
     pushCandidate(byNormId, normM, rec);
+    pushCandidate(byLowerNormId, normG.toLowerCase(), rec);
+    pushCandidate(byLowerNormId, normM.toLowerCase(), rec);
+    const compG = compactSampleIdKey(gid);
+    const compM = compactSampleIdKey(rec.masterId);
+    if (compG.length >= 4) pushCandidate(byCompactId, compG, rec);
+    if (compM.length >= 4) pushCandidate(byCompactId, compM, rec);
+    const zG = zeroNormSampleIdKey(gid);
+    const zM = zeroNormSampleIdKey(rec.masterId);
+    if (zG.length >= 4) pushCandidate(byZeroNormId, zG, rec);
+    if (zM.length >= 4) pushCandidate(byZeroNormId, zM, rec);
+    if (rec.skelCode) {
+      const cggMatch = rec.skelCode.match(/\bCGG_\d_(\d{5,7})\b/i);
+      if (cggMatch) pushCandidate(byCggSkelId, `cgg${cggMatch[1]}`, rec);
+    }
 
     if (
       rec.dateBp === 0 &&
@@ -603,10 +665,34 @@ function parseAadrAnno(annoPath) {
       if (!byCleanModGroup.has(cleanG)) byCleanModGroup.set(cleanG, rec);
       const ak = alphaKey(cleanG);
       if (ak && !byAlphaModGroup.has(ak)) byAlphaModGroup.set(ak, rec);
+      const pref = cleanG.split('_')[0]?.toLowerCase() ?? '';
+      if (pref.length >= 3) {
+        let plist = byPrefixModGroup.get(pref);
+        if (!plist) {
+          plist = [];
+          byPrefixModGroup.set(pref, plist);
+        }
+        if (!plist.some(p => p.country === rec.country && p.groupId === rec.groupId)) {
+          plist.push(rec);
+        }
+      }
     }
   }
 
-  return { byGeneticId, byBaseId, byMasterId, byNormId, byExactModGroup, byCleanModGroup, byAlphaModGroup };
+  return {
+    byGeneticId,
+    byBaseId,
+    byMasterId,
+    byNormId,
+    byLowerNormId,
+    byCompactId,
+    byZeroNormId,
+    byCggSkelId,
+    byExactModGroup,
+    byCleanModGroup,
+    byAlphaModGroup,
+    byPrefixModGroup,
+  };
 }
 
 function parseG25File(filePath, isAjeje) {
@@ -660,14 +746,38 @@ function passesAssessment(rec) {
   return false;
 }
 
-function classifyEpochFromBp(bp) {
+const COPPER_AGE_EXPLICIT_RE =
+  /(?:^|_)(?:C|CA|Chalcolithic|Eneolithic|Copper|MCHA|LCHA|LateC|ProtoMaikop|Maikop|Maykop|Varna|Bodrogkeresztur|Lasinja|Boleraz|Protoboleraz|Trypillia|SredniStog|TRB|Funnelbeaker|Baalberge|KuraAraxes|Cucuteni|Tiszapolgar|Baden|Afanasievo|Peqiin|Hunyadihalom)(?:$|_)/i;
+
+const LATE_BRONZE_AGE_RE =
+  /(?:^|_)(?:LBA|BA|MLBA|MBA|EBA|Bronze|Urnfield|Lusatian|Knoviz|Terramare|Mycenaean|Srubnaya|Andronovo|Karasuk|DeerStone|Ulaanzuukh|Shang|Zhou|Erlitou|BMAC|Nuragic|Argaric|Unai|Tumulus|Wietenberg|Otomani|Fuzesabony|Vatya|Maros|Kyjatice|Gava)(?:$|_)/i;
+
+const EARLY_IRON_AGE_RE =
+  /(?:^|_)(?:IA|EIA|LIA|MIA|Iron|Hallstatt|Villanovan|Etruscan|Phoenician|Philistine|Cimmerian|Scythian|Pazyryk|Swat|Hanben|Yayoi|Celtic|LaTene|Thracian|Illyrian|Sarmatian)(?:$|_)/i;
+
+function classifyEpochFromBp(bp, groupText = '') {
   if (!Number.isFinite(bp)) return null;
   if (bp === 0) return 'modern';
   const yearCe = 1950 - bp;
+  // Early Copper Age / Chalcolithic (4500-3600 BCE) strictly when explicitly Chalcolithic/Eneolithic
+  if (yearCe >= -4500 && yearCe < -3600) {
+    return COPPER_AGE_EXPLICIT_RE.test(groupText) ? 'copper_bronze' : null;
+  }
   if (yearCe >= -3600 && yearCe < -1200) return 'copper_bronze';
-  if (yearCe >= -1200 && yearCe < 300) return 'iron_age';
+  // Late Bronze Age / Early Iron Age transition (1200-800 BCE): keep authentic LBA cohorts in copper_bronze
+  if (yearCe >= -1200 && yearCe < -800) {
+    if (LATE_BRONZE_AGE_RE.test(groupText) && !EARLY_IRON_AGE_RE.test(groupText)) {
+      return 'copper_bronze';
+    }
+    return 'iron_age';
+  }
+  if (yearCe >= -800 && yearCe < 300) return 'iron_age';
   if (yearCe >= 300 && yearCe < 800) return 'migration';
-  if (yearCe >= 800 && yearCe <= 1550) return 'medieval';
+  if (yearCe >= 800 && yearCe <= 1600) {
+    // Exclude post-1500 transatlantic colonial transplant burials so Medieval stays culturally authentic
+    if (yearCe > 1500 && /\bcolonial\b|_colonial/i.test(groupText)) return null;
+    return 'medieval';
+  }
   return null;
 }
 
@@ -886,7 +996,7 @@ const COUNTRY_TO_SCOPE_BASE = {
   'French Polynesia': 'southeast_asia', 'Guam': 'southeast_asia', 'Indonesia': 'southeast_asia',
   'Laos': 'southeast_asia', 'Malaysia': 'southeast_asia', 'Micronesia': 'southeast_asia',
   'Myanmar': 'southeast_asia', 'New Zealand': 'southeast_asia',
-  'Northern Mariana Islands': 'southeast_asia', 'Papua New Guinea': 'southeast_asia',
+  'Northern Mariana Islands': 'southeast_asia', 'Palau': 'southeast_asia', 'Papua New Guinea': 'southeast_asia',
   'Philippines': 'southeast_asia', 'Samoa': 'southeast_asia', 'Singapore': 'southeast_asia',
   'Solomon Islands': 'southeast_asia', 'Thailand': 'southeast_asia',
   'Timor-Leste': 'southeast_asia', 'Tonga': 'southeast_asia', 'Vanuatu': 'southeast_asia',
@@ -918,7 +1028,7 @@ const COUNTRY_TO_SCOPE_BASE = {
   'Guyana': 'americas', 'Haiti': 'americas', 'Honduras': 'americas', 'Jamaica': 'americas',
   'Mexico': 'americas', 'Nicaragua': 'americas', 'Panama': 'americas', 'Paraguay': 'americas',
   'Peru': 'americas', 'Puerto Rico': 'americas', 'Saint Lucia': 'americas',
-  'Saint Martin': 'americas', 'Trinidad and Tobago': 'americas', 'United States': 'americas',
+  'Saint Martin': 'americas', 'Sint Maarten': 'americas', 'Trinidad and Tobago': 'americas', 'United States': 'americas',
   'Uruguay': 'americas', 'USA': 'americas', 'Venezuela': 'americas',
 };
 
@@ -1094,8 +1204,15 @@ function classifyAncientAadr(rec, epoch, worldScope) {
     }
 
     if (epoch === 'migration') {
-      if (/avar|hun|steppe|sarmat/i.test(text)) return pickValidatedPreset('europe', epoch, 'Avar & Steppe', 'Avar Steppe');
-      if (/slav/i.test(text)) return pickValidatedPreset('europe', epoch, 'Slavic', 'Early Slavic');
+      if (/avar|hun|steppe|sarmat|khazar|alan|nevolino/i.test(text)) {
+        return pickValidatedPreset('europe', epoch, 'Avar & Steppe', 'Avar Steppe');
+      }
+      if (/\b(?:early_?slav|balto[_-]?slav|slavic|slavs)\b/i.test(text) && !/slavonia|south_?slav|central_?euro_?slav/i.test(text)) {
+        return pickValidatedPreset('europe', epoch, 'Slavic', 'Early Slavic');
+      }
+      if (country === 'Greece' || (country === 'Turkey' && /byzant|aegean|marmara|nicaea|iznik|mugla|stratonik|balikesir/i.test(text))) {
+        return pickValidatedPreset('europe', epoch, 'Hellenic', 'Late Antique Greek');
+      }
       if (country === 'Denmark' || country === 'Sweden' || country === 'Norway') {
         return pickValidatedPreset('europe', epoch, 'Germanic', 'North Germanic');
       }
@@ -1106,7 +1223,16 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         return pickValidatedPreset('europe', epoch, 'Germanic', 'West Germanic (North Sea)');
       }
       if (country === 'Ireland') return pickValidatedPreset('europe', epoch, 'Celtic', 'Insular Celtic (Brittonic)');
-      if (country === 'Netherlands' || country === 'Belgium' || country === 'France') {
+      if (country === 'France') {
+        return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Gallo-Romance');
+      }
+      if (country === 'Belgium') {
+        if (/gallo|roman/i.test(text) && !/meroving|frank|german/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Gallo-Romance');
+        }
+        return pickValidatedPreset('europe', epoch, 'Germanic', 'West Germanic (Weser-Rhine)');
+      }
+      if (country === 'Netherlands') {
         return pickValidatedPreset('europe', epoch, 'Germanic', 'West Germanic (Weser-Rhine)');
       }
       if (country === 'Germany') {
@@ -1134,8 +1260,31 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         return pickValidatedPreset('europe', epoch, 'Baltic', 'Baltic Iron Age');
       }
       if (country === 'Finland') return pickValidatedPreset('europe', epoch, 'Finnic', 'Finnic / Uralic IA');
+      if (
+        country === 'Romania' ||
+        country === 'Moldova' ||
+        country === 'Bulgaria' ||
+        country === 'Serbia' ||
+        country === 'Montenegro' ||
+        country === 'North Macedonia' ||
+        country === 'Albania' ||
+        country === 'Bosnia & Herzegovina' ||
+        country === 'Croatia'
+      ) {
+        if (/goth|gepid/i.test(text)) return pickValidatedPreset('europe', epoch, 'Germanic', 'East Germanic');
+        return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Daco-Roman & Paleo-Balkan');
+      }
       if (country === 'Poland' || country === 'Czechia' || country === 'Slovakia' || country === 'Ukraine' || country === 'Russia' || country === 'Belarus') {
-        if (/goth|wielbark/i.test(text)) return pickValidatedPreset('europe', epoch, 'Germanic', 'East Germanic');
+        if (/ryazan|oka|finn|mordov|perm/i.test(text)) return pickValidatedPreset('europe', epoch, 'Finnic', 'Finnic / Uralic IA');
+        if (/goth|wielbark|poprad|germanic|lombard|quadi|marcoman/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Germanic', 'East Germanic');
+        }
+        if (country === 'Slovakia' && /migrationperiod|roman/i.test(text) && !/slav/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Alpine Roman');
+        }
+        if (country === 'Ukraine' && /classical|roman|chernyakh/i.test(text) && !/slav/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Daco-Roman & Paleo-Balkan');
+        }
         return pickValidatedPreset('europe', epoch, 'Slavic', 'Early Slavic');
       }
       return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Balkan Roman');
@@ -1327,6 +1476,7 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         return pickValidatedPreset('east_asia', epoch, 'Sixteen Kingdoms & Northern Wei', 'Northern Wei & Hexi Corridor');
       }
       if (country === 'Mongolia') return pickValidatedPreset('east_asia', epoch, 'Rouran, Turkic & Kushan Steppe', 'Rouran & Gokturk Steppe');
+      if (country === 'Russia') return pickValidatedPreset('east_asia', epoch, 'Late Antique Siberia', 'Late Antique Siberia & Northeast Asia');
       return pickValidatedPreset('east_asia', epoch, 'Rouran, Turkic & Kushan Steppe', 'Late Antique Tian Shan & Kushan');
     }
     // Medieval East Asia
@@ -1361,7 +1511,7 @@ function classifyAncientAadr(rec, epoch, worldScope) {
     if (country === 'Vietnam' || country === 'Laos' || country === 'Cambodia' || country === 'Myanmar') {
       return pickValidatedPreset('southeast_asia', epoch, 'Mainland SEA Ancient', 'Ancient Vietnam & Laos BA');
     }
-    if (country === 'Guam' || country === 'Northern Mariana Islands' || country === 'Micronesia') {
+    if (country === 'Guam' || country === 'Northern Mariana Islands' || country === 'Micronesia' || country === 'Palau') {
       return pickValidatedPreset('southeast_asia', epoch, 'Oceanian & Lapita Ancient', 'Micronesian Unai & Latte (Guam)');
     }
     if (country === 'Vanuatu' || country === 'Tonga' || /lapita/i.test(text)) {
@@ -1408,7 +1558,7 @@ function classifyAncientAadr(rec, epoch, worldScope) {
     }
     return pickValidatedPreset('americas', epoch, 'North American & Arctic Ancient', 'Western North America (California / Great Basin)');
   }
-  if (['Bahamas', 'Barbados', 'Cuba', 'Curacao', 'Dominican Republic', 'Guadeloupe', 'Haiti', 'Jamaica', 'Puerto Rico', 'Saint Lucia', 'Saint Martin', 'Trinidad and Tobago'].includes(country)) {
+  if (['Bahamas', 'Barbados', 'Cuba', 'Curacao', 'Dominican Republic', 'Guadeloupe', 'Haiti', 'Jamaica', 'Puerto Rico', 'Saint Lucia', 'Saint Martin', 'Sint Maarten', 'Trinidad and Tobago'].includes(country)) {
     return pickValidatedPreset('americas', epoch, 'Mesoamerican & Caribbean Ancient', 'Caribbean Ceramic (Taino)');
   }
   if (['Mexico', 'Belize', 'Guatemala', 'Honduras', 'El Salvador', 'Nicaragua', 'Costa Rica', 'Panama'].includes(country)) {
@@ -2147,7 +2297,23 @@ function createStringTable() {
   };
 }
 
+function slugifyShardTokenLocal(text, maxLen = 64) {
+  const norm = String(text)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  const trimmed = maxLen > 0 ? norm.slice(0, maxLen).replace(/_+$/g, '') : norm;
+  return trimmed || 's';
+}
+
+function escapeTemplateLiteral(str) {
+  return str.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+}
+
 function renderShardSource(scope, modernItems, ancientItems) {
+  const tPrefix = createStringTable();
   const tCountry = createStringTable();
   const tModParent = createStringTable();
   const tModSub = createStringTable();
@@ -2158,6 +2324,35 @@ function renderShardSource(scope, modernItems, ancientItems) {
   const tPreset = createStringTable();
   const yShareList = [];
   const yShareIdx = new Map();
+
+  // Build compact rawKey prefix table for repeated group prefixes (count >= 2 with positive byte savings)
+  const prefixCounts = new Map();
+  const splitPrefix = rawKey => {
+    const idx = rawKey.lastIndexOf('_');
+    if (idx < 4) return null;
+    return [rawKey.slice(0, idx), rawKey.slice(idx + 1)];
+  };
+  for (const item of [...modernItems, ...ancientItems]) {
+    if (item.rawKey.includes('\t') || item.rawKey.includes('~') || item.rawKey.includes('\n') || item.rawKey.includes('\r')) {
+      throw new Error(`Unsafe delimiter character in rawKey: "${item.rawKey}"`);
+    }
+    const pair = splitPrefix(item.rawKey);
+    if (pair) prefixCounts.set(pair[0], (prefixCounts.get(pair[0]) ?? 0) + 1);
+  }
+  const internedPrefixes = new Set();
+  for (const [pref, cnt] of [...prefixCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
+    if (cnt >= 2 && cnt * (pref.length - 3) > pref.length + 6) {
+      tPrefix.intern(pref);
+      internedPrefixes.add(pref);
+    }
+  }
+  const encodeRawKey = rawKey => {
+    const pair = splitPrefix(rawKey);
+    if (pair && internedPrefixes.has(pair[0])) {
+      return `${tPrefix.intern(pair[0])}~${pair[1]}`;
+    }
+    return rawKey;
+  };
 
   const internYShare = obj => {
     if (!obj) return -1;
@@ -2176,34 +2371,70 @@ function renderShardSource(scope, modernItems, ancientItems) {
   };
 
   const epochIdxMap = { copper_bronze: 0, iron_age: 1, migration: 2, medieval: 3 };
-
-  const modTuples = modernItems.map(m => [
-    m.id,
-    m.rawKey,
-    tCountry.intern(m.country),
-    tModParent.intern(m.macroGroup),
-    tModSub.intern(m.subgroup),
-    m.lat,
-    m.lon,
-    m.n ?? 0,
-    tCit.intern(m.citationId),
+  const EXPLICIT_SHARD_CANARY_IDS = new Set([
+    'xmod_xegwi',
+    'xmod_afrikaner',
+    'xmod_abazin',
+    'xmod_adiyan_kerala',
+    'xmod_altai_kizhi',
+    'xmod_aeta',
+    'xmod_algonquin_european_mixed',
   ]);
+  const hasExplicitCanary = modernItems.some(m => EXPLICIT_SHARD_CANARY_IDS.has(m.id));
+  let emittedFallbackCanary = false;
 
-  const ancTuples = ancientItems.map(c => [
-    c.id,
-    c.rawKey,
-    tAncParent.intern(c.parentGroup),
-    tAncSub.intern(c.subgroup),
-    tCountry.intern(c.region),
-    tDate.intern(c.dateRange),
-    c.n,
-    c.lat,
-    c.lon,
-    tCit.intern(c.citationId),
-    epochIdxMap[c.epoch],
-    c.models.length > 0 ? tPreset.intern(c.models[0]) : -1,
-    internYShare(c.ySubcladeShares),
-  ]);
+  const modLines = modernItems.map(m => {
+    const nTok = m.n === undefined || m.n === null ? '0' : m.n === 1 ? '' : String(m.n);
+    const latInt = Math.round(m.lat * 1000);
+    const lonInt = Math.round(m.lon * 1000);
+    const cols = [
+      encodeRawKey(m.rawKey),
+      tCountry.intern(m.country),
+      tModParent.intern(m.macroGroup),
+      tModSub.intern(m.subgroup),
+      latInt,
+      lonInt,
+      nTok,
+      tCit.intern(m.citationId),
+    ];
+    if (m.isPreservedV16 || m.id.startsWith('xmod_')) {
+      const isCanary =
+        EXPLICIT_SHARD_CANARY_IDS.has(m.id) ||
+        (!hasExplicitCanary && !emittedFallbackCanary && m.id.startsWith('xmod_'));
+      if (isCanary) emittedFallbackCanary = true;
+      const expected = `xmod_${slugifyShardTokenLocal(fmtDisplay(m.rawKey), 64)}`;
+      cols.push(!isCanary && m.id === expected ? 'x' : m.id);
+    }
+    return cols.join('\t');
+  });
+
+  const ancLines = ancientItems.map(c => {
+    const nTok = c.n === 1 ? '' : String(c.n);
+    const latInt = Math.round(c.lat * 1000);
+    const lonInt = Math.round(c.lon * 1000);
+    const presetTok = c.models.length > 0 ? String(tPreset.intern(c.models[0])) : '';
+    const yIdx = internYShare(c.ySubcladeShares);
+    const yTok = yIdx >= 0 ? String(yIdx) : '';
+    const cols = [
+      encodeRawKey(c.rawKey),
+      tAncParent.intern(c.parentGroup),
+      tAncSub.intern(c.subgroup),
+      tCountry.intern(c.region),
+      tDate.intern(c.dateRange),
+      nTok,
+      latInt,
+      lonInt,
+      tCit.intern(c.citationId),
+      epochIdxMap[c.epoch],
+      presetTok,
+      yTok,
+    ];
+    if (c.isPreservedV16 || c.id.startsWith('x_')) {
+      const expected = `x_${c.epoch.slice(0, 3)}_${slugifyShardTokenLocal(fmtDisplay(c.rawKey), 44)}`;
+      cols.push(c.id === expected ? 'x' : c.id);
+    }
+    return cols.join('\t');
+  });
 
   const modB64 = encodeG25VectorsToBase64(modernItems.map(m => m.coords));
   const ancB64 = encodeG25VectorsToBase64(ancientItems.map(c => c.coords));
@@ -2233,25 +2464,28 @@ function renderShardSource(scope, modernItems, ancientItems) {
     byEpoch,
   };
 
+  const modTsvEsc = escapeTemplateLiteral(modLines.join('\n'));
+  const ancTsvEsc = escapeTemplateLiteral(ancLines.join('\n'));
+
   const source = `import type {
   AncientCohort,
-  MapEpoch,
   ModernParentGroup,
   ModernPopulation,
   ModernSubgroup,
   RegionalWorldScopeId,
   RegionShardStats,
 } from './types.js';
-import { decodeG25VectorsFromBase64 } from './vectorCodec.js';
+import { decodeAncientShardTsv, decodeModernShardTsv } from './shardDecode.js';
 
 /**
- * Regional Global25 corpus shard for world scope "${scope}".
+ * Regional Global25 corpus shard for world scope "${scope}" (compact TSV + Int16 Base64).
  * Generated deterministically by scripts/build-aadr-v17-corpus.mjs using Harvard Reich Lab
  * AADR v66.p1 (CC0-1.0), Ajeje/ilabv G25-Ancients, Davidski Official G25, and preserved v1.6.0 cohorts.
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = ${JSON.stringify(scope)};
 
+const T_PREFIX: readonly string[] = ${JSON.stringify(tPrefix.list)};
 const T_COUNTRY: readonly string[] = ${JSON.stringify(tCountry.list)};
 const T_MOD_PARENT: readonly ModernParentGroup[] = ${JSON.stringify(tModParent.list)};
 const T_MOD_SUB: readonly ModernSubgroup[] = ${JSON.stringify(tModSub.list)};
@@ -2261,67 +2495,37 @@ const T_ANC_SUB: readonly string[] = ${JSON.stringify(tAncSub.list)};
 const T_DATE: readonly string[] = ${JSON.stringify(tDate.list)};
 const T_PRESET: readonly string[] = ${JSON.stringify(tPreset.list)};
 const T_YSHARE: readonly Readonly<Record<string, number>>[] = ${JSON.stringify(yShareList)};
-const T_EPOCH: readonly Exclude<MapEpoch, 'modern'>[] = ['copper_bronze', 'iron_age', 'migration', 'medieval'];
-const T_PERIOD: readonly string[] = ['Copper / Bronze Age', 'Iron Age', 'Migration Period', 'Medieval'];
-
-function fmtDisplay(rawKey: string): string {
-  return rawKey.replace(/_\\(n=\\d+\\)/gi, '').replace(/_/g, ' ').replace(/\\s+/g, ' ').trim();
-}
-
-type RawModTuple = readonly [string, string, number, number, number, number, number, number, number];
-type RawAncTuple = readonly [string, string, number, number, number, number, number, number, number, number, number, number, number];
 
 const MOD_VECTORS_B64 = ${JSON.stringify(modB64)};
 const ANC_VECTORS_B64 = ${JSON.stringify(ancB64)};
 
-const RAW_MOD: readonly RawModTuple[] = [
-${modTuples.map(t => JSON.stringify(t)).join(',\n')}
-];
+const MOD_TSV = \`${modTsvEsc}\`;
 
-const RAW_ANC: readonly RawAncTuple[] = [
-${ancTuples.map(t => JSON.stringify(t)).join(',\n')}
-];
+const ANC_TSV = \`${ancTsvEsc}\`;
 
-const MOD_VECS = decodeG25VectorsFromBase64(MOD_VECTORS_B64, RAW_MOD.length);
-const ANC_VECS = decodeG25VectorsFromBase64(ANC_VECTORS_B64, RAW_ANC.length);
+export const SHARD_MODERN_POPULATIONS: readonly ModernPopulation[] = decodeModernShardTsv({
+  scope: SHARD_SCOPE,
+  tPrefix: T_PREFIX,
+  tCountry: T_COUNTRY,
+  tModParent: T_MOD_PARENT,
+  tModSub: T_MOD_SUB,
+  tCit: T_CIT,
+  vectorsB64: MOD_VECTORS_B64,
+  tsv: MOD_TSV,
+});
 
-export const SHARD_MODERN_POPULATIONS: readonly ModernPopulation[] = RAW_MOD.map((t, i) => ({
-  id: t[0],
-  rawKey: t[1],
-  display: fmtDisplay(t[1]),
-  country: T_COUNTRY[t[2]],
-  macroGroup: T_MOD_PARENT[t[3]],
-  subgroup: T_MOD_SUB[t[4]],
-  worldScope: SHARD_SCOPE,
-  lat: t[5],
-  lon: t[6],
-  n: t[7] > 0 ? t[7] : undefined,
-  citationId: T_CIT[t[8]],
-  coords: MOD_VECS[i],
-}));
-
-export const SHARD_ANCIENT_COHORTS: readonly AncientCohort[] = RAW_ANC.map((t, i) => {
-  const yShares = t[12] >= 0 ? T_YSHARE[t[12]] : undefined;
-  return {
-    id: t[0],
-    rawKey: t[1],
-    display: fmtDisplay(t[1]),
-    parentGroup: T_ANC_PARENT[t[2]],
-    subgroup: T_ANC_SUB[t[3]],
-    region: T_COUNTRY[t[4]],
-    period: T_PERIOD[t[10]],
-    dateRange: T_DATE[t[5]],
-    n: t[6],
-    lat: t[7],
-    lon: t[8],
-    citationId: T_CIT[t[9]],
-    epoch: T_EPOCH[t[10]],
-    worldScope: SHARD_SCOPE,
-    yHaplogroups: yShares ? Object.keys(yShares) : [],
-    ...(yShares ? { ySubcladeShares: yShares } : {}),
-    models: t[11] >= 0 ? [T_PRESET[t[11]]] : [],
-    coords: ANC_VECS[i],
-  };
+export const SHARD_ANCIENT_COHORTS: readonly AncientCohort[] = decodeAncientShardTsv({
+  scope: SHARD_SCOPE,
+  tPrefix: T_PREFIX,
+  tCountry: T_COUNTRY,
+  tAncParent: T_ANC_PARENT,
+  tAncSub: T_ANC_SUB,
+  tDate: T_DATE,
+  tCit: T_CIT,
+  tPreset: T_PRESET,
+  tYShare: T_YSHARE,
+  vectorsB64: ANC_VECTORS_B64,
+  tsv: ANC_TSV,
 });
 
 export const SHARD_STATS: RegionShardStats = ${JSON.stringify(stats, null, 2)} as const;
@@ -2372,7 +2576,7 @@ function renderCorpusShardsSource(shardStatsByScope, overallStats) {
   }
 
   const manifest = {
-    version: '1.7.0',
+    version: '1.8.0',
     aadrRelease: 'v66.p1 (10.7910/DVN/FFIDCW)',
     regions: regionManifest,
     totalCoreCount: overallStats.coreModernCount + overallStats.coreAncientCount,
@@ -2685,6 +2889,7 @@ async function main() {
     coreModByScope.get(bk).push(m.coords);
   }
 
+  const allCoreAncVecs = ANCIENT_COHORTS.map(c => c.coords);
   const coreAncByBucket = new Map();
   const corePresetParentBuckets = new Map();
   for (const c of ANCIENT_COHORTS) {
@@ -2734,16 +2939,74 @@ async function main() {
   for (const c of EXTENDED_ANCIENT_COHORTS) {
     if (!c.id.startsWith('x_')) continue;
     if (usedAncientIds.has(c.id) || usedAncientRaw.has(c.rawKey)) continue;
+    if (allCoreAncVecs.some(cv => euclidean(c.coords, cv) < 0.0005)) {
+      rejectedDedup++;
+      continue;
+    }
     const ep = c.epoch ?? ANCIENT_EPOCHS.find(e => cohortMatchesEpoch(c, e));
     if (!ep) continue;
     usedAncientIds.add(c.id);
     usedAncientRaw.add(c.rawKey);
+    let parentGroup = c.parentGroup;
+    let subgroup = c.subgroup;
+    const rawLower = c.rawKey.toLowerCase();
+    // Apply v1.8.0 scientific taxonomy refinements to preserved v1.6.0 cohorts
+    if (ep === 'iron_age' && subgroup === 'Dacian / North Paleo-Balkan' && /sarmat/i.test(rawLower)) {
+      parentGroup = 'Steppe Iranic';
+      subgroup = 'Sarmatian';
+    } else if (ep === 'migration' && c.models.includes('migration_period_europe')) {
+      if (c.region === 'France' && !/nordic|north_sea|east_germanic/i.test(rawLower)) {
+        parentGroup = 'Late Antique Roman & Med';
+        subgroup = 'Gallo-Romance';
+      } else if (
+        c.region === 'Greece' ||
+        (c.region === 'Turkey' && /aegean|marmara|iznik|nicaea|mugla|stratonik|balikesir|samantas/i.test(rawLower))
+      ) {
+        parentGroup = 'Hellenic';
+        subgroup = 'Late Antique Greek';
+      } else if (subgroup === 'Early Slavic') {
+        if (/south_slavic_profile/i.test(rawLower)) {
+          parentGroup = 'Late Antique Roman & Med';
+          subgroup = 'Daco-Roman & Paleo-Balkan';
+        } else if (/central_euro_slavic_profile/i.test(rawLower)) {
+          parentGroup = 'Late Antique Roman & Med';
+          subgroup = 'Alpine Roman';
+        }
+      } else if (
+        subgroup === 'Balkan Roman' &&
+        ['Romania', 'Bulgaria', 'Serbia', 'Montenegro', 'North Macedonia', 'Albania', 'Croatia'].includes(c.region)
+      ) {
+        parentGroup = 'Late Antique Roman & Med';
+        subgroup = 'Daco-Roman & Paleo-Balkan';
+      }
+    }
+    const worldScope = inferAncientWorldScope(c);
+    // Re-apply centroid purity gate to preserved v1.6.0 cohorts after v1.8.0 taxonomy refinements
+    const filteredModels = c.models.filter(pid => {
+      const isEuro = worldScope === 'europe';
+      const distThresh = isEuro ? 0.085 : 0.1;
+      const margin = isEuro ? 0.04 : 0.045;
+      const assignedC = corePresetParentCentroids.get(`${pid}|${parentGroup}`);
+      if (!assignedC) return true;
+      const assignedD = euclidean(c.coords, assignedC);
+      if (assignedD <= distThresh) return true;
+      const prefix = `${pid}|`;
+      for (const [k, otherC] of corePresetParentCentroids.entries()) {
+        if (!k.startsWith(prefix)) continue;
+        const otherParent = k.slice(prefix.length);
+        if (otherParent === parentGroup) continue;
+        if (euclidean(c.coords, otherC) < assignedD - margin) {
+          return false;
+        }
+      }
+      return true;
+    });
     preservedAncient.push({
       id: c.id,
       rawKey: c.rawKey,
       display: c.display,
-      parentGroup: c.parentGroup,
-      subgroup: c.subgroup,
+      parentGroup,
+      subgroup,
       region: c.region,
       period: c.period,
       dateRange: c.dateRange,
@@ -2752,10 +3015,10 @@ async function main() {
       lon: c.lon,
       citationId: remappedCitIds.get(c.citationId) ?? c.citationId,
       epoch: ep,
-      worldScope: inferAncientWorldScope(c),
+      worldScope,
       yHaplogroups: [...c.yHaplogroups],
       ySubcladeShares: c.ySubcladeShares ? { ...c.ySubcladeShares } : undefined,
-      models: [...c.models],
+      models: filteredModels,
       coords: [...c.coords],
       isPreservedV16: true,
     });
@@ -3068,12 +3331,18 @@ async function main() {
     if (!row.idPart) return null;
     const base = stripDataSuffix(row.idPart);
     const norm = normalizeSampleId(row.idPart);
+    const comp = compactSampleIdKey(row.idPart);
+    const zero = zeroNormSampleIdKey(row.idPart);
     const lists = [
       aadr.byGeneticId.get(row.idPart),
       aadr.byBaseId.get(base),
       aadr.byMasterId.get(row.idPart),
       aadr.byMasterId.get(base),
       aadr.byNormId.get(norm),
+      aadr.byLowerNormId.get(norm.toLowerCase()),
+      comp.length >= 4 ? aadr.byCompactId.get(comp) : undefined,
+      zero.length >= 4 ? aadr.byZeroNormId.get(zero) : undefined,
+      !isModern ? aadr.byCggSkelId.get(base.toLowerCase()) : undefined,
     ];
     for (const list of lists) {
       if (!list) continue;
@@ -3087,11 +3356,12 @@ async function main() {
   }
 
   const seenAncMasterIds = new Set();
-  const seenAncVecsByBucket = new Map();
+  const seenAncVecsByScope = new Map();
+  const allPreservedAncVecs = [];
   for (const c of preservedAncient) {
-    const bk = `${c.worldScope}|${c.epoch}`;
-    if (!seenAncVecsByBucket.has(bk)) seenAncVecsByBucket.set(bk, []);
-    seenAncVecsByBucket.get(bk).push(c.coords);
+    if (!seenAncVecsByScope.has(c.worldScope)) seenAncVecsByScope.set(c.worldScope, []);
+    seenAncVecsByScope.get(c.worldScope).push(c.coords);
+    allPreservedAncVecs.push(c.coords);
   }
 
   const aadrAncCandidates = [];
@@ -3116,9 +3386,13 @@ async function main() {
         continue;
       }
 
-      const covOk =
-        (Number.isFinite(rec.s1240) && rec.s1240 >= 100_000) ||
-        (!Number.isFinite(rec.s1240) && Number.isFinite(rec.sHo) && rec.sHo >= 80_000);
+      // Strictly for Pass/MERGE_PASS non-outliers: 50k (1240k) / 45k (HO) floor (well above 30k SmartPCA floor).
+      // PROVISIONAL_PASS remains strictly >= 150k + DOI via passesAssessment().
+      const isPassOrMerge = rec.assessment === 'Pass' || rec.assessment === 'MERGE_PASS';
+      const covOk = isPassOrMerge
+        ? (Number.isFinite(rec.s1240) && rec.s1240 >= 50_000) ||
+          (Number.isFinite(rec.sHo) && rec.sHo >= 45_000)
+        : Number.isFinite(rec.s1240) && rec.s1240 >= 150_000;
       if (!covOk) {
         rejectedQuality++;
         continue;
@@ -3130,20 +3404,21 @@ async function main() {
         continue;
       }
 
-      const ep = classifyEpochFromBp(rec.dateBp);
+      const ep = classifyEpochFromBp(rec.dateBp, `${rec.groupId}_${row.groupPart}`);
       if (!ep || ep === 'modern') {
         rejectedEpoch++;
         continue;
       }
 
       const country = normalizeCountryDisplay(rec.country);
-      const worldScope = resolveAncientScope(rec.country, rec.lat, rec.lon, ep, rec.groupId);
+      const { lat: rawLat, lon: rawLon } = resolveRecordLatLon(rec);
+      const worldScope = resolveAncientScope(rec.country, rawLat, rawLon, ep, rec.groupId);
       if (!worldScope) {
         rejectedGeocode++;
         unmappedAncCountries.set(rec.country, (unmappedAncCountries.get(rec.country) ?? 0) + 1);
         continue;
       }
-      if (!isOnOrNearLand(rec.lon, rec.lat, country, `${rec.groupId} ${rec.locality}`, worldScope)) {
+      if (!isOnOrNearLand(rawLon, rawLat, country, `${rec.groupId} ${rec.locality}`, worldScope)) {
         rejectedGeocode++;
         continue;
       }
@@ -3154,14 +3429,15 @@ async function main() {
         continue;
       }
 
-      const bk = `${worldScope}|${ep}`;
-      const corePool = coreAncByBucket.get(bk) ?? [];
-      if (corePool.some(cv => euclidean(row.coords, cv) < 0.0005)) {
+      if (allCoreAncVecs.some(cv => euclidean(row.coords, cv) < 0.0005)) {
         rejectedDedup++;
         continue;
       }
-      const seenPool = seenAncVecsByBucket.get(bk) ?? [];
-      if (seenPool.some(sv => euclidean(row.coords, sv) < 0.0001)) {
+      const seenScopePool = seenAncVecsByScope.get(worldScope) ?? [];
+      if (
+        seenScopePool.some(sv => euclidean(row.coords, sv) < 0.0001) ||
+        allPreservedAncVecs.some(pv => euclidean(row.coords, pv) < 0.0001)
+      ) {
         rejectedDedup++;
         continue;
       }
@@ -3172,7 +3448,7 @@ async function main() {
         continue;
       }
 
-      const tax = classifyAncientAadr(rec, ep, worldScope);
+      const tax = classifyAncientAadr({ ...rec, lat: rawLat, lon: rawLon }, ep, worldScope);
 
       // Centroid purity gate for preset promotion (matches tests/engine.test.mjs invariant)
       let models = [tax.presetId];
@@ -3201,11 +3477,11 @@ async function main() {
         throw new Error(`Mapped invalid canonical Y subclade "${yClade}"`);
       }
 
-      let lat = roundCoord(rec.lat, 2);
-      let lon = roundCoord(rec.lon, 2);
+      let lat = roundCoord(rawLat, 2);
+      let lon = roundCoord(rawLon, 2);
       if (!isOnOrNearLand(lon, lat, country, `${rec.groupId} ${rec.locality}`, worldScope)) {
-        lat = roundCoord(rec.lat, 3);
-        lon = roundCoord(rec.lon, 3);
+        lat = roundCoord(rawLat, 3);
+        lon = roundCoord(rawLon, 3);
       }
 
       const groupBase = sanitizeRawKey(rec.groupId || `${country}_${ep}`);
@@ -3216,8 +3492,8 @@ async function main() {
       }
 
       seenAncMasterIds.add(masterKey);
-      if (!seenAncVecsByBucket.has(bk)) seenAncVecsByBucket.set(bk, []);
-      seenAncVecsByBucket.get(bk).push(row.coords);
+      if (!seenAncVecsByScope.has(worldScope)) seenAncVecsByScope.set(worldScope, []);
+      seenAncVecsByScope.get(worldScope).push(row.coords);
 
       aadrAncCandidates.push({
         masterKey,
@@ -3277,6 +3553,8 @@ async function main() {
   const aadrModCandidates = [];
   let modExactHits = 0;
   let modGroupHits = 0;
+  let modPrefixHits = 0;
+  const modPrefixCounts = new Map();
 
   for (const row of davMod.rows) {
     if (
@@ -3300,6 +3578,36 @@ async function main() {
       rec = groupCand && isAadrMatchConsistent(row.groupPart, groupCand, true) ? groupCand : null;
       matchMode = 'group';
     }
+    if (!rec) {
+      // Controlled same-country prefix-group match (e.g. Greek_Crete -> Greek, Punjabi_Lahore -> Punjabi)
+      // capped per groupPart so sparse regions gain real coverage without single-site oversampling.
+      const pref = (row.groupPart.split('_')[0] ?? '').toLowerCase();
+      const plist = pref.length >= 3 ? aadr.byPrefixModGroup.get(pref) : null;
+      if (plist && plist.length > 0) {
+        // Check if row.groupPart explicitly names a country token so cross-country mismatches (e.g. Kurd_Turkey -> Russia) never enter
+        let namedCountry = null;
+        for (const tok of row.groupPart.split(/[_\-\s]+/).slice(1)) {
+          const mapped = NORMALIZED_COUNTRY_BY_ALPHA.get(tok.toLowerCase().replace(/[^a-z]/g, ''));
+          if (mapped) {
+            namedCountry = mapped;
+            break;
+          }
+        }
+        const cand = plist.find(
+          c =>
+            (!namedCountry || normalizeCountryDisplay(c.country) === namedCountry) &&
+            isAadrMatchConsistent(row.groupPart, c, true),
+        );
+        if (cand) {
+          const prevCnt = modPrefixCounts.get(row.groupPart) ?? 0;
+          const cap = inferRecScopeForJoin(cand, true) === 'europe' ? 12 : 20;
+          if (prevCnt < cap) {
+            rec = cand;
+            matchMode = 'prefix';
+          }
+        }
+      }
+    }
     if (!rec) continue;
     if (!passesAssessment(rec) || rec.dateBp !== 0) {
       rejectedQuality++;
@@ -3309,7 +3617,12 @@ async function main() {
       rejectedQuality++;
       continue;
     }
-    if (matchMode === 'exact' && Number.isFinite(rec.sHo) && rec.sHo < 50_000) {
+    if (
+      matchMode === 'exact' &&
+      Number.isFinite(rec.sHo) &&
+      rec.sHo < 45_000 &&
+      !(Number.isFinite(rec.s1240) && rec.s1240 >= 50_000)
+    ) {
       rejectedQuality++;
       continue;
     }
@@ -3362,7 +3675,11 @@ async function main() {
     }
 
     if (matchMode === 'exact') modExactHits++;
-    else modGroupHits++;
+    else if (matchMode === 'group') modGroupHits++;
+    else {
+      modPrefixHits++;
+      modPrefixCounts.set(row.groupPart, (modPrefixCounts.get(row.groupPart) ?? 0) + 1);
+    }
 
     if (!seenModVecsByScope.has(bk)) seenModVecsByScope.set(bk, []);
     seenModVecsByScope.get(bk).push(row.coords);
@@ -3429,7 +3746,7 @@ async function main() {
     ancByScope[s].sort(shardSort);
   }
 
-  // Render shards and enforce byte budget (total <= 2.40 MB, Europe <= 1.38 MB)
+  // Render shards and enforce byte budget (dist/shard*.js <= 2.35 MB, Europe <= 1.25 MB)
   let renderedShards = {};
   let totalShardBytes = 0;
   let europeMergeInfo = null;
@@ -3446,8 +3763,8 @@ async function main() {
 
   renderAll();
   const euBytes = Buffer.byteLength(renderedShards.europe.source, 'utf8');
-  if (totalShardBytes > 2_380_000 || euBytes > 1_350_000) {
-    for (const minSize of [12, 8, 6]) {
+  if (totalShardBytes > 2_380_000 || euBytes > 1_260_000) {
+    for (const minSize of [20, 14, 10, 8, 6]) {
       europeMergeInfo = mergeDenseEuropeBurialClusters(
         ancByScope.europe,
         minSize,
@@ -3459,7 +3776,7 @@ async function main() {
       const testEuBytes = Buffer.byteLength(testEu.source, 'utf8');
       const testTotalBytes =
         totalShardBytes - Buffer.byteLength(renderedShards.europe.source, 'utf8') + testEuBytes;
-      if (testTotalBytes <= 2_380_000 && testEuBytes <= 1_350_000 || minSize === 6) {
+      if ((testTotalBytes <= 2_380_000 && testEuBytes <= 1_260_000) || minSize === 6) {
         ancByScope.europe = testAnc;
         renderAll();
         break;
@@ -3558,7 +3875,7 @@ async function main() {
   };
 
   // ---- Print Audit Report ----
-  console.log('\n=== v1.7.0 7 Regions x 5 Epochs Matrix (Core + Shard = Total) ===');
+  console.log('\n=== v1.8.0 7 Regions x 5 Epochs Matrix (Core + Shard = Total) ===');
   for (const s of REGIONAL_SCOPES) {
     const st = renderedShards[s].stats;
     const cells = ALL_EPOCHS.map(ep => {
@@ -3581,6 +3898,7 @@ async function main() {
     aadrModernAdded: finalAadrModern.length,
     modExactHits,
     modGroupHits,
+    modPrefixHits,
     ancGateRejected: { mad: ancGate.rejectedMad, nn: ancGate.rejectedNn },
     modGateRejected: { mad: modGate.rejectedMad, nn: modGate.rejectedNn },
     europeMergeInfo: europeMergeInfo

@@ -1,5 +1,6 @@
 import type {
   AncientCohort,
+  CoLocatedSibling,
   ColorRampId,
   ContourSegment,
   G25Vector,
@@ -732,6 +733,219 @@ export function solveScalarKrigingGrid(
   return cloneKrigingGridResult(result);
 }
 
+export interface CoLocatedAnchorAnnotation {
+  readonly isClusterWinner: boolean;
+  readonly clusterRank: number;
+  readonly coLocatedSiblings?: readonly CoLocatedSibling[];
+}
+
+function coLocatedDistanceDeg(lon1: number, lat1: number, lon2: number, lat2: number): number {
+  let dLon = Math.abs(lon1 - lon2);
+  if (dLon > 180) dLon = 360 - dLon;
+  const midLatRad = (((lat1 + lat2) * 0.5) * Math.PI) / 180;
+  const cosMidLat = Math.max(0.05, Math.cos(midLatRad));
+  const dx = dLon * cosMidLat;
+  const dy = lat1 - lat2;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+/**
+ * Deterministic Net Greater spatial envelope collapse for co-located anchors.
+ * Clusters anchors within `clusterRadiusDeg` (~61 km at 0.55 deg) around the best-scoring
+ * anchor first (zero single-linkage chaining), returning one Net Greater winner per cluster
+ * in `surfaceAnchors` for Ordinary Kriging plus every anchor annotated with winner status,
+ * cluster rank, and co-located siblings in `annotatedAnchors`.
+ */
+export function collapseCoLocatedAnchors<
+  T extends {
+    readonly id: string;
+    readonly display: string;
+    readonly lat: number;
+    readonly lon: number;
+    readonly n?: number;
+  },
+>(
+  anchors: readonly T[],
+  getValue: (a: T) => number,
+  mode: 'min' | 'max',
+  clusterRadiusDeg = 0.55,
+): {
+  readonly surfaceAnchors: readonly (T & CoLocatedAnchorAnnotation)[];
+  readonly annotatedAnchors: readonly (T & CoLocatedAnchorAnnotation)[];
+} {
+  const count = anchors.length;
+  if (count === 0) {
+    return { surfaceAnchors: [], annotatedAnchors: [] };
+  }
+
+  const safeRadius =
+    typeof clusterRadiusDeg === 'number' && Number.isFinite(clusterRadiusDeg) && clusterRadiusDeg > 0
+      ? clusterRadiusDeg
+      : 0;
+
+  interface IndexedItem {
+    readonly anchor: T;
+    readonly value: number;
+    readonly n: number;
+    readonly validGeo: boolean;
+  }
+
+  const items: IndexedItem[] = new Array(count);
+  for (let i = 0; i < count; i++) {
+    const a = anchors[i];
+    const v = getValue(a);
+    const nVal = typeof a.n === 'number' && Number.isFinite(a.n) ? a.n : 0;
+    items[i] = {
+      anchor: a,
+      value: Number.isFinite(v) ? v : mode === 'min' ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY,
+      n: nVal,
+      validGeo: Number.isFinite(a.lat) && Number.isFinite(a.lon),
+    };
+  }
+
+  items.sort((a, b) => {
+    const valDiff = mode === 'min' ? a.value - b.value : b.value - a.value;
+    if (Math.abs(valDiff) > 1e-12 && Number.isFinite(valDiff)) return valDiff;
+    if (a.value !== b.value) {
+      if (mode === 'min') return a.value < b.value ? -1 : 1;
+      return a.value > b.value ? -1 : 1;
+    }
+    if (b.n !== a.n) return b.n - a.n;
+    if (a.anchor.id < b.anchor.id) return -1;
+    if (a.anchor.id > b.anchor.id) return 1;
+    return 0;
+  });
+
+  if (safeRadius === 0) {
+    const out = items.map(it => ({
+      ...it.anchor,
+      isClusterWinner: true,
+      clusterRank: 0,
+    }));
+    return { surfaceAnchors: out, annotatedAnchors: out };
+  }
+
+  const useGrid = count > 256;
+  const grid = useGrid ? new Map<number, number[]>() : null;
+  const GRID_OFFSET = 100_000;
+  const GRID_STRIDE = 200_003;
+  const gridKey = (latCell: number, lonCell: number): number =>
+    (latCell + GRID_OFFSET) * GRID_STRIDE + (lonCell + GRID_OFFSET);
+
+  if (grid) {
+    for (let i = 0; i < count; i++) {
+      const it = items[i];
+      if (!it.validGeo) continue;
+      const latCell = Math.floor(it.anchor.lat / safeRadius);
+      const lonCell = Math.floor(it.anchor.lon / safeRadius);
+      const key = gridKey(latCell, lonCell);
+      const bucket = grid.get(key);
+      if (bucket) bucket.push(i);
+      else grid.set(key, [i]);
+    }
+  }
+
+  const assigned = new Uint8Array(count);
+  const annotatedByOrder: (T & CoLocatedAnchorAnnotation)[] = new Array(count);
+  const surfaceAnchors: (T & CoLocatedAnchorAnnotation)[] = [];
+  const radiusEps = safeRadius + 1e-12;
+
+  for (let i = 0; i < count; i++) {
+    if (assigned[i]) continue;
+    assigned[i] = 1;
+    const seed = items[i];
+    const memberIndices: number[] = [i];
+
+    if (seed.validGeo) {
+      if (grid) {
+        const sLat = seed.anchor.lat;
+        const sLon = seed.anchor.lon;
+        const latCellCenter = Math.floor(sLat / safeRadius);
+        const maxAbsLat = Math.min(90, Math.abs(sLat) + safeRadius);
+        const maxDeltaLon = Math.min(180, safeRadius / Math.max(0.05, Math.cos((maxAbsLat * Math.PI) / 180)));
+        const lonRanges: [number, number][] = [];
+        const loLon = sLon - maxDeltaLon;
+        const hiLon = sLon + maxDeltaLon;
+        if (loLon < -180) {
+          lonRanges.push([Math.floor(-180 / safeRadius), Math.floor(hiLon / safeRadius)]);
+          lonRanges.push([Math.floor((loLon + 360) / safeRadius), Math.floor(180 / safeRadius)]);
+        } else if (hiLon > 180) {
+          lonRanges.push([Math.floor(loLon / safeRadius), Math.floor(180 / safeRadius)]);
+          lonRanges.push([Math.floor(-180 / safeRadius), Math.floor((hiLon - 360) / safeRadius)]);
+        } else {
+          lonRanges.push([Math.floor(loLon / safeRadius), Math.floor(hiLon / safeRadius)]);
+        }
+
+        const seenCand = new Set<number>();
+        for (let lc = latCellCenter - 1; lc <= latCellCenter + 1; lc++) {
+          for (let ri = 0; ri < lonRanges.length; ri++) {
+            const [cMin, cMax] = lonRanges[ri];
+            for (let xc = cMin; xc <= cMax; xc++) {
+              const bucket = grid.get(gridKey(lc, xc));
+              if (!bucket) continue;
+              for (let bi = 0; bi < bucket.length; bi++) {
+                const j = bucket[bi];
+                if (j <= i || assigned[j] || seenCand.has(j)) continue;
+                seenCand.add(j);
+                const cand = items[j];
+                if (coLocatedDistanceDeg(sLon, sLat, cand.anchor.lon, cand.anchor.lat) <= radiusEps) {
+                  assigned[j] = 1;
+                  memberIndices.push(j);
+                }
+              }
+            }
+          }
+        }
+        if (memberIndices.length > 2) {
+          memberIndices.sort((a, b) => a - b);
+        }
+      } else {
+        for (let j = i + 1; j < count; j++) {
+          if (assigned[j]) continue;
+          const cand = items[j];
+          if (!cand.validGeo) continue;
+          if (coLocatedDistanceDeg(seed.anchor.lon, seed.anchor.lat, cand.anchor.lon, cand.anchor.lat) <= radiusEps) {
+            assigned[j] = 1;
+            memberIndices.push(j);
+          }
+        }
+      }
+    }
+
+    const siblings: readonly CoLocatedSibling[] | undefined =
+      memberIndices.length > 1
+        ? memberIndices.map(idx => ({
+            id: items[idx].anchor.id,
+            display: items[idx].anchor.display,
+            value: items[idx].value,
+          }))
+        : undefined;
+
+    for (let rank = 0; rank < memberIndices.length; rank++) {
+      const idx = memberIndices[rank];
+      const annotated: T & CoLocatedAnchorAnnotation = siblings
+        ? {
+            ...items[idx].anchor,
+            isClusterWinner: rank === 0,
+            clusterRank: rank,
+            coLocatedSiblings: siblings,
+          }
+        : {
+            ...items[idx].anchor,
+            isClusterWinner: true,
+            clusterRank: 0,
+          };
+      annotatedByOrder[idx] = annotated;
+      if (rank === 0) surfaceAnchors.push(annotated);
+    }
+  }
+
+  return {
+    surfaceAnchors,
+    annotatedAnchors: annotatedByOrder,
+  };
+}
+
 function runDistanceKrigingFromAnchors(
   allAnchors: readonly KrigingAnchor[],
   region: MapRegionId,
@@ -758,8 +972,14 @@ function runDistanceKrigingFromAnchors(
     .slice()
     .sort((a, b) => a.distance - b.distance);
 
+  const { surfaceAnchors, annotatedAnchors } = collapseCoLocatedAnchors(
+    active,
+    a => a.distance,
+    'min',
+  );
+
   const solved = solveScalarKrigingGrid(
-    active.map(a => ({
+    surfaceAnchors.map(a => ({
       lon: a.lon,
       lat: a.lat,
       value: a.distance,
@@ -769,7 +989,7 @@ function runDistanceKrigingFromAnchors(
     { maxScale: maxDistanceScale, gridSize, worldScope },
   );
 
-  const visibleAnchors = active.filter(
+  const visibleAnchors = annotatedAnchors.filter(
     a =>
       a.lon >= bounds.minLon &&
       a.lon <= bounds.maxLon &&
@@ -788,7 +1008,7 @@ function runDistanceKrigingFromAnchors(
     landMask: solved.landMask,
     minDist: solved.minVal,
     maxDist: solved.maxVal,
-    anchors: visibleAnchors.length > 0 ? visibleAnchors : active,
+    anchors: visibleAnchors.length > 0 ? visibleAnchors : annotatedAnchors,
     contours: solved.contours,
     contourStep: solved.contourStep,
     elapsedMs: Math.max(1, Math.round(t1 - t0)),

@@ -1,0 +1,160 @@
+/**
+ * Shared regional shard lazy-loader and periphery-group helper for g25-cli and g25-mcp.
+ * Zero external dependencies; reuses dist/corpusShards.js and dist/index.js cleanly.
+ */
+
+import * as g25 from '../dist/index.js';
+
+export const REGIONAL_SCOPE_SET = new Set([
+  'europe',
+  'mena',
+  'south_asia',
+  'east_asia',
+  'southeast_asia',
+  'sub_saharan_africa',
+  'americas',
+]);
+
+let cachedShardsModule = null;
+const cachedExtendedByKey = new Map();
+
+export async function loadShardsModule() {
+  if (!cachedShardsModule) {
+    cachedShardsModule = await import('../dist/corpusShards.js');
+  }
+  return cachedShardsModule;
+}
+
+async function mergeScopes(scopes) {
+  const unique = [...new Set(scopes.filter(s => REGIONAL_SCOPE_SET.has(s)))].sort();
+  if (unique.length === 0) {
+    return loadExtendedCorpus('global');
+  }
+  if (unique.length === 1) {
+    return loadExtendedCorpus(unique[0]);
+  }
+  const cacheKey = unique.join('+');
+  if (cachedExtendedByKey.has(cacheKey)) {
+    return cachedExtendedByKey.get(cacheKey);
+  }
+  const shards = await loadShardsModule();
+  const loaded = await Promise.all(unique.map(s => shards.loadRegionShard(s)));
+  const extMod = [];
+  const extAnc = [];
+  const seenMod = new Set();
+  const seenAnc = new Set();
+  for (const data of loaded) {
+    for (const m of data.modernPopulations) {
+      if (!seenMod.has(m.id)) {
+        seenMod.add(m.id);
+        extMod.push(m);
+      }
+    }
+    for (const c of data.ancientCohorts) {
+      if (!seenAnc.has(c.id)) {
+        seenAnc.add(c.id);
+        extAnc.push(c);
+      }
+    }
+  }
+  const bundle = {
+    scope: cacheKey,
+    EXTENDED_MODERN_POPULATIONS: extMod,
+    EXTENDED_ANCIENT_COHORTS: extAnc,
+    ALL_MODERN_POPULATIONS: [...g25.MODERN_POPULATIONS, ...extMod],
+    ALL_ANCIENT_COHORTS: [...g25.ANCIENT_COHORTS, ...extAnc],
+    EXTENDED_CORPUS_STATS: shards.SHARD_COMBINED_STATS,
+    SHARD_STATS: loaded[0].stats,
+  };
+  cachedExtendedByKey.set(cacheKey, bundle);
+  return bundle;
+}
+
+export async function loadExtendedCorpus(scope = null, includePeriphery = false) {
+  const effectiveScope = scope && scope !== 'global' ? scope : 'global';
+  if (includePeriphery && effectiveScope !== 'global' && REGIONAL_SCOPE_SET.has(effectiveScope)) {
+    const periphery = g25.getPeripheryScopes(effectiveScope);
+    if (periphery.length > 0) {
+      return mergeScopes([effectiveScope, ...periphery]);
+    }
+  }
+  if (cachedExtendedByKey.has(effectiveScope)) {
+    return cachedExtendedByKey.get(effectiveScope);
+  }
+  const shards = await loadShardsModule();
+  const data = await shards.loadRegionShard(effectiveScope);
+  const bundle = {
+    scope: effectiveScope,
+    EXTENDED_MODERN_POPULATIONS: data.modernPopulations,
+    EXTENDED_ANCIENT_COHORTS: data.ancientCohorts,
+    ALL_MODERN_POPULATIONS: [...g25.MODERN_POPULATIONS, ...data.modernPopulations],
+    ALL_ANCIENT_COHORTS: [...g25.ANCIENT_COHORTS, ...data.ancientCohorts],
+    EXTENDED_CORPUS_STATS: shards.SHARD_COMBINED_STATS,
+    SHARD_STATS: data.stats,
+  };
+  cachedExtendedByKey.set(effectiveScope, bundle);
+  return bundle;
+}
+
+export async function loadExtendedCorpusForRegion(region, scope = null, includePeriphery = false) {
+  if (region === 'world') {
+    return loadExtendedCorpus('global');
+  }
+  const scopesToLoad = [];
+  if (region === 'mediterranean') {
+    scopesToLoad.push('europe', 'mena');
+  } else if (REGIONAL_SCOPE_SET.has(region)) {
+    scopesToLoad.push(region);
+  }
+  if (scope && REGIONAL_SCOPE_SET.has(scope) && !scopesToLoad.includes(scope)) {
+    scopesToLoad.push(scope);
+  }
+  if (includePeriphery) {
+    const anchorScopes = [...scopesToLoad];
+    for (const s of anchorScopes) {
+      for (const p of g25.getPeripheryScopes(s)) {
+        if (REGIONAL_SCOPE_SET.has(p) && !scopesToLoad.includes(p)) {
+          scopesToLoad.push(p);
+        }
+      }
+    }
+  }
+  if (scopesToLoad.length === 0) {
+    return loadExtendedCorpus(scope ?? 'global', includePeriphery);
+  }
+  return mergeScopes(scopesToLoad);
+}
+
+/**
+ * Resolve adjacent periphery group names to append onto an admixture preset when
+ * `--include-periphery` / `includePeriphery: true` is requested.
+ */
+export function resolvePeripheryAddedGroups(presetId, granularity, scope = null, excludedGroups = []) {
+  let effectiveScope = scope && scope !== 'global' ? scope : null;
+  if (!effectiveScope) {
+    const matched = g25.WORLD_SCOPES.find(
+      ws => ws.id !== 'global' && ws.presetIds.includes(presetId),
+    );
+    effectiveScope = matched ? matched.id : null;
+  }
+  if (!effectiveScope) return [];
+
+  const wsMeta = g25.getWorldScope(effectiveScope);
+  let epoch = 'iron_age';
+  if (presetId === 'prehistoric_trb_cw_bb') {
+    epoch = 'copper_bronze';
+  } else {
+    for (const [ep, pid] of Object.entries(wsMeta.epochPresetIds)) {
+      if (pid === presetId) {
+        epoch = ep;
+        break;
+      }
+    }
+  }
+
+  const excludedSet = new Set(excludedGroups);
+  return g25
+    .listPeripheryEpochGroups(epoch, granularity, effectiveScope)
+    .map(g => g.group)
+    .filter(name => !excludedSet.has(name));
+}
