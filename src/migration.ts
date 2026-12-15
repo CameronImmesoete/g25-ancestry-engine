@@ -52,6 +52,7 @@ function collectEpochScalarPoints(
   includePeriphery = false,
   extraAncient?: readonly AncientCohort[],
   extraModern?: readonly ModernPopulation[],
+  knownGroupPinning?: boolean,
 ): readonly ScalarPoint[] {
   if (target.kind === 'ydna') {
     const combinedCohorts =
@@ -85,6 +86,7 @@ function collectEpochScalarPoints(
     {
       granularity: target.granularity ?? 'parent',
       adcPenalty: target.adcPenalty ?? 0,
+      knownGroupPinning,
       worldScope,
       includePeriphery,
       addedGroups: [target.group],
@@ -200,6 +202,7 @@ export function computeMigrationFlow(
     readonly maxVectors?: number;
     readonly worldScope?: WorldScopeId;
     readonly includePeriphery?: boolean;
+    readonly knownGroupPinning?: boolean;
     readonly gridSize?: { readonly cols: number; readonly rows: number };
     readonly cohorts?: readonly AncientCohort[];
     readonly populations?: readonly ModernPopulation[];
@@ -226,6 +229,7 @@ export function computeMigrationFlow(
     includePeriphery,
     options.extraAncient,
     options.extraModern,
+    options.knownGroupPinning,
   );
   const toPts = collectEpochScalarPoints(
     toEpoch,
@@ -237,6 +241,7 @@ export function computeMigrationFlow(
     includePeriphery,
     options.extraAncient,
     options.extraModern,
+    options.knownGroupPinning,
   );
 
   const bounds = MAP_REGION_BOUNDS[safeRegion];

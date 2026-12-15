@@ -1,5 +1,6 @@
 import type {
   AncientCohort,
+  DualAffinityMeta,
   GranularityMode,
   GroupCatalogEntry,
   MapEpoch,
@@ -12,12 +13,33 @@ import type {
 } from './types.js';
 import { MODERN_POPULATIONS } from './datasets.js';
 
-/** Canonical ordered list of all 31 strict closed-union modern parent groups. */
+/**
+ * Dual-lineage metadata for the Migration Period Gallic & Gallo-Roman parent group.
+ * Explains that Gallo-Romance populations bridge Continental Gallic (La Tene Celtic)
+ * and Italic Roman gene pools across Gaul, Wallonia, and Western Switzerland.
+ */
+export const GALLO_ROMAN_DUAL_AFFINITY: DualAffinityMeta = {
+  parentGroup: 'Gallic & Gallo-Roman',
+  subgroups: [
+    'Northern Gallic & Gallo-Roman',
+    'Southern Gallo-Romance (Narbonensis / Aquitania)',
+  ],
+  secondaryAffinity: 'Italic & Roman',
+  note: 'Gallo-Romance populations of Late Antiquity and the Migration Period bridge Continental Gallic (La Tene Celtic) ancestry and Italic Roman Mediterranean gene flow across Gaul, Wallonia, and Western Switzerland.',
+} as const;
+
+/** Lookup table of parent groups with explicit dual-lineage interpretive metadata. */
+export const GROUP_DUAL_AFFINITIES: Readonly<Record<string, DualAffinityMeta>> = {
+  'Gallic & Gallo-Roman': GALLO_ROMAN_DUAL_AFFINITY,
+} as const;
+
+/** Canonical ordered list of all strict closed-union modern parent groups. */
 export const MODERN_PARENT_GROUP_ORDER: readonly ModernParentGroup[] = [
-  // Europe (7)
+  // Europe (8)
   'Germanic',
   'Celtic & Insular',
   'Romance',
+  'Vasconic',
   'Slavic',
   'Baltic',
   'Finno-Ugric & Uralic',
@@ -43,15 +65,17 @@ export const MODERN_PARENT_GROUP_ORDER: readonly ModernParentGroup[] = [
   'Mainland Southeast Asian',
   'Austronesian & Island SEA',
   'Oceanian & Papuan',
-  // Sub-Saharan Africa (4)
+  // Sub-Saharan Africa (5)
   'West African',
   'Central & Southern Bantu',
   'East African (Cushitic & Nilotic)',
   'Southern African Forager',
-  // Americas (3)
+  'Central & East African Forager',
+  // Americas (4)
   'North American & Arctic',
   'Mesoamerican',
   'Andean & South American',
+  'Americas Post-1492 Admixed',
 ];
 
 /** Canonical mapping from every strict closed-union ModernSubgroup to its parent group. */
@@ -63,19 +87,29 @@ export const MODERN_SUBGROUP_TO_PARENT: Readonly<Record<ModernSubgroup, ModernPa
   'Gaelic (Irish & Scottish)': 'Celtic & Insular',
   'Brittonic (Welsh, Cornish & Breton)': 'Celtic & Insular',
   'Gallo-Romance (French & Walloon)': 'Romance',
+  'Ibero-Romance': 'Romance',
   'Ibero-Romance & Basque': 'Romance',
+  'Vasconic (Basque)': 'Vasconic',
   'Italo-Romance & Sardinian': 'Romance',
+  'Eastern Romance (Romanian & Moldovan)': 'Romance',
   'West Slavic': 'Slavic',
   'East Slavic': 'Slavic',
   'South Slavic': 'Slavic',
   'Baltic (Lithuanian & Latvian)': 'Baltic',
   'Baltic-Finnic & Saami': 'Finno-Ugric & Uralic',
+  'Hungarian (Pannonian)': 'Finno-Ugric & Uralic',
+  'Volga-Uralic': 'Finno-Ugric & Uralic',
   'Hungarian & Volga-Uralic': 'Finno-Ugric & Uralic',
   'Hellenic (Greek & Aegean)': 'Hellenic & Paleo-Balkan',
+  'Albanian': 'Hellenic & Paleo-Balkan',
   'Albanian & Eastern Romance': 'Hellenic & Paleo-Balkan',
+  'Anatolian Turkish': 'Anatolian & Turkic',
   'Anatolian Turkish & Cypriot': 'Anatolian & Turkic',
+  'Azerbaijani & Caucasian Turkic': 'Anatolian & Turkic',
   'South Caucasian (Kartvelian & Armenian)': 'Caucasian',
   'North Caucasian': 'Caucasian',
+  'Levantine': 'Levantine & Mesopotamian',
+  'Jewish Diaspora': 'Levantine & Mesopotamian',
   'Levantine & Jewish Diaspora': 'Levantine & Mesopotamian',
   'Mesopotamian & Assyrian': 'Levantine & Mesopotamian',
   'Arabian Peninsula': 'Arabian',
@@ -85,10 +119,13 @@ export const MODERN_SUBGROUP_TO_PARENT: Readonly<Record<ModernSubgroup, ModernPa
   'Maghrebi & Amazigh (Berber)': 'North African & Egyptian',
   'Northwest Indo-Aryan & Dardic': 'Indo-Aryan & Dardic',
   'Gangetic & Eastern Indo-Aryan': 'Indo-Aryan & Dardic',
+  'Romani (European Diaspora)': 'Indo-Aryan & Dardic',
   'Dravidian (South Indian & Sri Lankan)': 'Dravidian & Peninsular',
   'Tibeto-Burman & Austroasiatic South Asia': 'Himalayan & Munda',
+  'Andamanese (Onge & Jarawa)': 'Himalayan & Munda',
   'Northern Sinitic': 'Sinitic',
   'Southern Sinitic': 'Sinitic',
+  'Sino-Muslim (Hui & Dungan)': 'Sinitic',
   'Japonic': 'Japonic & Koreanic',
   'Koreanic': 'Japonic & Koreanic',
   'Tibetic & Qiangic': 'Tibetic & Highland',
@@ -96,23 +133,32 @@ export const MODERN_SUBGROUP_TO_PARENT: Readonly<Record<ModernSubgroup, ModernPa
   'Central Asian Turkic': 'Steppe Mongolic & Turkic',
   'Siberian & Paleo-Siberian': 'Siberian & Arctic',
   'Austroasiatic (Mainland SEA)': 'Mainland Southeast Asian',
+  'Tai-Kadai (Mainland SEA)': 'Mainland Southeast Asian',
   'Kra-Dai & Hmong-Mien': 'Mainland Southeast Asian',
+  'Tibeto-Burman (Mainland SEA)': 'Mainland Southeast Asian',
   'Austronesian (Taiwan & Island SEA)': 'Austronesian & Island SEA',
   'Papuan & Melanesian': 'Oceanian & Papuan',
+  'Australian Aboriginal': 'Oceanian & Papuan',
   'Polynesian & Micronesian': 'Oceanian & Papuan',
   'West African (Niger-Congo)': 'West African',
   'Central & East Bantu': 'Central & Southern Bantu',
   'Southern Bantu': 'Central & Southern Bantu',
+  'Malagasy (Austronesian-Bantu)': 'Central & Southern Bantu',
   'Horn of Africa (Cushitic & Ethiosemitic)': 'East African (Cushitic & Nilotic)',
   'Nilotic & East African Pastoralist': 'East African (Cushitic & Nilotic)',
+  'Sahelian, Nubian & Sudanese Arab': 'East African (Cushitic & Nilotic)',
+  'Southern African Khoisan': 'Southern African Forager',
   'Khoisan & Central Forager': 'Southern African Forager',
+  'Central African Rainforest Forager': 'Central & East African Forager',
+  'East African Forager (Hadza & Sandawe)': 'Central & East African Forager',
   'North American & Beringian': 'North American & Arctic',
   'Mesoamerican & Caribbean': 'Mesoamerican',
   'Andean': 'Andean & South American',
   'Amazonian & Southern Cone': 'Andean & South American',
+  'Americas Post-1492 Admixed': 'Americas Post-1492 Admixed',
 };
 
-/** Canonical ordered list of all 54 strict closed-union modern subgroups. */
+/** Canonical ordered list of all strict closed-union modern subgroups. */
 export const MODERN_SUBGROUP_ORDER: readonly ModernSubgroup[] = Object.keys(
   MODERN_SUBGROUP_TO_PARENT,
 ) as readonly ModernSubgroup[];
@@ -122,6 +168,7 @@ export const MODERN_PARENT_TO_SCOPE: Readonly<Record<ModernParentGroup, Exclude<
   'Germanic': 'europe',
   'Celtic & Insular': 'europe',
   'Romance': 'europe',
+  'Vasconic': 'europe',
   'Slavic': 'europe',
   'Baltic': 'europe',
   'Finno-Ugric & Uralic': 'europe',
@@ -147,9 +194,11 @@ export const MODERN_PARENT_TO_SCOPE: Readonly<Record<ModernParentGroup, Exclude<
   'Central & Southern Bantu': 'sub_saharan_africa',
   'East African (Cushitic & Nilotic)': 'sub_saharan_africa',
   'Southern African Forager': 'sub_saharan_africa',
+  'Central & East African Forager': 'sub_saharan_africa',
   'North American & Arctic': 'americas',
   'Mesoamerican': 'americas',
   'Andean & South American': 'americas',
+  'Americas Post-1492 Admixed': 'americas',
 };
 
 /** Ordered metadata for all 8 first-class World Scopes (7 world regions + Global). */
@@ -179,6 +228,7 @@ export const WORLD_SCOPES: readonly WorldScopeMeta[] = [
       'Germanic',
       'Celtic & Insular',
       'Romance',
+      'Vasconic',
       'Slavic',
       'Baltic',
       'Finno-Ugric & Uralic',
@@ -186,7 +236,7 @@ export const WORLD_SCOPES: readonly WorldScopeMeta[] = [
     ],
     defaultTargetIds: ['mod_de_ni', 'mod_english', 'mod_fr_idf', 'mod_it_tus', 'mod_polish', 'mod_gr_pel'],
     description:
-      'Germanic, Celtic, Romance, Slavic, Baltic, Finno-Ugric, and Hellenic/Paleo-Balkan cohorts across Copper/Bronze, Iron Age, Migration, Medieval, and Modern Europe.',
+      'Germanic, Celtic, Romance, Vasconic, Slavic, Baltic, Finno-Ugric, and Hellenic/Paleo-Balkan cohorts across Copper/Bronze, Iron Age, Migration, Medieval, and Modern Europe.',
   },
   {
     id: 'mena',
@@ -219,16 +269,17 @@ export const WORLD_SCOPES: readonly WorldScopeMeta[] = [
     shortLabel: 'South Asia',
     defaultRegion: 'south_asia',
     defaultPresetId: 'south_asia_iron_age',
-    presetIds: ['south_asia_iron_age', 'south_asia_bronze', 'south_asia_medieval'],
+    presetIds: ['south_asia_iron_age', 'south_asia_bronze', 'south_asia_migration', 'south_asia_medieval'],
     epochPresetIds: {
       copper_bronze: 'south_asia_bronze',
       iron_age: 'south_asia_iron_age',
+      migration: 'south_asia_migration',
       medieval: 'south_asia_medieval',
     },
     modernParentOrder: ['Indo-Aryan & Dardic', 'Dravidian & Peninsular', 'Himalayan & Munda'],
     defaultTargetIds: ['mod_punjabi', 'mod_gujarati', 'mod_bengali', 'mod_tamil'],
     description:
-      'Indus Periphery (IVC), BMAC, Steppe MLBA, Swat Valley Iron Age, Himalayan Mustang, and Medieval North Indian cohorts paired with Indo-Aryan, Dravidian, and Munda modern anchors.',
+      'Indus Periphery (IVC), BMAC, Steppe MLBA, Swat Valley Iron Age, Late Antique Himalayan/Gandhara, and Medieval North Indian cohorts paired with Indo-Aryan, Dravidian, and Munda modern anchors.',
   },
   {
     id: 'east_asia',
@@ -259,59 +310,83 @@ export const WORLD_SCOPES: readonly WorldScopeMeta[] = [
     label: 'Southeast Asia & Oceania',
     shortLabel: 'SEA & Oceania',
     defaultRegion: 'southeast_asia',
-    defaultPresetId: 'southeast_asia_ancient',
-    presetIds: ['southeast_asia_ancient'],
+    defaultPresetId: 'southeast_asia_iron_age',
+    presetIds: [
+      'southeast_asia_bronze',
+      'southeast_asia_iron_age',
+      'southeast_asia_migration',
+      'southeast_asia_medieval',
+      'southeast_asia_ancient',
+    ],
     epochPresetIds: {
-      copper_bronze: 'southeast_asia_ancient',
-      iron_age: 'southeast_asia_ancient',
-      migration: 'southeast_asia_ancient',
-      medieval: 'southeast_asia_ancient',
+      copper_bronze: 'southeast_asia_bronze',
+      iron_age: 'southeast_asia_iron_age',
+      migration: 'southeast_asia_migration',
+      medieval: 'southeast_asia_medieval',
     },
     modernParentOrder: ['Mainland Southeast Asian', 'Austronesian & Island SEA', 'Oceanian & Papuan'],
     defaultTargetIds: ['mod_vietnamese', 'mod_thai', 'mod_filipino', 'mod_javanese', 'mod_papuan', 'mod_samoan'],
     description:
-      'Mainland Austroasiatic and Kra-Dai, Taiwan Hanben and Island Austronesian, Wallacean Majapahit, Lapita Pacific, Micronesian Guam, and Papuan/Polynesian cohorts.',
+      'Mainland Austroasiatic, Tai-Kadai, and Tibeto-Burman, Taiwan Hanben and Island Austronesian, Wallacean Majapahit, Lapita Pacific, Micronesian Guam, and Papuan/Polynesian cohorts.',
   },
   {
     id: 'sub_saharan_africa',
     label: 'Sub-Saharan Africa',
     shortLabel: 'Africa (SSA)',
     defaultRegion: 'sub_saharan_africa',
-    defaultPresetId: 'sub_saharan_africa_ancient',
-    presetIds: ['sub_saharan_africa_ancient'],
+    defaultPresetId: 'sub_saharan_africa_iron_age',
+    presetIds: [
+      'sub_saharan_africa_bronze',
+      'sub_saharan_africa_iron_age',
+      'sub_saharan_africa_migration',
+      'sub_saharan_africa_medieval',
+      'sub_saharan_africa_ancient',
+    ],
     epochPresetIds: {
-      copper_bronze: 'sub_saharan_africa_ancient',
-      iron_age: 'sub_saharan_africa_ancient',
-      migration: 'sub_saharan_africa_ancient',
-      medieval: 'sub_saharan_africa_ancient',
+      copper_bronze: 'sub_saharan_africa_bronze',
+      iron_age: 'sub_saharan_africa_iron_age',
+      migration: 'sub_saharan_africa_migration',
+      medieval: 'sub_saharan_africa_medieval',
     },
     modernParentOrder: [
       'West African',
       'Central & Southern Bantu',
       'East African (Cushitic & Nilotic)',
       'Southern African Forager',
+      'Central & East African Forager',
     ],
     defaultTargetIds: ['mod_yoruba', 'mod_mandinka', 'mod_luhya', 'mod_amhara', 'mod_oromo', 'mod_xhosa'],
     description:
-      'West/Central African Shum Laka, East African Pastoral Neolithic/Iron Age and Mota, Christian Nubia, Bantu Iron Age, and Southern African Forager/Herder cohorts.',
+      'West/Central African Shum Laka, East African Pastoral Neolithic/Iron Age and Mota, Christian Nubia, Bantu Iron Age, and Southern/Central African Forager cohorts.',
   },
   {
     id: 'americas',
     label: 'Indigenous Americas',
     shortLabel: 'Americas',
     defaultRegion: 'americas',
-    defaultPresetId: 'americas_ancient',
-    presetIds: ['americas_ancient'],
+    defaultPresetId: 'americas_iron_age',
+    presetIds: [
+      'americas_bronze',
+      'americas_iron_age',
+      'americas_migration',
+      'americas_medieval',
+      'americas_ancient',
+    ],
     epochPresetIds: {
-      copper_bronze: 'americas_ancient',
-      iron_age: 'americas_ancient',
-      migration: 'americas_ancient',
-      medieval: 'americas_ancient',
+      copper_bronze: 'americas_bronze',
+      iron_age: 'americas_iron_age',
+      migration: 'americas_migration',
+      medieval: 'americas_medieval',
     },
-    modernParentOrder: ['North American & Arctic', 'Mesoamerican', 'Andean & South American'],
+    modernParentOrder: [
+      'North American & Arctic',
+      'Mesoamerican',
+      'Andean & South American',
+      'Americas Post-1492 Admixed',
+    ],
     defaultTargetIds: ['mod_maya', 'mod_quechua', 'mod_karitiana', 'mod_zapotec', 'mod_athabaskan'],
     description:
-      'North American Athabaskan/Great Basin/Southwest, Classic Maya and Caribbean Ceramic, Moche/Tiwanaku/Inca Andean, and Brazilian/Southern Cone ancient and modern cohorts.',
+      'North American Athabaskan/Great Basin/Southwest, Classic Maya and Caribbean Ceramic, Moche/Tiwanaku/Muisca/Inca Andean, and Brazilian/Southern Cone ancient and modern cohorts.',
   },
   {
     id: 'global',
@@ -393,13 +468,26 @@ const PRESET_TO_SCOPE: Readonly<Record<string, Exclude<WorldScopeId, 'global'>>>
   mena_medieval: 'mena',
   south_asia_bronze: 'south_asia',
   south_asia_iron_age: 'south_asia',
+  south_asia_migration: 'south_asia',
   south_asia_medieval: 'south_asia',
   east_asia_bronze: 'east_asia',
   east_asia_iron_age: 'east_asia',
   east_asia_migration: 'east_asia',
   east_asia_medieval: 'east_asia',
+  southeast_asia_bronze: 'southeast_asia',
+  southeast_asia_iron_age: 'southeast_asia',
+  southeast_asia_migration: 'southeast_asia',
+  southeast_asia_medieval: 'southeast_asia',
   southeast_asia_ancient: 'southeast_asia',
+  sub_saharan_africa_bronze: 'sub_saharan_africa',
+  sub_saharan_africa_iron_age: 'sub_saharan_africa',
+  sub_saharan_africa_migration: 'sub_saharan_africa',
+  sub_saharan_africa_medieval: 'sub_saharan_africa',
   sub_saharan_africa_ancient: 'sub_saharan_africa',
+  americas_bronze: 'americas',
+  americas_iron_age: 'americas',
+  americas_migration: 'americas',
+  americas_medieval: 'americas',
   americas_ancient: 'americas',
 };
 

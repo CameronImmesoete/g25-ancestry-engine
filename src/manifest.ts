@@ -31,7 +31,7 @@ export interface G25EngineManifest {
 
 export const G25_ENGINE_MANIFEST: G25EngineManifest = {
   packageName: 'g25-ancestry-engine',
-  version: '1.10.1',
+  version: '1.11.0',
   mode: 'external-package',
   targetRepositorySlug: 'CameronImmesoete/g25-ancestry-engine',
   targetRepositoryUrl: 'https://github.com/CameronImmesoete/g25-ancestry-engine',
@@ -59,6 +59,6 @@ export const G25_ENGINE_MANIFEST: G25EngineManifest = {
       'Global25_PCA_modern_scaled.txt (Davidski Official G25 scaled moderns joined to AADR v66.p1 HO, plus Track 2 academic moderns citing their respective primary population-genomics reference panels including HGDP, SGDP, Human Origins, and Estonian Biocentre alongside AADR v66.p1 HO)',
     ],
     shardArchitecture:
-      '7 regional scopes with 5 Europe epoch sub-shards (compact TSV + Int16 Base64 fixed-point), scale 40,000, max quantization error 1.25e-5, integer-scaled 1e-3 deg coordinates',
+      '7 regional scopes across 14 leaf sub-shards (5 Europe epoch sub-shards + 6 MENA/SouthAsia/EastAsia Ancient/Modern sub-shards + 3 unsplit regional shards, compact TSV + Int16 Base64 fixed-point), scale 40,000, max quantization error 1.25e-5, integer-scaled 1e-3 deg coordinates',
   },
 } as const;

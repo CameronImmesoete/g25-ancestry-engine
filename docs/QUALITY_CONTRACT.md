@@ -15,7 +15,7 @@ Authoritative minimum verification floors, latency budgets, provenance requireme
 - **100% client-side pure TypeScript:** `src/` must never import React, Next.js, DOM globals (`window`, `document`), network APIs (`fetch`, `XMLHttpRequest`, `WebSocket`), or Node builtin modules (`node:*`).
 - **Zero runtime dependencies:** `package.json` `dependencies` must remain empty (`{}`). Development dependencies stay minimal and verified at `100%` `https://registry.npmjs.org/` provenance with sha512 integrity hashes.
 - **Dual consumption parity:** Explicit `.js` relative ESM specifiers in `src/*.ts` keep both compiled Node ESM (`dist/*.js` + `dist/*.d.ts`) and direct bundler source imports working without hacks.
-- **Anti-license posture:** All rights reserved; not open source; no license granted. Root `LICENSE*`, `LICENCE`, `COPYING`, and `yarn.lock` files are mechanically blocked by `scripts/check-repo-policy.mjs`.
+- **Apache-2.0 with mandatory attribution:** `LICENSE` (`Apache-2.0`), `NOTICE` (Section 4(d) attribution to Cam Immesoete and `https://immesoete.cam`), `CITATION.cff`, and `package.json` `"license": "Apache-2.0"` are mechanically enforced by `scripts/check-repo-policy.mjs`; duplicate license files (`LICENSE.md`, `LICENSE.txt`, `LICENCE`, `COPYING`) and `yarn.lock` remain blocked.
 
 ## 2. Scientific Provenance Floor
 
@@ -61,3 +61,9 @@ When adding or modifying functionality:
 1. **New algorithm or model preset:** Add unit, determinism, boundary, and latency assertions in `tests/engine.test.mjs`, export cleanly from `src/index.ts` and `package.json`, and update `README.md` and `docs/STATE.md`.
 2. **New ancient cohorts or citations:** Verify every DOI via Crossref, add schema assertions, confirm zero orphan citations, and confirm existing benchmark rows do not drift silently.
 3. **Bug, security, or leak fix:** Add a deterministic regression test plus a mutation test proving the new check fails closed on the defect class.
+
+## 6. Standing Cartographic Truth, Dependency Maintenance, and Modern Era Governance (`v1.11.0+`)
+
+- **Blind Multi-Pass Cartographic Truth Audits (`m12-2`):** Every release changing reference shards, territorial KDE shading (`src/territories.ts`), Known Group Pinning (`src/knownGroupPinning.ts`), Y-DNA pooling (`src/haplogroups.ts`, `src/advancedMaps.ts`), or epoch taxonomy (`src/datasets.ts`, `src/worldScopes.ts`) must pass an independent blind multi-pass cartographic audit checking (a) territorial centroid placement inside land polygons (zero desert/ocean drift), (b) spatial declustering against high-`N` sampling bias, (c) weighted Y-DNA pooling without `n=1` distortion, (d) `56/56` (`100%`) global Known Group Pinning coverage across all `7` world regions x `4` historical epochs x `2` granularities, and (e) vivid non-collapsed RGB Blend default `affinity` surfaces (`m12-19`).
+- **Monthly Single-PR Dependency Maintenance (`m12-14`):** `.github/dependabot.yml` is locked to `interval: monthly`, `open-pull-requests-limit: 1`, grouped `minor`/`patch` + `security-updates`, and ignored `semver-major` updates so dependencies stay patched with at most one PR per month.
+- **Alternative Modern Era Demographic Maintenance Points (`m12-5`):** `src/alternativeModernEras.ts` maintains `modern_1900` (`24` pre-displacement / turn-of-century anchors) and `modern_2026` (`41` contemporary simulated national blends backed by `34` primary national statistical offices) tracked via `ALTERNATIVE_MODERN_ERA_MAINTENANCE_MANIFEST`. Every annual national census release cycle requires reviewing `nextScheduledReviewYear` entries and keeping explicit `SIMULATED` badges on both `modern_2026` blends and unsequenced icons inside `src/historicalFiguresExtended.ts` (`SIMULATED BASED ON KNOWN ANCESTRY`).

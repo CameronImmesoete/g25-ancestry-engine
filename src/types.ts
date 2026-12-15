@@ -39,13 +39,26 @@ export type ModelPresetId =
   | 'mena_medieval'
   | 'south_asia_bronze'
   | 'south_asia_iron_age'
+  | 'south_asia_migration'
   | 'south_asia_medieval'
   | 'east_asia_bronze'
   | 'east_asia_iron_age'
   | 'east_asia_migration'
   | 'east_asia_medieval'
+  | 'southeast_asia_bronze'
+  | 'southeast_asia_iron_age'
+  | 'southeast_asia_migration'
+  | 'southeast_asia_medieval'
   | 'southeast_asia_ancient'
+  | 'sub_saharan_africa_bronze'
+  | 'sub_saharan_africa_iron_age'
+  | 'sub_saharan_africa_migration'
+  | 'sub_saharan_africa_medieval'
   | 'sub_saharan_africa_ancient'
+  | 'americas_bronze'
+  | 'americas_iron_age'
+  | 'americas_migration'
+  | 'americas_medieval'
   | 'americas_ancient'
   | 'global_macro_ancient';
 
@@ -66,6 +79,7 @@ export type ModernParentGroup =
   | 'Germanic'
   | 'Celtic & Insular'
   | 'Romance'
+  | 'Vasconic'
   | 'Slavic'
   | 'Baltic'
   | 'Finno-Ugric & Uralic'
@@ -91,9 +105,11 @@ export type ModernParentGroup =
   | 'Central & Southern Bantu'
   | 'East African (Cushitic & Nilotic)'
   | 'Southern African Forager'
+  | 'Central & East African Forager'
   | 'North American & Arctic'
   | 'Mesoamerican'
-  | 'Andean & South American';
+  | 'Andean & South American'
+  | 'Americas Post-1492 Admixed';
 
 export type ModernSubgroup =
   | 'North Germanic (Scandinavian)'
@@ -103,19 +119,29 @@ export type ModernSubgroup =
   | 'Gaelic (Irish & Scottish)'
   | 'Brittonic (Welsh, Cornish & Breton)'
   | 'Gallo-Romance (French & Walloon)'
+  | 'Ibero-Romance'
   | 'Ibero-Romance & Basque'
+  | 'Vasconic (Basque)'
   | 'Italo-Romance & Sardinian'
+  | 'Eastern Romance (Romanian & Moldovan)'
   | 'West Slavic'
   | 'East Slavic'
   | 'South Slavic'
   | 'Baltic (Lithuanian & Latvian)'
   | 'Baltic-Finnic & Saami'
+  | 'Hungarian (Pannonian)'
+  | 'Volga-Uralic'
   | 'Hungarian & Volga-Uralic'
   | 'Hellenic (Greek & Aegean)'
+  | 'Albanian'
   | 'Albanian & Eastern Romance'
+  | 'Anatolian Turkish'
   | 'Anatolian Turkish & Cypriot'
+  | 'Azerbaijani & Caucasian Turkic'
   | 'South Caucasian (Kartvelian & Armenian)'
   | 'North Caucasian'
+  | 'Levantine'
+  | 'Jewish Diaspora'
   | 'Levantine & Jewish Diaspora'
   | 'Mesopotamian & Assyrian'
   | 'Arabian Peninsula'
@@ -125,10 +151,13 @@ export type ModernSubgroup =
   | 'Maghrebi & Amazigh (Berber)'
   | 'Northwest Indo-Aryan & Dardic'
   | 'Gangetic & Eastern Indo-Aryan'
+  | 'Romani (European Diaspora)'
   | 'Dravidian (South Indian & Sri Lankan)'
   | 'Tibeto-Burman & Austroasiatic South Asia'
+  | 'Andamanese (Onge & Jarawa)'
   | 'Northern Sinitic'
   | 'Southern Sinitic'
+  | 'Sino-Muslim (Hui & Dungan)'
   | 'Japonic'
   | 'Koreanic'
   | 'Tibetic & Qiangic'
@@ -136,20 +165,36 @@ export type ModernSubgroup =
   | 'Central Asian Turkic'
   | 'Siberian & Paleo-Siberian'
   | 'Austroasiatic (Mainland SEA)'
+  | 'Tai-Kadai (Mainland SEA)'
   | 'Kra-Dai & Hmong-Mien'
+  | 'Tibeto-Burman (Mainland SEA)'
   | 'Austronesian (Taiwan & Island SEA)'
   | 'Papuan & Melanesian'
+  | 'Australian Aboriginal'
   | 'Polynesian & Micronesian'
   | 'West African (Niger-Congo)'
   | 'Central & East Bantu'
   | 'Southern Bantu'
+  | 'Malagasy (Austronesian-Bantu)'
   | 'Horn of Africa (Cushitic & Ethiosemitic)'
   | 'Nilotic & East African Pastoralist'
+  | 'Sahelian, Nubian & Sudanese Arab'
+  | 'Southern African Khoisan'
   | 'Khoisan & Central Forager'
+  | 'Central African Rainforest Forager'
+  | 'East African Forager (Hadza & Sandawe)'
   | 'North American & Beringian'
   | 'Mesoamerican & Caribbean'
   | 'Andean'
-  | 'Amazonian & Southern Cone';
+  | 'Amazonian & Southern Cone'
+  | 'Americas Post-1492 Admixed';
+
+export interface DualAffinityMeta {
+  readonly parentGroup: string;
+  readonly subgroups: readonly string[];
+  readonly secondaryAffinity: string;
+  readonly note: string;
+}
 
 export interface WorldScopeMeta {
   readonly id: WorldScopeId;
@@ -173,7 +218,7 @@ export interface MapEpochMeta {
   readonly defaultPresetId: ModelPresetId | null;
 }
 
-export type HaplogroupGranularity = 'macro' | 'subclade';
+export type HaplogroupGranularity = 'macro' | 'subclade' | 'ancestral';
 
 export type MapExploreMode =
   | 'ancestry_pies'
@@ -200,6 +245,7 @@ export interface AncientCohort {
   readonly display: string;
   readonly parentGroup: string;
   readonly subgroup: string;
+  readonly secondaryAffinity?: string;
   readonly region: string;
   readonly period: string;
   readonly dateRange: string;
@@ -248,6 +294,7 @@ export interface ExtendedCorpusStats {
   readonly rejectedOutliers: number;
   readonly citationCoveragePct: number;
   readonly yDnaEnrichedAncientCount?: number;
+  readonly yDnaEnrichedModernCount?: number;
   readonly uniqueCitationCount?: number;
 }
 
@@ -268,6 +315,7 @@ export interface RegionShardStats {
   readonly totalCount: number;
   readonly totalIndividuals: number;
   readonly yDnaEnrichedAncientCount: number;
+  readonly yDnaEnrichedModernCount?: number;
   readonly uniqueCitationCount: number;
   readonly byEpoch: RegionShardEpochCounts;
 }
@@ -284,6 +332,10 @@ export interface RegionShardManifestEntry {
   readonly scope: RegionalWorldScopeId;
   readonly exportSubpath: string;
   readonly epochSubpaths?: Readonly<Record<MapEpoch, string>>;
+  readonly sliceSubpaths?: {
+    readonly ancient: string;
+    readonly modern: string;
+  };
   readonly coreModernCount: number;
   readonly shardModernCount: number;
   readonly totalModernCount: number;
@@ -294,6 +346,7 @@ export interface RegionShardManifestEntry {
   readonly shardIndividuals: number;
   readonly totalIndividuals: number;
   readonly yDnaEnrichedAncientCount: number;
+  readonly yDnaEnrichedModernCount?: number;
   readonly byEpoch: RegionShardEpochCounts;
   readonly totalByEpoch: RegionShardEpochCounts;
 }
@@ -307,6 +360,7 @@ export interface CorpusShardManifest {
   readonly totalCombinedCount: number;
   readonly totalIndividuals: number;
   readonly totalYDnaEnrichedAncient: number;
+  readonly totalYDnaEnrichedModern?: number;
   readonly uniqueCitationCount: number;
 }
 
@@ -772,7 +826,12 @@ export interface FullGenomeAnalysisResult {
   readonly elapsedMs: number;
 }
 
-/** Verified peer-reviewed ancient-DNA historical figure or iconic named burial. */
+export type HistoricalFigureProvenanceTier =
+  | 'direct_adna'
+  | 'verified_close_kin'
+  | 'simulated_known_ancestry';
+
+/** Verified peer-reviewed ancient-DNA historical figure, close-kin anchor, or explicitly badged simulated profile. */
 export interface HistoricalFigure {
   readonly id: string;
   readonly name: string;
@@ -786,6 +845,12 @@ export interface HistoricalFigure {
   readonly bio: string;
   readonly citationId: string;
   readonly coords: G25Vector;
+  readonly provenanceTier?: HistoricalFigureProvenanceTier;
+  readonly provenanceBadge?: string;
+  readonly isSimulated?: boolean;
+  readonly simulationBasis?: string;
+  readonly category?: string;
+  readonly worldScope?: WorldScopeId;
 }
 
 export interface PeopleGroupSiteRef {

@@ -10,9 +10,13 @@ export const REQUIRED_FILES = [
   'AGENTS.md',
   '.github/CODEOWNERS',
   '.github/PULL_REQUEST_TEMPLATE.md',
+  '.github/dependabot.yml',
   'CONTRIBUTING.md',
   'SECURITY.md',
   'README.md',
+  'LICENSE',
+  'NOTICE',
+  'CITATION.cff',
   'docs/STATE.md',
   'docs/QUALITY_CONTRACT.md',
   '.node-version',
@@ -21,7 +25,7 @@ export const REQUIRED_FILES = [
 
 export const REQUIRED_DIRS = ['docs/plans', 'src', 'tests', 'scripts'];
 
-export const FORBIDDEN_ROOT_FILES = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'LICENCE', 'COPYING', 'yarn.lock'];
+export const FORBIDDEN_ROOT_FILES = ['LICENSE.md', 'LICENSE.txt', 'LICENCE', 'COPYING', 'yarn.lock'];
 
 export const REQUIRED_CHECK_ALL_GATES = [
   'npm run lint',
@@ -84,8 +88,8 @@ const SAFE_PUBLIC_DOC_RULES = [
   },
   {
     id: 'contradictory-oss-license',
-    description: 'Contradictory open-source license claim',
-    re: new RegExp(['\\b(?:MIT\\s+', 'License|Apache\\s+2\\.0|GPLv?3)\\b'].join(''), 'gi'),
+    description: 'Contradictory open-source license claim (engine is Apache-2.0 with NOTICE attribution)',
+    re: new RegExp(['\\b(?:MIT\\s+', 'License|GPLv?3)\\b'].join(''), 'gi'),
   },
 ];
 
@@ -268,6 +272,26 @@ function validatePackageContracts(absRoot, findings) {
       file: 'package.json',
       detail: `Engine must remain zero-runtime-dependency (found: ${runtimeDeps.join(', ')})`,
     });
+  }
+
+  if (pkg?.license !== 'Apache-2.0') {
+    findings.push({
+      rule: 'invalid-package-license',
+      file: 'package.json',
+      detail: `package.json license must be "Apache-2.0" (got "${String(pkg?.license ?? '')}")`,
+    });
+  }
+
+  const noticePath = path.join(absRoot, 'NOTICE');
+  if (existsSync(noticePath) && statSync(noticePath).isFile()) {
+    const noticeTxt = readFileSync(noticePath, 'utf8');
+    if (!noticeTxt.includes('Cam Immesoete') || !noticeTxt.includes('immesoete.cam')) {
+      findings.push({
+        rule: 'invalid-notice-attribution',
+        file: 'NOTICE',
+        detail: 'NOTICE must credit Cam Immesoete and link to https://immesoete.cam',
+      });
+    }
   }
 
   const checkAll = typeof pkg?.scripts?.['check:all'] === 'string' ? pkg.scripts['check:all'] : '';

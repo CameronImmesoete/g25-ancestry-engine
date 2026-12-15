@@ -25,3 +25,7 @@ export * from './advancedMaps.js';
 export * from './chronology.js';
 export * from './identifiability.js';
 export * from './duoPhasing.js';
+export * from './knownGroupPinning.js';
+export * from './epochDensity.js';
+export * from './naturalOverlays.js';
+export * from './alternativeModernEras.js';

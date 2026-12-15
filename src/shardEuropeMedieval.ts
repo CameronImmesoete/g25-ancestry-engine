@@ -15,16 +15,16 @@ import { decodeAncientShardTsv } from './shardDecode.js';
 export const SHARD_SCOPE: RegionalWorldScopeId = "europe";
 export const SHARD_EPOCH: MapEpoch = "medieval";
 
-const T_PREFIX: readonly string[] = ["Sweden_Viking","Denmark_Medieval","Denmark_Viking","Hungary_Medieval","Poland_IA","England_Cambridgeshire_Medieval","Belgium_HighMedieval","Germany_Saxony-Anhalt_Niederwunsch_Medieval","Sweden_Jamtland_Froson_Vasterhus_EarlyChristian_Medieval","Ireland_EarlyMedieval","Germany_Saxony-Anhalt_Steuden_Medieval","Sweden_EarlyChristian_Medieval","Belgium_HighMedieval_LateMedieval","England_Viking","Norway_Viking","Poland_EarlySlav","Germany_Saxony-Anhalt_Obermollern_Medieval","Czech_Republic_Prostejov_EarlyMedieval","Russia_Viking","Germany_Schleswig_LateMedieval","Hungary_AbasarBoltteto_Medieval","Hungary_Commoner","Hungary_Conqueror_Commoner","Sweden_Viking_vik","Germany_Medieval_Jewish-lowEastEU","Hungary_Elite","Iceland_Viking","Sweden_LN_Viking","Belgium_LateMedieval_EarlyModern","Croatia_Vinkovci_Pik_LateMedieval_EarlyModern","Denmark_Odense_Medieval","Italy_Lazio_Medieval_EarlyModern","Ukraine_Ternopil_Korolivka_Medieval","Germany_MA_Krakauer_Berg","FaroeIslands_EarlyModern","Hungary_Elite_Conqueror","Netherlands_Medieval_Saxon","Czech_Republic_Hrudy_u_Sudomeric_EarlyMedieval","Germany_Medieval_Jewish-highEastEU","Hungary_Conqueror","Hungary_EarlyArpadian","Poland_EarlyMedieval_Slav","Ukraine_Lviv_Pidhirtsi_Medieval","Belgium_LateMedieval","Finland_Tampere_Medieval","Greenland_EarlyNorse","Latvia_Viking","Sweden_Gotland_Viking","Sweden_Skane_Fjalkinge_EarlyChristian_Medieval","Czechia_Pohansko_EarlyMedieval","Denmark_Bogovej_Viking_CGG_2","Italy_Tuscany_EarlyMedieval","Russia_EarlyMedieval_Viking_OldRus","Spain_Catalonia_Tarrega_Pogrom_Jewish_Medieval","Spain_Medieval_Islamic","Sweden_Uppland_Sigtuna_Nunnan_EarlyChristian_Medieval","Croatia_EarlyMedieval","Croatia_Zadar_Velim_EarlyMedieval","Denmark_Kaagarden_Viking_CGG_2","Germany_Lubeck_LateMedieval","Hungary_Abasar_Aba_Medieval","Hungary_Avar","Poland_Lublin_Grodek_Medieval","Poland_Viking","Serbia_EarlyMedieval_Byzantine_Slav","Slovakia_CiferPac_Medieval_Avar_Slav_CGG_2","Spain_Medieval","Sweden_Medieval","Albania_Bardhoc_PostMedieval","Czech_Republic_Zlechov_EarlyMedieval","Denmark_EarlyViking","Denmark_Trelleborg_Viking_Viking_CGG_2","Italy_Sicily_Catania_SantAgataLaVetere_Christian_NormanPeriod","Italy_Sicily_Segesta_Christian_Medieval","Montenegro_DocleaBjelovine_Roman","Norway_Medieval","Russia_Ivanovo_Medieval","England_Cambridgeshire_EarlyModern","Ireland_Viking","Italy_Lazio_EarlyMedieval","Italy_Sicily_Segesta_Muslim_Medieval","Scotland_Viking","Serbia_Medieval_Byzantine_Slav","Serbia_OttomanPeriod_Ottoman","Spain_Medieval_Islamic_Zira","Spain_NazariPeriod_Muslim","Belgium_Medieval","Bulgaria_Ryahovets_Medieval","Croatia_Medieval_Modern","Croatia_Roman_LateAntiquity","Czechia_Medieval","Denmark_Bakkendrup_Viking_Viking_CGG_2","Denmark_Kalmargarden_EarlyMedieval_CGG_2","Denmark_KumleHoje_Viking_CGG_2","Denmark_Trelleborg_Viking_CGG_2","France_GrandEst_Medieval","Germany_Dunum_Medieval_Saxon","Germany_Saxony-Anhalt_SteudenMelmesdorf_Medieval","Greenland_LateNorse","Italy_Apulia_Medieval","Italy_Sardinia_Medieval","Italy_Sud_Medieval","Portugal_Gruta_do_Caldeirao_Medieval_Visigoth_CGG_2","Russia_Bashkortostan_Medieval_LateChiyalik","Russia_Ivanovo_EarlyMedieval","Russia_Vladimir_LateMedieval_OldRus","Ukraine_GoldenHorde_LateMedieval"];
+const T_PREFIX: readonly string[] = ["Sweden_Viking","Denmark_Medieval","Denmark_Viking","Hungary_Medieval","England_Cambridgeshire_Medieval","Germany_Saxony-Anhalt_Niederwunsch_Medieval","Sweden_Jamtland_Froson_Vasterhus_EarlyChristian_Medieval","Poland_IA","Belgium_HighMedieval","Sweden_EarlyChristian_Medieval","Germany_Saxony-Anhalt_Steuden_Medieval","Ireland_EarlyMedieval","Denmark_Odense_Medieval","Belgium_HighMedieval_LateMedieval","England_Viking","Germany_Saxony-Anhalt_Obermollern_Medieval","Norway_Viking","Poland_EarlySlav","England_Cambridge_StJohnsHospital_Medieval","Czech_Republic_Prostejov_EarlyMedieval","Russia_Viking","Germany_Schleswig_LateMedieval","Hungary_AbasarBoltteto_Medieval","Hungary_Commoner","Hungary_Conqueror_Commoner","Sweden_Viking_vik","Germany_Medieval_Jewish-lowEastEU","Hungary_Elite","Iceland_Viking","Sweden_LN_Viking","Sweden_Gotland_Viking","Ukraine_Ternopil_Korolivka_Medieval","Germany_MA_Krakauer_Berg","Hungary_Elite_Conqueror","Netherlands_Medieval_Saxon","Czech_Republic_Hrudy_u_Sudomeric_EarlyMedieval","Finland_Tampere_Medieval","Germany_Medieval_Jewish-highEastEU","Russia_Bashkortostan_Medieval_LateChiyalik","Spain_BalearicIslands_Ibiza_Medieval","Ukraine_Lviv_Pidhirtsi_Medieval","Belgium_LateMedieval","Hungary_Conqueror","Hungary_EarlyArpadian","Latvia_Viking","Poland_EarlyMedieval_Slav","Portugal_Centro_LateMedieval_PT","Russia_Tatarstan_Medieval_EarlyChiyalik","Russia_Udmurtia_Medieval_LateChiyalik","Sweden_Skane_Fjalkinge_EarlyChristian_Medieval","Greenland_EarlyNorse","Spain_Catalonia_Tarrega_Pogrom_Jewish_Medieval","Sweden_Uppland_Sigtuna_Nunnan_EarlyChristian_Medieval","Czechia_Pohansko_EarlyMedieval","Denmark_Bogovej_Viking_CGG_2","Finland_Raisio_Kansakoulunmaki_Early_Medieval","Finland_Valkeakoski_Toppolanmaki_Early_Medieval","Italy_Sicily_Segesta_Christian_Medieval","Italy_Tuscany_EarlyMedieval","Poland_Lublin_Grodek_Medieval","Russia_EarlyMedieval_Viking_OldRus","Russia_Ivanovo_Medieval","Russia_Tatarstan_EarlyMedieval_EarlyBulgar","Spain_Medieval_Islamic","Croatia_EarlyMedieval","Croatia_Zadar_Velim_EarlyMedieval","Denmark_Kaagarden_Viking_CGG_2","England_Medieval","Germany_Lubeck_LateMedieval","Hungary_Abasar_Aba_Medieval","Hungary_Avar","Italy_Sicily_Segesta_Muslim_Medieval","Poland_Viking","Russia_Bashkortostan_EarlyMedieval_Karayakupovo","Russia_Tatarstan_EarlyMedieval_Karayakupovo","Serbia_EarlyMedieval_Byzantine_Slav","Slovakia_CiferPac_Medieval_Avar_Slav_CGG_2","Spain_Medieval","Sweden_Medieval","Czech_Republic_Zlechov_EarlyMedieval","Denmark_EarlyViking","Denmark_Trelleborg_Viking_Viking_CGG_2","Italy_Abruzzo_Amiternum_Santa_Maria_in_Civitate_Early_Medieval_ASM","Italy_Sicily_Catania_SantAgataLaVetere_Christian_NormanPeriod","Montenegro_DocleaBjelovine_Roman","Norway_Medieval","Belgium_EarlyMedieval","Croatia_Koprivnica-Krizevci_Torcec-Cirkvisce_LateMedieval","Germany_Saxony-Anhalt_SteudenMelmesdorf_Medieval","Ireland_Viking","Italy_Lazio_EarlyMedieval","Portugal_Norte_Medieval_PT","Scotland_Viking","Serbia_Medieval_Byzantine_Slav","Spain_Medieval_Islamic_Zira","Spain_NazariPeriod_Muslim","Spain_Valencia_Islamic_Medieval","Belgium_Medieval","Bulgaria_Ryahovets_Medieval","Croatia_Roman_LateAntiquity","Czechia_Medieval","Denmark_Bakkendrup_Viking_Viking_CGG_2","Denmark_Kalmargarden_EarlyMedieval_CGG_2","Denmark_KumleHoje_Viking_CGG_2","Denmark_Trelleborg_Viking_CGG_2","Germany_Dunum_Medieval_Saxon","Greenland_LateNorse","Italy_Apulia_Medieval","Italy_Sardinia_Medieval","Italy_Sicily_Palermo_LaGancia_Muslim_FatimidPeriod","Italy_Sicily_Syracuse_VillaDelTellaro_Muslim_NormanPeriod","Italy_Sud_Medieval","Portugal_Centro_EarlyMedieval_PT","Portugal_Gruta_do_Caldeirao_Medieval_Visigoth_CGG_2","Russia_Ivanovo_EarlyMedieval","Russia_Tatarstan_EarlyMedieval_Karayakupovo_Kushnarenkovo","Russia_Vladimir_LateMedieval_OldRus","Ukraine_GoldenHorde_LateMedieval"];
 const T_COUNTRY: readonly string[] = ["Albania","Austria","Belarus","Belgium","Bosnia & Herzegovina","Bulgaria","Russia (Chelyabinsk)","Croatia","Czechia","Denmark","England","Estonia","Finland","France","Germany","Greece","Iceland","Ireland","Isle of Man","Italy","Latvia","Lithuania","North Macedonia","Montenegro","Netherlands","Norway","Poland","Portugal","Russia","Scotland","Serbia","Slovakia","Spain","Sweden","Turkey","Ukraine","United Kingdom","Faroe Islands","Greenland","Hungary","Romania"];
 const T_ANC_PARENT: readonly string[] = ["Medieval Iberian & Med","Medieval Central Euro","Medieval Slavic & Rus","Medieval Western Euro","Medieval Steppe / Magyar","Viking / Norse","Medieval Anatolian","Medieval Insular","Medieval Baltic & Finnic"];
-const T_ANC_SUB: readonly string[] = ["Medieval Italian & Sicilian","Medieval Pannonian","Medieval West Slavic","Medieval East Slavic","Medieval Low Countries","Medieval South Slavic","Early Magyar Conquerors","North Atlantic Norse","Medieval Byzantine","Medieval Danish","Medieval English","Medieval Finnic","Medieval Ashkenazi & Sephardic","Medieval Irish","Medieval Baltic","Viking Norwegian","Medieval Iberian","Viking Swedish"];
-const T_DATE: readonly string[] = ["~750 to 1450 CE","~1550 CE","~1450 CE","~950 CE","~850 CE","~1350 CE","~1300 CE","~1250 CE","~1000 CE","~1050 CE","~1150 CE","~1100 CE","~1200 CE","~1500 CE","~1400 CE","~900 CE","~1600 CE"];
-const T_CIT: readonly string[] = ["lazaridis2022","mallick2024aadr","beneker2025","olalde2023","gretzinger2025","margaryan2020","gretzinger2022","hui2024","nordfors2025","lamnidis2018","brunel2020","waldman2022","antonio2019","posth2021","marcus2020","monnereau2024","saag2019","rocarada2025","fibiger2026","olalde2019","michel2024","aadr_sasso2024","aadr_v66","patterson2022","akbari2026","schulz2025","mccoll2026","aadr_barrie2024","krausekyora2018","antonio2024","haller2021","parker2020","aadr_varga2024","aadr_gerber2024_2","maroti2022","aadr_gyuris2025","damgaard2018","ebenesersdottir2018","aadr_aneli2022","stolarek2023","aadr_peltola2023","pallaresvina2026","krzewinska2026","ivarssonaalders2025","rodriguezvarela2023","aadr_krzewinska2018","aadr_saag2025"];
+const T_ANC_SUB: readonly string[] = ["Medieval Balkan Romance & Albanian","Medieval Pannonian","Medieval West Slavic","Medieval Alpine & Swiss","Medieval East Slavic","Medieval Low Countries","Medieval South Slavic","Early Magyar Conquerors","Medieval Italian & Sicilian","North Atlantic Norse","Medieval Byzantine","Medieval Danish","Medieval English","Medieval Finnic","Medieval Ashkenazi & Sephardic","Medieval French","Medieval German","Medieval Byzantine Greek","Medieval Irish","Medieval Baltic","Viking Norwegian","Medieval Iberian","Viking Swedish"];
+const T_DATE: readonly string[] = ["~750 to 1450 CE","~1450 CE","~950 CE","~850 CE","~1350 CE","~1300 CE","~1250 CE","~1100 CE","~1000 CE","~1050 CE","~1150 CE","~1200 CE","~1400 CE","~900 CE","~1500 CE","~1550 CE"];
+const T_CIT: readonly string[] = ["lazaridis2022","mallick2024aadr","beneker2025","olalde2023","gretzinger2025","margaryan2020","gretzinger2022","hui2024","nordfors2025","lamnidis2018","brunel2020","waldman2022","antonio2019","posth2021","marcus2020","monnereau2024","saag2019","rocarada2025","fibiger2026","olalde2019","michel2024","aadr_sasso2024","akbari2026","patterson2022","schulz2025","mccoll2026","aadr_barrie2024","krausekyora2018","aadr_brace2022","nordfors2025_mt","haller2021","parker2020","aadr_v66","aadr_varga2024","aadr_gerber2024_2","maroti2022","aadr_gyuris2025","damgaard2018","ebenesersdottir2018","aadr_aneli2022","antonio2024","stolarek2023","aadr_peltola2023","pallaresvina2026","krzewinska2026","ivarssonaalders2025","rodriguezvarela2023","aadr_krzewinska2018","aadr_saag2025"];
 const T_PRESET: readonly string[] = ["medieval_europe"];
-const T_YSHARE: readonly Readonly<Record<string, number>>[] = [{"I2a2a-M223":1},{"R1b-Z2103":1},{"J2b-L283":1},{"R1b-Other":1},{"I1-M253":1},{"R1a-Z93":1},{"J2a":1},{"I2a1a-M26":1},{"H-M69":1},{"R1b-L21":1},{"J1":1},{"R1a-Z280":1},{"I2a-L621":1},{"R1a-M458":1},{"R1b-U106":1},{"N1c-Tat":1},{"E-V13":1},{"R1b-DF27":1},{"R1b-U152":1},{"R1a-Z284":1},{"G2a":1},{"L-M20":1},{"Q":1},{"T":1},{"E-Other":1},{"D1a-M174":1},{"R2-M479":1},{"C1-F3393":1},{"E-M81":1},{"Other":1}];
+const T_YSHARE: readonly Readonly<Record<string, number>>[] = [{"R1b-Z2103":1},{"R1b-Other":1},{"I1-M253":1},{"J2b-L283":1},{"R1a-Z93":1},{"J2a":1},{"I2a1a-M26":1},{"I2a2a-M223":1},{"R1a-Z280":1},{"I2a-L621":1},{"R1a-M458":1},{"R1b-U106":1},{"N1c-Tat":1},{"E-V13":1},{"R1b-DF27":1},{"R1b-U152":1},{"R1a-Z284":1},{"G2a":1},{"R1b-L21":1},{"E-M2":1},{"L-M20":1},{"L-M20":0.5,"R1b-Other":0.5},{"Q":1},{"T":1},{"J1":1},{"E-Other":1},{"G2a":0.04,"I1-M253":0.04,"I2a2a-M223":0.08,"R1a-Z280":0.8,"R1b-Other":0.04},{"D1a-M174":1},{"R2-M479":1},{"E-M81":1},{"Other":1}];
 
-const ANC_VECTORS_B64 = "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";
+const ANC_VECTORS_B64 = "bhEeGC4CwPqAAr3/vv/J/8//gQLwAOoAEv9eAOf97v1iAsv+dAER/pr9EAEd/9r+KP/aEqUXLgIl+rYEFf7R/7//9QDuA1f/nACQ/VgA5/zX/lgBAgFHAcb95P53APIAa//o/xkUsRYQA/v9BQLI/sj//v5zAAsE8//2AJD8Vf8N/oL+nACJAEIB8/1s/vIAT//o/1j/iRI6F98BLPt8A9b9/v/U/5IAnQN1AJsAxf44AHn9lf9xARIApQDs/gD/ZwDb/1UAh/+4FA4WQAg1Bl8GhgGkAB4B5/8gAeP/OwEJ/2AAiACXABX/tADlAMT/6v+UAOoAqwCBAEYU4hJfCxYJWQYvBFUAWAL6/ib+LQD+/r4BawOK/d8ArACJAIL/vQH3/hz/tgDj/1YAAhRLFgoFrgCYBHr/QgCKANkAXQKs/xQB1P5e/8kAWP4Z/fj/gv8m//X+NgDq/4kAJgD8FEMVMgoRBwMG7QSNAM4BgwAC/icA0v3/Au8DQv9vAIIAagAaAksAMgCO/6f/KP4f/5ATsRZeB5UDowbJAI0AgQDdAJACIABuAd3+L/9S/3kB5QDDAdMAL/6eAQ8A7QCHAIP/JBLyFG0HPQQDBlUC/gCGAG4AgwD//hIADP9NADABrwANAen/gAC8ADcAfwEWAFEBAAB/EsEUowjyBtkFCgJHADgBiwCNAD7/twA1/uf9yALJAY7/FQD1ALMA9wA6ALv/xwFpANoS0RXeBwYFzgbMAUIAOAHjAegBmP/2AOr+BP7SAWECKQHw/3wAyABpANMAZ//pAbj/kBNDFfoJuwaOBrACjP8kAREBkgBN/tj/ZP7f/bACgwEpAVsAfADjAIwA9gCxAFMB0P+tEjgVDgg4BXwGmAH3/y0BdQF+AeH+OQF6/pL+GwLaAN//0/9lAIMADgE9ACcAqgENAHITeRWxCCQG/wVKAlUA8ACWAAQBWf8IARD+PP7jAvcAS/9qAMAAZwDWAA4BZP+fAeP/ZROYFUgIYAQkBp0BQQDgABEBjgFW/6oA+P3f/uQBnABv/xYAtgAWAGAAQQC5/10BKQB/Et4UqQgvBhsGTwIFAD4BUgCrALj+jQAh/l7+kwNjAT//+P/5AEYAbgC5AAIA/gJp/0EVbBX8CKkG/QWuAjgAQwH+AOIATf5rAQz+cf4QAwIC+ABlACYBRACbANAAOQAEAVYA8BMoFCoJAAZaBTcCDAFlAUMAhf4DAFH/VAFJAkf+4f+cAAgAVgDz/6j/tf+wAEP/wf9ME/IU2wFl/9QBPQDW/w4Aef9UAL//PAC+AJoB+/59AIIBUQD9/37/BP8UANsAxP+g/30SqBKNBOUAsgI2ALUAqgCh/7z/KwC3/5cAcQFo/sz/fQAVAIcA1v95/wUAUwCD/8f/KQ1V65sNJAkz9aL+RQFKAXb+tvrmBI3/DgKV97D+ZP9YACcAdP+J/ir/vQFZACUABv+VDvLpyQw8CUf1j/2zAM4BAv/K+poDRv9qAqj3r/52/z8AVv7S/v39P/4HAkAAzwAM/wgTyRR9CjoITQb3A88AKgI5AC/8ewBK/tYBwwMh/z/9VP7z/h8BggC3/jD/BgKR//QAmxGlFyAElP00Bi0Avv9mAJsAgQPP/q4Axf10/nIATP99AN3/ZQC6/5YAu/87/4cAAwH8FIQT9gqhCB4HIwNCAGgBpv8P/wP/TgDK/4f/2AGAA6wBtP+/ADACvgCWAUUAPgGGALgQpRc8/0r5gAJY/Y//qv5qAO8CFwF6Adz/dv+e/zAAwQDi/woAav9q//cAXgDjAML/kBMrF2wF8f4+BbIAZwCiAikApwFUAJYADP+tARf+I/7VAeL/KQGX/6j+wP+tAX7/df81E+QUowUyAzcEvgC/ACcBVQCf/8H/xP9rAIQC5f33/9QAzP+QADIAt//d/5IAFgA4AOARQRa2AvX9dgSZ/9//8v/8AE8DLQAGASn+DwCr/v//+AAIAIcAWgBx/wIA9/8wAMEA9hEOFhgED/4ZBT0AGADW/84BIgO1/9sAj/6V/uX/Gf/JAIsAFQHi/1v/rv+2/6D/3P6+E8EYEgZl/4oGQwBvAff/4AKsAyr/LgKE/XT+qADG/5IADwCIAaL+LQA4Abb/Gf/5/skRUBSaBwwF/gOoAtH/pgCbABf/uf/Q/+gAfAEM/74BhwGJANQBrwCHADMBov46AAL/oRQbFdcIBghNBmsCZQF9ArwAYf2y/yL/OAJmA2r94/9h/xIBeQBY/wMAcf8gAar+9v8NFOkTvgnbBoAFkAIhAYUBPQAe/vr/N/+IAXMCWP7n/4sABwBQAAgAtf+n/8EALf/F/+AVhBNvDR0MNgc7Bc8A4AFU/537pf8u/9AC+gWh/MoA1gCv/28ALQB0/3T+KALz/dgA/BT+E6oKOAcxBcoCGgEOAlz/nfzDAFL/AAHiAEP+6/9oAfv/RgDY/2QAP//KASz/bP9jE+YVMgv5B00GZwTNAXQCCACV/O/+zv7EAWMEev00/RX/w//OAIP/Af8b/oEBXP+eAJATvRVtCE8G9gXVAfQAywBzABj+sv/K/9AASAIG/2j+mP+G/7r/9v8eAKz/cQDe/9D/YxOUFfMEXQG5Bd//0f+k/0z/bQANAEgAm//D/7r+LgGhAjgA3QAAAPz+u/+eALcAAv9GFDcWQQqfB+0GUAOgAA4CcAHy/qH+GACgAf3+1wINAuH+3wDOAPb/zv9jALEAPgJ3/nQUeBTYCnAJdAe0A+sANwCF/0L/Hf9aALP/fP8DA3oAnf7D/xoBuQBuAEYB5/5fAhr/GRSEE24LYwn2BcsE6wDnADkAsP/z/2r/Zf/M/loD/QElAAoAxP93AV8AwQDKAEsD3AAkEngU5wuPC2gHUARE/8QBqQG6/I8AyP7VAhYEn/6G/9b/KQCcAF8Ag//X/m0BdP9//74T4xNLCk4JdgYcA4oARwDt/7z/If+8AaX9Ev6SA7ECugC6AIEA1ADsAEAB8P9UAkkAoRShFJwLtwkYB9UCeAFmAsv/5P57/6D/5QCE/20AqgIWAysAlP+3AAMAdwCv/+X/CgBjE1AUIglUCH4GkgGEAAwB/gDN/x/+wABy/m7+pwHPAHMAzf94/93/dgFFAKz/TQAmADUTiBZPCX4EowacACMBywDdAEEBof6QAOn9Vf/XAkcC9QBlANj/zQC+ANAA0/6VAVb+bRTVFFkLIwnfBm0DrwDYAOoAVf9j/2sAxv5J//UCRwF6/7YA5QABAWIBAwHE/9kBTwDsEv4V0wczBPsFCQFrAI8BGQHBAVf/ggEv/nT+3gE5AHf/CwAKAXgAuwA8ATAAsgH1/74TUBRfC30JJQXWBPwBfQLdAFP9A//C/qYBCwRz/4H/dwJ1ABABrwDf/nb/6AHQ/1j/DRSMFEULqgl4BnQDCQDnAGoAwv/p/pkAVP5q/v0D6QIKAVYAbwBhARcBJAApAM8CaADDEuoT9Qk+Bx4HZgLo/0MB9QBj/4j/MAAq/vL+cwI4AIT9rwC1/5kANQGBAOz/bAG9/zUT1hONCwELVgU6BBoBDgIZAFAARv7i/6f/iv7BA3kB8f6G/+f/9QBSAm0Asf+7AdwAYxMmFcwHmwQ9BiQCRwCBABMBMAHN/yMB1v3B/pICvgDz/ksAdQAaAMsAlADS/z8BwP95E0cTegvMC/wGnASIAQoC+v/Y+8L/Kf5BA+0DnP5M/xsA//+ZAO7/tP9D/wQBBP9W/+sTeBQTCVoFJQWSAZQBNwAb/74AeP+0AAf+jAErAK8AcwBCANMAGQDn/zsA2f+D/3//6xPJFLkIpwUZBTMCqQC2ARAAgP/2/gwAGwDZAc//Pv8QAPH/tQBQANb/Sf9+AMH/a/95Ey8VIwsFCVMGAgM7ADAAoACz/7P+1gBG/i3+6gIYAcj+oQAaAdAAdQHkAKr/LgICABkUDRW5CQAJ7QYRA2cAQAH7ALP+Qf9WAKn/OwCqAsEAJf+fADEAvAClAEwAjADSAU3/oRQLE2AMwAplBusCZwCEAZsATP3Z/yQAiAGHAYwBQf/N/eQAVQC1/+f/u/+i/20D3ADmFC8VyQoGCMUFdwM2Aa8AXP/q/3f+eADX/VD+xAKZ/1r+YwDTAOEAGQB8AKgAGQL5/3ITUBTPCLsGtwW7AuH/wAAgASkAA//9ADD+uf5GA04AqP5UAAQA7QAGAUkAnv90AoYAchNvFM4KNwmVBooD0QBPAXYAkf+r/4AAH//l/g0DwQFT/2gAkgB9AOcADAEQAMwCGADaEowV8Qb4AhIGkgHc/2cAjwHGAoP/NQHl/cT+ewFn/7H+WQAqAGf/zAC8AIr/+wAtAPwUoRT1CKgIuQUdAkIA5wCwALP/mP9vAOb9HP96A8j/zf2gAIr/j/9FAk8AU/4AACT/lxNlFPgJFQguBtACaABaAW8AiP88/1IAUf8S/xsCEQGS/53/bgBmANkAWAAoALgBmP+QE70Vqgq+Ca8G9wOpAJYB9QBR/+v9lgDd/U0AcAIVAKj+3/4AADsBrwAxAIAA0wK9/74TOBUaCqMHAwahAnEA2ABZAV4ARf+aAFH+Tf59AjYBIwCXAOgA1QBBAc4Atf/LAWn/6xO1FNsJEwipBhIDKgE6Aar/3/8L/8oAO/6B/8cC2wBI/7EAwP/6AOkAcQDLAOYBvgBUExkUAAu9B3YGQQNbAEYB1QAZ/yr+0gGD/jb/oAOcAZX+WAAAAfAANQGtAM3/IgON/5UT7hQeCgsIbQZBAncAxAD5ABUAnP96AIf+ev5AA4YBbv+EAI8AOgHCAKwAxv9qAmkAaxQbFUcK1Qk5Bo4DqQD7AIsAV/+h/qQAgf6T/XsD6QFYAGoA8AD9AJEBDgGc/6gCof+hFOYVqgk4B+gEqAFN/68AcAG+AEEAIgLF/Mb+bwNm/wz8tP95ADwAIwCMAQUApADE/jUTUBQUClEHKAYNA+sAFQG2/6H/AAD6/zz+BgDDAWH/qP4uAAAB+QGMAMYARQDPAG4A8RIfE28MCwrmBvwCXgBvArwASv86/1cA6/7w/TUCcAPEAPb/jQAaAgsBeQBMAHgBCgD4EskU5gnIBpIGmgNLAMIAJwHRAIf/TACz/gn+2wLUAaL/YAD4APcAyABKAEgAiAH1/3ASDRXCB3UEBwZeARkAtgCUAb8BP/+OALX9sv5iAvYAIQAMAEgAawCPAFsAqf/jAG0ARhStE14JewgjBPcCjQDUAHAB4//6/+oA4/xI/m4F7QE6/lsAoQAdARYCxgCUAL3/2v/aEq0T7gnTBwkG8QLTALsBuAAAAKH+vQC8/tf86gL8Aq8A7P+tAMEA2QDoAPkAkgL0/60SCBQUCjsHgQYbAwkAywAtANj/eP/ZACD+Rv5FA6IA2f6q/2MAFQB4AEkAtv8lAcr/fxLWEyoKNgn2BS4DlgAeAeP/lv9h/9IAb/5Q/qwCEQE3//P/RAC5ADgBpgAnAB4CQ/+tEqEUEwnoBYAHOAFnAA4CEAD4AKz/CAHj/dH+bwNi/sj8dQDJADIAlgD3ADYArAKI/zUT/hN+C3sIygftBCYAnQBzAC3+RP+MAfX93P5gAv8Ag/+EALsCQQDBAQsBGQD6Apv//BS5FHQJbgeUBe0BWgCvANMAmwGH/8YAWP2T/QoDqgDa/osAdQAOAAgBIgGZ/30A7P81E8kUuQgbBhsGZQEAABcCyAI5AWT/UAGn/T3+twKkANL9vv9p/woAlgBAAKz/cgRpACoVoRSMCdUI6gUuA40AzgFt/7D/ev5CAMr/HADCApMBeP8uAD0BxP/DAAT/sf/AAjkA0A1SFsr93PenArj8Lv+2AAcCJQNlACgAOwC4/53/xv8KABEARgCE/7//5/+f/wgA5v8hE2cV/wjvBKcG8gFDAPIAYQGdAa7/HQEq/kr+NgL/AD7/sf99AHMACwFyANH/AAH9/9oSWBVICnoFuwZ2Afv/pgArAWUB6f7f/z/++/6JAtb/dP6vAOL/PgGlAFoB2wC8AKf/GRQ3FtcIcwVZBrMBlgAVAVz/fABHAMAAff6o/0UCVv8lAFYA4v8JAYwAJAHoADQCPgBGFNYTqwwaC4AH7APpAZkCkwC5/VH/DACPAF4ANQFFAKP9FACNASgAzQDi/08ADgAHAYsU6wlhD60NGQWjAk4BTwICAY78uQCq/pQCsABnADUCnAAAAEYA9QDXAOf/IP/X/8cAbhVYC/ANuAzAA2wEEwLHAnMAN/skAVj/dgNmABIBngFh/xcAI/9mAcoAcgCx/xEAEQCtEnwX9AUhAwMGFwLpAW0DNwE5AhcBZgBm/ef+c/+w/7f+ywKSAH7/6wCT/48A3gCg/60S2RapBnkCDwbfAOsAtv94AdICUf8gAST+yf3/ADcC+QKL/9P/XgGh/07/CgAYAZf/6xNgFmYI2wXRBT8C/gACAUsBwQDP/ggBj/55/t4BOgKAALQAt/8zArsAuQCFAG4Bv/50FLEWTwj1BRsG9wIcAFMAff8OAaX/jAGh/aD8agPtAUQAFAC1/58B4v98AMn+ZQB3/r4T8hSbCQYIWQapA14AQQAUApP/Fv+C/7P+WP6BAm0CNf/uAIgABAFzAD0Byv9WAo3/SxQDFJcLewoTB9gDVQHcAev/U/ya/5v+VwI9A3X+q//aALn/lgB8AFH/mv+5AN/+JAC+E9YT0QsyCi4GkgKBAWoCDACO/Kz/UP5WAqUBz/+vAtsB4v9QAKgACf8Y/7kAdACS/5sQmRNiAZr9ogIf/+T/pQDFAHYBx/8VAGcANgEM/+j+rP/7////n/+M/6H/zgA2AOP/5Q6zFQ8AOfnRAeP9NAAnAM8AMwKnAC4A+wB4ALH/RQD9/0gAOwAq/6v/cv+WAGkARv+KEGgX2fzI+EYBQfyi//D+x/+KARcBbwBC/+QA1P1M/2YAmP9gAT//KACg/2X/ov/t/5ATUBT9CSMJywXKAsz/5wA9AKcBV/5LACX9a/wOA5sBlf9UALAAOwH7/9oAwwD6AqAAzRP+EzgMkQp2BqUD3gC4AQAA4f5M/yoBOv8m/0wCXQLPANv/YQACATcBu/+V/zIDOP9YFa0TUAusB34G9wJCAIoANwFJADf/YACn/ef8yAExAzMC0v+1/8n/vgAMAkoAEwFpAH8SMxPJC+IIbQTrAkIAsgGZAQAAHf+0APT+sPxRASUASQDLAKsB+QFVAJ8BhgKFA//96xNsFTEJhQfxA3EC2v8AAKwAqABK/1wBDf6X/QIElQAR/kIAIwBQAK8AGgEFAIwAUQAIE8kUfAhEB2UGGQQJABIAQQAPAJj/ngEq/kr9kANaABX/DwCwAJYAoACO/14AlQHa/60SGxX2ClYJmQedAfQAJQBaAJP/eP/kAEL+4v67A4IC4AG7AHkBLAGWAJQAzwAgA5QAkBOtEwULoQj0BEUDzwBDAe0Ab/5hAOoAbP6M/e0CwAMAAWUALgI2AWkAQQEZAMYAvf8ZFGwVfQq7CPYFRQPFALkApAD/AGv/FAEN/gP/TwOm/3/8WwDEAKoAEwGT/9n/dABgAK0SkRLnCpcJQAb3A/f/3gCRAXb/u/6uAAH+7f5JAx4BTgC5/2UACAJJAef/2P77/xgAyQ9gFuL/PPo2Agf+9//b/+8AMANHAMkAN/+S//3+7/9zAB4AJgBR/9b/VADi/07/8v/2EWwVLwVnAMMETgC1//AABgFBAbL/eADi/0IAn/41AD8ACgD2/0f/M/8oAEUAy/9w/3kPmBjw/UL2mQLR+0T/lv0WAT8DvADO/kL/W/+b/aH/5QE6//YAcwC+AEUANv/KAXD/XRCdFhv+QPnaAR79mf+U/7EAOwMwAJQAgP81/7z+BwAwAD//X/8JAJL/zf8PAFoAEADlEM0XAAA/+m0EkP44AAwBDALnA/r/0P+t/eT/B/5qAE4Axv4tAOz/+gCGAHH/6P/7/0wPiBbD/qn7HgJY/S8ABP4OAdkCbgACAdD/YP/w/yH/8ABqAMT/zv+5AF4ADv8cAR8BExHuFh4A4fpDAjf+0wBe/zMBYQLT/3b/aP83AL3+EP70/X8Ayf8p/8L/FAAF/4z/LgDaEgIXIQY2Ab4H9P4JAJr/ggRpBWv/FAHL/VP++gAZAZcBPQAt/7gBLv/T/9n/QwARAZsRpRdMAUL7OwRC/k3/Wv8qA3gFN//AAJz9oAAAAFL+7P7aAG8BrP5kALMBZ/9X/9D/ExGYGD0BaPs7BEL+mf/5AC8BcwL9AM4BEv6o//X/J/8b/pv/m/9h/iMAmP8xADr/PAHlEGwVPAAY+sMEpv3t/wAAugEwAyQBVgGW/ToBUQBI/uz9DQGwABD/Bv8kAVP/NQC9//YRfBcAAW39FgTG/KAANf8GAe4DGgA+AWb9Dv8M/3oA0AH4/j0BMgCvALgB2f9c/0gA6xNsFbgGVwTeBXsAvAAxAXgBrwAnABIA0f4s/qgAKQFNAqwA3QDZ/nEBVABn/zQBQQH8EJ0Wrf4J+cEBq/x/ADX/IQATA6YAAgHg/l7/l/5EAQUBVADV/07/+/8eADkA5wCb/wgTvRURBNQCNAZO/0IA5wAvAe8CI/8gAQD/Pf6zAJv/Xv8wAS0AQQAoACkB1P8nAG4AHhOUFQQIdwS7Bk8BzwAxASsBOgDv/kUAJP6iAEABagCCANr/4gCKAPcAKwF+AHEBPP9/EkcY8gGC+/QEbv6r/6T/LwGABKkASgGt/b7/1f63/j//RwCwACr+IwBtAIr/DgETAOUQSxZx/2P5KgJ5/S8Aev/pAHwEnAAgAff+9f6A/wkBogASAKj/2v/R/3QANgChAK//NRM3FscGDwESB73/Ff9TAMsEcAUAAIYBN/wA/oEBSQEKAgj/kgBAAdIAywA2/ysAGv+nE9kWXQYBAxUG6wG1/4EAPwEjArj+DgFO/vL+ogGHALL/2v8NAOr/pQAHAEAAugDH/yoV8hQiCcEFMQVxAmUBOgGu/9T/jv7MACr+3/0DA+cCxgAFAAoA/wCvAK4B0/76ARH/TBP6FRkFhf9jBUMAEwB9ANoBXAPT/7oAOf+BAKb/5f80AK//IQHL/17/Z/8qAP0AAADJEZoZCwLt91cH5/vX/+H/vgWbCdP/tAFq/Tb9gP6cAH8DxADU/h//jf9oAD7//fxk/+UQEhnyAkX3Nge8/Yj+0v/hBSQJEwCuAD36oP5nAHb/iADu/o0BwwDNAHH/yv/8/vb/4BHFFrUBlvtYA7z+HAAFAOUANAN1AI0Azv4e/8L/ZwAVAPj/agCN/8L/jwA2/0gA+f86DpQVrf+z+ooB+fwJAFX/yADlAXIAiP99/pX/sf89AkACUQBlAIP/6f5qACAAMwD2/yQSzRdK/LH5QwKP/A4C3gAL/9gDAABUAHj+SgET/Z8A8P/n/zIAJwEN/o8ArQBHArj/rRIrF+IAFf6qBCH/O/+9/pMAkQFoAAoCMP3nAOX/8P8QANL/7P/WAa8ATv/FANX/NQCbESsXagFo+6gDY/3m/oj/JALtBGwBxgDd/QAApP/A/04Ar//7AKH/2P+J/7H/Iv9xAa0SpReeAD/6FAOa/RwAyf98AbYEQP8ZAuD9sP/+/tv9Jf93AGAA+f68/nb/RwBbAYYAbhGMGUwB0Pu+AkH9AAAs/xAAlwLWAOQAQv95/pMAJQBe/4YBUACWAKAA5/82/8L+LgFYFT8S6A43DIAHngS6AQUCYAHu+4IA7P4dAmMCFgD9AVMBDwBz/5ABcQF2/+gA8v67AKEULxAkDYkOlgYwBUkBIQIQAPb6yQBo/nACzgGD/0ED+gF3/2AAYwHd/47/jwGuAIj/oRT+E50Neg2KBkQBGgGtAz8BrPu//038sQX1Azn9AATqAVYA3f+EA5D9hwGi/778N/++E60TUAsJCaAFvwLfAfwBYAFQAGgAEP9ZAY8A3/+fAEQAwQB0AIYBEwG//gUBs/9n/zUTUBRhDxkQrwb4BfwBiQMWAXP5yP6Y/skEzAa1/vj9WQAw/yMA8f8EAVj/bAAx//4A9hEnFPQGtwHoBE4ABQI3ABAAdv83/2r/JP/kAff9Uv7m/pgAagDO/1AAjwBZADb/r//eEh8VJQTE/5AD2P+LAIQAEAAAAUIAAQABACYBKP68/7MAIwCwAJb/Xf8xADoAt//M/5ATDhZsBogDzAMXAhMAegE5AC3/EP+4/zYAuwBO/g3+vP+nAFsBGQDv/Un/wP+RAOj/KhU3FpoHogNWBSMCOAA3AGX/dQDI/vr/mwDGAD3+2AEoA0wANwAjALL+GQCFAd7/wv+aE+MUbQdsA+gELAHMAAUBVgC8/x4AoP+4AMsBFv7O/84ACwBpALX/gP/g/30AhP+z/w0UEBU9CsIIpgb5AiYA6wBNAe7/TP+RAK3+gP52AyoBtv6cAMgAWgD2AA8AcQCyAvn/lhSpFckKlAg3BhICAAFxAScAbQCO/kEB+P0D/lMDlQA0AAEAZgA0ASABkQCq//ECm/+YE7QTBws6CWMGBwOHAE8BdwC8/07/hgDN/o/+AQMdAfv+JwBVADEBvgCdANb/yQEcAHQUMxPJCycLEgcCA/f/DgKN/zz+EwC6ABL/3/80A18A7P0pAH3/NwCKAYcBU//KADz/RhTiEn0KLQjUBr8DHACpAQYB5P7t/xoBKv4//6cCIADX/l4BDwA2AY8B2P8d/3MBMADaEqEUIwrsBw8GZgOgAEwBPwGL/8/+SAD1/XH9lgIVABv9fP9+AKH/bAEQAUAA5wAwAHQUQxUUCjMF0gUBAakAaAGZAekAhf+oAKf9Sv+4ARz/vf2OAC4B0//QAWQB5/9lAaoBRhSUFQkK1wfYBoADCgF+ATwA7AC3/pYBfP2h/UwE9wB7/qP/oQBwAD8APwASALIB2AAsFMUSVQssCnAGywPjAFcBMAB2/tH/gwA9/6/+2QLiAbj/rgDbADABwwAsAJ4A8AGfACoVhBP2CgYImQcYA7X/DAF7AH3/Tf50ARj+f/6bA/kAiP51AOf/nwEPAKgAVACLAlH+dBS9FecKYQiWBusBqQDeABYBDgHI/mYAB/6g/vMBmwMzAkwAZQCpAR4A5QHUAEICr/+4FCcUQQseCn4GHgTmAHYB+gCP///+YABp/gP/EATnAOX8GQD0ANwArQHSAIr/7AB6AIUVrRNuCbEJuwa0A2cApP+kANMAcf+0AJb8Fv5pBO0BGgD7/zcAMALhAAsBbAC3AcL/2hLUEjcLwgldBmMEegCiAaYAs/6n/7wAAv9j/rUCIgIhAEAArgCuATwBbgAFAIsBz/81E4QTfgsJCe0GXASgAA4CrAAWACP/wAAw/gD85wMFBFgB+/+6ACwBkQD9AcX/fQGxAHQUGxWaByYFQAacACYA1ABaAPEArP84ASr+uP23AlICggHD/0YAeAAmAeQAif6aAU//mxTQE7UJeAcyBlwCbwFTARkAvv22/0r/UwGOAnH+gABpAQ8AuQAeAIz/zP8iAWP/TAA1E2gSuQo/CqAFcgX0ACwD+v6d/Ob/R/wpApIFLv1G/30ACgD2AHT/IwDb/U8Aof2eAGMT8RNuCfEHtQUrAxcBrAHB/7j+TP9S/x8B+gEI/xAAKwFHAFkAogBqAMr+owCk/wIACBO1FJkGSANvBYwBoAA3AB0Au//P/2r/TQH6AgT+sP+d//b/eP+S/0H+EAHWANz/l/+QE3gUugzACpkHZgNxAGgBkwDl/Pr/oP+sApoCAACn/o7+kf9VAIIADgHA/9n/Af9WAOYUhBN2DDIK7QbhAxD/3gDs/2r81f7Z/xoBjAE6/2UACgCJ/0YAlABLAKn/qgAuAPb/YxMbFckLQQsDBjoE3wE2A/4AwvsJ/yz+cAPtBGT9Pf5eAHoAyQDE/1j+xgAtASf/wAB0FIQTBAnDBlkGOQIhAmECiP6F/vr/+P7zAfgCWf4UAdsBbwBHAZz/EP+2/9QAQP7h/kYUXBP2CoILqAhmA14ACQApAO38Xv/i/ykDZgNj/gH/7P6OAAoAjv5H/8D/XwRP/Gb9uBQzE0kMogtuBwgEVwH3AUz/Z/tN/w3/VgIDBL3+OgDtAWv/2wAhAJD/FAD+/4/+DgDYFI0TAgucCsgGbwO/AbAB+/8e/GP/tv44A3gD7/0KAHkBef8VANkA5f7C/mMBkv4YADsWUBQiCZ0GcgaoAhMA9/8eARUBzP+EAIn/AAIvAlT9mf0D/+cAJP97ARQANgCfABH/oRRcE18KTgsuBnIEvwG0AkEAX/vM/+z+TwO2Awn/5f82Ao7/SwCr/17/HP/WAKD/GAC+E7wU2ApDCDEFoQLcAfAAKQD5/B//CP7CAb8Cwv9nAN//UQBwAHYAKgDr/jgBOAAn/5YSQxWaCJ0GSgW+AUYANf+2AWIAn//l/7/9oP/cAygCKP5RAfEApP6DARwB+QCjAXoAnBNmEycM+AyWBqUFmQF/AoMA3/ug/6r9pgODBI3/Pv9SAMH/9ADV/6L/7P5SAez+ogA1E2wVqAWdAd4FnADI/94A+wHEAVsAUAGt/qUALP/j/TkAKwGIAX/+Rf1GARQArgBK/3QUrROMCgkJ3gXLA+IAjQHZ/k378//k/aACjwQN/jn9rf5qAO0BKf8B/wUASgCz/xEBNRMXEiMLJQq3CUUEVQAXAmX/ov5r/8L+sgFFA3cACwCXAO7+pwJJ/aj+igDZAFEB6P95E0cTKwzWC0kHNAOSAl0C8v4a+/r/nv6lBIcFOQCw/woAjgCNAEz/Kf+D/jwBAf/CAHoUsxJXDNIKVQbTBA4BKwKL/+f7tP9d/tACzwR4/l0APQGH/z0A2f8O/xr/yQDU/uH/JBKEExQLTAroBOED1gGZAjP/yPwnAPj+yQMhAgH/rf5P/l7/Qf9aAEsAeP0UAVEB7QFGFFwTIwv4DOoFUQVxAM4BiQHY+5//W/29AykDaf6TAbEAY//TAH0AIwBPAMYC2v5iAesTFxKVDe0KwgbRBHYA7AK2Acn7AQGs/REDCAQc/8P/CP/s/1UA3/8u/1X/QAEN/rgAXRS5EpwLZgrRBX0EwwGrAJcAC/y4/sH/iwOEA97+NQD8/bT/agDX/eL/wv+eAQIAAv+nE4wUwAdPBiMEFwIHATcAef+t/lsANf5L/48AqABqAID/1/+Z/44BmACcAGD/mgBLAaEM2RYQA0T81QT5/WL+6f/XBIAE3P9OABX/J/6SAWb/ogAp/0P/fQA7/yT/+QC///L/bwqWFsoBjfrtA5f9hf4CATMF0ATt/17/x/8+/qQBnv7sAOb+Iv1xAGr/RP+tAPL/aADqCyMWDQRH/IsFJv7o/UEAgwXEBaMBdQCF/9P8QgG4AIYAwv6m/t8AvAB3/1MBv/9I/6sR8xUXBpIAMAZk/+3/LgE9BHEETAA4AXz9Vv7NAUcAn/8sAEoA6v+DAP3/5v+x/1r/hA3ZFokDXvw0BiEAKv75ANwESwbM/1ABVP49/L0BXgF4AV7/Bf88AEL/iP6ZAHn/df+4ENf/TwjDBpQA6gD8ASECv//d/Tn+7v+OAfgAbQB7/43/cv/s//oAxv4h/wD/8v+GAOsT4hJ+Cy8JhQTKAtr/xAEQAHj88ADS/f8C0QS//7f+nf7z/qsBzQBW/xz/MgFd/rj/UhIkB34Nngz7AiMDBQL1AvL+Y/sOAnP9pQSzA+H9/v2t/sP/3QBv/w8Asf8PAED9r/+FFfIUqgoJCYoGcgQjAWEC+v6O/L//7P5HAQsCn/41AJ3/IwIjAIEBkwKT/zYAKP43AdoSDwz3DTsOdgOIA1IBcQEAACL6hgGp/ZoD7wHS/F4BqwIu/vb+YwE3ACv/GQCS/hgAhRFoEhsLXwpYA6kD2ABGAtP/vvvM/wH/EQN8BJ/+9/41/xT/4v9xABcBV/7ZACj+PP/2EcoKMw2PC74C6wFnABcCGQAa+8z/CP6mA3wBIv7fADgDVP/i/7MB8f///gX/7f8uAQgTMxOpCJAGewWpA1wBigBqABwBSv/YAIn+5f2LAnsDOAJo/9MAMQFYARj/tv/dAWz/rRLSEDIKLQgoBhkEwwHXAQgAnP2u/ub+cALZA+H9of/RAF7/FQKWALQAg/4PAAUA1f/PFJESbgvKCRsGRQSgACoCAACy/bL/cP9TANH+HwJ+AU//TADx/ygAW/9O/7sA4QL5/oET1BJlDfwKfgbdAmUBBQIhAZz9AAAU/5P/cgBIAY4Bmf94ACoAZgAAAaf/CgAsAtYAYxPBE5sJWgjgBrQC3QC2AfUAhP/y/m8AHv+4/ykDwAFGAD0AIQCtADoBjwC7/yoCGgDJEf4TqAW8AxYEkwNvAToBX/5v/sb/Rv+V/7sCif6N/tv/bf+DAFAAUf/F/7b/dP8dAJATCxPJCqwHXgO/AmwCaAG2/1n+yQAK/+cCWwWv/oH/rf+q/6D/mwCN//r+hQDBAEgAfxJ4FDIKWQr2BS4DOACNAaQARfxE/1oAFwFFASf/9f9ZAHL/nAD/AIwAef7n/9D/tf4kEqkQfAevA1QETwEAAIQBOQDq/5L/Xv8YABMDaf6fAJwAnQDiAPL+TP/s/0oBYf+oAKEUUBQVDZEMtAgvBA4CRgI5AOf63P6A/kADRQV4/+z+Ff86/6sAPABM//r+xgHp/bEAXRBZBrgHCwr7/b8C6QGa/+z9/fo0AHT+8wFN/nj/5/6O/SYBMgCx/gb/YwC7AJH/ov5SEg8M9wzpC48DAgMrAo0BiwCB+uoAgP7hAqIBOP6w/5wAA//2/7QAav9J/9QA5wCb/zUTMxPHB0cIowYCA9r/vgIWAWn9iAAi/6f/XgJN/5ICywKs/oL/LQBBAJj/mgIj/qEBvhM8D7oLswpeA+EDbwGpAab/IP2//3T+UgMbAnX9NAH5AjX/3f99AHYBcgCoAOcAtf7rEzMTUQxBCwUHzAXFAJkCTP83+9n/Mv75At8DhP7L/7L/gf9+ARQAuv9//6MBYACoAM8U3hRfC6wHZQYjA3MBBwFYARf/DP+6AAH+yf2YA2cAP/6gAPv/bAC8AcL//v8SAq8AvhNQFEAJUQdKBXwDhABxAUcBYf0Q/2T/mgHcApn/p/4b/tL/YABM/2//jwDPAOj/EwDrE70ViwgbBoUEyQEjARUBZ/7r/nH/wv7u/zICy/7pAPAAZQC//1v/iP+jAIX/Af+b//YRvRUxCTgCmQfVAav/lACyAboEwv44AUn8yf1bAWsDKQLN/0v/KACc/4oAZv0YANL+hRWIFn0JPQRyBiMCSwA8AjIDDQKl//T/RwCiAcr/gf9//awAAAGw/woA/ACoAHgAJgDrEzsUIQaMAmMFCwAjAZb/rACoAH7/zABQAGAB6P64AQwCSQB8Aef/7//R/yABsP8dAJMTyBMDCLkEsAS3AfYANgEbANP+DQBq/yUBEwJP/tv/lAALAGIA7P+c/8n/mQBT/8L/lhL2Eu0IJAeaBSgCUAAcAj0AtP4nAPX+QQEeAYv/igB4AUwA+P9kAIb/HgBi/yz/zv9SEr0V1AGF/BYEFv8mABn/VP8rAY7+/AAGAJcB2/6V/Jj+1QB+ALf9Ov5J/8UAa/5iAbMVMxNBC9oKKgdFA28B4gLn/yj8MP8U/h0E/QII/XwCEwRy/wAArgHE/6f/+wDC/goA6xMOFowKuwhyBgID6wDpASkAhf5X/+D+xAGPApT+3wCXAT//dADSAID+u/9PAE7+KwB/Eu4RQAmSB20E1QGNAGoCXP9U/IgAwv64AsECB/6qAHIBDwA8AN7+v/92/2wAZv8t/xIN0RXjAaL7wwSr/aT+SgBABLQDiABY/9b/kv9kAXH/i/9y/zb+1QDs/1T+NgAd/zcABxHPFkMGxv8FB33/Av9/AHsEngV5/0cBef2A/RgCx//i/tL/cv9i/0gALQC//33+XwAzEqMWLAhFArgI2wCc/1AAFAQrBmT/oAF0/C39bQJSARz/KQBPAD8AtwE7AIP/Jf/1/5AT2RYxCFABzwmRAGcAAADmA2IFeP8iAj38Kf2nArb/1v89ACgA3f9pAEMCDv9J/4sAzxIWFwsHHAGAB4X/RACvAPADMASV/xsBw/57/n0BjQBI/3MAmP/BAAAAPQB3/3QA1P/nEcwWxgTx/rkFLQDL/6AAFwRiBSz/kgBW/mf+YAAQAEcARv8KAI//qAAFANX/0f8aALgQvRURBQIB1AZDABX/f/+9A0YDAABOAJb9Xv7V/7cCBAJy/5H/iP9LADsAIv9lAMv/Og4bFZkE2f8DBi0AwP6//3EEeAS//zIBs/4D/YIAkwFTAnz/Qf9VAOYAHP+KANkAGACPC4gWqASF/MUFkP4C//kAFQWHBPP/tAAeADL8gQHjARgEm////Z8BHgCr/oAAfv+g/0wPsRa3BIf97QYb/xX/4P/2A68E8//MAGP+ivygAEYBDwGY/jv+of/g/9H/eP+b/0EAjwu9FWsDzPzgBhv+rv4CAcUFqwSS/4v/GwCX/WkBeP46/z3+yP0PAJf/o/6SAYwAFf8NDjcWZgSj/NYFK/7v/iIAigRxBPX/SAHT/lj+lAHEAB0Bx/2F/rEA/v+S/xwBXv/i/7cMUxf6Av375ga9/uv+TgAdBRYEiQFQAcX/kv24ATgAcABP/3r9HABIAIL/GQBQ/54AoRTyFH0K1Qi5BZMDeAEMAWIAzf/z/zAAB/4n/sED+AHi/fb/TAGbAOsArQB7AJ4CSAA1EycUjAnVCKAFZgNnAFoDqQGRAaH+TP8l/Q7/lgLb/wf9cgELA+z/jf+Y///9sQP+AEYU/hOsDjMQBQeVBxoBrQPH/1755v/F/NsClQab/QsAWQC0/ygACQH7/2X+KQMy/NwAkhTIE88OXg4qB64FXwHBArkAgfrT/8f9uwNeBRv+/v9HAPz+1QAaAdH/0//lAV7+SAC+ExsVUAsaC74H1QIaAXoBmwCr/DoAdP6mAsEEEv49ApwCYAA3AJsA/v1i/1QBTv88/3kToRQjC50JNgfKAi0B6QHn/4n9m//W/4YA+AK9/of+GP9RABoB1f/n/3//tADV/9X/6xMSFVMKzQjIBigDHAG6ALYAO//r/7cAc/7m/jQD2wCz/sb/wgAMAbAAZwCNAH4C1//aEigK9w2TDQoEUAM2AZ8BtAA+/C0A9v3VAo8Abv6r/5P+QgAUAG0BrQFi/zEAa//o/2MTrRNQCtUIWQbsA2cAbwBHAan/Of60AMX8f/5JBCkBIP5bAOf/tAB0/8YAQABWAYYAvhPUFOcLmAtVB30EyAGbAagA4f0l/x7/WACXATUBnf/z/lcAQAClADwApACLAC8AjQCQE8kUXgleBzQGXATI/2gB1QCgAAP/ugDA/Ir+6AJ1AMz/agCwAST/lgDBAHb/ngLt/5ATvRW5Cn0JMQW0A6cB4AGyAXb/U/7E/+n9If68AtoDrAAKAB7/bgCeAVABE/9VA1sAlhLyFIwJEQfwBZgCswBDAeEAvgDg/ycADP4k/uACmAGIABwAdgA2AXsBQwBF/44BkAAIExsVyAiSB+oFAgSpAEYCTwEOAdn/gAHF/Tr9sgGG/xH8w/9GAP8A9QAAAKz/pABbAJAToRQzDH0JaAdFA9r/6QEOAX7+tf5yANwAzAD0AJ4Bnf8PAHkALQAbAqgAlACfAVkBrRIrFYsHBATIBpgBjf+kAEIBsAGc/xEBEv5//ggCJADP/1QAmwDN/4YAnwB4ADQBzv+QE6EU1wk6CJYGUAO1/+T/9QCDAMz/JADR/e38fwRm/5n95/+DAEEAFABpAYUANAHJANoSXBMzDGYKWwf3A9YBQwHH/6n+iAC6AJX/w/8rAegBEABRAJwAuQC+AEUADwBbAd7/oRRcEwUMfwrgBhgDCQC5ABkAdv8D/6IAp//y/g4DlwJJAZ0Azv8oAAQB7P/s/yEC7f8CFP4TKwveCXQHDQM7AakB8QCC/cj+hf/f/84A3gEMAZL/dwBEAC8BEwGrAO//KwGqADAUXBPgC2gLlgaTA0QBJQL6AAX/A//B/0cAJ/9gAuMB4/81ALoApAGNAQ4B4v9nAZv/AhTiElENhAzeBdsD5P/bAcf/GfxK/17/BgFgAJ0AKQGsAE8AwgBZAeL/rv/IAEgAiwChFFwTFAr8CDYHcgRvAZ8BBgGa/3j/dv+D/zL+LQRuAV7/dQBqACECLQB9Adn/owFi/60SlBUwB4AFrQXrAYQAsgFgAZ8B4v7yAQH+/f7iAs8Aov+g/7UA2P+D/7wAaADAAa//RhTyFAULsQkxBSQEXgACAYMAH/40ABQBVP6M/RkDegC3/6r/gwCvAI8BGgEY/5UBs/9/EkMVmgi0BQ8GqAGLAUwBxABeAU3+YADd/rYAvgAH/woAOv/oAZYAb/9KAHv/tgL2/38SZBQyChwJIgYeA8oA/AHEAA//DP/VALn+W/6NAwACcAAmACsAgADFAJQAeQB3Av7/GRS7EzwLyQrtBsMDWwAGAd3/8/3e/qz/iQBEAEABvwFoANf/iQAnAQ8BGgBfALYAzf90FLkSugvNCuoF4ALFAHgAtv+W+xoALv9fAdT/VwBiAgoAZQBVANcAhwDfAB4BIQLH//gSuBHOC10K+QbgAqwAhAGkAD7++v+2/zIA6v9OAkcBz/9aACABuQBSARcBdQCtAa//NROtE/YLDQv5BmcEcQB0AngBv/7P/vT/p/4RAHUD8P81/ToBCgH7/9wAowA7AFECKP+bEfIUTwgbBNQGRwETAKkAFAL5AUr/TgHt/TD+UgLhAPb/EQAyANj/OgG/AAwA+wBi/88Uwg5RDXwODwYkBcoCfQLEAA360/8O/tUCmgKT/+QALwB/AOIA/wAcAUn/wQHV/zkA8RKZE0ELcAmvBnEDcwFKAqgAVv6f/0P/rADZ/yABWgDZ/goBSwC+AKH/3ABlAJgAZwA1ExcSjQuZCu0GkwQtARcCtACU/fP/pv/EAGsByAHC/jv9rADiAKUAKAAGAUUB1ADJAGMTrROMCmMJrwZmA6kAFwIGAeT+lQCWAI//zP74Avv/wf+L/6D/hgFzAFoBWP99AKMAdBSUFbkKkgfeBUUDlgAcAKkB4/+B/hgAB/4G/k8DSgD7/yEB4f4eAFoAwQA2AMoAqACnE1wTbgoCCU0G2wNqAdkAZgD6/kT/8wD3/tf+TQKu/03+fAD0AF0AiQCDACMAKAF4AHQUoRRJDCUKaAcTBOQBxAFU/wP9Lf/7/kQBZgLa/zgAHwE6AA0AzQBA/2MAxQDl/9L/1RMGFcEJcgd+BnEDiACyAcAAcv9a/9sAjP6E/pUDAAI3AH8AWwD4AG4A4QDIANMCYAC+E0MVfQlJCZQFewHt/2YAsgEAAKkAegEw/aL9TwN6AH/9WwAoAIP/+AGtAKf/eAEOAL4TIxGODgUNigZQA3gBEQP6/oj64wDO/qACzgES/ooA4ACv/8T/aQAKANf+ewDB/x0AdBQbFdgLTAr5BuEDEQF6AR4BaP5K/5L+QQCt//gCRwJ5/g0B2P+kAQAA5/8PALIBCgDrE2QUowuOCJYGOgOpAAwB6QCJ/m7/5f9L/y/+5QIpAd4Azf+UAKIBWwFQAVkA7gG2/80TkxQJCbIGPgU1AiYA7QD4AGsAgP9oAHL+t/+jAp//Tv05AIkArv/OALoALAAhAcv/shPHFQAJqgU3BuABFQC9AGQBSgHU/lcAVP75/iYCVABu/4kA2f9AANMAWgAwADMB9P/2EWgSfgwvCX4GOgTYAI0B3/9o/mv/Rv9NAIQAEABNAgv/7P+NAZL/+gDaADwBWwHy/5ATuRL2CgkJxQVxAwcBTAEOAVL+1f6Y/jAAoABgAvX/7fvBABoBggCvACgA9v+MAMQANRNDFWAM5wp+Bp4DLQFoAZMAD/8w/0IAa//f/9gBxACt/2AA5wBoAZgCCgCZACoCYABGFMYR7grRCa0FBwOIANAA4QCb/jD/EgA8/6L9UgLhAIgAGQCmABUCKgLQAJb/AgEa/0QTeBRkCoEHBwZxAm4AkQDNACAA/v76AKP9av4jA9EADgAzAFwAFgHmAAMA4v8uAc3/MBTWEzIL7wjwBTkDNgF4ABYBIv+f/+EAm/7X/sQDEADY/GUAlwCU/3sBmQBg/0EBYP+tErkSugsyCkAGGQTDATMCjf+5/fcAFv+DAJIBRgGuAVgBagBBAAv/lAE7AJ4AeAF9AKEUWhTUCuIIPQbQAvsA7gGVAET/L//o/x3+Pf7SAosBTQC9APj/pAEGAdcArP9hAjYAuBTiEkIMAQvgBpgDqQBKAlgBTv7c/3n/iQARAMsBNwIlAPMA2P/pAJQBCgBeAIsBmf+bEZgYwfqF9zn+sf3+ABD/QP1PAS0AMgEw/hEASP7y/gUBHAH7/xD/FAAkAWMAef8C/24RKxfw/az3EQKa/OT/av6kADkCJAE8AJX/mv6K/ZoAcgH2/y4Bz/6U/sX/IwB4ASIAoRDZFhT76vZN/2j99/9x/3P+MAOY/0sAIf+4ACj+FQBDASsAUwGU/3b+DABKAE0Aqv9iD0wMyvya+v/8Fv+gANL/Bf5XAPr/8wC8/xEAWP9z/zwAyP94/13/Xv9T/4MA9f72/+sP7BWn97b1y/sE/ScA2f74++3/IADFAKH+uP/m/kMA0wEYAGkAAwBCAHYANAA/ADD/yRGxFpT5bPdb/aX8QgCK/ED9bAE+ASAB9P5pAF/94wEEA83/ZP8FAM0A8gB//qD+KP86DoQTwfnq9uX+IP1g/3//UgB7AU4AdP6yADcA+/5XAk0CF/8FACgAPf/8AAoAV/9F/zoOlBU49+b0Qv2E/WL+AACo/kIAZP9M/0L/zv89/r4BIwMf/nj/hwAG/8P+cf5c/xgADw/yFN72xvVU/Pf8av/W/of96P+/AGr/2gA9AD3/tQG1ACAA8wDT/5EAigCRAJT/sv9oDksWOPZc84D9+PtCANT+Gf5tAO0AFQD0AK0A4v8FANX8CgDqAGj+n/+oAOf/v//tAGgONxYa9vDzdP14+9H/EP+Y/k8B1AF2/+IBpQAX/xgC8P/I/+f/nP8oALcA2f9r/wAA1RMrEsIMMgrzBgcD+QBjAU4Ap/2iAAwAHgB8/ywC8v67/L4AMAA1ALYALwBAAHMBNwB+ChPkxwe3AWf4ev6gAHEBZ/6h/4f+qv6V/2D93gEQAOL9Jv/O/+oBmv3fAF4Arv9DANoSrRNuCXgHFgTrAdgAxAHy/nD9OgBe/6wCxgRv/Wv/K/6b/2AAggDi/8D/6ADf/i4BuBTBE+cKHAnkBYgD/gBmAhIBBv3S/r/+lwFeA4n+/f+IACYAagDp/+b+Tv+jAWgACgDrE60TyAlhCJQFIwMHAaICTP+c/ScAvP6mAnEDdf1QAC4Bvv+w/0EA8v70/QYC3/4FACYTaRMTCfAF/wXDAs8AygFn/0j+vf9y/zcB1wJj/3EAfQCc/wUAZwDC/mL/6AA7AFX/6xNcE7kI8ANlBp0BwwFMAY3/6v96/nIAawAyAqX+1AD/AfH/WwFKAdP/igAZAND+BQDrE3QR9gpUCKoELgPYAGoCWgDt/K8A5v69A1IEDP+H/jX/7P/x/zcA3f/2/6gBGf+LAK0SpRKiCeAHyQRmAmcA9wEtALL84v46/6wBPQIR/9sB0AHs/1MA/wBj/yn//v9eACIAYxMOFqcCU/0KBBb/XgAxAXsArANhAJwADf00/Sj+cf9oAUr/OAFw/oj/XwFK/4z/tf6QE/YXiQJZ+ugE9P0AAFMANwGPA7L/igCz/TcAofxS/mgBrAAFAWz93/4tAMoA0P9DAJATyRS5CFcEigadAZ4B1wGhASMCZ/4YAAH+Kf1gAjsD+gF/ADwARQFOAY7/QP+z//v/KhVsFYsIVwTeBU8BQAHUAHgBtQEgAKgAif7G/lAC/AJtAcsAqwDIAIAB/AA7AKgBSAChFLEWXghVAw0FRAImALkAFAI5Arv+aQJm/bD+3gEbAOb/KQCw/5sAWgAxAJj/DgHH/74TAhfHB+MDcgaGAXz/9/9iAHoCHf+SAcv9l/9sAQ0ClwBy/34BbgBQAOgA9v6fAWAANRO9FTEIvgSKBjkCCQBmAPMB8QDP/jYAQv5C/qECsv6+/BQAFADT//8A7QCUACIAl/+hFL0VQAi2BrkFRAJvAXEB3//bAF7/JgEA/xb+6QEZAaL/rAAPAL4AjwG4AZQAuwHV/zUTiBaLCAEGMQWHAtH/gQAWAUEBKv9oAYP+f/4EAl4BKQHd/1AACALn/0AA3f/JAkEBCBPmFTEIjQXFBagBLwCEAbIBDgENAK4AbP5F/6cBNAFoAGoAnACS/x4AVABPAHQANQDrE70VbQgOBuoFcQJeAOcAYAGfAW4A5ACh/Z3/2AEM/479sQBQAOP+GQCPACf/DgDj/60S8hQiCOUEWQYBApYAFQHP/6AA0/+2Aaf9nf93AeL+7ftt/93/g/8JAfH/SgB4AAUAvhMOFowJnwcbBk8CegBWARQCzACL/2YAJP9e/AcEqAGxABz/3f8iAa8ASwHjAEwCMv+tEpQVMQkOBigGDAIjAY0Bx//x/w/9MgFI/4/+OgLPABoAhAB5AQUANwBaAUAANAL5AJsRDhYECPIE7QbKAhwAHgGJAb4AQP5gAN3+lf4ZA1cC+gDf/moApAEAABQAxP7jALEAvhO9FU8IZgU2B1oBVQBxASwC9wFk/4wBv/5I/lsCFQAL/1YAq/8AACEBgQDKAOwBx/8IE/4T9QhmBUAGDAJnALsBPwG9ATP+SgG//bP93gH2Ag4DDwDsAEABEwEUAOgAfALL/24RrRNPCFoFAAUBAkkB0AIOAfn/Uf8EAkL+tv41Am8ARP/BAFX/RgBYAQoA1P+fAXMAkBPyFIsIzgXUBtQAjQB6AeMBXwDr/ZgBZf/M/nYCYwE1/93/xACVAYcACwEAAcACx/+QE0MV5gifB4AHIwLYAB4BoQGgALX+CAF9/of9zQJzARv+YABHAfoA+gD3AF3/rQHJAL4TJxRACC0IrwadAeIA1wGDACsBMP+cAKH/s/0JAj0CwQDn/34AVAF+/zr/Bf9uAaL+YxOxFuUHcQTgBgEC9//CAO0AtALM/9IAX/9V/WEBAQOXAV7/MwFnAjj/LgEx/5UBsf6+E/IUQAlcBjEFLgJz/0oAQQC2AH7/aAEq/sH+pwKsAkkA4v/w/poBVQCfAWgAFwIOAHQUbBVeCOUElgbVAV4AJwEWAZEBDP6SAdf+dP7pAI8Asv9j/y0AmwDaAd3/O//TAq//6xPJFDEJ0AbUBqgBBwHCALb/vgBe/+oAKv5m/bYDvAIkAjgAbwDqAc0AkQFKABIDwv9jE1AUMQmnBSoHZgLiAHEBgwDMANX+PAAe/hH+rQHzAdUBKQAAAKAArwDGAKL/5wEmAGMTiBaaCI0FWQZPAXEAuQC6AUcCuf/MAN3+lQCBAmb/ef0S/1AAOwGKAVkAAADBAGUAUhIOFscHbwNKBWUBGgEMAS8BGwKIAJIB6f7c/s0BYv4B/u4AZQCS/4cA3f/2ALIAZ/+tEqEUMAcbBnIGZQE7/40BcwBXAcL+2ABC/Rb+2AHcAlMBGQBQACMARAHoAOL/aQL7/0YU8hTWB5oFGQVEAtgAHgEhAPEAa/+uAPr+zP4OA2sDoQF6AFUAIQI3AOz/AAD/AOH+gxOfFSYIsgQvBpUBXwDbADsBhAFj/88AK/6o/gkChQAk/y8AmQA+AHYAdADs/0wB5/8ZFKEUMQi+BEoFnQFvAUEALwFXAUr/KgDd/bv8zgASAj4CtP/i/zsBzQBtACL/GAEYAEYUDhbHB6IDyAaoASMB2/9oASsBA/9yAEj+WP5WAZUABQGR/yMAAwIUABABz/+RAJL/YxNsFU8IIwSgBXAB/gAeARAAzADI/lQAGP7t/lsCB/95/vv/TAHs/0YAyv8jAWABf/++E/IU5QY9BJYGDAE2AQkA9QCuAaz/cgAk/mv/+QH4/T/+KwE9AaAAigEHAuL/twHo/5AT2RYTCSMEuQWSAY0AuQAeAagARwC0AI/+oP52Amb/s/weACMARgBBAHgBNv8vAqgAYxOxFiIJmgVjBesBmf9WAScBggFK/3b/+v5p/i4DrgEb/m8ALgKGAVAAwQA2AD4BZ/81EwIXMQmYBCgGFwI2AfwBiwBIAbn/lgBU/sz+nQHZANv/ogBHAZEA6wCs/6z/ZQCD/0YUGxWaB2kG3gWSAc8AaAFzAFAAH/6SARP90f4pA0QBeP/s/4gAuQAcARkAlP9aAsL/kBNgFiIJVwTtBiIBCQBxATcBDQJ+/9gA4/1m/ToCbwCy/moAAAHY//8AwQD2/tgBuwBGFFAU9grsB/YFhwKWAIEABgHj/xb/2AAr/VX9lQPr/5n7oP/x/zEBjAD3APb+OQJ1/yoVQxV9CU8GgAfKAmcATAFdAoEDBf5OADD9oP7TAW0ChwG0/5wAEwErAWz/e//sAcAAzxRQFLkI4ghKBdUCxQB//23/ff9r//AA9fz1/UkEbgEr/ZgAsABkACYBEAE8ASYBT/+QE0MVBAmdBt4F1QJVAEMBQQBeAUT/3gB4/gj/kQIpAeb+OAAkATYByACUAEoAfQCI/74TyRTHB0oEHgdOAMr+lAADAsMCa/+6ADD+W/9rAkkBKgBvAFUA4QBuAMYA5/9RAVj/NRM3Fm4JfgQeB8kBOAAAALwAKgKF/6IATv6P/oYCKgDS/CYB9v9pAI4CMwEeAOcA2v9jE/IUjAlHCNsEqALPAIoAcwA0/yP/tABO/+X92wRqAOf8ywBL/30AGQDkAOf/kQCX/5ATGxU/B7IETQZ7AHoATAHtAGYAPf8+ARj+/f4UAiEDHgLd/78AqgD4AUYBj/+3AQL/JBK9FQQISgQFBy0AVQCyAeYDOQJhAN4Alf9j/mEBAf9k/cEAFADJ/1gBTwBP/zoAFf+QEzcWbQeiA2MFswGk/gf/SgDG/9X+ogDX/eL+8wKfAJIAHgBqAIcAkQCCAYoAYAG1/r4TQxUxCIsE6gWGAc8AbwAnARsCjv7eAHj+7f6MATAABv/7/x4AdP9sAfH/tv8cAn0ACBMOFrgHPQSvBjkChADwAFgBSAE0AA4Bj/49/sMBl/7y/J0AIwAFAOz/bQDeAJ8Bvf+hFMkUQAlEBwAFnQJ6AIQBYgBR//j9fgAY/hn/HgNGA7EAm/9MAVMCkQCbAWf/EgJsAesT8hQECrYGrwbVAUsADAGsALYAFv+oAA3+6v3XAmICtwCOAN0AUgMhAUsBnf85Ajz/2hJDFYsIaQZ7BUQBLQGNAR4BJAFr/9IAJP7a/UABmgDh/+kAZQAYATwAFQHUAKMBf/81EwIXTwhXBAAFRAFAAUMBaAGRATf/nABU/TT/QAGvAPb/QgC1AJYA6wCKAIAARP/y/yoV1hMxCQYIxQVmAqAArwCe/zMAN/9IANH9J/4dBHkBFQBWADIANwCCAIYAlAAYAQAArRK9FZoH5QSWBvYBxQDwAFUCJAEgAFYBcv6o/XcBegB+/6r/m/8OAbD/z/9oAOwBiv7JEYgWiwgOBhkFWgKr/5QA1/9fAPr/AgG//hH+oQJvALP8yP8uAVb/CQE4ASf/cwKEAWMTsRZACCYFCAjVAaAAegEOAUEBPf9cAYn/mv52AlUAp/8eAPv/QQD6AKMA4v3/AEgARhS9FW0HiwTgBoYBQgAeAbcCQAJX/yABof5p/mwBlgMKAhkAqwC0ADABSgB8AdMCqv8kEkMVQAjoBZQFfAKWAA4C+wEOAcz/YgEN/lv9yAHHAn0BBQC1AOz/KAByAEr/VgKS/9oS1hPmCCgGoAXrAeT/XwGu/zoAGf5QAZz9Vf2hAtUDeAFMAAUBHQFJAQ8A7P+3AKgAUhJ4FH0JHgcNBQECBwFfAYMAqAANAMwAPP1j/lQDegCcAOL/0wB4ADoB5/+UAC8Cwv/rE/IU5wteBxIHkwM9/ukBLwGoACb+HP/L/b79xwLPAF4AoP+hAAQBwwAeADEAbwDJ/pAT5hXICUIGyAb2AQAAuQCJAVcA6/1+APr+dP7NAs0BGgGYAFUADwArAe8BowBWAfkANRPyFEAIkAbSBYcCZwDLAHsAtgDV/u7/Zv5r/XsC7QEEAtoAfgCVAbX/1QBAATQCr/8ZFJQVuQm+BNIFTwG1/7kAZgJWArYAWgBy/tH+ZQLb/wUAd//T/30AuQBFAHH/2QBn/2MTGxXICJgEyAbrAXEATAFPAcUA5v/kAEL9YP1FAukAsv9RAGUALQDmANAAAAHJAjAA2hKhFPUJAQbqBQwClgA6AZMAZ//V/mwA3f0k/+gCIf+4/YQAPAAeAPUAOwAd/5oBs/9SEhsVmgiNBVYFZgIaAXgAQQBXARD/YgHR/Xb93QK8Ak4B4v+wAHgAzQCyADv/wAEy/zUTlBUiCC4DEgecAKkA9/8QADkBrP+KAL/94v6GAkkBuwEuAEH/fQAyAOL/Mf//AAL/NRO9FdcI/wS7BtUBav+5AC8B2gE9/+QA3f24/70B8/1q/eQAlwF5/9D++/9ZAEwCBQAqFZQVMQl2BqAF6wKnAcQB5QAsAKH+aAEq/s79XwPg/wv/ogC6AXgAjwFKAJ4ADgBuAFgVQxXICN0GWQZxAsr+wgAWAZgB+P1uAe/9E//CAiUE5QIpAJIADwCm/1UB1P/6AT4ArRIbFakIewPeBeoA7f/S/5EBpwEaADwAif8Z/4EC6QBTAI4APQFaAHMA4v+i/xcCGAAZFL0VXggKBBIHDAFCAAAATwGBAh3/DgGP/hn/vQFd/rP9HAHKAf8Atf+E/6f+TQHt/74TeBQyChMIzwRQBIEBhAHZ/lL+Fv+m/74AxgRO/gz/nv3I/wUBmP6e/gUAbQI1AFEA6xMnFBEEDwHvAhcBZwBDAef/YP/M/7L/4gHcALT/JQCN/3L/FADIAIP/FAAKAej/iP9SEpQVAACu/bkAQwB8/z7/d/5sAWEAMgEGACQB4f1pAdACogBqAGb+xv6Y/x4BqQBY/3QUGxWqCfcGWQZPAi0BVgHP/+v+z/42ABIBhwFo/zICfAO0/6YA1gHG/tj/WQDy/zUA6xN4FNYGLgPPBPUAxQDCABkA1P+//y7/DAFNAn/+NQCcAIQALQBGABD/yP4AAUMAwv9GFMkUMQnqBvQEvwLfAZ8BDgHs/XsAKP/cAfoDHf4eARAAWwBMAbD/0P4J/+0Ar/4iAHQUoRQiCSAI1AYNA2UB1wGu/zf85v+G/ikCuAMz/gP+jv6nAOwAFf/3/p3/XgF+/qwAvhO9FeYITwYPBhcCEQH1Auf/sf5x/x4AZQBmA23/+QBtATX/5wBQAEL/jv8ZAe3/HwFGFGAWyAnsB6oEygJ4AXEBFgEm/tz+2ACVAKIDPf+T/VX9hADsAI3/1f7T/3IB7v3h/r4T/hOaCJ0G3gV8AusAMwIhADoAu/6U/wwB5wKJ/yAAHwD7/34AcwBb//v/uwBr/1sAUhJsFcgIxgf2BRgDvAAxASP/lP4d/5wAvgBjAIT+rgH0AlsAaf+zATj/DwDFAIz/1/4IEwIXh/+2+3YD0v1nAO7/I//wAXsAsAF4/bb+LP95AbACaP/J/2kAxP+yAB4ADQJi//YRKxcBAjn9gwOF/ob/pgCbAMMCTgCEAEL+bgAX/5UAWAFbAMQAH/9n/g7/8f+b/2kA6xNsFakH/wStBb4BqQCEAWX/qf+s//T/sgDJATL/JAGHATD/BQG5AEf/wQCxAPL/T/+hFCcUfQl7CKAFDQQ2AbsBv//c/sb/Mv5NAnYDPf9m/3n+fP8jAIn+yf/Y/xkB0f1RAL4TyRRPCegFMQVPAWcAXwG8AG/+EP+g/18BLwPm/gAABQBt/wUAyAAc/oEA+wDy/0X/dBTyFF8KRAdDB3wCLwDyAdUA5fxK/zr/ygEmAsH99f9cBNf/sAA3AD/+0v4QAo3+uP9jE/IUfAhNBbkFkgKLAV8BM//l/SAAjv/6ALMDIv7kAJcBGQB5AVv/t/5oAA8BzP77/3QU1hPYC9UIewU6BCMBFwKkAOb7GgAo//kBLAQX/hH/AP/X/+L/ZAAL/4EA4wAnAKr/kBN4FDEJ0AZNBlAEjQDXAU8Bvv96/tD/ZQDyAhH/bf5v/R4A7QEu/8MAsf/d/4j/pf9GFFwTmwl4BwAFRQMRAQUCrADl/PP/4P7cANECmv5M/wAAKQCSAIP/kv9i/1AC5P7o/+sTeBRQC/QKTwdnBCMBTAH+AC794P9Y/zUCKQOP/rf+1/49AGAANgG1/0sB1AA7/hMA6xP+E1AKLwnSBaoEXAEVAY3/GP6l/2T/1gE9AgH/OQGRAxz/Gf8UABX/K/9tAcYAmQD8FMkUBg1/Cm8FcgQjAd4AKQC7+rn/OP6UAs4DhP6X/jD9MwAVAXMAUf/I/vH/IgBDAK0SbBW5CocIVgXLAxoBdAL6/sf92f9W/voABQIc/yYDgQL7/6YAxwFH/8//dwHB/43/vhOtE7oL7wjqBewDpwFYAqwALv0tAJL+WANuBNv+SP7S/RQACgFBAKH/tv+7AAH/MwEZFGwVfAjXCeAGngPFAPkAJwHl/VH/Iv+aATQBxf7vAKwAMP+NALkAb//N/pkAsPyZ/usToRQiCC4DAAXJAbwACQBHAV8AGgD6/4MApQAo/qH/YwEjAEsA7P/o/oEAqABlAMQANROUFT8FqgFWBSMCUgFMAUoA4gCS/8r/UwCdAQj9u/+HAU//nAAk/4/+QACx/8b/f/++EwIXIQdxBDQGWQAFAq8Ax/+h/zgB0P99AEoDn/4H/wv/DwBWAWD/lP7X/jwBBf8WAZATlBUTCUIGNAZ8AjYBhAFSAAn+7f8E/44BRQMQALz+mf0IASMA3v5v/z//qAEj/oP/vhOEEzAG4wNtBGQAAACfAYMAk/86AJr/iQAhAOf9HP/R/0r/qwAQ/+T+2P+KAAoAwv9YFYQTMgv+CZYGDgVeAPwBCACr/Mz/6v3bA2sD8vz0AH0BAgFLACcBnv6D/nEAGv1w/xkUuRLICMEFMQW+AAkAQwGe//r+mP/s/qH/dgH3/VICmwNlAGABVv8B//H/YwCI/+P/GRR4FPUI0AZABgID1gGmADEAQ/5K/xD/RwHiAj79Yv5E/8j/QQAFAJz/Ov/UAHX+wv90FNYTIwuUCD4FngNJAScBXP8R/a8ARv+OAXQEWf5N/mn+zf9WAQv/y/7S/lkBef/0AGMT/hMUCkkJPgXsA3oAaAEb/7n9ZP9q/44CHgG2/SgC+QLp/rD/PADq/XT+QAG4/yT/6xOpEMgIDAVgBJIBngHOAYX/4/9x/4L/uAB8A/v+9f9jACv/IwDi/87/8P4yAbP/WwBuEbUP5AUcAZEEIQBLAKYAHgEyAcb/6P9lAK0BQv9VAEQATACwAPH/4v/A/0r/a/9gAEYUeBQjCpQIigapA0ABegHX/0z94P9W/ogCsAKf/qoA/wHX/1AA/wDa/vH/IwDa/jUAGRR4FE8JBgj0BHsBXAGdAJMAcP1oADYAsgGMASz/nwCNAI4AagAsAc7/WP+KACz/BQC+E8kUuAdKBG8FZgIaAa8Atv9R/8j+Iv/WAKIBev3TARgEY/83ADIAK/5n/2wA0P+z//wUMxMzDfQK7QbhAw4CGgMQAK36DQA+/s8ECAOF/ZwC9ALX/7oAQQCc/2z/wP8Q/iIAKhVQFKsLAQt7BWcEpwF6AWIAwfyl//j+jgJYAkf/y/+iAL7/ZQHi/1H/ov/aAtD+r/+hFNYTuQoyCtsEygKwAZYBC//Q/Er/Uv+4AGYD8P8AAIgApf+H/yMAav8xAA8AP/99ANoSGxUDBysHKAbVAV4AhAF+Anb+N/9+AF8A7QBU/bgBgQMjAF//mwC0ALb/cf7Z/5f/2hJcE8cHRAe2BLQChADCAN//Jf80AEIANgDyAL//VQBTAMsADwDcAAAAWQBxAIIA/f7aEtYTXwt9Cc8EZgOEAI8CDgE8/oH+rP9r/yEA4wECAh4CagAjAJsANwB4AaMAKwErAGMToRRuCp4MTwf4BG8BsgFzACL7a/+d/f8C0QJJ/eL+rAAZAOv+vgBn/lkA6ACI/1sA/BTyFJwMqQsFBwIEXAEhApb/A/ys/yb+agPnBIn+If9+/zMAagCbAHn/k/9PAIj+1f9jEzMTqQeLBAUHOQJAAUwBQQBn/woBRv9NAXYB6/52/1MAtP/J/1QBkP2s/2gBYf+9/0YUyRQjCoUH6gWSAgcBQwGsAMj8sv+2/o4BwQId/lz/FAGg//EA5/+I/8D/twGR/woACBOpEJoGkwIvBEQBpwEcAKQAt/+F/1j/+gDiAOH92AF8AqX/bwCkATD+mP+d/9D/uP90FCcU9gqFBzYHDQM2AUwBpv/s/dX+Xv9rASECyv8YAu8CMwD2/9IAyf+c/vsA3v+b/88UyRQFC7sIlAXWA+IAuwF1/439TgAAALIBigJu/kQBkgDd/y4B9v9+/w7/wQEd/6YBkBMbFdcIlwmqBFsDzwBxAaQACP/i/uQAZv79/sUFAACZ/KIAyf87AcEBXgBPAJkDPgDrE4QTMgrgB1kGfQRlAVgCK//k/rX+MgHL/mn+pwJ6AMH/hABvANwAmwD7/4r/9QETAFgVUBRACY8LSgXrAi8AHABPAbH+VABc/mz+N/4jBI8AJf/N/3QAXgG2AvQBGP80AnD/YxOhFAQI3QZqAyMCQAFcAP4AZQGO/oAB3f34/jMEvwDh/pgAAP/lAa8A8gAKAGkC/gBSEicUqQdFAq8GFwFX/9QAhgJcA5j/rP+z/Xn+ggCE/Sz8mABu/9n+UwH8AN3/bwAAACQSJxT2CtUIAwZmA0sA5wC2/xYAPf9IAHf/Pf4vAh4FZwJeAYgBCgCAAd8ArP6UA5T+YxOUFdcIGwZjBVAD7f8CAR4BVwA3/04AB/7i/kkDZv+y/+QAWwB4AHYBSf+s/7YC2v/aEskUnAtuCGUGWwNVAK3/TwG4/hD/2ABg/Yf9sQKsAhAAYAB/Ah0BXQHCAY//TALj/5ATUBT1CKkG3gVFA3EApgBSAMb/uf8gATb+PQCLAhUAFv4eAL7+qgBJAY8Au/8EAUEBYxPiEpwLOQ2jBpMEswA8AjkA9vqS/5L+HQPZA9//UPwQ/5H/eQHk/R4ATv9LAqT/ZP4kEq0TjApuCBsGkwPiAM4B/gCp/yP/1AEeAD//9wM1ADX/rAIaAd3/pQAGAU8BnwG0AesT5hUUCqUETQaoAjv/QQDeAzgDKv8+AQf+PQCxAy4Bp//BAA8A+QGoAR8BLP/t/7YA2hInFIwJ4ghNBusCqQBvAG3/Cf7G/+YBcv50/mkEgwFP/6L+9v/HAZkBVADFAJACIgBGFPIU5gk8CQMGqALYAAIBx//x/7L/hAAS/s79dgLaAwABkAFgAGQAsgFyAM8AxQF/AesTUBTJDH0JvgfJAEIA5wADAjX+HgG6AFT9SPxJBOECJAE1AQABtADNABUB+//6AQoAkBOUFUIMLQjPBHEDBwEAAAL/UABn/vYA0f1V/XcBWQGn/0QBLQBZAXT/ZAHtAOcB8v87FskUTwngB7sGfANlAV8Btv+E/4f++v/d/Ur/EgTY/Qz9gf95AWkAvgCT/2MATAIAAEYUrRO6CxINdAf3A/IBLAOLALP7qQDw/VIDHgOQ/eQANAGR/zcA5//8/rb/LACq/t7/RhTiEm8MggsSB9YD9ABxAYMAdQBn/vr/rf1j/nkExQNeAKX/2QFIA9IASf+P/zwEAQJSEmgS5wuPC4AHRgZSAZ0A5//m+2v/N/1GBP0Em/0eAYwB7P9vAHn/9/5PAIAAlv+eACQSCxOaCOwHgAe/Asr+lgEUAgcAAACWAN3+rf2cAjoA9v7d/zgBWgDcALwAp/+jArYARhRQFMkK6gZNBr8CYP9DAQ4B5P7p/oQA0f3J/6UE4P8l/xwBbwAk/60BcgA2/88BH//8FNYTqgqxCSgGUAOnATEBM/9//cMAbAAY/+cAz/++AQUBf/5qAB0BOP8KAF4AtwDTAGMToRS6C2gLewUjA6L/lABqALn9RP9i/lMCtgIrAHoAfv8S/+wANgErAWL/wACz/tf+RhRQFF8KZgr5BjoDOAAlAKQAt/9SAY7/9P5//h4DBgNU/6IAsP+0AD8BtwDF/6MCrABAEaEUyQo8CRIH4QO6ASECTwHpAGEAigDQ/xn/GQOjASD+cv8PAE4CIQHfALYAWQSg/5ATXBO5Cm4I9gX3AksAOgEnAaL+pf/eAMX/YP/9AlkBiP5bAKsAuQBuAI7/owBfAoj/WBUbFYwJnQbqBWUBcQDUALQA8v4j/8gBs/1u/mAC1v9k/ssAKAD7/93/hwHZATQBdf+QExsVMwz1BTkIiAT3/8QBbgJQACj9RwP7/Fj+gAMSAvD/ogAzAf4BbgCuAc7+yATZ/ZATbBVfCoUHKAZ8Ajv/DgI3AToAOgB8/zD9Zv8DA9b/rf1JAeb+4/79Afv/zv0hAbr+YxPJFAQJ0wdDB4cCzQG7AXf+Jf9uAOj/SP2g/h0ELgFiAm8ALP7RAfUApAE2AN0Bm/+QE2gSUAs6CFkGLgIWAy4A4wGnATQAngGQ/XT+UwXfAIP/sv4AAAkBvgAFAP/93AR8/jUT/hPICbsIcgZbAxwAnQDP/6n+Sv/2AE7+6v/GA1UAFv1MAFYBsP8WAmMA2QANAh0CaRZ4FAQImQrSBbMBQAH5AN//rwBx/yABDf4A/h4D5f9f/d3/iAAV/8sBBQAF/1z/WP/rE3gUfQmhCPYFUANX/zMCPP8kACL9BgDo/63/pwHl/3T+1QA4AQQBkQD2/2L/qAFEAlgVUBSpCAsKNgeVB9YBlgEUAmr7NACoAFMBtvyLAj/9dfv2/8oBggCqAOQALP/Q/13/dBRsFX0KRwj2BewD/AEMATEAWP9T/vAAYP5IAJUD/P7o+/v/LQA7AZsAYv/yAOECgQBGFHgU9QluCE0GIwJ2AjcAmwDTAM/+jAEN/gP/sQIIAgAA5AAoAEYA+AEtAEABhgHhAHQUeBTXCAsKZQb3Au3/gQBl/x/+qP6rArn9wf58AUQBUP3DAdj/KwIjAFkALQG2A4QBUhJgFkAISgRyBloCEQFKAJMA9gL//XIArvxK/dMBWP5a/J0ACgFGAEEAKQEsALYCPwJ0FDcWXwrOBSoH4AKWAFMAx/9BARb/YgFg/Zr+IwOW/wv/fwCH/2MB1wBeAOgA3QGg/wgTUBRfC+wH9gUkBHgBqQEvAYoAfv+QAFr+YP+RArgBG/+0/+cARgBQAM//bACjAQMBrRK9FegMfwpABiMDPQJmAIsAmQB9Ar7/H/0s/JIBDQKXAOz/VgFhBF8A5ACr+ykF4/9GFEMVIwvTBw8GqAIOAlgCE/+9AcL+igBg/h7/iwPOBHIChv+6ANwAEQJFAFQAwQAy/74TQxXXCDAEygcXAmcAXwFKAOkAJwD+AWb+uP1rAvz+af77/yMAbgAYAXgBMf//ANT92hJcE0EKbggoBuEDzwB4AKwAVwAz/m4BKv49/uMBzQFyATMAv/8JAV0B5QEO/8ABj/6QE70VfQoeBygGOAGpALb/bgJJAJL/fgB3/wv+dgIH/4T9xgD7AJz/AAAaAUAAaQFbABkUDhaMCcYHxQVbAzgAlgFwAQ//U/7qACr+j/5wAl4BnAH4AJwAnwEKAHwAowA0Apv/dBTNF20HnwdNBoYB6wBDATIDsf5A/kIAm/7Z/5UDof9F/bsA0wBS/lUAVACeAJkCWP/aEqEUXgjdBm0E9wJeAGYARwGKAB/+4v/R/u36HQR2A/AAkwCr/xkAMAH8ACL+VgI1AKEUJxReCPcG9gUMAkABigA5AE8BUf+SAQD/af5vA8cC2wBgAIMAXgFwAjYAu/4hApAAWBWIFo0LGQVyBqcAQAF4ACcBAAAGAOoA0f0p/2QEt/6E/A8AQf8JAQ8AGQRP/20DHwG5GBcSjAnACqoJAQJ4AW0DIQC0A4X/6P9+/Ur9mwPTATMCuf+6ALwC7P8J/5P+aQEbAX8SyRQjCocIGwYjAzgA5P8WAev+N/+C/8r/J/7hAzEDBAImAX4AlgB7AXH/+/7dAVT/KhX+E34LxgfUBg0DBwElALQAgwDC/lwBGP9p/hMDWQFk/3IBZQEhAo4CDwAs/z4Cpf+hFHgUMgrACmgHAgN8/wwBLwFXANX+jv9U/3/+HgMxAxoBrAA8AJABGAEVAQX/iwFnAfwUiBZfCpAGDwaSAe3/yf8RA7H+WwA2AN3+mv7pAUAAzP91AKcCIwAlAlkAyv9MAuP/RhSIFk8IewgDBusCNgElAFUCMgE0AMr/Nv4A/jkDi/8W/o4AkgBFAXMAmQDA/rIAT//aEogW5gmlBIoG6gAmAFwAJAIrARMApAEw/i//ZQOYAb3+1wHiAL///QGc/rb/rQE8AUYUoRRACbkHAwaeAzQC8gHw/zoAFv8qAE7+0f5wAsv/8P+aAVEBuQCWAJQAngBMAvL/zxQbFRMJKwfgBpMDvAAOAiEAZ/+s//YApgFjAP4BNwJjAAj/nAHd/1P+fgIZAUgAmQBGFJESqQiFB+oFUgbrALb/QgNAAoIAawPv/a3/PgSHAkMCkwKmAQgCDwByAMD/OQLTAKEUlBW5CBEHBQdcBHgB9QIeAfEA6f5OAPT+iv7dAlb/K/1lAKYABQARAlQAe//BAHgAWBWREiML7Ac2Bw0DwwEnAT8Bmv/P/j4BTv8WAJEC9gLh/xkAiAFIA4oB7P+ZAHwDYv9GFHgUfgvKCYoGvgFCAOkB3QCDAET/sv8w/lj+ZQNNAm0Cuf9vANwAKf/7/2f/6wNA/yoV/hMyCv4JHgdxAp4BWAK0ADoA/P7c/zb+QgDiAkH/rf3d/0sACgBQAGQBzwDnAYEAkBM3FpwLeAfNCKkDvv9j/3sAVwFE/+j/ZQDtAr0BwwE1/4EBzf5pAOQB4v92/4z/WP8IE+IS5gggCN4FGANeAKYAzQBY/zoA3gBrAAYA5wPXAuH/bwCXACgADwBoAOgAxQIFAJATyRS5CnAJyAZmA+3/eAAeAbUBjv72AFT+W/1fAwz/Ef3D/xkAzAHcAEoAu/4pBLP/NRMOFrkJgwa5BeABhACKAM0AbQC2AMwAcf/f/+MBtACY/nf/xAAnAWcBqABeAPoBrAB0FKEUFAthCL4HRQNE/7kAHAJg/6j+EgCD/6L96QFLA20CTAAZAB4AGQBeAPH+AgVnAUYUJxSqCq4ITQZxAvQAwgDNAM3/cf/GANH+bgDiAvv/YPy7AF//q/+3AbH/BQD6AaMAdBSUFaoJswqAB+sBNAK7AesBO/9+/9UCWv9m/YUDhQA1/04DHwFAAXgD9QL2/3QAhgAqFfIUXglhCMUFAgN6AJ8BrABY/7L/vAHu/gAA0gJqAFr+w/+NAXcBef/T/0ABrAIM/3QU/hNBC/kHowY6A6kAwgBwAXwA3P5CALP9Hv+xA8ECPgFZ/woB+QFzAKz/dv/1Aij/dBQLE+YJXgcDBjoEiP65ALQAb/6y/4oA+v4G/sYDUwFu/9AAq/+GAdcAGP8FAEICDgChFCcUfgsEB5sItAMOAqYALAIjAof+iP94/V7+QgULAJj/JgN6AuUBIAI7AHYAcwG1/usTbBVBCrEJKgfhA6AAJwFYASX/sf3AAO/9FgAPAl8AZP7+/jL/CQEKACMAxQDAAjUA2hKUFZsKoQjUBr8DRwLOAWgBx/5HALQA4v+g/s8FTgE//x4A8gE6AqMBigCFAHMCqAChFNYTuQoeBzQG1gPPAPkA5QBmADf/eABC/4z9zgBnAjkBMwCcAa4Bef+eANkARwL7/+sTyRRPCXYGZQb2AVIBNwAZAFAAg/0iAt383PxfA6H/bv9o/5wADgFW/4oA9f0XAoEA6xOhFNcJIAg+BZ0C1gEqAt//XwBBADgB6f1T/rIB3QFnAnD+Mv+CAFUARP9A/4ECXf+zFVAUuQkJCdQGDQPYAGgBYgBfAAP/WP9r/9//UQBOAZIAnQB5AWgBLwJFAF3/lQGg/0YUQxVPCS0IVgXWA/4AcQEWAfr+cf/qANf+dv3hA7ADrABo/6EANQJiAVABHgCLAU//vhPWE14InQZZBnwCSwAMAbQAtgBE/5r/Zf/w/UQDOwMkAh/+HgDHAdIAowCtAD4CDP/2EZQVBQsJCbsGygIo/18BzQAe/37/QgAq/77/uwM5Adf+d/9QAHgA5AFGAQAAUQKg/zUTXBPXCToIuQXgAo0AbwDf/xYA9v4GAJsA5f1yAH8AeP/x/zwA+gAKAIoABQAlAjf/kBMLE/UJtgb2BfYBvv9DAc//MwCf/84Bv/77/d4B2AE0ASkA9v/NAKoATwD7/w0CbP9jE1AUUAqsBzYHAgNxAIQBYAFn/1P+ugBU/zIAfQDO/d38YP4KAOj+eAAaAcD/DgAo/3QUlBUjCtsFlgYCA+T/8ABoAXsBa//2AHj+6v/DAdL+0vy2AHkBCgBC/wUAO/+7Ak//NRMnFPYKawe5BUQCf/5BAP4AO//P/vr/Kv/Z/x4DTP+4/Jv/QgHK/iMAtwAFAcYAkAChFGwVMgriCPkGkgKNAM4Blv9u/wn/yv8e/wP/YgAqAGgAm/9qAMgARAHn/x4AOgAR/0YUJxT1CeAHSgVQA3EAEgBaAFAA4v7i/9z/Vf97AsD/IfwwARABzv94ALMB+/8JAu8AKhXWEyMMpAk0BsoCzwBGAoMAZ/+S/5wA3P+VAHUDB/8m/RkAnAC6/2kA4v9A/yECJgC+ExsVQAm5B2UGqAIjAYQBSgCE/0T/igB9/9f+WwKxAqIAcv9z/n0AJQJyAJj/ZAJP/yQSDhYECLoCuQU4AHoAsgGZAcQBVAD8AO/91/6yAYT9o/0zAAUA3v60ABUB2f/AATUAKhVDFSIJRAcbBjoDj/+dABkAdv6D/XQBEv4hAP0CrwCz/CsBJAHT/2IBMP9UAW8Adf++E0MVXglHCKMGIwJ6AI0BFgFIAc/+5AD7/Y/+6QDcAuUB7P9p/wH/hwDP/+L/BAKI/xkUvRXnChEHdAcuAy8ABQJU/2j+a/9UABL+Mv7iAjoAJv16AC0A9v+KAYn/VACoAm4AdBTmFV8LpAlvBS8EswDeAB4BzAA5/u7/uf3f/TcFIQOi/zgAfgDXAJMCcgDtAPABRf+hFCcUuQpEB4oGOQIvAMIA2f5K/9P/Xv/7/bD+IwR+AbP85AB5APAAMAGDAqL/sgF9AL4ThBNBC9UI7QaTAzgAeADn/6n/EP94AGv/WAAeA6gB+/8cAcoBJwGEAo8AmQBMAvQARhRDFckKVAgABVADEwB6AYEBZ/9n/tb/PP/4AOkBx/73/HoAkgG5ADUBXwGoABcC5f6QExsVugtuCMoHLgPa/w4CWgB2/9P/rgDj/kj+YAIZAa3/CgCNAFv/IwCjAM8AOAPJAGMTQxVQC3gHAwYuA7MAlgEnAZ8Bu/7SAMr/IQBEA0z/cPsZAAABbgAFAGMAVADUAPb/GRQnFDILrAdDB+sB5v56AcQASQCiAEIAy/1T/lsBNwIvAGoA2ACE/vUAz//AAFYB/gC+E+YVMgrdBiUFtAIaAWYA2gFeAZj/DADd/pr8zQJmA/8BRwCNAEABFAB8AJ4AaQKUAK0SGxVgDKEI4wfLA+T/dAI5AKr9sv/u/x4A7f4uA3L+Sv1OAWAA6P4gAmkBYwGjATf/RhRgFsgJbgiqBKgC8gGyAUUCMgG7/lL/s/5Q/+0ClQCxANoAMgBLAHT/wv1eALcA5gAIE6EUXgj5BwMGhwJnAHoBPP9g/5//WgCK/dz8fQAbANf+ogDtAeYAFACO/6f/gQJf/r4ToRQyCwsKaAfsA8UAXwFHAfH/DQDYAEj/Kf/IAWb/b/yJAN4B8ADfAez/ngB3AsQAvhNsFRQKYwklBVoCcQDOAQv/mv/g//r/6f3Z/+4BIgLs/qr/agEAAF8AxgBPAHcC4//8FKEUBQtEB00G9wLiAAwBagAWAL79BgBI/0X/CQJfABD/CgChAQMC3ABNAsYBCQHYAEYUUBTXCUkJNAYjA/QAMwIT/3wARP8GABj++/11A2YDHwFbAJcAeABEAQoABQANA6L+WBVQFFALIAh7BU8Bmf9H/9n+AACh/kQBy/5u/v0C1wLrAPsBRv++APUAsP7A/00AQP9YFeYVUAp9CZQF+AQhAm8Awf7q/8f8OQIY/9H+dgI9/tb/CAHiANwAKAAkASMBtwHh/s8UpRdRDRMIXgi0AisCAAAiA18Asf1mACT+efxfA2MBo/1qAGn/l/8/AW/+gACZAkYBdBRgFm4J9wZ0B78DQgA6AXgBbv/z/04A4/5b/9cD0P8q/0cAugAZAHgANgBsABsDx//rE1AUTwk1Bo0HkgEcAN4ALwEOAcz/ngHj/Ej+4gK8AsL+m/+q/hkA5P4KAIoA8ALTAAgTGxVfCm4INgeeBN8BJwE5AH3/ewAUAWz+pf56AwUAUPyGAeMBtAAoAJ8BRQFWAsQAdBTyFOYI0wetBdUBUALXAUEAOgAJ/6z/DP8I/80Cp/5v/JgAbwCMABMBSgBKAFoCUgJGFFAU2ArICFkG1gPYAOkBVQJCAIX/0P/L/oEBUQEAAL39gQEzAlUAVQCE/woBuP4zATUToRRACe8IAAWSAsj/aAHf/87+Fv+uAEL/TQAfAg0CkgEKAPb/MQEjAPv/owEvAoYAUhKhFIwKbggoBusBOABMAWoA6/7c/pT/Kv5F/4QEff4B/RcBtQC5AIoBrQD2/90BoP+FFbkSyQyXCaAFGQXrADwC3QAB/7//7QKu+/0AbwMJASX/KAJCAaMC3gIKAOgAcwJU//wUoRTJDH8KHgcvBHoAVgGZAX7+Kv/AAND/UP9EAxsAzfxlAAECof+HAC0Aj/9MAsf/vhO9FakI9QUoBskBQgDeAC8BqAD2/ooArf9IACME4P9Q/NAAbwGWAMEBbQBeAD4CtgDrExsV5gg4B/kGvgG+//f/TwEqAtz+xgC//Rb++QFEAQv/lv88ALX/NQEeACwAagBU/74TiBYECiMEQAYBAbABMQHNAOgBz/6oAMD8N/73AwICJAGJAGAA2P9LAEoA7P8JAVb+2hJQFJwLAwy+B6oEMf8XAg4BCv2iAID+oAL6Ayj+J/9ZAOL/OAGbAIj/tv/BAVwAv/7PFFAUBQsvCSoHOgQaAYQB9QB9//r/hACt/sYAiwKvAH/98wBCAbX/KwFAAFkAQwEAAEYUPxIGDasMIAhFBOT/bwCyASsBz/62/oMBrf1rArECAwV6AN0AXQIoALv/HgIIA7j/6xN4FPUIRAdIBL8DSwB6AQgA1f4m/vT/pgA3Atr/dv81/sYA1AGh/7D/9f4KADb/aQB0FMkUIgmHCKAFygLk/4QBewCp/gP/HP9x/5r+kQJHAn0AMAGIABMBrwDw/l4BUQEc/mMTzRfGBVICAwZZACECyf85AAsEMP/qAIP+Rf+XAdz+af/VAnkAR/8yAAoAJ/5CAjUAkBPZFk8HCgT0BHsBov/XAZb/rwDP/gQCZf9e/vMBfAKHAnz/jQExAX0AtwDx/7YDGAB0FMkUBQsJCQMGhwI4AFMAQQBK/5v+lgBZAD0AoAP9ASX/1/8oAOoBvgCRAVj/0wKUAJATbBXmCYsEAwbJAI//qQHjAXQBff1cAYT95/7CAvX/X/0N/3kAVQAJAZsBlABDASYAhRWhFDIKPwqyB8oCwwGiAvj/Sv/g/04A0f7i/kkESQEl/lT/ugASAisBOAGK/+ECaQA1EzcW9Qi7CB4HnQHiAEEACAA8/mT/CgIGABkBdQMI/tj8m/88ALkAGAFAAFkAbgGq/6EUyRSNDOQJyAbsA+sAeAAz/zX+yP48AK3+kv0JArcCGgHBABkAQQC5ADYAif58A1EAvhP+E30JqQZjBZ0Cc/8JAMQA1P/e/TIBQv46/QgDbQI6/woA2P+ZAgoAYwBP/4ED1f9/EogWAwbeAUoFOQK8ABwAkwDJA+b/8gH7/aL93wDu/UT/TAAyAFL+IwD2/zv/kAGb/+sToRRBCy8J6gUZBH8CaAEL/xL8rP8I/gUCnQNH/7z+X/7QAHQAigIyAHP9ewBX/3X//BR4FDILBggoBi8Etf9cAEEAD/8aACQAHv9TACoCq/86/q8BPQHA/kMCWQCKACoDB/9jE8kUIwx9Ca0F4QOzAGYAjf/y/jn+5gFI/aD+GQPPAAH9QgBVAGQAkwJKAB4B8ALN/ioVvRX2CkkJjQcuA0IAQwHVADMApf9+AOn+RQE/AvkAt/8XAZIBggCI/98ATwBaAu3/zxRQFGAMggtDBwIEIwGyAZkBdv43/0IAs/4O/1ACvgGY/2UAagKqAM7/KAAAAMUC9P5/EvIUUAvKCX4GLgMmAEwBYgB2/iP/fgCJ/g4BNQLX/jX/IwB0AM0ACQFQAfYAOQIOAKEU8hTYC5QITQZEAWUBegFVAkP+/P7MAN39Zv9FAg4Bbv/mAeL/pAEGA00CHf50/0MAvhPZFroLpAmjBi8EHv9WARQCAv5oAO0Cif4AAL8FmgDS/dL/Cv9tAUsAyv/7ABcCd/78FHgU2AqkCcMEAgNN/7IBPwFu/6z/6gBm/mP+LgNiAgoBzf9vAb0Bkv82APYAEgN1/+sTCxOaCD8K7wfhA4b/2/+x/qAAbf66ANf9W/3NAh4BpgFJAdj/tAAp//0BWQDnAfcBzxShFI0LkgcFB6gCq/8RA3sAqf4J/8T/XwHM/n0ADAM4AxwBBQBzAC7/BgE7/+j+QwCQEzcWbAWvA28FnQGgAHEBtAA3BP0ATgBy/bb+6QAgAJ3/gQFqAsgAvgAzAWf/V/+x/nQU5hVuCrkH+QaIAxEBFQEr/+r/hf94AGz+JP2sAgQBNACB/1/+YgLO/8D/lP8hAkX/dBT+EyMKWQqKBssEXAHnAD8BAAD8/tT+p/79/vIDNQCCAFsAGgGCAA4B6ABPAOIBIgDPFFAU2ArsB8gGcQL+AIoAAACT/37/PAB9//r/egPpAKj+AACw/6UAfQDoADv//wFF/6EUeBTlB/8EAwa/AkIALgBzAHwARP/UATb+Xv5wAgH/jv25AdgAH/88AAoAlP9IAHX/dBR4FCMLcAn2Bb8D7f+UAN//k/+h/nIAMP6P/psD0QLBAAgBkgDmABMBov+n/+YCFf9jE9YT9QnqBhsGtAI4AKkBgwAB/2T/2gHj/ur9DwLvAFT+lQFf//AAGAEBAScANAFRAEYUeBSaB9gEyAaHApYAAgHSAWUBmP/GAFr8rf+2A1H/Rf6EAN0AwwCPARoBWP8OATT+NRNQFG4JBghqCCMC5P8SAL//dv9+/5r/xf3f/7IBTP/s/B4ABQAjAM0A+/+d/8oBMv8ZFMkUbQdkBE0GkgHFADcAygEUAp//hgEB/gv+WwHjAU4A7P/n/xMBCQFUADYAagD7/yoVJxQzDL4JqAipA4//ywC6AdT/2f+g/5v+5/5pBKsDjf/LALoAkAHs/zEAnf6VAd8BkBN4FPYKsQnoBLUEIQJGAvUAEf0J/87+OwJNBGj/a/9nAhkAGgG+AD3/+/88Afz+Mv8ZFL0VuQmkCbIHvgGr/3gAIQCSABD/WgAM/7j9ewKkAK3+SQFbAIwAGAEZAJj+BAHAAL4TbBVACOMDSgUXAd8B8gEhACsBIAD0/wYABQKJ//v/FAHn/4gAMgC//6L/FAGk/8n+vhOUFU4GiAOeBGUBqQC5APUAewGF/3gABv/y/pECDP9Z/8EAbwBfAGr/YwDs/iYBfQAZFPIUBQvICHIG1QHR/xIARQJXAB3/oP8k//L+agOoAYP+sQAfAbQASQG3AAD/qAJpADUT8hQhB5UDaAfVARMAbwChATkCAADCAeP88v47Ab8Afv67ABAB2P/hAFAB+/+CAB8BoRT+EyMKhwhNBqkDwwG7AfD/MwAD/zT/AP8Z/+ED5f8g/sj/dABUAZQBQAA3AWgD2gFYFVwTqwuZCrsGhwI4AAUCiwAu/Sr/0gDQAUoB7wBR/+f9MAGSABkAQQDs/yf/EgNPAfwUyRRuCXYGGwZ8Anz/JwHlAOr/z/56ATz+kv/XA0b/b/xWAB4AxP92AUAAe//AAZv/vhO9FV4IbwPtBskBQgBTAOsBigBX/1wBfv0y/rYDFAEW/qX/BQG+APUALQBeAD4BGv/8FCcUuQr8CNIF7AP3/0wBAABXABoAYAD0/hP9bAGLA9UBYABbAQ4BkQCx/6gANAIt/0YUQxUVDU4LpQd8At8BjwIAAEv+fv86/8QAMgA8AMwCqwLI/yMA4QDrAMEAFAD7AOj/GRRDFY0MVgngBi8E6wAeAe0A+v5X/9oBGP64/1kEi//N/DMAvwEJARADWQBT/2ABhgCQE6EUBAriCJYG4AFSAScB0gGoABMASgHj/fj+4gKzAYIAhABHAR0BKwEtAMr/iwFRAIUVNxYjC5QIxQUCA8UALgCkABYAEP/o/2D+Fv5DBGADBQFCAOL/JgJ6AoEAHf8WA0gAoRRgFm4JmgU2B+ABcQAhApEBZgA3/0gAKv6E/tMBYf+T/cj/MgBq/0kB2P8d/1cA6P/rE8kUuQphCMUFkwOEAPkA/gCh/7v+AADK/5oADQQ1ALP8hv8eAEsAkwKx/3v/DQLcAEYUhBPYCn0JrQUjA54B8AD4/+v+EwAEApb9l/3BA6ADjQCxAAUBXwBiAdEB1P8DA9r/YxOUFeUGCgTUBgwCXgAlAMoB8AEGAFwBkP2S/x4DvwBzAGAAGgGN/37/vADFAGkBwABGFGwVMAeiA60FewFLAMIAxADbAJ//8AC5/jr/QAFOATr+IwAKAZz/LQAzAef/hgLj/+sTQxWaB3sDngQWAAAA7v9jAyIDxwFcAZD8W/+iATYDuwEjABUBwwAcAbIAT/9DAe3/DhahFOcKCQn5BpICVQCP/moA4/+7/l0Ccf++/TgElQC9/pb/ZQA8AKgBBQBAAKMBDP+QE1wT9AfTB28FvwMTAF8B5QDG/4H+KAKt/RH8YQFHAsf+HAG1AGkAMP6BAAoA6wIFABkUYBZuCWYFKAZ7AWcA8gGRARUBOf6WAOP+bv7HAn8Abv9qAL8AqgCvANAAMf/1ASkBkBPJFPUITwY0BgEByv5MASwCUf9k/4ABNv5T/kYBnAJ8Aov/yQDcADj/2P+UAGABYv/PFKEUyAnBBVYFtAJVACoCjgIrAZT+kAD0/m7+SgLn/nT9UQCcAJEA+/9oAFQAEgIrABkUYBYxCfcGWwdaAVUAJwHtAKAAxv/6/zb+7f6VA2v/4v0//5b/uv//AG0AGQFcAEsBRhTmFX0J2wVyBmYCBwF4AIkBbQCD/SYBhP2z/dwDHAMPAqD/Hv+pARkAngD2AMUBf/+QE2wVyAkRB5YGUAPt/4oAGQBXAD3/CAE2/dH+lQMx/8j9lv9p/3MANQFjAPH+5wFK/+sTyRTICBsGSgU5AuT/lAA5AOIAcf+WAOn90f7iApMBXQGJAJIAvgCtAfH/4v+LATkAGRTZFm0I9wZ7Bb4BvAB9AmABFQEm/m4Ba/8y/mYBCQGj/kwA4f6HAD8BVAAjANQB7/5jE+YVjAkoBn4GcAEtAaYAUgB7Acv9igB4/gP/OgLUAMf+AABbAN3/eAAZAAUAKwGq/9oSyRQTCE8GZQaGAeT/1AD1AG0Acf94AKH+ef46AuD/sv72/1AA0gB4AKf/YwArAMAAUhLJFCIJhQfKBwECVQAxAQYBBwCs/ywBuf3n/jUCugAl/y4AxAD1AAwCVACs/xMBQP+tEpQVfQmfB0AGGAOWACcBLwGQAqX/8gES/gb+8wKaAG7+tgDT/xgBSwDK//b/4wD9/r4T2RYTCEIGGwZQA1wBeAAxAPgAcf9sACT+QgDtAvX/+/7S/5cAC/8OAcX/Hf/YAe/+/BR4FJoIAQb0BC4DswCBAKQADwDT/6IAGP7q/eICXP9//AoAqwCHAIUBOwCKAJUBDP8TERsVuAepBpQFZP/iABIAIQC2AMb/nwJC/k3+bwMwAG/9hADOAL4AKf/F/0ABkALo/yQSlBWpCOwH+QYXAqAAlADVAMwAlP60AOP+Tf6rA7gBSANWAIf/4v8OAZ4A1P+3AMf/CBM3FsgIAQa5BdQAV/+KABEDywGu/tIAEv+d/acC+QCI/6wAagAEAUz/CgAsAF8D3v8IE1AUQAjBBVYFIwJ6ADMCdf8dAIv/6gBU/jT9hQM9AtH/agDnAKH/8wGZAJkAuwFuAAgTNxY/B8EFZQYMAmD/v/+LAJ8CdP7GALP9lf4ZArb/1/6JAKEAPADhAE8ADv+HANX/NRMbFV4J3Qa7BuAC0f9DAdACggHt/2gBJP4p/w4DJAHX/o7++wDXAMn/MP+KAHMBZ//rEw4WuAdCBtIF1QGi/9QAVQI5AnH/ogBO/Rz+GQMo/hH85AAtAMb9Qv9PAM//WwHAAM8UbBVeCMMGEgfVAUsAxAEDAvcBMP84Ae/93/0kAp3+Jv34ACkBLv9wAp8B9v7+AgcB6xMOFm0I2wV0BxcCXgCR/8IBQQH6/6QB1/3D/f0CgwGI/8sAKQHIAOL/8f8i/7YCPgDrE5QVXgd2Bm0ERALR/zwCz/++ALn/av9g/fj+WgMh/zH8UQK6ANwANQHyALwBYwSv/0YUlBWaCLQFQAYMAmUBUwADAlcBPf9UAEL95f00A8gBBQBj/8T/9QDLAZEBLP9zAYEArRLWE0AIEQcICAEBhv+2/zQCFgBr/wYAcv77/aECMQMzAnUAgv4PAJf/jwDF//ACVP81E+YV1gcbBpYGkgJ8/28AkQHFAO3/9gBs/nT+wwGTAQb/fwA9AcT/mwCZAGz/CQJIAK0SGxUxCeUEDQW0AvQATAG8AAYBSv9gAIn+7f5VAm4Bjf/i/34AkAGRAO0ACgGxAmAAkBNsFW4LAQYICHAAHv+t/08BxAEF/oj/0f2M/4YC2P3i/UQBAP8OAbQAQQEPAaD+bP+tEr0VuQj3BgAFkgJX/wkAaAGT/xD/tABg/sn/pgOG/+f8T/9qARD/RgBtAJ4AxQIAAOsT5hXICUAFYwWHArMAbwAr/y3/2f8OAe/9uP8eAxUAw/y0/6YAq/8YAbH/+/4AAAL/GRTyFBMIEQdlBqgCEQGWAbQA6/6//z4BQv24/00F1v9P/s3/gwG//+L/nP4yAUgB/gCtEg4WqQiaBdIFcAEjAUEA7QArAaz/CAGW/eL+PwPpAFX8TADE/2kAaQBZAHb/aQEAAHQUyRS4B3MFKAaSAjYBgQDw/5cCEwAOAYP+UP0jAzsDUwLx//v/qALE/5kAhf8JAk//GRRsFbkITQV5BHEDcQCvAAYBrwAm/oQAJP6B/W8DXwBK/SkAFQGLAYj/0/+Y/y8C1f/rE/IUmgj3BjQG4AFvAScBgwBQANz+mAFI/dH+6AK6APb+r/+DAFoAngGoAFkA3gDv/nQUiBa5CBsGZQYYA7MA3gB4AU8BXv/2ACT+hP4OA3UA5v5RANj/cwBTAR4Ahf9pAmz/CBOhFJsJ6gZSCHsBqQCKAKcCZAIz/vYA9f1C/ocBMgKnANr+I/8eADIAJgO7/z8A0P81E+YV5Qd7Az4FRAEJAMIAugEqAtX+eAA2/qv+hgIEAbcA0v8yAI3/jwEAADcB8AF//6EUsRYjCs4F7QaSAgcBigBoAYoBrP/gAWz+1P33A1H/iP60/9j/4v+tAXwAp/8wAWL/fxJ4FIwJ5QQZBRcBKP/UANf/+AB1AFwBeP7X/IEBnAJtAYH/3QCzAbIBMwEFAKMBuP8IE70VBAkZBRQIOQJz/wkAiQEVAcb/JgHX/c7//QJt/uH+agCIAWkAAAB6/07+zwA+AAgTbBXHB34EKgcMAb7/xAE9Av8A4P/8AAH9UP9sAeQAsv4KACMA3AB2AVj/OwDt/zkAkBPyFHwHbwOgBZICLQH8AX4CYwNx//AA1/37+y8CtwI5APb/GgGvAFgBXgB7ABgAy/+QE5QVIwvLBKUHcQNVAPkATwEVAV7/igAY/rP/GQLg/8P8HgD2AAoAjACE/w7/YAHmANoSQxW5CYUHiga0AiMBcQGRAeIAi//gAaH9Vf0/A8QAKv+JAKsBIQJhAn//BQDsASIANROUFbgHpQSUBZ0BEQFDAa7/JAHdAMwA4/7O/dMB5ACe/fv/0wAZACMAXf9PABwBYv/8FAIXTwm2BsgGLgNnAIQB5QBXACr/2ACn/fD90gIR/4T8UQCmAKUA8f8zAef/wAE+AJATGxWqCT0Eowb2AXP/3gBoAfABrv5oAZz9Sv+XARAAAf6q/wUAjv6lAPv/Yv8mARYBYxPWEzIK+QfKB+wD9AAnARwCqf83/+L/Wv5//m8DdQAl/tL/qwDRAfgB5QHU/3gBNQBjE0MVXgkoBoAHfAIvAAIBBgG9AUT/ugAH/lD/6QH0APb+pf+wAB0BsP9UALYAkAGP/kYU/hNeCbYGTwdEAQcBJQCyAWwBRP+eAWb+2v2RAmAD9QCOAFr/IgGUAUoAk/7GAKX/vhO9FZoInwcPBiIBj//nAF0CigHc/pgBTv0D/4sDxAAqAIQAVQCY/kQBWP+J/gQBdf+hFGAW5gmnBbkFDAITALb/XQIUAoH+cgDL/IH9sQLg/wv+fwBVAFH/LQCGAPH/2AJbAK0S5hUiCH4EfgaSAdH/5wBoAYkCbf5KAQ3+af5QAvQA/wE6/3j/LAHIADYARQCoAe8AYxPZFnwIBAcPBoYBQgBcAHABdAFX/4j/9P5m/1oDy/+e/Y4AqwBpACACigDn/3MBlACQE5QVEwnLBMME9gHrAPIBDgH+Aa7+9gD0/qX+hgIB/9L82gD7/1AAjf+1/mL+rgCb/74ToRTmCQkJSgWqBJQBWAK8ABYA7/7E/639SP6qBHH/3fwCAYMApQCZAez/U//dAYP/fxIOFm0IfgRvBQEC0f8AADQCQQFx/yYB1/31/ekBigC4/Qj/lv+bAOYA9wBoADoAOQDaEpQV1wiDBrkFRAJ6ANL/JwEkAOL+0gDF/dT9awIs/zr+WQGwARQAjABJ/yMAIgDmAK0SvRXHB6cFJQWHAtr/lACpAcMCxv9LAh7+yf3zAlUAbv4IAdgA+/83AFj/WQDKAB//6xNsFYsIGQXjB/UAeAExAScBMQJ+/94A+v4D//MBrgFyAQUApf8UACsBZ/+Y/5oBF/6+E5QVjAqFB2UGywMTAH//RQLc/4gAKgCQ/T3+7AN1AOL8fAG6AEsA1QH5AQ7/JQKUAFYTDxVNCXQG5wYQA7AAwwGRAWUAmf7SALD+1/6BAoMAgP/y/w0Bzv/0/8oAVgA6Aej/oRShFAQJbgjFBfcCvACEAYX/ff8s/uj/s/+S//kBgwGd/z0AQgEFANcAq/57/xsD+QAjCvIUlv0J+X4Bpv7fAev+JAJNBDQA/v5TAL7/4P4R/2n+uQHi/2D/YP/x/7H+a/7e/y4I5hV4/uL4HgJi/EkBuQCRAawDvAD6/2v/W/8C/i4BfQFqAAoAeADL/m0ALP9h/u3/jwutEy0AAfv+A0v7XgA8AtUAYwSY/2gBy/ywAHT+GQGXAQUCWwFr/qUA/ADs/w//T//fDeYVPP9h+KgDK/26Aa8Anv94BOD/kAAAAD//c//0AFgClQF4/8gAnP+tAKMAqv7YANMHGxXD/RT4rAAK/i0Bz/63ArQC/QA8APr/nf9C/9L+G/7QANMAYP8oAOz/cf7V/sn+kBN4FH0KoQgFB50CpwEOAnMAov7C/kgA4/2aAJECUAAW/cEAiAEoACEBAgJ3AVECWwBSEuISTwj5B+8HhwKZ/8b+I/8HAB3/rP+V/9z+IwMFBJj/i/+rAOgD9/4XA5kA1AADARkUrRMUCgQHYwWIA1wBJwHP/x7/tgAGAHj+tgBFAiAAC/7BAAYC1gEOAVoBxf8hAYEA2hLmFZkFOwMlBQEBLwDeAC8BwgNx/zAAGP7D/f8AWgBzAGj/pf9v/ysBLQBPAOj+iwAIE/4TyQvvCN4F1gOWAOABHgEB/+/+sAHd/gj9OQNiArsBhADi/+L/yABeAO0AEgNA/5ATCxP2ClkKQAbWA7wAUwAr//L+of5cAQ3+P/9TBNcCywBlAIgArgG+AAYBCgAWA8kAdBQXEgULTApbB6kDZQHHAt//VwAF/roA6f50/vMBSwMlACEBzgBiAvAAlADU/60Bm/+QE60TBAlCBo0HAgM4AMsA3QBtAOn+yv+//kX9lgL8AssASv+NAdIA8wE2AOMAuwH+AM8UrRMjCqYKKAZcBIQAhAFiAPP9Ev54AGb+u/4jBAkBwv1gACQBUf/T/2MAHgAvAg4AzxRQFCMLSQmZB1AELwB9AqkBfAC1/ggBuf7B/JAD3QEKAF7/KP86AlAAOwC2/zMDVgAZFFAUXwtwCQ8GfANnAI0BxACL/7//qABU/cP/iwNCAtL+1QB0AVQBZwEoAJQAmgHe/0YUvRVfCsMGAwZFA7wAUwCRAfgAXv9oAX3+iv5vAz4BWf9jAVAAfAG//8EAhQDKARMAkBNQFOcK1wlABiQEzwCNAWoAhf7JAAYADf5C/u0CMgJk/z0ABQA3AEQBxgDKACoCfwEIE60TFQ0lCsgGGAOZ/5YBPwHO/pj/xgBC//X9YAK1A5cAf/5BAEQCRAEUAM//bgF9ADUTGxWqCQEGigazAWUBFwLEABwBSv+KAIT9Fv74ApICHgLn/2AAuAGc/7IARP5uAn//NRP+E+cKRwiKBqgBxQBxAe0Azf+x/ZAAd/9V/VUCUQMKAar/dAEsAcn/MQAUABwCFf9jE0MV5wvTB7sG1QIHAbsBDgEkACP/ZgC//cb+/QLg/8j8egCIAAUAQwLQAID/agDj/5AThBMjC5IHMQXLA0kBuwH4/4v/xv+KAKf++PxfA0sD4AAFAJv/LQAOAV4AhQBkA3gAfxJDFVAK4ghABiMDcQA6AUoAgwCf/9IA6f09/ucDwP+J/QAAMgBeAXYBtwDZ/6wC3P41E1wTBAlRB8gGfALR/9L/AAAkATf/ZgA8/rb8awJCAtYACgCR/9IASwC7/+L/BAJU/74T/hOMCXMF4AZlAdgA8gHn/6gAN/8sAcX95/6mA3j+2PzuAHkArwCvAMYAu/98A1sANRP+E9cJ6gYPBusCZwDS/67/dv9r/xQBPP7q/d0CI/7D/GUAdAAL/zIA/ACZAOIBBQCQE8kU9gprB+oF4ALa/6YAZf/H/jD/GgFy/nT+sQMIAoj/if6//5YAy/6yAHb/pACs/s8UXBMUCgkJ2wQCA0sAZgB4AWf/BgB0Abr81/61BE0CmP44ALUAdwFxAY8AFACk/9X/dBQXEssPbw5FCPgFLQEOAjcBnvqH/gL+agJpAm0AYgLAAtD+tQAZAL4Ap/9UAMoA9P5GFOISfgx6DcUFAwZXA+cAMQCO/PL9dP7cAMMFEf8uAfb/+P6/AEj+SQE1/7wBBQBGAb4TaBJwDggOBQdnBTYBrQPw/3v5dP71/FIDSgVz/3ADTQM9AKD/uQC//zgBzwCuADf/YxO9FTIKJQrPBPcDXgBBAM//VwDY/ZAAB/7D/dkAcANcBEkBsAFzAFMB7QAd/7cB0QEZFOoOyg3HDRYETwLNAasCrv8/+6X/pP64ASYC+/+nAk0DHgAA/yIBLQBn/93/pAAk/6EUVA0VDWANGQUkBG8BUQNBAEb71gBP/foA+gG5/yUA4f4w/2oCIwBdAWH+zwDKAYEACBP3DUMO4Q32BRgDNAL1ApsATfvg/839IwKgAt//BQCz/RkA4v8OAdcAzf4jAZ8A1f90FAcQQg2rDMMEkwNQAr4CMQAM+7YAUP4RAmkC0wH3/j//nQC/AM7/NQGT/2gA5wGAA5ATmQ7JDIQM9ASoAoQAxAHdALL8WwDE/6wCVQGyAcb/HwDs/4z/+QEPABz/gABlAB0A2hJUDegNUAyoA/cCDgLwANH+Uv40APX8KgCVAmYB8/1Q/OkAyf+aAYwA5AAd/e3+LgGhFDgMYQ6rDAgDfANLADYD8P/2+lIBWP+IArsAfQDr/yr/w/84AYYBXwBJ/7sA2f/JAPwU2gxSDgELYARxA7ABGgNKAIj7VABgALgBigCoADEDtwDs/1YB5QGlAFj/IwHsAB8B6xO+C1IPgguUBakDngG0AsoBavuS/6T+0AFIALT/a/9v/T0Azv8iAYUBhP+KAGAASv+QE2AMUg/aCv4DDQSzAI8CvAAp+6X/+P5kAswAYgBm/+H+jgD7/0EAfwKjABQA4wADAaEUNAlDD2ANYAQBAvQAIQKhAWn9wwB0/ikDoADV/qcCwQHX/8n/fv9EAQoAP/5IAAMBOxapENgMcAlABmYCUAIeAUEALf7z/6r+awCVAM4A8wEuAcP/PQF9AGECSgALAh0AHQB0FKIKfw/7DdIFRQOnAX0CYgCz+68A4P7/AcEA+QHDAXj/KQDEAGwCaQDF/wAAZv+LAMQWygqcDCoMdgM7Bh8D/gJE/8r6lQDc/9UDAABbAXwCbv8uAKD/wgHO/4oALADe/6wAGRTnC0MPRg0KBJ0CBwGPAqEBpfuzAdT+FwPMAMkAvwBU/wAApf4JAcYBWQA2/0MAdf/aEr4Ljg+rDCUFtAPrAE8C5/8E+5UAIv8pA2kASwFEAUQA7P/S/p8BHgBjAB4BkAHTAHQUEw+rDKYKxQVEAngBdAJoAUT9rP+iAF4DNwL5ARj+F/xlAIMB6gHGAW0ARQDKAFQB2hIoCssPagzxAxgDUAKWAVIAC/yiAEr+rAE6/2P/3wBJAQUAZP98AQ4BYwA2AGoA1QFGFEQLcA/fDPQEAgPDAakBLwHC+x4Btv41Anz/NQE9AnIBAADi/9wANAJZAHv/8QCqAZAT9w2cDIILuQWpA8EC8gHlAJT9mP8i/yMDawFcANz+/Pw6AWUA0gAmAZQA3gD7/1T/kBN9DawN0gzeBSMCZQGyAVIAC/xUANj9jgLG/u8ADQL1AKcAlwATAdwAFABUACcASADJEZQVyQviCMUFGQUmAPIBiwB9/yb+5ABa/or+7ANM/1D7uf8kAUYACQF4AUoA0wLTADUTlBXmCLkHDwY6BLX/VgHtALn9MP+iAEj+2vufBHsDXv89AAoB/wBpAFoBZ/8JAngA6xNsFUEKlAh7BUUDegA6AS8BsP+u/lYBm/6S/XsCfgEKAHoAKAAZAKv/VACFAGgDWP/rE6EUiwiQBnsFcQMTAN4AkQEkAI7+ugA2/u//SQSW/wv+uwDJ/xICLQAUAF4AlQHmAKEU8hRfCtUIGwbKAuT/5P8IALf/IACKAAz/oP74AnYDggA//8T/fAETAV4AjwCQAqMAdBT+E+YJlAi7Br8CoACKAIkBYf49/54BPP/q/9cDwP9F/RQAQQDP/psAaACx/4IBy/+zFXgUUAqSB8UFUAPNAcQBqQEsAG3+xP/0/+X99wMlBOUAmACNAFoAcwAFAAABtgJ6/0YUMxNBC7MK7QYNBOkBIQIb/yj8kv/C/soB4gLG/cgBVwMS/5IAVQAjAIj+cgEZ/+3/zxRQFLoLDQsPBkUD4gBxAd//A/3t/6T+sgLvARf/HgFjAMH+VQBkAL//MP9xAD8AN/++E1wTUQzaCoAHZgJJAeABcwBi/ET/Rv9ZAhkBqf+sAuoCPQCNAJYAQv8w/xQB9gDYAPwU1hPoDR0M7weTBCYAcQHEAHD9TgCe/jsDGQP7/uQACgFMAEcBHQFT/tj/igCq/Wz/6xPyFMkKwAq+B2YDgQFqAvr+svxE/4b+oAGHA/v+TP+MAbn/AAEOAbf+if8KAT//CgBGFOISMgqKCbsGkwPiAAUCx//X/O3/bv4XAt8DKP4Y/nj/P//s/0L/MgAKAB4BTv5gAJATeBTYDH8KdAdQBFIBzgH4/2v6TgD4/vMCcQOJ/q79jf8jAIf/3AAeACgADwBh/zMBoRRQFDMMWQrqBfcC2ACNATkAlfz8/rb+dgK+ATP+jgFCA6X/ZQB9AEf/BQAUAB3/QwBGFFAUBAolCigGUANlAcQBCACA+4X/dP7QAqIDU/4JATQBLgC6AIsBP/4UAJ4AoP7Q/0YUhBNBClYJ+QZQBPIBDgIIAEX83P5W/tABSgMc/2L+5v7f/uwAxf7i/8//dgAU/6//dBShFNgM5wrXBxkEBQKNAWIAA/2s/6T+TQKtAw3+SP5Z/1YA8QDwAPL+av4oAVf/kAATEYQTPADK/tQB0/4vANv/NwF0AeoArP9C/6gBif4o/kn/Y/8jAAv/8v7s/7YAy/+4/y8Q4hKmABP9ZwLp/jv/UwCLAAYCRP9+AKEAPwE9/pb/eAGJAGT/ggAf/9P/yv+MAFj/ihD+E+MBU/0vBCH/j/9vADcBHAGIAGIBdwD4AN//hv/GAQAAMv/1AJL/8f8nAHT/4/+bEVAUmAKu/WcC//6zAJH/K//bAKz/vv8AAT8Bg//w/zQBpf+r/+z/QQBPANkAm/9Y/xMRkRJMAi/+7AFY/gAAeAC0AKgAHf8YADsAswEC/vD/RABU/x4AR/+y/nr/ngAnAGkALxAnFEwBE/02ArH+oACk/w4BFQHt/5r/iQBmAX/+Pf7C/ikAnADU/lv/Sf97ANQA1/6KEEMV8gGu/SwDN//I/7sBzQDMAK8Apv/K/7sAPf4N/tL+Jv/nAFz+jf/2/wECfQBNAPAOlBW0/tj57AGa/e3/CQAvARQCv/8W/4MAfAG5/yAAwv0eAEsAAv6vAPb/TwDt/woAihA/EhABYP1eA9P+swBoAZMAZAJx/9QBlQBmAd//Yv6Z/JH/c/+N/4wAzf4xABgA+//UD80Xd/w6+BsBpv0HAdL/RwH2AowB4v+sAM79tf6OAWMBogB9/zIAj/68AN4Am/8OAA0OvRXC/Fr1KgL//WD/CQCJASEEvAAE/yQAfP+1/mUAp/+q/6X/PAB+/5z+P/5lAMf/8A4rFzv9uffUAXn9q/+//8AC7gPwAOL/awBYAAsAXwBF/VEACgCi/loAigDZ/wkBjf+VDuYVO/2q9r4CCfyP/+7/4wH9AiAATgCPACwABQBM/xH+xgCR/639Uf+E/wUB/P5A/zoOvRWW/4j4HgL//UT//v4cAmQC1gC+/+IAqP/7/jUAiAC5/+f/hwDf/nH/DwHjAFYAlQ58Fzv9nfZZAfP75v52/24CBgF1AIoAfAI0/8T/OQE+AWP/Mv8+/uL/MQBP/ysBzgCVDuYV8f+I+AUCFf5eABwAeAHgAjEBWgAvAbj/kwBJAXwCPQAZAMT/3f9AAMr/QwDS/t8NAhcd/Xv49gDz+xX/NwAcAoED3QCg/y8BYAGK/QT9dP3N/7//uQC1/8X/sQAn/yIAhA03FqT8tPW+Air7OAD0/t0ArQJHAGYAoAF8//H+sP8g/0wAQf5+/wUAxf9FASL/DP8NDmAW0v1f97sBH/zrAEMBMgO8AmgALv9lAGD/aP9ZAdYApf8A/3n/Zf9J/7EAnwAiAB4PDhZo/ff21AFY/nP/F/5SAIEChgHc/8QANwCv/jAA8f1j/4z/sP9+/6L/7P9J/0MATA9gFkr96vZxAfP8V/8H/2ABIgOF/2AA7gBTAIn+lv8UAVsAoP4yAEL/Zf7UAGABAwEvEIgWaPwH+D4AhP1LAD7/TwFrA0EA1P4wAHz/mv4bAAUAAABu/xQAEP/1/jwBVgHC/74ThBN9CjQLSATWA3EAMQFG/sD9cf8OAaf+6v2VA3sD9QE//4MA2wHn/0YBdgA5Aej/WBW9FW8MjAr2BUUDNgFWAYMAuvwtAKn98wH4An/+VQBzAC4AN//i/+3+hP8oAa7/+/+FFXgU9gtwCW8FqgQtAc4BBgEK/dz+sP5kAowDf/0wAFMBNf8jAEz/j/6oAI8Axv9IAHQU/hNQC8gIHgcuA6AAfQJU/3H8RwBQ/oMBPwMo/pv/uwFZ/9gANwDV/o8A9gA6/8f//BQnFJoIUQcDBvcCLwC7ASP/x/7P/r7/oAHnAhz/Lf5u/nz/tQBuAC0ADv/AADoAKwBGFBsV5wqKCeoF4QNcAbIBv/+k/LL/TP/zAT8DhP5KAMsAAAB+AEoB5/9c/jIBGf8R//wUUBT2ChgKlAUwBRoBqwLEAEP+5v9w/+IBxgIM/+f+wv44AHkB9/6m/3H/XgC9/ur+zxRQFMgJ4AcSB8sDEQFDAab/Nf7t/6z/+gDMAur/OP5k/bL+Cv+N/x4A6AA3ATb/y/+FFf4TMwwYCqAFWwPPAOAB8P/I/DoAef3QAuoB8f3UAEQAkf9vARkAiP+oAO0AzP5bAKEUuRJCDNcJ1AaTBPIBxAHn/zf7fv/y/oICdAJo/xH/t/5Z/7oAQQBuALr+GQC4/lYAzxS9FTIKBgiABxgDOACyAUEAEP4D/wr/uAJ/BNX+4P/7/r7/5wB9ADIA4f5KANX/0P9GFK0TuQpyCigGAwVcAUwBQQDA/WT/gP6DAdwCAf8lAMsApf8eAOz/OP+h/tn/iP+b/88UyRScC3AJTwfLAzv/IQKsAFP9zP9A/7gBzALr/sb/RP+l/78BQQAZANj/TwHZ/xMAsxWEEwULzQrUBvcDbwHgAbwAGP0AAJj+iAJTAhL+YwFnBDX/NwAAAMH+zf5tAZL+PP/8FMkUyQqfB34G1gN4AZ8BIQCk/NP/pv9wApoCpf1VADkBTAChABkAiP/c/rwBkf+z/2kW8hSbCiUKuQW/AusAegHZ/sj8sv/k/egByQOJ/q79Nf5MAPEAM/+U/iv/HgFX/0sBzxRDFX0KpAkoBi4DlAH1AkcBKPx4/3z/dgIxBPv+Tf7c/tL/yQAyANP/GQALArP+6P/gFWwVQQpEB5QFOQJ6ALIBx/9S/nUAXv8XAh4Dk/+3/nT9If8y/0EADwBY//v/iP4RAQ4WuRIFDLMKTQbLA0IA8gFoAQT7+v+w/tUCqAPW/YH/iAAD/zcAjf+K/vT9twE3/ZQAWBULE6oJyAi5BUUD2ABGAtf/A/2vAEz/KQHOAWj/YgIkAuL/gwBaAOj+RP+LAisAtgBGFAsTUAqxCcgGZgNJAU8CcwAK/V7/iP9kAu8B6/4QABoBbf9VACwBCQGJ/yMA9/52AfwU8hSMCuwHBQcuAqAATAGbAMD9xv/o/2sB1wJ3ABH/Ov7x/90ARgBQAJQACgEFAJAA6xP+E9gLhwjSBSMD6wCpASEAEP6L/3z/fQBCAkf/e/99APH/PQGGAST/ev/GAfv/eAChFP4TFAz8CPYFqgS8ANcBVP9//cb/iP/nAmABy/0iAsoDHgBLAGkAqgDs/2MAnwCI/7MVUBQjC3ULDwbLBOIAIQLw/2P7ZP+F/Y4CPAR5/l8Awf8w/woAef9v/yH/PAGCAAAAoRR4FFALPAl+Bg0DXAFMAVz/yPzZ/yL/rAC7Avb+GwB4/w3/2P8KADwATv/KABT/s/8qFXgUIwt9Cd4FUAQRASECYgAR/XH/QP87AVADxf78/sH/hABBAB//IwDY/+MAev48AfwUJxScCwsKZQbWAz0CRgIAAHH87/5e/xcDYwJBAGv/L/8I/3kBq//d/zD/FAJE/0X/WBVQFPYKDQuKBp4Dmf/XAa7/z/3M/2j+IwJeAo7/ygBuAMP/WwEFANIAMP9FAScAYABYFScUfgtwCcUFLgOUAWoC3/+G/aj+mv92AsEC2/4FAAABp/50AkoBFAAT/+0BwQAmAEYUeBQyCicLuQVmA/4ABQJBAFP9AACg/5QBvgEX/r4BOANgAIgAcgEoAAAAtgCk/+X+zxQbFRQM2gooBg0EeAHgAb//A/3WANT+xAKdA6n/Qf9k/wUAVgEnAUEAdv8jAGb/4/9GFK0TMgsLCk0GiAPrALIBZ/5i/J//jv9AA8ECtv0eAfAA5/95APL+ggCx/4UAlQDQ/+AV/hP2CucKDwYCA/QAagKDABL8ogCM/kwENwJe/n4B3wMUADMBoABn/j//EAL2/1sAdBTWExQLQQsoBvcCeAG7AUz/nfzM/x4ATQLBAuv+Yf9z/w8AQQA9/87/RP/jAA//3v/8FIQTQQu+CaMGngNxAPwBAACV/OL+0v3zAwgDHf6/AD8Aqv83/7r/Af8m/wAAm/5y/qEUoRS5Ci0I0gV8Ay8AlgGm/2L87/70/6wBQgJ//sQAbgCB/5cANwCr/3r/QAHM/g4AKhWEE5wLcgqjBr8DhAB6ASkAu/rG/3z/LwKVAp7/QADbAGoAWv8oALX/yP7tAF3+6P87Fv4T5wqXCR4HXASzANcBpv+c/W4Azv6gAoEBCP02A0IDNf/Y/7kAef8E/x4BkQDcAKEUQxUyCpQIQAYkBM8AmQLH/yb+MP/+/hcBlwOf/n3+C//I/28A+/+//y0Ap//C/ngAWBXWE7oLuwgbBkUEhABMAZsAJ/0j/zL+5wJ8AU7+TQLFAkwAHgAOAfb/xf9PAZ8AYv/gFf4TyQr+CZQF1QI2AbQCG//Q+3j/8P3KATwEWP8LAH0Bzf+XANP/bP6J/zIBSAEM/3QUoRRBC6QJQAYvBGUBfQIOAaX7YQAo/+IB0QKl/hsAzP9j/w8AWgAk/4YAaACR/wUAdBR4FG4KLwnSBfcCjQAqAkz/VPxR/8j+sgBbASL+qAGLAxkAGgGS//z+9v/tAB0A0P+hFHgUIwv8CH4GiAQ2AeABXP9q/Iv/jP6mAgAEQ/6C/j//i/9lAG4APf+n/3wBBf9P/6gUDBTUCpAJgAauA/0A+wEVACT9ov/+/v0BwAL0/isAuQDB/3gAOQCX/6v/5wCf//j/zxTyFDMMBgijBlADqQCZAjkALv2Y/0D/4gDqAZn/4wG3AO4ATAEAADIAngDZAIP/mf7PFMkUnAx1C+0GkwRCAHoBOQAv/Mz/KP+xA0cEq/3J/Rb+AABqAB//7f6s/y0Bx/5DAIUVnRF9CWMJwwQvBK4CY//n/5X8v/98/5QC1AOQ/YMB+/+5/7oBNwBE/vIAhQFS/3r//BRcE7oLfQkPBlsDQgCfAUT/q/yH/ij/oAI/A+D+FQAVANL/fgDXAM0AmP+3Acb/pf+hFJQVyQv4DK8GfANLAOkBAABA+fP/bABYA0oDxf7M/j4B2v6mAUYAVv/A/0ABvABRACoVUBRvDAMMRQgvBJYAjwKu/4H6hf9S/x0DvgNU/Zf+1gDi/xkAcwCI/0n/PAJqAIsAhRWEEwUMngyZB8sD3wHZAqD+0fpe/7D+mgM3BKv9agCcAM3/5wBl/1H/ef4oAR7+yQCFFbkS9wyEDNQGcgRjAuICPP/R+iP/2v6IA4wDT/1EAT4BP//O/w8Aef9I/iMBLP5NAPwUvRVRDTcMdAeSAt8BkgNzAEj5ggAm/tABfAUj/UL+UwCR/1YBkAH7/93/EAMAAEz+vhPWE/YLpgq5BQ0EUgGEASv/lfxx/xD/WQFeAs//NQB5/k//UQEJASgAYv82AD//Gv8ZFDMTfgvKCXsFngRJAVgC1/8v/AP/+P6mARACwP4s/1T+m//OAKb/q//x/wUBm//L/+sTeBTlB74ENAZmAi0BagIvAQ8A2f+QABL/MgCGAq798vwZAH4A4QDrAIEAJwCyAJf/UhKhFLkJ4ghWBXwCV//pAfUAWf6s/3D/7QLcAjf/lv9XA+n+bwA3AC0Ab/4LAiz+AAC+E0MVBAodDFkG1gT3/60Dz/9c+4f+qv6IAmMEf/7i/nIBHgBBAA8AOP8l/soB9gDy/1gVJxTnC/4JUghcBLwAdgNaAO77NAD8/b0DoAQd/iUAKgBqAAX/qQFg/0T/3gHb/aEB6xM/EuYJ1QgDBr8CQgACAfD/VPxe/8T/iAG7AqX+6AHkA3f/QQDgAVv/Cf+PABgAGABGFK0TQQviCB4HZgN6AMQBE//0/J//Sv4SAW4C0f2YAbADOv/OAKoAxv7l/c8AUgAa/3QU1hOrDPwINAapAyMB6QF1/1P9sv+G/tAAigIc//kA2wAPAOz/CgDL/rj9gQGR/2f/dBQnFNcJYQjtBjoDEQFfAV/+x/2f/wL+RwFYAi3+fgGbAxz/UAByATr+9f4ZAZUAJP8IE7kSbQdEB5YGvwPrAAUCUgDr/lf/8AB9/8n/KwG6ANv/FADx/1gCaQDfAMn+kAHj/yoVUBTJCi8J7QZnBLABTwK///v8WwAMAAwBAwNMAKf+ov9CAC3/iP/cACgA9gAZ//b//BQbFW8MVgkPBocC4gB9AjP/yfsaAN4AagJ/BHT+If/LAMH+fgCc/7kAHwH2/4j/3v/8FCcU5ws8CUMHLgNAAeIC+P/s/Sr/x/3WAV4CR/9/APv/vv+IAQQBxv6GAGMAZv+I/88UJxRBCtUI6gUNBPQAxAE8/3H8HgHu/3cBCwQ4/oUA/wGg/+f/4QA8AMr/zwAU/2L/dBTyFNgLXQzSBfcDLQHwANf/5vus/3r+uALyAuz9jgF8AzD/0wDIAHMAQACFAHgAwv/8FMkUbgquCBkFWwNSAfwBnv8Q/u/+rP8SAaACHP9lAFgB5P4BAr//OP8T/0oADgGUACoVeBS5CqQJBQe/AzYB6QHn//T8cf9CAAYBOgMy/1z/cwAFAFsBpQBBAP/+rQB1/pL/GRTyFBMJVgmgBZ4D2v+BADz/yPxuAIoA3ABeAqn/1v9OACH/gwCWAPv/DwAUAPL+uwDPFPIUyQrvCLIH1QJcAfAAx//z/ScAoP/cAasEQQBS/hv9CgCmAZL/jADm/mgBzP51/6EU8hRuCtoKaAcNBOkBywCW/zz+7/5o/soBYwJu/pUAFAGdAAAAuv9QABj/cf91/uYA/BTJFH4LZgqZB6oEiwHXAXX/cfxg/rb+0AJmA/f9Mf8//i4AKAC5AEz/G/4i/13+KQE1E1wTQgzXCSoHvwKUAR4BK/8J/mT/fP+DAeoBf/5lAG0BPwF0AA4BpQD6/k//oP5bACoVGxVuC74JWQbrAm8B/AFKAEz9eP+s/0ECmgJo/zoATgApADwAkQCc/4j+mQAFAK//oRRsFfYKJQpZBvcDbwGyAYsAo/1e/5r/RwKwApr+FAFyApv/gv9KAQAASgB7/97/TQAOFhsVnAsWCRIHqgTDAcQBrv+6/Nn/dP4jAu8DY/7F/Pb9agBlAX0Aav8E/08ANv7C/88UrRN+C6kLiAUCBCsC/gJt/wP9RP80/xcC7QKE/lz/sv+EAC4BHQHx/zX/3gAx/43/WBUbFckLpgr5BpMDjQBoASkAx/25//r/TQEFBPv+uf2t/jD/IwDO/z3/f/+U/3QAoP90FIQTjQy7CJYGZwQ9AokDPP8g/Rb/kv4jA98DKP51AP8BfwBGAL//Ov52/8D/Cv8OAEYUXBOqCjwJrwYvBEkBhAFc/8D9cf9W/jUBeQIB/00C9AKTAOL/SgGj/oP+9v+9/qX/zxQLE30KHgdKBbQCBwHnAJb/Yf36/xb/fAKSATP+6AGLA1YAfgExAW//q/4AAIz/xADPFD8S9wyEDE0GDQN6AJYBJwFM/cz/WP9wA84D4f2X/tf+VP8jAJoBTv5yAKgBl/7AAJATkRLnCqEIWQbhA7MArwB//uX9A/+a/+4AwwFd/zAAjf96AKYAlQHo/jT+HgKg/+3/RhSEE+cKCwrgBqkDSQEMAXf+Lv2//0b/uAL6AYT+YAOBAg8AqwD6AH7/E/8KACIAZQD8FGwVmwkjCUMHqQOpAMsA8v42/bL/8v5rAZ0DrgBh/8YBrP4oAOf/mf67/54AXP9zAPwU/hNBC3AJTQa/A28BIQJt/4780/8E/x0CdAIh/5MBhgMh/5v/fAFv/3cA3gC9/wwB6xPWE9gLYwnqBe0ElAFxASkAVPyIAAL+/wIDAwUAgv4aAUcAsP9VAMv+RP8tAVcA0v6hFIQTFAwYCoAH1gN6AAUCz/+P+7n//v7/AW4EAf+J/cj9AACNAUYAFAAeAMr/Bv72/w4WhBP2CqQJTQYkBKUCxAExAAr9RP8i/2UBKQOq/gj+/P1g/jgB+gB+/yv/SgBc/5QAGRShFH0J7wijBrQDvACfAbb/sv1HAIz+jgGEArn/LgGCAB4AoQH5Aff+wP+UAU7/iP/rE3gUXwvxCX4G4QPNAUwBQQDe/Gv/yv+aAjoDY/7G/8YBPQAAAIIAeAAD/rYAoP6l/+sTeBRuCz8KMQWpA7MAagK//3n77f86/44CAwPA/ov/twDGABkAfQDL/nwAMgHz/MQAzxQbFfYLCQlABjkC/gC7ATEAo/1uAKz/ygBFAxYAhwKMAj0C9wFR/4X+Yv/UAfP9ev8IE6EUqgqXCZQF1gN6AKICGQAt/sj+mP4vAUgCbf/kAPv/1/9V/wUAwf5//wYC3v/RAUYU8hSbCZcJ+QbrAkkB8gHn/0v+iADa/oICrQOa/kH/Nf8c/0YAa/7f/uz/2QAU/2kA6xO9FakIBAdNBp0CXgAxAUEA4//c/ngAMP9e/hMDowHS/toAQgE7ASUCKAAn/8UBSAChFBsVMQnsBwMGWgL0AG8A5QAPAMb/cgAH/jL+6AILAIr7pQEQAXgApQAVAUoBKgIwAJAT8hSqClQIigYuA6cB1wFiAOP/Xv9oAYn+E/8pA2v/av2xALUAcwC3AXQCov8zA/3+zxSEE4wK/AiWBmYDIwG5AJ7/8v5K/wYA7/0W/lsCowGN/1EA0//J/x4A4v9K/0cDHQBGFPIUBAqHCJQFyQGUAR4BI/8e/+v9PADF/dT9oQLYAbf/gQGDAG4AuQC2/9j+FgMV/5AT8hTWB00FfgbJAWD/ywDn/10CJv7u/wD/1P1lAiH/8f41/0YABAEJAZkAtgD6AT4AkBPJFCEHIwRWBU8CQgDeAHX/FQH8/lwBtPwA/hkCdwLlAWUA4v9aAKUACf/7AGABgQAZFEMV1wlHCFkGqAJeAIoAKQA7/3T+9P8M/3b90gLDAdL+LgAtACIBwQGjAA8AQwFF//wU7hG5CXIKHge0AxgCBQJwAaL+5v8OAcQA3AB2AtL+Sv4ZAJwBqAJxASb/xQDKASv+KhULEzIK7wg0BrQCVQDCAIsAvv9fAdgA9P4I/ygEpQNzAGACzgCkAXMAVQEO/zkCjf9jE0MVqQjYBM8ELgK8AN4AmwDhASz+kACn/hz+dgLZAPH99v9+ABD/ywG3ALH+xQKLAM8U8hRQCvwINgd8AwkAgQD+APL+of64/7P+cf3NAkj+JvwuAJcBGAHIABkAGP+yAA4AvhN4FEAJXAbtBqoF/AEOAjQCk/8nAJYAwPt/AIECKgBA/Vb+gwDqASEBgQBT/iECoP8IE+YV5gi+BNIFhwLYAAIBbgIpAwAAwgGn/pX+qwOqANL+7P/s//oAAf8Y/wAAxgAf/wIQsRbS/ZX46gD+/BMAtP4IAMsBDQCGAcv+CwBT/uQAtgKq/2UBPADs/xQAcf+R/wUARhR4FDMM1QhPB/cDegBoAcQAVwC5/+QArf46/zMEy/9f/fb/h//hAE0CcgBF/64A/f6hFPIUUArGB1sHZgMJAFMA7QAHACz+kgFI/fX9eQQh/4n99v+1ADsBXwCbAWwAbgG//mMTuRIUC6EIKAYuA/f/FQHEAGf/jv5iAWz9+P5vA9z+WvwjAM4ArwBmAtsBO/9WARMAGRR4FLoL7wi+B0UDqQBhAroBHQBx/zgBg/6+/QIEzwAB/rsAgwAtAFcCEAFx/isB+QA1E1wTQQsGCKMGLgLDAYQBYAFD/icAlgD0/rD+LgOy/nT97P9gAEEAjwEfAbsAzwF4AHQUCxObCkkJ6AS0A8j/HgGDAIX++v9S/7n+8v5EA13+o/xqABUBCgAUAPv/wACeAvv/RhSUFeYJTwaKBkQCpwFoAfUAoADm/1QAZf+P/uMByAG3/vMAWwA/AngAhP8K/2kBqAChFEMVqgmuCHsFqQMHAcIAOQAY/hoAugDj/fL+HQRh/1X8SQFgAbQAjAAkAbv/EgJy/s8UrRMjCjIKWwc6A/IB5wApAEP+CgEEAvX8Ov9fA4H/HPwmAWAAZACUAQUAcf9vAM4AfxJ0EdYHUgIWBAsAsAH5ADP/gwDt/04AQQAhAJT+UgLvAnoA9wFaAPUAHgBFAQAAf/81E7kSuAdABW0EOAEaAWYA5QC3/7n/gv8wAFMAEf9EAdACtP+mACcBKADF/9n/agA+ANoSkRKpBy4D/gMXAXEAegFSAMb/7/5A/1kBbgC0/4v/iP9/ADIA8f+h/x8B8gCuACj/yRH6EDAGbwP+A5wA6wDeABkASAGY/8wA0f49ACUB7QGcAggBbv/hAOz/sf+oAKT/fQAZFEMVFAsWCR4HygKUAUwBYgCM/uD//v6CApID8f7/APAAbwAPAOEALv8PADID3v/L/1ISkRIECZ0GbQS/Ai0BJwG2/zz+m/6k/kcBDgNd/7z+4vz2/40AKf9aANP/9gC9/+8AGRQnFKoJcAlNBiMCEQFTAE8Bk//g/wYAKv/c/iMDVgPvAdUA5/+gAG4AigDd/7sBOQC+E4QT1wkzBYUEvgEtAUoAvAD5/67+fP9lABMBq/1QAH0Alv9WAZEAW/+i/3sAXABIAEYUCxO5CSME2QMCA28B1AAAAJv+A//0/74AsALQ/nL+f/3x/6sBp/7G/sP+hQBY/okBrRIvED8F/QP+A5EAVQBMAUEAJAAW/yoAMP+a/vX/ogK7AQoAvwAp/5z/gQCFAT4BiQEIE2gS5QfyBPYFLQFAARUBzQA7/1f/hAA2AGb/uQBVAET/Df/i/5EAvgBaAQoBvf94ADUTXBOaCAwFbwV7AUT/pgCsAMb/cf88AC8BMgCXAcQAFf98AVD/CgDn/xkAbQHUAHgArRJMEakGiwQWBAwBEQFoAScBDwA9//AAuf/c/n0AvgGrAtX+AABpAJf/dwAjAdQA0wAIExcSxweNBT4FZACnAekBEAAzAE4Avv/W/+0AY/+sAjMD+/+6AG4Ae/4r/+0AbwDC//YRkRKpCOMDeQTgAcUAaAEj//L+dQCO/3cAIQCYAF8A1gAh/5v/KADn/zEAhQBqAML/CBNoEqkHZAQjBEQBBwGKABv/AACy/5gB1v8OAT3/pAA5AbYA7ADcAFH/igAUAWoACgBjE1wT5ghRB2MF4AIaAYQB+v4l/8/+6P93AcECKP5AAA8BRf+6APb/R/+8ACMBjf6q/0YUhBOaB7IEngTVAusAcQGm/2f/bgA2AEcAjwB+/44BggCL/wr/Vv8z/13/BQDKAIP/YxP+E14JRwjFBXEDoADQAgAAJ/2l/xb/vgHcAgf++P1F/t3/WwBLAMT/Cf98An7/7wDaEucLmgeTAl4DQv+8ACUATwHFANX+rgDR/U0AdwA2/yUA0v9bABMBVv///uMAjP8y/74T1hPHBwcDmwNEAWcArwDCAaH/sv8yASQAjwC5AEb/5/zn/4MACgCm/2MAsQCI/yIANRMOFmoCrv0UA5z/NgE8AjkAKQNoAFQAQv8ZAUP+nv2cANf/kf5q/7X/RP9P/4YBPAG+EwIXTAJr/OUD9P2G/y4A5QD9AkcAeADX/aj/+/5+ASMDhAAjAAQBb/9uAdkAlv9i/38SWBBsBoYCRQMMAuIA6QHEAJr/aACA/tYANAFS/2L+rf0r/xQAIgFH/yQB3f5+/2kAdBShFEAJwQXqBeABegCKABkANP8gAKIA6P8WAK4Arv0g/3f/CgBW/2kAp/9yAan/yQB0FGwVQAgXBLsGLQHrANcBFAKnAUEATgAk/9n/Mv/9AZEDHgBWAZsA8v4ZAIX/qQBY/2gOYvjXCKACoPt6/88A1ABh/bH+OAFY/00Aivx+/4MBywHN/1UAIwDhAPb/HgFNAL3/CBNsFYsIkwL2BU8BswAOAvMBVwF4/04Aa/9YABYAhQBk/ykA+/6I/yMA7P/U/wH/df8IEwIXIAX7/WAE6f4C/zEB1QDuA3UAmQKJ/nT+1f5x/4gAVP+wAMr+W/8RAhQB4wDYAAgT2RZOBsQB6ARPAe/+igBzABwBewDK/wb/xgDl/+P9mP4eAOz/rP68/jD/qACD/2IB9hFtC6kISgQRAuAB2AC7AXMA+ACF/0gAIwHc/gAAVv/b/zMAc/9BABkAWQCZAOP/QwDrE5QVTgbwA6oEcAH+AOABLwFCAPb+WP/X/o8AGgFd/vAAKQA3AN3/QQBJ/w8AdAC//mgOQvS6C/8E8fnT/4sBnwF//kX8JAGU/0EBnfsh/0b/bgAIAS0ABQDB/gT/tgDjABEBvhPGEQQIbAJPB+AC1AJqAikArQLv/goC1/2gAHIAgf9yApH9QgGx/rX/A/6J/XgA9wFuESgK9QjYBPT/nQFsAicBhf/FAKkAlP9U/2v/Tv7H/ub/cP5lAKH/hf4uAc7+D/+UANoSGxWoBRwBYAQiAY0AhAHVABYA2f9mAJsArQF//fQADwHx/7AAQQBb/3H/2QCb/zf/2hLqDkAISAPxA9QAZQGNARv/qf9e/1j/OwC+AUj+igBnAhL/0/88AET+rP9PAPb/cP81E+YV1QWbAPYF3/9VAFwA4ALpACcA0P8w/y//bQBaALz/ogC6AOf/pQCGAF4A3gAiADUTvRVdBnsDwwTUAGcAVgEhAIz+v/8kALIA6gEX/if/GgDQ/u0Bjv5W/zD/igDUAFsAJBJgFuQFrQJNBgwBSwD3/wMCmQCS/8T/+v9gATYAsv5V/Zj+UACw/9wARQAAAKX+YAA1EwsTmghpBg0FygL0AFYBRwG4/r//i/1f/z8B6v+fAD8AIQHiAMgAYP9c/s8Aqf9H/ggTsRYSB6oBbwVlARX/uQAvAe8Ccf8qAO7+Hv+zAJIC2gLs/4gA/P5QAMD/7P+CAMAACBP+Ey8FKQFRA+oAoADCAOUAbv9HAGwAjwCHAXn+NwKRA50AHgDE/zP/zf4PAan/Ef/aEgcQbQj6AjEFewERAfkArv9R/6kA7P6D/xkBSP7i/o3/vv+hAKv/qf0AAIUBFP9bADUTpQ3ICNgE2QOdAdYB2/8C/6AArwDyAUEAAP41AUICQgPf/mT+Uf+vALH/PAFkAtf+DQ717MkLtAW9+Kb+BwGBAC7+Cv2MAR4AmgEy/Fj/t/72/vH/Rv/Y/07+fQF7/8z+IgDrEwsTPwfYBDEF1ABJAQUChf/O/joAOv8MAXEBPf5h/yUASQGcADEBy/6s/4AAjP/Q/38SbBUDBjQAGQUtAGcApgBHAZgBCgGQAJX/dv9j/pMBnAJP/0IBGQDi/xkARQB9AF3/pw/g+7kI9QAv/xX+2ADOAQL/+f8Q/zwAygARAGj/DgHBAKwAhAJQABD/HgDJ/mv/TQBjE2AWmgYjBFYFnABLAJ0A4wHaAToA3gA8/iwApwGfADkBtP9+AL//4v/n//H/rgDy/60SQxUgBekA7wJwAG8BqQFzABYAewB2/ykBZgHm/uv/CgDBAEwB0gC+AAn/bAArADUAVw319nsFsv/q+27+jQDu/yD9Uf+d/VoA1gDt/o0ARQAKAQ8AIwA1Atj/wQC2/m//r/+hDHzsiwjK/m/7//7YAFYBiP5D/kn9fP8GAdz+bAHi/sL+m//d/woAwf49AVj/wv6v/x4P/PzlBvADG/zT/mcAOgFKAND8/QBY/18AoP65/1z/OQDD/2T/Kf9s/kYBLADQ/3MAvQt05iML2wWg9qb+EQGWAcn+lfx2AqD/XwGw+rr+8v4UAW3/w/47AXb+mQAZAb3/ov6hDNXoJA17COn2Y/5lAakBK//Z+m0DLv+IASf4Af/UAEMBJv+C/53+TP8aAfIAIgD0/t8NGfQ/BzUGHfgL/40AVgG+/D78wwBgANwAZvuZ/6H/jv4UACP/Ff/k/ngBj/+9/y3/hA0B9m0HCgSO+Sv+SQHUAIX/hv2zAWT/jwCd+4gAbgE0AaD/BQClABX/5QHFAFYBmQAHC2TkbgpdAa73u/ynAYQBE/9S/tX+BgBZAXb7HP9KAJj+2gCb/y7/Uf+HAY7+Yf+QAGILmO3kBbcBTPd6/7MACQCo/uz9Of76/xIADv1Y/58AEACTAAoBKADL/i0Au/6u/0D/rRJcE8cHYgNvBS4CvABDAVIA1P9R/47/rf/1/zf/tACwAu7+NwBM/5f/P/+UAJUAVP81E1wTbQetAmAE6v96ADoB9QBsAbL/Uv8S/2D/4P5vABAAfwCDAPAAQv+J/wAANQDOAHQUbBVACFoF+Qa0AlIBMQFBAOEBm/5mAHL9tv69Aab/Ef58/3QAmwDwAK0AE/8EAoEAAhCG/8cHvAM2/Zz/vv9YAtH+8v40AAYAsgBu/vX/NAHWADD/YAC1/xz+qQG7AP8AiP/2EVAUuQkOBuMHnQGZ//kAPP9tAOD/JgF9ADT/3gE+AWMByP9WAksAWAHi/8UAXwJs/9oSHw4ECOUEmwPJABwAJQAWAb7/2f9UAEcAZv9d/7oA5QJU//v/SwBW/8D/rP9IAL3/GRRgFqkGC/9ZBoYAswBTABwCYwQkAej/cv6P/vQACwBOALEAbwF0/8v+k/+P/2b/owC+E4QT5ghpBg0FRQP+AI8Cff88/gn/Lv/oAHkCAv5qAF0BIwBGAGD/+/+d/60AC/6g/zUTqRCaB2wChQSQ/5QBlgFqAEr/GgD+/lkAPQIX/lkBTQNWALr/ggCK/tP/hf/GAAwBvhNDFRQKxgeyBwID6wBhApb/f/2L/wYA1gFNAhf/jgHfAkcASwBkAKj+3P5eART+df/aEqEUbAbYBIUEhgGWAAwBYAGKAToA9P/W/0UBg//7/y8AtgDiAJz/hf4oAAABEwBDAGMTAhcBA2P+8QMMAbwAigBwAeACu/44Aen+LABo/5oAHwBMAAoBGv8z/0oARQAnACj/ww5W+W0HZf/4/JD/iwHCALb/Af+s/zT/lf9QAQb/vP7b/y4AGQA3ALf+HP8PADr/TwFAEZ4HPwV3AdEAQwAHAWgB8v7x/6H+KgA7AHwB0P51ALwAmP48APQBof/d/7b/VgGeAJAT4hJ9CSgGoAXgAc8A3gCZAaH/dQBgAC8BwwGk/wkBJQAN//sA+/89/x8B9v9lAKX/GAzd7poHkQHi+Fj+8gEnASb+d/1r//7++v9g//oAIf/o+1EAbwB9ADP/Xf9J/j//3v8eD2v0mgdxBEr76f5SAXEB3P12/goBav+J/1P+Ef+b/x4CbwCW/x4AsP+GAPsA4wCsAJUOe/ZPCaACMfs2/Y0AVgHi/vr9+wFmAAsC+PzV/4MBKQHkAMkAHgDg/e0ATwBvAFEA2hKpEAMHFwQWBHwCIwFfAaD+Hv9OAFL/9AD6ASf/OgDFAm3/oP42AXn/Nf8ZAML+gQBGDCrs1wjPAJj4Y/1vARUBX/4e/8MAKP+P/779Pf9EAesApf8eAH0A6P5KAOL+y/+z//AOR+1eCa4IrPYV/t8BigB3/iH86wLSAFkBAPx3AIn90v4KAFAAGQA9/20A9wHjAEr/2hJQFF4H/QOqBHAB/gBxAQAAQgAJ/wr/rABuAsD+pv8b/8j/nACd/pn+rP9PAL3+AAA0C7Hh9Aci/jv6K/00AkwB3P1g/0n9lP8AALb+jv8EAcEBjgBz/8MAA/72/3b/ggAAAN8NEu6qCWsHgvlu/pQBUwDs/Tf8hgGO/4n/C/qk/xsA0QAuAM4ARgCj/iQBwP8U/0YBoQxj7iQNEQdl95D+XAGNATD9yftwAjf9LwGK+qn/nf5a/acAgwDy/mX/NQP2/m4BFf+QE2AW9AU2AQ8G9f9xAPf/TQL1A6H+RAF9/k38nQCuAZwCuf/2//oAVQBLAYX/mgBRAF0QNf/XCQ4Gwv+n/3YChgLn//v8ugF+ANYAoAAAAAH/wv2b/+L/g//a/v0BRf96/o3/ww717AUMBAeu92P+7f/OAYX/DPudAtz/pgBC+iL+Uv4QAPP+bv66/8L9ywBT/3r+x/95D5P0UQ3dBiL6yQDNAX0C6v5G+ygCGABlAfX7xf5M/9sAqv8K/0EAZ/7HAScAMf8KAAcLK+KbCuH9sfj//ucC4gLP/9T/qv2s/wwAMgCTAHoAGgCB/27/sP/L/m/+mP7t/gf/YxNsFV0GWgWFBLMBGgEuANf/hf49/5r/ygGKAH/+eQEoAwAAkgEPAJL/9v+AAO79yQA1ExsVbQcKBNIF1QKNALkAiwDx/3j/kAC//bD+GwBN/jD9/QBlAW//qgBpAfv+KwFIAGMTAhepBkUCAwbq/y8ApP+JAYgDGgDkADD+3/88ANb/xgDQACMAyf+r/53/bACkAND/2hLqGHoDaPtvBWP+j/8lAAYBUgYEAXQBZv2H/6gAgPzx/bT/qv4L/4IAywDA/5UBbP+tEnAYtgOH/W8FkP7t/2YANAJsAoIAmv9O/vr/AAAM/ykBiQDeAYwAof+PAKf/oP9Y/wgTAhc/BWwCkQSdAXEAxAHn/zECsv/2ABL/UwIX/879Af7VACkBxf7x/+L/9gBgAE//rRJMET8HVQMxBfYBVQDUAKQAigHZ/64Am/5/AO8A1/5F/gAA5/9jATP/mP/Z/5v/KP+QE1wTUAq5B7kF9wK4AnYDKQCq/TD/Mv5BAiEC5/0kAUgDov4y/0z/1f6n/ygBUgBF/60S0hCpBoYCIwT1APIBAgFzAAcAn/9gAIP/s/9T/gEDbAPi/84AH/9dARj/bABJ/7EAGRShFBIHlQNjBeABoABcAHABYP/z/2AAAAAhALMApADh/0IAsAB8AXgAp//ZANQA2v9uEQ8MMQlIA/sCDAHWARcCAABXAHsAtgEG/0X/J/+p/bj9pf/E/ygApv8UAMUAYf8y/0ARoRQSBvgBbQRZAEIAKgLX/1cBrP9gAMX9l/+5/xICSAO0/1sB+/+qACMArQDB/yj/6xPyFAMH1gN+BjkCpwEFAt0AJAFR/2AAsgBeAvX/ff7C/hwBgwEL/+f/jv9x/7j+JAFjE4gWPwfYBIgFsgBxAG8A2gE5AVQAEP+5/7sA2QC+/Qf9HgBbALr/YP+Y/48A1AA5APYRKxf0Bcz/uQVj/tH/LP8GAawD/P4YAPT/YwAFAML+ogA9AI0AZf+S/7cAdgB5/0D/dBQ3Fj8F6QByBur/V/8+/08BgQNUAOL/s/5Y/vX/lQDC/i4A4gAJASgAxf9oAH0AaQDaEqEUyAjqBpYG9gHt/18BUgA1/ov/4v/WAD8BTv7oASMDfP+hAfv/hf6I/ooBlv/2/+sTrRNtCHEEAAUYA9H/DAHlADMAEQG2/uIASgHx/ab/+gEmAQoB2P/t/tUArQDPAFr+CBNHGPICIv57BW7+vv+mAIEBNwSPAJIBDf6M/0sBeQEEArEAjP+uAef/WQBUABcCnv72ESsXAwbM/88ECwAmAPwB6wGmAsj+BgA2/r7/KwFQAF/+Xv9vAAv/Gv/K/zYAnwFn/5ATbBU/BroCDQXJAUkBTwKC/dX+wwCm/+P+dACZ/80BXgCiAAYC/wC//8EAKAHUAL3/dBQ3Fm0H1AJ+BoYAXAGdACEAvv/jALj/7gA3AGcA5f8lALsASwDhAHgA8gAKAHn/mf6QE8kUxwbLBOgELgJvAdcBEACZAOMAhADiAX8Cy/7PAFMBvv+R/74A4v+O//b+7v3+ABkUPxJACPUFngSoAsMBxAExAM7+sv++/48ANwK1/nT9nf5HALX/Vv97/rX+ngBh//kAoRQOFj8HVQNNBoYAq//5AFIAvALg/6IAEv5TAGUC0v5v/dL/sP/p/c0ANgCi/ycA2v+bEZII9AczBeABTgCNAP4CIQAX/7L/uP8MAEX/sgEQAFkAyAFlAOz/3/6O/1QBYADH/0YU2RZdBpMC1AZEAaAAlgE9AioCzP/GAIP/dAKjAAz/fv/d/+f/JP88AKgA7QC9/3r/dBRsFdYHbALtBloBav86AScBcwLP/ksCHv6d/YEBxwLgAJgAlwBW/y8CSgAd/4j/N/8ZFAIX1gb6AqAFswHYAIEAmwCZALL/7v9fAI8AwP4SAuUByP+SADcAMgBVAScAYACz/+sTlBXHB+UEYwXUAGD/LgDH/6gAYP70//T+MgB4/5MBJAKR/8kADwBM/14AVAHUAB0AvhPyFLgHFwRlBi0BCQAVAfsBZgDm/5T/4/5IAJMA5/4Q/w8AEAGO/gAAIwDs/uwAEwAqFUMViwc9BK0FqAHPAEEAQQAsAAAArgAAAWMCB/71/xkCKQBbABX/q/+8AMUAa//V/1IScQ7HBjAEwAMWAO3/mv/NAHQBSv9IAPr/tv7l/38ACgK8/uf/zAGP/tz+YwBIAbj/NRP+E6kHKAYbBsoCXgDgAQYB1f4nAB4AcQGlAH7/egBeAMP/agA7AX7/rQDBAXgAeACFFWwVMQi0BQMGOgNLAA4CgwAt/7wAtABO/0gCJ//l/2n/OABvAMn/2gEh/6gBrgAt/2MTeBQzDJcJbwWeA1wBhgIpAHb+pf+S/pQBMgLL/fv/XQJj/zwAYP+8/kT/hQE2/vL/6xN4FJkFYgO2BAEBQgBWAUEAZ/97ABz/IwEyAvz9GQF9AUcA+wAUAKb/5//UAdQAuP++E4QT1wjdBgMG6wL+AP4Cz/+M/nj/KgAMARAEF/8QAJwA/QAQAYIAEP9O/60AXP81ABkUGxUyCvkHWQbKAt8BDgIZAGH+ZP++/0EBkgPB/bL+KgD7/4gALv+Z/hkAcQA6/00AzxSUFSMKPwrFBZ4DsAG0AqD+nfxHAOL/EgGKAgb/pv9OAQoABQHhAOT+VACUAFL/Xf9jE8kUAwcHA88EcAEJAPAAOQDTAL//ugCz/g7/vgDZAK3+hACmAMgANwDWAY//MAAAAPYRqRBsBl8C2QPfAIQAVgFzAFcAZP94AHH/MgCjAC4BHwBo/zz/TP/Y/wn/cf+fAKD/KhXWE9cI3QbFBSMCHAAxAb//uf0GAPj+uAFeAnT+1v+NAM3/VQBC/07+E//tAH0BL/5jE1AUAwaGAiUF6v+gABUBeAG+AG4AQgC5/38Ac/9y/mT/UQA8AHgAGQAUAE//2QD7/xkUQxVACcgIYwX3Ao0ATAFBAGH9kv84/pQBUAMh/zED9AOTAAAA/wDT/xQA8gA2/4YAYxOBELcFtwHjAloBHAB4AEEATwGPAGAAp/+S/37/LP9u/9f/nAAAAFb/MQDP/4wAGAD8FKEUMQinBYUEvwIRAWECSgC//vb+2v4RAhYC8f1KANABqv9+AbD/Qv/A/ygBrv+X/+sTMxO4BlUD0gV6/kABqQHP/9MBi/+y/yoADv9FAuMBGQIjABABpv8tACMA5/4Z/rP/hRVcExQK5AnSBfcD9AB6AYX/f/yL/4D+OwIABAb/aP6y/rT/ugCw/4j/Yf73Aan/DgC+E1gQIQaoAKgDTgAJAGgBagBg/3H/yv8w/+8Bmv6H/oj/vv9CAab/o/7T/wAAOgD9/kYU8hRPCCYFAwYBAnz/DAEvAVH/xv/m/k0A6gEB/8L+iP9WAIgA4v8oAIEAKAHj/zkAGRQOFl4HHgegBXwCugHLAMoBF/9sAa4ApgHUAWcAp/4B/ob/yf8L/3n/qAAsAIP/vf/rE2wVBAqSB9IFOQKNADEB5QCU/bn/3P9HAikFef4j/pP+WwC6Aej+Yv56/4oAZQCq/60SiBYECCEDfgbJAHoAJwEcAmsDRwC0AI/+AAAPAeL+zfwZABkAif5QAJL+2P7/AL3/TA9RADAGBwNC/af/XgAcABj9Wf6s/zYAv/7GABAA7P5eAJv/AAANAvL+aADjALj/EwA1ExsVIQZkBHYDAQJVABUBZf81/pkB7v/oAKIBif4oApECqv/iAFoAJv4r/zEA0P/a/zUTMxNtB2QEOwRwASYATAHEAM3/n/8o/xgAFgLf/6b/9QB1AGUAPAClAFkAlP+z/5f/WBXWE7kJrghWBZMDeAFPAiEAb/7T/8r/FwGSA7n/Vv8G/83/AAAUAF8AHP9AAK7/2AAZFDcWqQjHAqMGZQH5/jEB/gD/AGD+wACz/1X/9ACj/bP95/+XACMAuQD6/gX/vABP/3QUXBNeCbEJ4weHAgkArwCJATX+kv8i/3EB9QFj/xUASQCG/7oAUACX/zX/lABgAPL/YxMzE40LggvUBp4DqQAqAgAACP+7/h4AJACK/oECYAMaAd3/BQFoARYCcf8eALcATQC+EzcWcA7iCNsEnQKR/q8AkQE0/4v/0P9fAO//3AOT/Qz9JgFVAFv/Uf+oALv+fQGqAb4TUBQECR4HKAYiAY0AcQGJAQYBN/8sAaL8J/5lA68Aaf+R/y0ACQHT/48A2QAhAnz+kBOhFF8K0wetBUQBGgEJABwCAABUAOQAHgAsAFEAi/9z/wgBnAC1/+L/2P8F/zUAoP38FP4TBQuXCUAGcQMtAa8Arv/V/tYAPAAN/tf8/QMmA+UA0ADTAJ8BqAFuAWf/MAEAAL4T1hMTCWMJcgZPAWr/bwDX//cBGf6a/5z84vynAt0BFf+nAIf/DQIG/zgBigD1AgAAsxWRElEMzwtSCKgBXgDEAdf/Jv5X/7z+oAFI/oADPgE//6//nAHx/30AcwH2/3YEvQHaEicUQAifBw0FqQP3/z7/aAE+BPP/RAG5/fD9IwQT/qP95/8KAOf/nP/n/+z9/wE5ACoVQxW5CMMGoAW1BEkBdAJmAnwAJv5u/iv7Zv3yAyf/W/ql/5IAWgCS/xoBLQEP/+P/2hL+E8gJ6gYPBp0CLwDLAHsA/wAgAAoCp/71/awCjgGS/6X/eQBzAP8AagK7AIYBGAA1E60TbQhUCDQG4AH+AFYBUgDr/vr/8ABa/Yr+7QJVAF7/8wAAACgANQFKAHb+cwJn/wgTGxW5Cq4IuQWpA9r/aAFHAYIBqP6YAZb9vvvRA0oA9v9MAIMBNwArAVQAXgAIAzcBGRRsFeYJTAq5BZ0CLQFDAcf/MwBK/ywBxf22/JQFpwL1AMYAQQDDAFAAAAD2/lYBCgAZFEMVMgu+CdIFtAMtAc4BIQDc/4H+BQMS/rD++QEoAsYByP/T//AASQGO/3b/IAS//mMT/hN+C1kKoAXKAuIA1wHn/4T/rwDi/w3+iv5QAi0C8P/BAJIBR/9/Ak7/DwCCAHYBkBMnFEIMMgqFBAIDeAHEAQ4BNf4GADIBNv9F/dEDQQNNArYAZP/rAI8BrQC7AAkCT/81ExsVBAoGCD4FZgJJARUBUgA6AJv+yAFU/Sz+4gLEAOH+kf83AG0BGAHi/zEAXwKoAJAT4hKcC7EJOwSIBEsAigB3/gj/Bf5QAa39UP+wBIoAQP3uAM4A/wCZAd3/owBWAd7/2hLWE6sLVAjqBXEDOAA6AYkBHv9k/6gAkP0c/oQEwwEV//b/vwDMAeYA9AEsALYCUQAZFBsVqgk4B/YFDQPk/0oAWgBn/6X/3gCV/jr/hQN8AgUAGQAfAScBpQBZAOgArALV/0YUeBTICVQIrQUNA0sAFQGDAOIAHf8sAVr+SP4/A0cCjv4KANkBkv8/AfIA5//UAWAAvhMLEyMLPAl0B0UDjQDEAU8B4/+CAIQAZf9K/aEC3gSSASMA4v/hAAICEAGO/soAX/50FHgUXgndBrkFRQPPAG8AWAHH/pL/zABa/SH+TwMh/zX9PQBVACMA4v8FAI//HAJU/60SoRR+C3gHJQUuAmUBfQKkAP8AMP+cAB7+Sv0uA/QAiP51AFAATgK5ADsAyv8qAhsB6xOhFPYKlwlNBnEC0f8nAakBff/T/8YAEgBe/moDswEB/ov/sACbAIUBuv4xACsBKwAZFFgQjQsYCm0EDALR/w4CiQHU/4X/VAAeAM79SgI7A9ABFAD7/+oBNQHaAGL/EgMk/5YW/hNCDLEJZQaIBEsA+QD+AC3/GgBgAK3+jP04BEQBwf8AABkANQJ2AfIASf5MAjcBvhNQFG4L/glvBZ4ENgFxAeUAk//t/34AvgBT/qcCuAF+/v7+v/9kAIwA9f52AIsBH/9GFBsVfQkrB8UFUANq/3gADAK+/wP/GABI/qj93APL/6n7JgHY/1AAHAEfAV3/JQJ4APwUrRPmCZ0GiAVEAnoAQQBYAQ4BOgD0/2b9nf00A5gBzP65AUYA5/+CAIYARQCxAtf+NRP+EzIKCQklBfcCvAD5AFIAO/+//0gAm//B/ggDdwKn/3UA5wD6AL4AHgDU/4sB4//rEz8S5woTCIgFLgOgAC4ACADy/iP/nADX/Gb9/QIEARAArwH7/jEBtwEGAY8BBAHj//wU/hObCa4IWQYNBKAABQKTAMb/Uf9oAXj+kv0jBOL+w/weAGn/b/8tAF4AJwDxAEsBNROUFbkJawdlBjoDV/+KAD8BqABK//wAZv4c/vwE0P8G/ssAKABzAK0BHgAK/9kAtAHrEycU1wgTCJQFZgKzAI0BIQBXAAP/kgHp/WD9sASCAhD/9v9QAM7/lAE1/xQAsgGsAEYU/hMyClEHBQfVAv4AKgJwAekAXv90AZD9CP1fAz4Bo/6R/2AB0gAAAHcA2QDUAfL/kBOUFW4JeAdABrQDpP7CALH+uf1n/hoBMP1x/QcEOQEvAJgAsP8eAAoAqACU/6cDRf/aEicUFAqFB6AF4AKP/+7/ugErAQn/1v8H/VD9+ALNAbf+mAC1AOL/RgCGAFkBQwHt/2MToRRuCZAG9ASHArX/BQIvAX3/OgA+Aaf9AP55BAf/a/s1/ygAFAA/Ac//uwC3AJf/vhNcE1AKaweKBsoCj/8lAHMALAAD//r/B/5p/kMEhQCt/RkA5/88AMgAEAHAAIYCVP++E6EUMgv8CA0FnQIJAJ0AagC+/4H+3P/L/kj+PgTc/mD7WwCrAfv/5/93AIX/PgHo//wUrRMTCa4Irwb3ArMA9/9mAuEBiABJBIr8CP04BOkAfQHx/wAAnP81AdoA+wAzA6wANRNQFE8IyAhWBdUCc/9///D/O/8TAIoAEv7B/AIEnwB0/mUA4v/s/zcA0ABeAOwBTQDPFL0VBAnsB5QFFwJCAPkAPwEAAJL/AgHL/fX9fwRr/4n8jgA3AN7+DwB8AN3/NAKZAL4T/hMECcYHfgY6AwkAMQGpARUBu/5oATz99f3cA6oAjv4//28AWgCgADMBigCQApQAzxQbFdcIlAiUBZICZwCKAIMA4/92/TIBVP2B/f0DjAJjAaIAyP6GAWIBaAD2APUBuwDrE8kUbgl2BvYFtAKWAEEAiwCSAB3/OAEH/Qv+oANHAgoBIwAK/xYD2gGBAGL/5wAo/3QU/hPXCDoIxQUuAqAAQwE5AA8A1f6WAIr8CP1eBFsDFQDx/6YAWQF9ADEAXgCBAm4ANRNDFV4IoQi5BZMERwIsA/MBoADR/cIBZv3n/KsDff7O+ukA+/9b/4AB0ABjAc4CegHrE8kUbgmSBw8G4QOzAB4B8P86ABD/6gD1/Mb88gPqA9b/r//i/7wC8AA7AEoAqAJ6/74TbBX1CG4IIwRmA3EAnQAhABYAsv9iAd39w/2fBJ4BRf4AAGoA+gC0AMcBAAGkAAUAUhKEE0EKWQoPBvcDSwC5AFT/1f78/iABv/03/HQE3wCi/9oAyf98AesAKQGZAJACTP41E9YTmwm5B00GnQLiANL/OQCw/zn+XAGo/Iz77AOxAqf/PwFBABgBRAGpAfH/xQFF/+sTyRRuCUQH9AQCA/f/SgCm/9T/Cf/Q/4/+2v2cAqMBbv7X/woAHQGvAG0AmQCoAfL/oRRjGckKrAdyBgEBDgK//xQCSv/V/sIB6f0T+9cDDQLgACkA3f9S/tUBswFoAO3+2ADaElwT5QefB28FWgFnAN4AvABu/5//nABm/vv9HgO4AXgAw/9VALkAQQDm/sX/uP/7/0YUsRaaB8sEGQV8AqAAJwGhAYoB6f6GARj/BgAHBIb/Wv04ANgAKADIAFj/1P94ADf/zxR4FH4LbgjtBp4DTf92//ECzAA8/VABiv37+6YDhARJAez/kgAYAeEAhwH2/xMB1/6hFL0V1wnTB5QFFwKWALsBwgFPAcL+egGc/dT9wASH/jb8KwG6AaAADgHyABkAFwJU/3QUlBW5ClQI4Aa0AvQA5wDNAJIAEP+NAiv8yfvGAw0Csv+5/x4AuQDIAKf/cf+LAoj/GRR4FAUMLwkABdYD/gAVAXMAv/5HAMYAPP4//ccChgONAFEAEAJZATABngBPALwADgBjE0MVfQrkCbIHLgKgAHgAmwCa/37/sAG5/sH+dQM7A+UBHgBRAVQB9v8PAC0BuwIYAAgThBPJCm4IaAcCBDH/BQLNADv/Z/7Q/07+W/8qAk4Bov8jBCj/nQP3AuUBhQEKAH//YxPiEgULGAoDBrQD5P/nANIBZ/+u/qgAZv4v/zkD+QBoAOL/UAD5AfoAif/A/moAuP95D3AYDwC++eMCpv07/7T+FgHJA0sBvv/WAUX/F/4oAi4B1QDAAnD+2P95/vv+pf56/y8QyRQP/8v5owGm/b7/Nf+2/wwDewDaAQD/kv/2/ugB7wN6AA8ABQDY/yD+cgGg/vb/AhBsFYf+ovhxATb9jQAJACEA3wOCADAAGP7f/W7+HQL0A1sA4gBzACMA7P/F/+P/mQAvEPYXLf8Y+h4C9P6Z/y4AKQAwAysBcgBr/27++/+oAWID7P+cAOYAdP+3AO0Afv/y/10QzRe0/vf2KgLS/I//Kf5qAIEDYQBG/yr/oP43/2UACgF3/6sAVQB4ADsAE/8wAaL+QBFgFogBDvtbArz+CQBTAEoAyQO8AIwBiv1K/23/of85AMP/ZP/n/wv/vQGUAA4AVP+bEQ4WLgH0+g0Fbv5xAIoAsgFyA9AA/AD1/cEAkwAd/vb9mABCAXT/uv/HATb/JwDQ/24RHhi1AcP7OwRY/tr/1wEnARMDlQD8AEL+EQCv/5H/ef49AG8ATf6r/3H/sf/C/g4AmxHZFhAC1P1IBCD9oACI/7QARQROAFwB7/zt/lL/2QDQAfj+1AHs/18A7wHd/2//UQDlEOoYpwP8+DYHWf/v/kf/AwLyB+b/YwKE/dH+Hf6J/TD+MAF0AMr+7f6KABQABf/t/4oQOxkQA4X3aAdN/pH+kf9vBV4JOgAgAWH6bv5RAEH/NAHp/pcBhwDNAKL/xf/C/isA6xPBGIwJVQPyCOAB9/+G/uACowUKATIBSfyr/gUAnf5//PEBpgB4AHsBFgIA/zABMADaEisXqAV3AQMGN/9LAKYA5gOWBCP/zv4Y/8P9JgBZ/Rv/Wf2SAB4AtAMjACf/zP2x/lcNNxb//B73jALd/UIAAADdANkCbgB+ANz//QCv/jH/x/7N/xkAmf0p//H/LABIAGf/0wcOFob9r/hDAlj9cQAQ/wwCRgP3ANgA6f5IAOr/Df5K/j0AX//t/oIAxf/s/uP/JgCyDb0VHf6V+DkDu/x8/1YBGQA4Ay0AvAES/8P9bv7g/+UBQv7iAA8A0/+oAKf+VwBRAH4KsRY7/vL5gAIg/Yj+iP/aAd8D8/+uAFr/h//q/3v/8P8zAMoBLAHs/+H+9gBh/5v/Vw0OFiz+B/gqAhX9mf9cAEEA9gKZARoBd/8I/wb/aQFNAnf/ZP9+/wAAIf8eAFEB0P/JEbkSfQr5B1YFkwPrAMQBkwCN/SAAdP4jAqACR//b/4IAWwAfAQkBKAAeAJ4BzP5n/yMK5hWk+w/2hwD++9P+iP/YAvYCrwBA/0EBeQBBAAj+K/1o/9z+Vv/IAPr+5/+9/xgAOgZsFSz99/ZxASr8Yv6UAAkD4AKIAML+xADXAHcBs/1P//H99v+kAfn9CgAQAkn/BQBzDLEWSvz8+EwB6PzI/xD/EADYA60B/AA2/iwAy/7zARkDr/+NAKv/WgAQAWwAsgGN/xgMiBbR/F/3GwHS/BMA2/97ADgDGgD6/yr/1wD7/uv/xgDs/1X/sP8Q/53/mQEK/3//mwlDFYf+EfexArD8ZwC2/+4DawMXAU4Arf+l/rX+2P14/1H+gv7i/93/hP+U/3QARf/ODNkWtf8W+SADx/2i/wAAiQGfAlf/zADL/rP/0P7n/hAAJv94/nn/YP8PAMAAcwFIAI8DrRMPAEb9HgLT/jv/7v/n//YCcf/W/7gAEQBH/xkBbQFbAPEAIwC6/3b/aABDAD4ANAuIFiv73fa7AUH85P8+/ykAEwM3/2YAEv9V/9X+eP6NAFYAWwAa/xwB5ADZ/1f/kABoDskUDwAg/QMGkP7o/QAAKQBVA7//RAGz/8n/Pf+FAPUA3wDN/g4BvP7R/fb/cwHN/g0OvRW1AM36QAE1+0IAqv5wAXoCvAAE/+P98v6SAQ0C9AL9AFsBl//a/rwA5/90AL3/aA5sFaX+mvrUAbz+0f8AACEATwEnAAwAGP83ANH9bQKMAaX/bv9v//f+GQBZAPL/MACbEckUmAP+/tIFIQDFAOL+TwFOA6z/fgDF/d/9QQBNAssCHP+DANIA3/4ZAGL/ygCP/vYRYBaXAXX7vgLe/iYAiP9wAa0CqQDSAEL/NP9H/+X/Wf9lABkAq//y/g8AYwC3AAUAyRErF9QBtvvxA5v+EwCBAFoAuwNBAEgAWv4I/zwA6QDRAIv/ugBv/5EAEAEJ/tn/7f9+Cr0VLP19+WcC/vvy/XP+JwH2AqX/wABf/+0Ar/4wAB8ARwCXAKb/7f4c/4//pf7Q/7cIbBXh/uD3CAMr/cr+QQDeA4kCdQCw/qAB+P4VAX8ACgGl/b38SgGN/13/XgC8AGAAfgpsFXj+V/nKAm38Zf1O/pcCTgNFAf4BGABx/z3+hQDWABz/AP8ZAAj+IwC2AFwAGv/ICTcWO/2i+H4BvP6Z/3gAgQFzAlsA+v+z/+T/k/+y/jr/YACIAeP+Bv///koAIv9DAEUEUBRp/0r5NAHG/Jv+HgHxAqYCYQB+AB4Aiv6CAJ4BsANt/4z9JwFs/tL+sgLH/t8BIwo3FvD9yPiAAv77ov+I/3ABlwKVACYBrf9Q/9kA2P23/nz/Wv9r/n0ANgA7APz+1/5tCdkW//0w+ZYB3fwO/ooAHAIFA0UBwAC//1v/pf4E/bf+Ov9k/xD/jf8jAHEAkf8YAIoQiBYe/1f5NgKE/TgApP+bAEcCGgDi/9D/cf8X/qb/aAHi/w8AWgAUAGMAnf/7/2kALxBsFQ//TPr7AhX+yP9s/8QAPwPWAE4Axf9K/2P/xAAaADMAbwBh/tr+HgDZAEn+cP/JEUcYtQC2+/sCx/1eAFwA1/8hBKIAQgCP/8H+fAF6AD//CAEjAHgA3f/s/4T+Hf8+ACQSNxYuAv7+bQRC/3z/dv9SACoCTgC2AfX84gAmANb/EACnAOL/NgFQAAoATwA6/+3/NRMCF5cBzfrKAiv+AAA3AE8BTAUaALwBHv4I/3P/Yv63/joBqwDj/nT/2P/PAIcAVP9/EgIXpgA/+iwD3f3FAO7/7QBxBKH+ngHp/cP/Y/7o/W7/uwB0APz+o/4UAPH+aQGsAPYRUxfh/LH5KgLd/LoB1AC5/iEE+v+cACT+4gCl/TAAt/8zAKYAhwDg/a0A+//6AVT/rRLZFlsCw/vlA3n9fP8uAKEB0ASiAAIBbP18/8T/FQCCAN3/ZQEyAKv/hP/x/iz/AwGQE4QTfgv8CGMFLgPfATwC/gB1AO3/HP8pAVMAggB/AJIAkwBBAE8B0gAT/2gBCgB//zUTuRIzDfUQEgd0BxEBxwKbAJ76hf/w/QQFswNI/mAD9AJ3/1UApwM8AHT+3f8B/pAA6xM/ErsNDRDXB4kGKwLgAZj+pvnm/8f95wN/BBf+3QGnAGUA0/8YARMBV/48Aen9s/90FP4TQw5LD6MGGgYFAiMDEADw+GT/wf1GBToF7fyCAoYDXv/JAJUBCgAW/igBg/43ARkU7hE0ED4P4AaUBfwBWgOW/wX6ZQGj/bcDTQTb/nMB7wOB/93/xwHi/zEAtgDM/mAA6xOhFI4PWA/vB8wF8gFaAzkABfpE/5H9yQMLBqX+m/8A/6wAgwDDABX/wP8FAQv+g/90FP4TJQ+oEDkIDgVsAloDOQAV+ZL/ef2HBa0FM/0oAosDCgAVAW4AAABE/7YA/fwdADUT4hLZDvAOQwcOBYsBTwKo/pj5kv9K/sME7wOT/54BRAD+/qEB6wAyAGz/jwG+/CT/6xNQFDMOzA+ZBzsFZwC+Ahv/yvoz/gj+cAS7Bj3+p/5eAHL/BQFQAHn/DwDjAbD8H/+hFAIX1wnyBEgEvwKUAZ8BC/+T/zQALv8SANwC8f0eAbACwQBVAPAAgP6T/7b/1f4OAEYUeBSpB1UDVgW/ArMAHgFl//H/RwDI/uj/FgLs/YgBsANU/wABhP5b/2r+MgEF/3gAzxSIFscH4wPeBfYB/gAcAGX/QgA3/+7/WQAIAXT+2AF3A0wANwDJ/7L+VAAyAcH/+/8ZFBsVuAaLBIUEZgLI/wIB8P9S/pj/4v/0/3EDEv49/qf/MwB5AcT/IwD7/zEATQB//xkUyRQjCgYIEge0ArwA4AEGAX3/h/6KAEj+dP5qA/ECpwAUAMQAkAGqAOb+lP/FAmkAoRTyFJsKPAngBg0DpwHXATEAMwAGANIAK/39/F4E8QLGALsAyQCpATABkv4ZAAwEGAC+E/IU9Qn5B5YGswEo/ycBXP/FAM/+/wLd/Ur9iwOFAKf/mAD8AbD/NwABAVkBfAPQ/+sTvRVBCyMJfgbhA/f/SgCLAGj+rwBOAKH/1P0/A5ICbQGxAAUB6gHNAIT/rP+BAl3/GRTJFE8JLQhlBsoCEQEVAT0C4gC1/jYAKv8L/osCOQEl/ob/dABq/7QAHwEFAOwBAv90FL0ViwhcBqMG4AKWAEMBKQB8ABoASgEq/mb/twIUAQAA3f/s/+EA0AEzARQAJgEAAHQUoRTmCZQIDwYvBKkAjQHf/9z+eP/0//r+ov9ZBNf+Jvz7/6EBof/IAHcAYwGVAUX/oRR4FLkJ7AetBeAC2AAFAicBUADt/0z/X/8s/rcCWgBk/9AAGQDx/9cABQDs/+wAKwDrE5QVjQt/CrIHLgITAPkAfgIl/y0AwACz/a3/AwPH/tP7UQBQALr/ngGtAGMASwQdACoVDhaMCqEITQY4AcECEgC2//8AWv6AAen8wf7XAkQBhgOB/1//uAHpAWgAdv6eApn+YxPZFsgI/wSKBvYBvv+dACEAnwGY/wAANv6g/rIBrwDh/uL/oQAa/zwAbgHZ/88Bs/9SEngUxwaqAQAFnP/fAVwAewC+/yP/av8e/wsCoP3J/aP+cgGwAOz/ggBPADIBD/8TAOsTuRLJCwELuwaSAosBxAGDAOIAPf/wABj+dv3sAz0CwQAjAIz/rgFW/93/XgD1Atz+9hECFzAG2AT2BQ0ElgCUAJD+FAI3/84BVP1jAIEBSQFK/qcAbwLNACsBJv9ZADQC+QCQEycUQQo6CNQG7AN4AfwBygHH/tj9dP4e/p39OgKb/6P8Jv+w/4wAdQILAbH/a/9DAKEU5hUUCnMFAwYXAesA1wFgATIBeP/2AMX9+P7uATz/o/0cAZIB7P+AAR8BDwB4AVkBNROtE14JJwuRBPYBwwF6Adz9S/6cAAAAhP1m/a0BHAOmATD/uv8qA7IB+/+PAZkCCgIqFaEUIwrKCVkGWwNeAJr/SgB7AZL/zABs/bD+4QMoAj8AhADJAMIBggDoAJkAPgLt/0YUuRLnCrEJwwRFAyMBeAA8/5v+MP/W/33/pf7LBG4B0v3LAL8AtABTAe0ANv8MBGUAYxNcEzILSQm5BYgDvACyAbQAaP7t/2gBj/4v//MC6QC9/kQBnAEOAZsABQDtAFcAMADPFMkU2ArsBzkIZwRz/ycBv/8Q/r///ADR/hYAkQKkAML+VgAaAesA/QFUABQAbgJeAXQUeBS5CrEJHge0A+sAsgGDAAj/rv6AAYP+rf9fA5H/X/5/AGABlQF2ATMBCgBQAwAAkBP+E5wLiglKBXIE9AAAAMf/aP7g/8AANv9Y/h8C3AKNAEcASwCPAs0AaADn/yEC3AA1E+4RmwqKCVYFRQPt/40B6wGb/vP/EgAM/9r9cAJ5AWT/YAAQAUABngHn/3H+EwHTABkUhBNQC7EJ3gX3Am8BhAGW/0L/2f/qAH3+Tf6gA88Awv5RAKYAWQFmAsYAmQDxAFYAvhMvEGAMaAuvBuACvADZAqQAHv8NALQAWv6l/O4BrAIPAZMAlwHRAcsBAQEsAFECB/9jE9YT5ws8CYoGDQTrAIQBGQAPAO/+0gCJ/q77tgOAA4cB5/95AP8AWgBSArH/lQGZADUTXBPYCsoJfgYNA5YADAGkAL7/jwAGABL/2v2FA1EDFAHI/5b/FwLaAc//5//hAisAoRRsFXwHZgUPBiIB2ACKAN0AOQGl/2gBAf6B/aEC4wEPAgoA5wCvANcAwQDi/XMB6v5YFQsTFAx4B08HDQPt/xIAewCE/x/+yAFm/or+TgQOARb+MAFLAE4Cb/+KADwBXwJW/vwUXBPYC80KQwdQA/f/cQHw/87+1gAGAPr+6v8IA/v/Nf4PAEsA3ACPAZ8Bsf8TAYj/KhW5Eo0MpgooBssEq//LAGIA+v0TAOj/lf92/xMDIgKE/V4BIwBVAOEAyv92AEIDZwEZFO4RugumCk0GqgTrALsBG/8C/rn/0P9r/3/+LQS8ApIAAAA9AfMCyACeAED/ZALe/74TeBS5CqwHNgfLAxwAVgEGAXsBZ/4yAVr9j/zBA+gB9v53/27/NwDNADMBDwDwAeYAoRRsFdgKLwmAB5ICoAD5AN0AvgDp/tb/uf2r/oEBHAN3AoQAvwC4AUEAwgFFAM8BVP/8FMkUbgkrB6MGOgNSAYQBIQDxAF7/EAJy/RH+2wS4AUT/pf+NAGgBDwAO/7v/fQBxAUYUkRJ+CwsKNgedAhEBJwGJAan+hf9yAGX/rf9rAvkARP+7AB8BOgJzADsAwADAAXEB/BTiEgULEwgFBxkEzwB6AUEAv/46AIABTv5F/9cCMAC9/jABm/9VAJkB9wD2/0cCZQChFIQTQgxbC6UHUANCAPT+qP5//e3/yftxAdcC9f/UAF0BMP/YAB4ADPsE/53/TQAgBeAVMxOcDOENfgYjA3oAogKC/cP6k/zY/aAB5waT/0UASQHD/+wAZADG/lD9ZAQy/Rf+6xO9FTAHBAcABS0BCQAQ/3X/Av6GAbL/v/6g/iYA+AFu/3z/lv/E/w4BrQAd/439/gB0FFAU9gtdDGMFAgQ9AiECKQCd+/P/iP9wA48E8f7S/ir/t/7s/xb+7P/i/3IBrv8y/UYUxhF9CYwKlAUkBBgCBQK6ARn8A/9WAY8AvgWHARf/IP6q/zMB6QLO/+L/MQDk/mACJBKEE20HrghjBfcDqQBq/ur+MPt+/7D+2wOVBGEBlwJeAHD+kf/bAfb//AAZAkgAhgC+E9YTqQjoBdkD6wL8AR4BCAAl/0D+f/1O/9kBYgCX/gD/EgFGALYDxP+eAGMAJQJBARkUnRFBCxYJAwYNAy0BfP4AAAP9LP7E/yIEoAILAJcCVf0PAD0Bt/0eABj//AH2ALsAkBPWE28Meg0bBuwDjQAxAfj/uvy//+/84QL4BMT//wCNAEwA2P+D/xX/FAAUAaX+Gv90FLkSFQ0FDUMHUgYDA8kD6AIE+8/+CP6CAw4DPf8pAcACi/9lAigAcwBI/k8ABf/mAM8UXBMUCrUL4wftBLX/FwJzALr8QQCG/lMCqAHY+68At/9F/6YAef8KAPb/2QA8/Or8NRMnFOgMWQrtBpQFoABTADcBZPoj/w7+KAQQBKD9cf9dAVT/8QAxAV3+oP0FAF39N//8FLkS9wwqDG8F6wJVAH8DYAG6/D4BxP9xAL4Dqv4bAAUBzf/xANcAzv8H/sEB9v9vAusTUBRBCxgKpQe/AusATAFgAUP+YP7W/yMCSgUs/8v/YwECAdMAef+KAef/HgDy/9UBoRTWE/UJQQs+BcsEFgMRA/4A9fsj/x/9IwE3BNv+u/+hAaz+KQJYAp7+vADtAIj/j/7JERsVFAq5ByUFLgNHAtL/WgBb/IX/Kfw1AQUEbf9jAWMADwCw/2gBZAAU/DcBdP8v/vwU/hONDOQJOwTVAqAA2QJX/nj8tf5Y/5sAYAM5/a8AtQO5/w7+pAHrAHP92QBm/6X/yREOFrkJRAeDA0QB9/92/6cCD/+y/+j/xf7q/24F8QI//g8CYAIG/3gAVQHeAGAANwEqFZ0RjQx1C7IHvwMRAXgARwFV+/j9pP6+AlgEHP9aAIgAtgB5AdP/K/6O/x4BSf4TAJAT8hTJC1kK7QaHAmwCbQO//8n7ggD2/VgDCAND/qQApwBRAFsAtv6qANj/mQAZ/68BRhRDFcgJjAoDBhgD/gBWAUoAY/u5/47/TAMeAVP+qgDW/8YA+/9GAOX99f58AdX/BQAZFK0TjQwQDP4IUANg/wIBzQB//dYAXv9qAo8CLv2aAKwBIf9gAF4B8f+c/h4Ca/56/6EU/hMECMMG1AZPAvkC7v8QANsAqQAqAJD9u/48AD4B1/7fANf+Zv5xAfb/qADGAOH+RhQnFBQLnAtvBcAELwC0AnsA9PwRARP9ygL9AET9UwFIA5H/5/+WADP/Uv6eAqQA7wBjEycUFAvDBvkBqAEMA1YBK/+l+zoA6v0dA77/GgHb/1T/ogCcAMIBiP9+AsECggF1/QgTCxPYDGYKFAi0AlIBCQAz/8r61gDH/YgB+gG1/nICsAImATz/1wAS/rwAzwCT/JACRhQXEucLswoICJ4EEQEVBTb+s/v8/nz/xALqAy79e//LArT9GgJM/+3+lv2LAnD+GwHaEq0T5wqKCdQGOgQYAjEBTP/1+5v+hv5fAXQEMv/X/hoBGQAZAMsCKABD/mMB5wDE/ggToRTmCLoCPgVaAqkAeADtAFAANACg/1MBNAMd/vX/Jf9HAHP/VQBK/akBBQDB/9D/2hK5EskMhAwjCSQFLQF2A1/+H/6l/0oBAAHBBHj/MgKHAVEAHv9OAp7+RQBE/isAeAKQE+ISJA1qDHIG1wX0AN4AFgG8+dP/aP6+AHwDHf6g/M39DQEkAr0B/P6tAO0Bof0RAc8UCxOcDAsK7we2BgcBdAL9/Vv8yP6C//T/ZgOE/tf+nf4NAaX/Ff8p/NAArQCT+9r/6xMLE34M5wpNBmcEZQH8Aav9GP1bADj+oALcAoT+hQDlAfP+HwLE/0sA+/8O/4P+Mv9jE/4TyQuXCbIH7gfnAhcCvvxq+2gAGv6mAVsDAPpJAUgCd/8P/7D/UAAaAdoCFP55BGMT8hS3BPADqgQhAKkASgDH/y3/mP/c/1kBqwJE/Xb/8ADI/4z/W/+8/qMAsgE1AAAAsxXuEfYLWQp7BWcEAwMqAjP/Cf5k/77/UwDBBHr9Ef8b/6ABuPzn//gBgQCeAdn/Lf81E8kUmgdaBfkG4AHyAbkAewBo/tz+gP4AAJ0BIf9VAJj+0AA3/30ACgAl/rb/7f/o/1gV/hOcDA0LNAZQA80B6QGm/27/Z/6s/ykCSAKdAEQBYgKEAJwAMAKoAdj/owAiAAAAYxOREroLJQqUBTsFzwCNAfr+1/y5/7/88wHRBDj+i/+sAB4ATAFW/0sAvf3U/5L+yQB/EngUuQkqDHsFqwagABcCG/9H+mgAyP7EAcwEmf9L/Av/YACSAcgAiP/Y/1ACO/7+AM8U/hPJDIcN1wf3Aw4CIQL6/qv8Ev5u/lgDlwfkABUAx/6qAc7/Uf8u/6MAaQNF/Y4BoRTWE28NmQpyBvgE2v8qAvT9iPuS/27+EQPDA/f9H/1TAFT/vv74/YcARP/aAmL9Yv+QE60T9wzaCk0GDQMhAoYCLv5O+hMAyP57BrMDef5qAJcA2gBgACT/q/+Q/Lv/twBWAJATaBKrDKkLbwXhAxoBogK6AQz7jwBz/fkBGQWuAG4BAAC7AOz/tf+3/nH/WQK4/sQAvhNoErsNfwqPCLUF0f/QArIBs/tyAYz+7QRFA3/+0/0g/qIAugBuAB4AXf9ZAEX9sQBYFe4RjQtyChQIGQWbAhcC1QCP+17/pP53AUUFdwDk/IP/egAkATwAXwBE/0r/vAA1Ar4T7hEEChoLkQTKAokCNgOJAVb5g/2R/eEEAwXq//z+JALn/0wBqP1T/rD+sgEiAAcBxBahFIwJmQoxBQ8GiwEzAvj/9ftlAYL/0AF5AsX+m/+nAJH9kf9eAT8Bdv98Abj/Av9YFWgS+A70CmAEvwNnAC4AzQDl/F8BJf2OA84Div2L/17/YwF4/xr/+/+7/54C/P3J/kYUoRQkDaYKQAY7BWcA9QJn/kT9//12/yMDXQbL/iAAOQAuACMAKwKN/ygAmQDB//b9oRR4FLoMUAz2BSQFLwBqAlz/1/yU/oD+7QJHBBz/rgFiA23/zgC//9v9M/1jACP+QwB0FFgQ6A0dDAoJ1gQrAmYEqP7L+V7/Fv/bA9EERP3ZAGID6QBQ/z3/bP4c//wCiP6N/88UdBGqCvQK8ghcBUT/BQIeAT78GwLU/soCUAM4/pMBsv8z/NgA7P+F/nH/CgHf/lICGRShFNcJ8Qm2BGcEKwJDAW3/cvtX/yD+IwJKBQ786QByAln/JAFLAI/+ef7i/9n/oP8ZFAsTnAsrB0AGAgN4AewC+v5h/cj+3v2UAf0CGP1R/y4Bgf/PATwAXf5oAPb/Gf83/74TXBM0DzcM1AZ+BZICJwF9/076a/9Q/oIEnQOl/X8AhgQzAC0A0QE6Ab/+9gDH/hsBCBNQFFENGguAB5QFQAFcALQARfyU/hD/iQCHAa4AsQb5BHwBCgH6AGX/YwDFAG//mf6hFFwTIwo6CDQGRgVHAvUC0f6P+wYAAf3zAywC1v2OAfH+Ev+H/2QANwA//1oDzP2X/38SuRKbCRgKaAeoAtYBQwHw/3j81f5Y/+4BoAKl/q797P1y/+wAdf43AOH+lAEEAdMAdBRoEtkNTgvqBewD6QGWAab/j/tX//D9lAM8BPv+mgAUAWj/SwDHAbr/NP5KAL79gQCzFdYTyQsZEO8C4gUx/xoDkwCA+0b+BgAEBVADX/3PACr/hgGNAQL+igGUAMn+RP8dAPwUhBOrC6kLyAZFA+IAYQJ9/wr98ADg/jUDdARU/V8Ac/+EAAAAdP97/n//lAF+/5wBzxQzE8kL/gmgBXED2ABqAk7+FPq8AAr/TAM3Ak/92QAJBEf+Lf+X/5T+3wAAAL3/jf+QEycUyg11C68GywM0AtcBTP9y+wYAdP7nA98Dwf3g/5wBT/8yAMT/tf/6/rEAwv1U/4UV4hK6CwMMgwj3AxoB4AFc/7v67/4E/5QBbgST/6QA9QHI//wBSwBaABABNv+g/pkACBMXEgUL1wm3CUUEfP8hAr//PP7T/4b+QQL4AhYAigA5AD3+tgJO/Z7+8gCBAa0BcP/aElAUyQsLCoUEOgTpAfIBVP/X/IIALP7PBCwCtf7c/mT+3f8Z/woAW/9Q/U//ggFpAOsTCxNfCzcMjwiIAxwA3gCF/wr9fv/K/6wCYAM9/+L+7P51AFD/rP4B/x4AqQSJ/GH9zxRQFPUJBAdbBxcC3wEXAvUAx/2B/uz+TQF2A0T9fwBOAQoAyQC0ADj/2gBeAYz/wAChFP4Tmwo8CX4GhwKUAScBG/+V/CP/Yv7VAskDM/6PAMYBSv+//wQBlP4g/s8BFP9U/3QUJxT1CFwGHgcuA+T/pgApABwB2f9KAXf/UAHDAWL+mP4w/5v/BQDn/0oA3f9X/6X/sxVcExQMAwzIBiQF1gFYArwArPus/3T+pgOdA1/9kf+2ATD/RwG0AJL/sP5tAaH9tgBGFFwTXwvNCgUHqQOEAGgBz//u+/z+hv7hApoCU/7L/w8B+P7OAIsB2P86/0UAO/7a/3QUCxNfC80KQAbVAukBdALH/zf8N//o/1IDMQSK/f798f6R/6sAQQBs/sr/1ADH/tr/RhRcE08JPAkSBy4CngHpAcf/KPw6AEr+lAM/A+H96AEzAxz/Qf8JAfL+jf7ZAb3+PP/xFmwVXQayBPQE9gH3/xn/jgJcA/4Cyv9x/yn/LwKH/qP9vP7d/6AAsgFaAbEAXAAdAJATJxQjDEELOQgwBbwAhAFaAO38V/9e/3EAWAKNAF8A1gDB/mUAkQDx/6f/AAFRARgAzxTWEzMNcgpDB6gCZwAJAG3/IP2s//r/9P8FAnj/XgF9ASb/TAEeAB4AGgG2ADkB4/9GFBsVugwaC5kHAgSNABUB1/+H/HH/Uv+sAhMDqf9y/nn+MwApAXgAjwFE/8oAFP9gAEYUQxUjDNoKcgaIA7ABZAPaAaX7i/8m/sMErQWQ/fL+3P5gAHkBv/+t/jYAlADM/TcBYxNcE34M2gr5BgMFWgKNAcQAuvwNAKD/IwMTBdD+dv9p/+kA4wHi/1AA7P+KASz/6P/2CQ4WHwEb+3YDIP6k/lwAWQQwBL//yv9xAMb+FAIM/+H/jv7D/ScBsv41/7EATv+sAEYMsRbUAT/6OwTH/VD+3gCzBI0FEQF8/0j+Mv4wAWn9T/6W/1T9mP5C/+v+RQAx/6r/9hErF3sGyv6lBwv/DP9TADAE/ASL/3oB0P8W/mEB+vwG/zr/S//n/2kAmP9A/2b+5gAkEjcWXQaZ/5kH3//R/+cAQATBBBb/zACn/Rz8KwFAAJIAwQBLALr/0gAc/wn+8QDYAH8SKxcDBtn/4wcg/iH+xv7/A5wFvACoADb/Zv+iAWb/5QEu/n3/dwEKABkA1AE6ABMAuBArF5kEcv/gBsj/pP6k/4YCpQPDAIQAEv8W/kEAjgFTAgAAMf7DACgAU/8AAK4AqAC4EBsVmQXx/vYF3/8o/wAADwTJA+MADgFy/U3+KgLW/xv98/5V/x4AoADd/08Aqf9RAKcPsRbGBDH/ngQtAJH+LgClA9AEOgBKARP95/4vAnoA0f+l/3j/vgCh/0T/CgDk/kX/TA8OFgMHgQAeB7L/lP06AS0FOAPm//AAAP+4/cgBXwBe/x4A0/8k/+z/WP/A/5H/VgAvEL0VxwYnAN4FTgAAACoCkgTtBJL/JgFm/eL+sgH0ACUAIwDn/y0AVQD2/0oA9v/L/7INNxbzBMz/sgcW/zv/v//TBE0E4P94AI/+l/2HASQBjAG8/v/9eABq/3b/IwB0/xr/DQ6IFj4EL/40BmT/rv4uADgEbwaO/ggBg/6r/lsB9f+e/Qj/S/9v/18Azf72/2oAEwAIE2wVMAZVAzEFvf9eAMsAGgM+BIIAFAH7/Y/+NQKKAPv/0AA9AT3/q/8GAfH/y//y/8kRNxbkBTH/7QYs/2D/MQGaBJYEmP/IAXL9C/5cAG8AeP9j//v+jAAUACMAiv90APL/ihDmFSEGo/6jBiH/Mf9DATAEcQTdAA4BB/2V/jUCEf/B/+4ARgAZAAICTf5AAIj+bv4YDOrjMgtkBBv3hf4rAtkCiP7z/Tf/1v9l/+f8Xf8R/wb/HgBHAeYAGP19ASL/vf8iAN8N5ep+DeQJoPYs/y8AhAHJ/jD73wSU/zUBwfaE/vkAogDs/9L+jf/T/xECrQDB/7r+/Azy6TMOSQl49UL+NgE3AIL9TftzA57+1QJQ9yz/e/+mAfb/h/9fANP/2wEFAMv/lAAYDHjpuw7iCI70Tf7YAIQB6v6B+skFjv//Ae32Lv0t/on93wBf/xH+EP8uAZj/oP+x/vwMU+xgDEkJrPZO/+sALgDB/jf72QTc/30B1PfA/n79o/2v/84Aov5x/j0BzwA+Abr+/AwO67sN5AkM9t7+NgH8ATb+c/q1BWYA3ACd96X+3v3H//H/4f6Z/RkAfACU/1z/5f7JEXkKqQilBNEA9gG8APIBI//d/dP/DADzAbAAcgDw/9L+Xv+C/14B6P4oAHv/zP5i/+UQ8P1vDf4JJ/yGAA4CHgFU/yL7lwL2/dUCVf33/bL+GgAKAIf+Ff/n/6gAYwCyADz/yAmV4MkLcv+C+bD8UAKGAjkADwDu/AAAjwCoAa4ARQC3AD//dAB8Afn9nP5//JoAIgBGFFwT2AtJCcMERQMJAIYC+P8g/e3/XP5qAkcEaP8o/mn+vP5bAVAAiP/X/iMBjf5RALgQAAC5CDUGYgAiAfwB8gF1/5T92P0MAHEB1AG5AEH/sv93/xkADgFv/w7/k/4FALEAOg5n8U8JSgQM+/T+BwFfARAAjvxSAdD/UwLt/M//lQAuAd3/bv7NADD+4AGP/yEBsQDwDooCTQQBCyD+ygItAakB8P/H/X8BFP5NATQBn/6z/Z3+fP+w/53+YP9GAagA2v7J/kYMLu+oBR8CIwQXAkkBXAAd/pT+kP1c/hECRQF0/pP9yP2JALr/hP6X/47/7P/j//4AKQ03628MMwXu+PT9zwBGAoj+GfyTAcT/mgHq+37/LP/8/W3/PADF/uz/mQCi//f+bP81E0wRIwu1C4MIGQXrALsBwAK+/7v+vv/cAO3+rQFtAv8Cm//s/ygADgHyACwAowKBAH8S+hCsDUELmQcOBRMAywBqAO38Wv76/2UAfwB3ARUAOv8jAsUByf+0AAUAewC7Al3/fxKBEJoH7QJ5BL4B5P+dADEAWP94/xb/AAC4A7n/LgFTAMsAUAC2/qv/U/8tAQr/GAA1E5ES9QjBBQMGUAOJAiECTP/t/MMA/v71/aUCsgEhA24AM/yg/6QBxQKd/xQB8AGr/JATrRPYCm4I5QNEApICOgHs/Vn+rwAi/4ICWAYn/xH/0f/T/SMA0gCZAWH+FAC7AVYArRL+E30JswoDBiMDVQCWAc0AL/xK/xgAdwFVAQUAe/9+/zX/h/8TAcn/nP5oAK7/tf4IE3gUMwx1CzQG7AONAP4CAACz+3T+sP7zAfUBlf2AA0IDKf7i/+AB8v6N/lQAs/+z/zUTYAzZDekL5QP3AvACagKbAKb69wCk/tUCUwIj/cL+nABy/7r/MgAp/1j/4wAFAP3+NRNEC8oNLw6oA0UDbwEnAQgAIvplAer9twOzAaz8TgGRA3D+4f5UAcT/4v9K/wb+YABjE8oKrA21C4wCkgL+AHQC8P/2+g0Aef3nAikBHf5ZAWwDhv8UADYBlgAE/xj/2f/vAFISaBIVDrUL/gPLBGMCxwKF/0f6Cf9Y/3wCOgOx/Ov/HwC0/Xj/V/4hAf79RQCX/Yr+kBNoEgQKPAm0A2YCwwHlAxkAwfw3/2T/2wTOBQH/Yf9+/6L+eQBdAhQAFv4KAVT90v6QEycUqgmpBtsE9wLFAF8BWAFHAhb/MADW/+384gIWA4cCcv+mAK8ASQFn/w8AJgHOAEYUTBFuCjoI9gUZBMMBmQJl/8D9z/5u/ucCswNZ/gAASQBj/9kC9v8YAWr+sf+g/wAANAsf48gJhgLg9yv9XgAVATb+D/+q/bL/1gCt/bkAov7n/fv/nAHHAbT88gDs/tX+mQCsCrXkXgcnAMD5b/8RAbQCZ/6p/iv80P9rAKX+kwDNAWn/iQD3AfkBi/12//D8bwBIALINj/ExCAwFIvoL/5YAFQHi/kT9wv7u/48ADv9Y//f+o/5MAFAAg/9M/4cBwAD7/0X//BSEE0IMcgqUBb8D5wK+AnX/ePxHABgA3AGdA4n/OP6J/XL/oQHT/x//BP/yAJv/Xf9MD+j39wwNC4z4kQDyAT8D+v4T+0oEPv6mAu34KP5fABQBfP+5/YD9BQBaAR3/NQDQ/3kPWvwiCZQIB/l7AJ4BNwC1/Df7AQL4/u4BN/oM/+D/nAH+/rn9SwBuAFQAO/+kACH+Og4Z/rcEAQbA+bIAFgPOAZX8rPvZ/8r/xAGa/In/If8g/0cAxAAB/xL+KQF7/2kB+/86DtD5uQhrB1H5kQCeAcIAGP1q+zUC1v++AJ37KwAh/9L99v/w/gL+uQBAAGz+7ACUAFcNLfltCHMFnfrI/5n/Uf/9/Yj6pgGa/5X/dPy3Alz/BQBe/zv+f/5W/6MA5//G/2UAaA4V+wQJcwVn+LIABwGEAaD+yPxtA87+pgIZ+xYAMABU/xz/jP7V/V0B5AAY/+wAXf95D3oAMAd7CBj7sgDiAHoBSf2s+3MD+P5HAtT9if+L/5n9MwDh/nr+7P+4AbH+BQAV/1gVoRT3DIQMdwhyBAUCfQIAAAT74v5c/kYDSgXP/+L+rf53/9MA+/+w/xP/IwGg/v4AoQx87BQMNQbs9/X/Tf9oATP/VPy6AY7/awGu+57/I/41/isB5wC6/8n/xgD7ADr/g//DDuX05wtHCLv3ev89AjoBjPxe+R8DPv4LAsz6WP+W/yD/VP/O/4T+nv5tAN3/JgFDAJUOoPPYC6wHlven/y0B/AHc/XL74gMQ//QAu/h0/oH/0v4UAOf/WP1VAIIB5/+k/9L+aA4i8BQL6gbg93r+oADeAN78ePwvAqb/FwFg+Vj/m/8aASkAfgD1AAv/RQCK//8Ay//wDsz2MgtWCbP53wD3/28A6v66/CUDtv5ZASH6GgE2/2n+LgBQ/4T+2v58APb/rQGl/8MOXvXYCiAIUflk/28B8ACo/sr6YwIi/6YB3/nK/yP+rf8I/8n//P5pAN8ADwCVAK//Hg9G9zILwAop+C4C6wA3ALv99vo9BPj+7QJp+lwABQBJ/3UA9v9+/xkACwFi/t4AtgA6Dv3y2AtWCaX4cAD8AUwBNv7m+0kCcP8FAmD5Ev60AF4Aw/+R/TwAMgDBAHH/IQGoAN8Ng/JRDAYIUfl7AKAAZgDf/7r8/gLW//MBLPpo/zv8Efw4AIz/wf3n/+8BCgGg/7r+cwwa6vYK6AXH9+n9ngEnAdH+GfymAZr/WQFb+07+AACsAJgAxAD2/4/+tv9i/wAAgQDfDUftUQ0EB9P3sv+BAfkAmP6B+rsDoP/iAdH4AAAN/kD9OADD/mz9oABfAUUAV/8FAC8QLflRDP4JLPk4AC0BpgC7/en44gMkAHAD1/hj/vv/tgFe/6D9Ff+qAB8Bsf8YAK///AwW8fUJ7QKF+ln/EwAOAm3/A/2s/1oAUwEc/kL/5/5p/ikAvwCCADX+fADP//L+y//8DFPsMgvOBaf5yP4RAWgBjf/l/IwB3P8eAAv+R/9E/bP9IwDE/0j+P/7kANT/y/+q/8MOV+9gDMMGE/my/64CRgIu/uf6eQGS/l8BUPuE/vf+Ov8jAPb+jv5fAPcA5/5SAAAAeQ9G91AL/gm794YAWgK0AuT99/k0BVj/RwKw+Gv8JQDWALL+O/0KAF8AAAA7AIwAAv/8DGzqIwwBBn33Cv7pAccCnv/Q/LcCvv/iAYr6xf6O/T/+7P9qALr/9/4QAZj/OgCoAMMONvVfCxkFXfmF/lwBDgKj/eX9LwKU/5QBjP2q/ob/zP6JALD/bgAw/vH/1AArAJL/8A6c8DMNkgdF+U7/lgD5AFT//fpmA6b/OwKo+QP9kv77/hQAq/+//7X/swFeARwBEf/fDXv2YAzDBhj7ZP+UAfkACADD+vgCiP/tAsP97P2T/Sb8IwAy/1L+KAC3ACz/g/96/zoOd/O5CdAGb/vf/4sBpgAr/2L8CALU/rgBQvyv/58AcgEc/6v/aQB5/9EBrP8//9L+Vw0S7jMNYQii9/X/lgA6AWX/cfyqArD+ZQHE+ZP/KgAQ/9UAGf+x/or+sgDUAET/cwCEDRLu5wq5B9v66gA4AOABsf5j+xcBXP64AoT6B/71/y4BOv8F/+z/8f9BAY8A9v/h/vwMJ+nICP0Dwvqb/lIBFQHq/kz9EP/c/zAAFv5z/0AA5QBP//b/yAB8/cr/E//UALj/ihBcEwQKYQhlBn0Eov/LAE8BLf7t//wATv7n/LsDEQO7AV7/7QKm/0z/sf9//iUDev8ZFCcUMgotCOAGIwITAJ8BBgHx/yP/eACJ/oz/NAOMAuUBsQDT/wQBPwHWAeL/zwFRAK0SLxAjCisHAAX3AqkA6QEvAev+rQFIANf+vv30AKgB4AFgAKsAxwEjAJsB4v71AfL/RhRoEugNdQtNBiMDSwC+AqEBhv3JAB4AvgAIAZn/zwD7/w8ADwD6AAUAOwBd/0cDYgEkEgsTMgsGCDQGfAMjAc4B6v6G/Z//dP7o/8EAg/+d/iv+GQAQAav/NQH3AN4Aa/4mAPwU4hK6DM8L4AZEAi8A8AAAAJT+MP/wAMv+/fx2AtoDpgEjAOcAHAKdApcCzv4EARYBrRKUFU8JmASIBRgDugGUAO0ArwBX/xQBJP+7/JUD+AFa/pH/iAA4/2QAaADx/xgBBQBSEgsTyQq5B34GvwO8AI8CJwEI/8L+5ACD/6j/HwK7/63+wQCSADIAjAAUAHH/XwKZAGMTyRS5CX0JSgUNBGUBJwGr/Xb/3v1sAHP7Gf+2A3j+qfvx/+IAPwIRAhz/GQFlATUAKhWhFLkKsQllBhgDswC+Ak8BQv/WAIoAfQCB/7MA9f9Q/CsBLQDNAD8BSgAx/4P/YAChFJESXwv+CUAGiASpAMQBGQDd/RoANP8qAOf+YAIIAjkAfwAKAOz/ZADX/uMAowL7/74TXBNgDOQJ0gXrATYBhAF4AUr/V/90/sX9sACMAZsDPwCTAPv/HQHQAYn/ov45AhgAUhLSEH4LfwrSBfcCdf4nAV0C5fy2AEIA0AA0AYwBUf8g/tL/zwF//mkAdP76/dQAIgChFFAU5gmmCuAGswHfAaT/ff99/zn+zv5BAD0AKwF+AfkDUQAfApf/wwCyAFQAZQEo/w4W1hPYDFQIGwaoAhYDrwA/AZ37h/4wAIkAoAJhAYQEogAhAUIBQQBVANL+dv4zA54A2hLqDhIGjQUPAS0BQgBDATj9Q/40AEb/0P+oAcv+0/0g/lsAJAHA/vAAU/8AAFf/jf/rEzwPFAwaC+UDUATyAV8B5//Q/Hj/yP58A6IBsP3pABkDbf+l/5YASwAjAJQA3gDc/usTYBYTCYcIyAYCA6L/1AChAYoBcf+0ANf98vyEBIMBfv+2AOf/bgAYAQEBNv/7AKgAKhWhFLoL0wdbB9UCXAHeAM//Nf6x/YABH/1Y/jcFdQAl/ukAQQAJAWwBDwCK/0cCeAB0FBsVbgleB28FfAI4AMIAvACSAH7/SgFC/dT9bwQB/4791/+XAN7+sP/bAYX/SwNuAOsTlBW5CMMG2QP2AXgBXwFO/rH+4v5u/jsAbgL2/hsA0QBRAEYAnP9H//cAYv+u/yT/CBPmFfMEOwPMA7L/LwCNAW3/3P9yATYAKv/DAff92/9yArT/CgAG/zwA5//PAOj/JP9SEngUTgaoABQD6gDR/5r/SgDG/8b/vP7oAHQCF/6b/zQAFwEQAdj/OP/BAGMAHf9bAL4TUxcwBx8CAAWnAHEAJwFBAFcA8/8o/9ABhwN6/SP+wf/s/ykBDwCo/sr/1P8o/qMA9hFDFV0FkwKKBgEB2ACUAAYBggHz/6z/EgDJAcH9Pf5+/hf/v/96/hD/HgDjAKD/x/8OFmAWTwlkBA8GLgITAEYCnAPaAcz/gv8kAFsBWP8R/wb+VgAAAZL/fQDVAHEA4/9lAOsTJxTHBusBowYWAEAB5P9qAL7/7/5CABgAgQHm/mcC9AJ6AMQAMQGw/7H/4wBT/hgAYxNDFREF+gJUBBcB9ACk/1oAHQAAADIBrADnAMv+jwDBAAoABQGX/8n/jv9tAecAkv+bEfoQTgWtAhsGkP/t/x4BmwAzAMj+tv6mAfUBev09Au8Cp/4pATj/Sf67/5QBjAADAUYUUBReCSsHGQWeA+sAOgH+AIb9Kv92/4MBDgPm/qL+Nf4FALAAyv6I/8//tgAAACsAvhPWE0AJkAYSB6cA2AAVAZb/dv6H/lj/mwAhAhz/of8aAVsA6AEcAj3/E/9FABMA2AATEY0PMQgmBQoEGAOWAFYB4v6b/rL/KP/zASECSP7pAAoBoP+cAJz/Pf+O/ywASAD9/skR0hDXCOoGlAW/AhwARgL1AAH/aADa/ikBHACO//MBBAI9AHj/pAGt/pQAE/+u/0gAYxMbFQQJXgegBZIBhADyAYX/aP7m/xD/WQEhAon/If/rAFsAeQAk/18Ap/+x/6r+VP8vEB8OpwJj/kwBQv5eAKYACACuARD/DgHp/kr/BQBOASQCr/8VAUYAF/6d/wUB1AHh/toSxhHWBjgCngS+AOsAnQBl/8f+LQAu/4MBMgIC/n8AwQAc/8kAjf+c/zsAlACX/lT/9gkOFqYB0vzSBUL/O//UAMsEawN+/7oAEv/D/VYBpAAqAAP/FP+gALX/Yv/x/0T/nAHODL0VAgTs/G0Epv0E/kMBjwVjBG4AXv94/rP9dwDdAf8C3/6H/2kAuQDr/o8AAADQ/8IGQxXFAnP6VgUJ/SH+ywCuBj0FFwE2AF8A+PydAQQBHgNZ/Z/7XQLE/yP8SwKR/4kBbQkOFgIEdfutBen9Pf73/1YFIAXP/kIAp/+g/t4BTf5f/mD+gf0z/1v/Ef47ANr+hgC4EPYXMAYnAO8HIQDA/hUB0gH8BMb/uP8H/pX+VwC0ACoAyP/J/+f/6P4m/7YAJgHL/8IGfBdrBDf8YwXd/BD9WAJHCLoEOgDu/ykBiv5FAmT99/yT/sf8cwA9/8b8GgO0/fb/ww5HGKgEqfvIBiD+Mf9TAL4G+QctAGAAKv5//iYAegCNAEIABf+6/yEB+//d/6D+WwDUD/YX5ASZ/w8Ghf4V/5r/tQNjAxb/1QLF/J39gQE0AfH9MP+R/hMBwQG7/4D/2v5gACIClBXyAcD6gwPT/u/+xAHYAq0CiABgANH+6v1o/6f+5v6OALUAZADx/xb+NwH6AWf/RgyxFi3/+vfjAiv9Av9s/xwC0gI0AFABg/9x/2IA3wBoAEz+Hv/1AFb/nf9oAcH/4/+hDIgWpf0t+B4C9P35/koAYAFjBNAAqADK/4T+yQCW/6P9hP7S/qv/AABX/vH/vABNADoO9hfS/Wn2uwFi/BX/mv8DAigEcf+KALn/8v4LAJoAEAC+/4f/av+S/3b/mP8wAGAA3w1TF8L8BPcRAnj8zP1BABoDTgOpAFQA+gDt/joCfgGSAIb/UP4UAAAAov8O//f+uwBMD9kWd/3q9lkBTPwJAAkAHAKBAjEBHgAAAST/Lf4dAv8Bcv+wAG//t/71/s//4wCD//wMiBaG/VL3+QEV/Xz//v6XAkYDwwAkANz/Dv/q/8gBWAE9AFX+0/83AFz+WQCaAVT/8A6xFqX9X/cUA279iP5j/ywCcgPnAcr/ff8L/gz/GAIuAQUAyP4PAOYArP9FABgA7f/JERsVEgaW/h4HnABeAKYAtQMuBr79JABI/+3+2QCMAocCoP8FANwA/wCT/zH/I/4mAG4RHhgQA8z/tAORAB7/nQANBZUF7f+QANf9HP5C/8L+TgCG/8n/JP/mAAUAu/9qAPkAJBLZFhEF1/6WBtP/fP+KAL0DgAR4/94AHv62/iABAf8B/pj+iAD8/jj/8gAsAG8AJP+bETcWewZY/00GLP+NAEoAaQTQBIIA3gAY/sP9RgHn/q3/tP83/+L/5gAUAHYApP/H/zUTyRQwB9wAbQQAAKn8gQDcBBgGKv+hA8X8E/9hAef+fv9R/kv+NP6oAZ8BxP4P//v/TA9gFrcECP7UBk7/O/9vAA8ElgTt/wAA1/4I/QoBwP/7/g3/Cf37//b/nP6yAa7/cwACECsXtgNG/fQEWf+b/oEAnAMSBI8AvAFI/mP+AACX/mr9W/7w/vAA0gCZAK0AdP9RAKcPAhcvBHj8yAbT/ub+4v6tA9AEsv9FAjD+z/uuALwC5QJw/pb+iP+w/+QANv6k/3//zgw3FlwEa/wPBhX+tf8s/yUF9QOF/yYBlf+7/h8C3wC2AQD+yP1aAI3/ev+jAuP/iwANDuYVXATs/N4Fj/zd/pQA1gOWBI8AbgF3/wb+lgIYAv4DR/76/bQAv/+6/rEA7f6b/+UQfBdsBi/+5QOoAVf/xv7IAo4ENAAUARP9Vf0LAGMBT/+W//b+Tf4vApP/tf0d/1EAGAy9FZkFw/vPBFj+8v2KACgE0wExARoBAP9m+yQCPP+T/Xr+Xv3F/oj/qADjAewAVAHDDr0VXAP7/cUFQv7m/ngApQPXBL//pv8S/g7/OwHM/vb/Sv/7/vv/xv7H/ZkASf6sAI8LiBaH/335ygLc+93+NwDuA+gCtgBS/+IAMgCtAWUAt/+R/zH+NQKlAOH+u/86AIP/zQS9FdUDvvkbBkz8jPxa/5oEVQMj/0QBNv8R/jABZv8+Ae7+9fxR/9b91v1n/2H+kv/8DL0Vh//t95kCsPvV/ZH/mgTfA5cC7P47AdH+VgF5ASoA4v8P/2QAcwDS/koArv9UAZUODhZqAmj7kQS8/fL9mv8HBAUDnABIAO7/YP9mAZL+yP0pAEb/Kf+RAKH+LQG5/WkAbQmxFsUDkfwZBcf9bP52/1MD2AN4/0QBgwDw/cMBWP4M/f7+6/4oAEYA6/5KAFL/hgCPC5QV1AKC+7sGQf30/IoAjwVUBPr/TgDoAHz9VgGi/rf+F//6/VoAnv5l/l4BjABF/x4PYBbFA3z+lAUh//n+ZgCiBFMFu/7Q/wAAaf7eATH/xgB//vb+3f8UAFX9NgDV/+j/jwvmFQIEFf4FB/T+ZwB6AfoFAwUq/8j+Tv+z/XwBTf68/2P9lv3E/5EA4f7GAYwA5f7DDisXLwSC+yoHTPzo/bb/uAUJBrn/av/X/tf+nAKS/rP9d/++/n7/XwCS/sUAGf9bALMVMxNvDc0KNgepA7MAKgIGAQL+6f4Q/2UB7wGMAVMBNf+EAKEAiwFdAWMAAABzAc4AGRQnFAULrAc2B4gD4gDLAHMAff+Y/34A3f4n/h4DcANJAd8AxQEsAUQBaABKALYCjgF0FAsTXwsaC1IIOgPFAAIBjf82/cb/BP82/0gACQIpAYP+1QD7ADsBkQDn/yMAAwNRAGMTQxUTCU8G7QadArMADgKbABUBev4+Adf9Bv4ZAg0C1v+7AOcAPf+bAEoAU/+7AeH+RhRQFLoL4gg0BkUDCQCEAbQAsf7c/uL/cf9CANgB9/5q/aIAJAFfAB4Au/8FAcUB9v9YFQsTUAt9Ce0G4QMcAPUC5QAm/ir/av+yAAYANQFOAZj+kf+rAPAAAgLx/yL/IQGz/3QUlBVtCGkGDwZaArMAAgGbABsC6f72ABL+f/6hAjAAmP9/AB8BmwDY/8D/3f+CAQUAzxRoEn4LGApABiQEqQAxAd0AYf0AAOL/if90AN4BQACNAAAANwCuASEBVAB7ANQBEwDaEqEU5ggeB9QGRAJcAfAARwG3/yP/0P9C/w7/cQFUBOH/Wf8eAFb/LQA2AGgAeAFW/lIShBPmCEcI1we+Acj/5wBM/4v/Uf/eAKf+uP06AmkBoQE6/4f/MQETAS4B7P4vA8f/6xMLE0EKVgnqBS4COAAFAh4BjP7r/UoBAP8AALIBqgC4/J0A5wAYAXYBFQHP/w4BZQAkEqEUqgprB6AF4AKWAHEB/gCw/3j/JAB9/+0ANQLtARX/d/8fATsBTgGJ/2f/ZAKoAAgTaBJfC9cJuwaeA0IAYQIQAAH/fv/m/jz/A/8OAwQB8f5y/3kA3ADNAIoAAAAcATcBNRMzE2AM1wmlB+EDiwHwALQAk/9oAJr/RwKH/5ADggLGAQUCLgGFAhMB1QCeANQAMAAZFMkUbgnLBPQEewFxAAwBKQBCAK7+mAGc/Vj8igTw/2MAUQDY/3n/oAAvAvv/xQEFAJATCxONCycLBQcOBVIBDgK0AFL+N//SAL//5P98ASUAG/+0/zIATP/pAU8ABQCLAUgANRPJFOcKPAmvBg0DugGEAZsAHv8GAEb/a//v/zQDzwBe/3L/c/83AGQAGgHAAE0BQwDrE/4TuQpJCQ8GygJcAToBrAB2/sb/KgBy/REAsQJEARX/mAChAPv/BAFY/0oA9QH2/xkUrRMyCqYK1AZbA6L/jQEnAWH9Wv5i/pX/WACRAuQA5v9MAFUA/wClAJP/bP8+AjUArRIXEvYKygl7BZICyv7eANf/Nf5E/6QBWv7t/u4BfgH2/lsA7ACBAToBev+jAbwAwABGFPIUmwo8CeAGGQRVALQCUgAm/k4AoP/F/8n/6QGFAK3+i/9MAef/ZAAeAE8A8AFzACoVBxCODYQMGQVFBKAAFwKJAUz8sv+C/2sBGQHTATz/zfyW/4gA6wCKAcD/rQDsAEMAYxMfDjMOTgvxA2YDdgL+At//q/zt/2L+8wH9AJMAJAFJ/3oAdAGvANUBMwFxAHcCDAHJEc4NqwyPCw0FfQRAAX0CiwDB/C8CVACsASn/gQErA/oBCgD7/0sAygJd/0ABNAEmAH8SLxDoDEwK0gVFA4QADgIhAMf9MP8wAEcAkv+HAS4B4f5HAJb/JwG5ADEAz/+VAZv/NRNcE7kKvgkFBw0DegD5AMIBUv6VACQAcQDf/0YBjwC3//v/bwB+/8MA5AAFADQBJAFjE2gSBQsNC8oHcQN6AOkBiQGU/qz/VABNAQ7/AwOjAcz/Ev8uAez/ogIKALEA2f/e/6EUCxPnCgsKNAYCA1UAFQFKAGH+Kv8kAI8APQBVAkAAOv/pALUAtf9iAbcATwENAhMAGRR4FOgMaAtyBi4DGgFYAroBYf05/oL/3P+4/+MBuAEPAkX/fgDtA7QAyv8eAW0D2v/PFPIUIwuXCVsHqQNSAVgCmwBw/Rb/3P8XAWkCJgBQAOv/3wAKAPAAWgD1/o8B4gEzAUYUUBS6DFYJ+wdmA0sAlgFBANb9I/8qAH0AuwCdAV8AmP9lAAYCxwFiAUYBngFuAbr+GRS5Eo0MPwqlBwIELwDiAgYBhf7P/i7/WQBb/8gB4QLlAZv/xADIADUBCgC7AHMCTwFGFBcS2Q3HDQMG1gPK/pYBrv/Q/An/Rv+JAAsAif8QADX/2gC/AA4BhwC2/6MBbwCeAJATCxP4DoILXggNA0ABcQHNAGH+LP4YANf+mv6FA7v/ZP1vAgABHQFiAbb/aADt/+j/NROtE44OzQoeByQESwCGAugCYP9+/0b/g//iAAUBI/63/v0AZQJaAHEBmP+eAIoD9AAZFIQTyQyMCnIGZwQaAWgBtABD/tP/MABx/wsAgAOqAHT+MwAPAHcBZgI9AYUATQGoADUTUBSrCxgKZQa/A9r/R//H/6r9GPyS/hL/WACBAl8E7wKi/kYAlQHn/8sAFACUA6r/vhOtE8kMQQu5BeED/gAhAt//Y/uL/3b/gwG2ALIBQgIkAsP/xACkAT3/p//s/yIAeAD2EdYTnAzvCNwJfgVnAH0C8wFE/R/+SAAw/wgBpwICApcANQHyASYCUADd/0X/kQCGAFISTBFBCvEJuwZFBD3+MwIWAfX71f7+/msB9QHjATz/uPxgAEcBRQEYAdj/z///AC3/rRLiElALOw7tBjAFJgD5AAAAP/ub/lz+NQPiACYAIf94Af0AOAGpAVAASf9//agC+f5jE6EUFAwvCR4HtAMz/t4A5QAJ/kEADACz/7gBkQL/AGD8PwH3AcMAeAC4AWMBIATcAL4TUBRuCwYI1AZbA28BEgBqADX+yP5sADD/dv+AA6MBZP4pAB8BhgG0ABkAhf8EAusAGRTSEJwLPAmDA8oCZQF4ABAAPP72/ggBeP55/tcCKgCz/WUAoQFkAGcBowD7/gkCZwHrE6EUIwuhCPYFUAR6AGgBJwGT/0T/5ACt/V7+/QJuAZP9QgB0Afv/pQBs/yf/uwETAEYUoRSqCuwHjQedAs0BqQFgAXb/M/7wADsAY/7XA3cCCgFvANgA4QBuAJ4ABQGtAdr/dBTWE0EK7AfSBXEDjQDUANUAZ/9r/wIBs/4s/moDtwJDAikA8QDNAM8C5v7x/3MBSABGFD8SXwtJCT4FcQNLAOcAWgCw/zoAJADL/vv9TwMIAngBFAAVAVAAqgCUAGMA1AEo/5ATuRIUDMgIaAdbA9gAFwLVAHb+VABUAND/W/8OA28ArvzD/78AJP+ZAXcAbP8qAxMARhTiEgQKSQlWBS8EOADeAIMAwP0q/1QA9P+d//4BQADH/poBNwAxAWYCeAHs/3wCwAB0FP4T5wt9CdQGZgNvAWgBG/8P/3T+3gD0/sb8oQKHAkMCFAAKAccB6QGyAJj/PgHTAKEUMxNuC30JyAYCBAcB3gC8AG/+RP/u/zAA7f40AxQBJf/i/0v/SgFSAh4ABQA0Asf/oRRsFdgK0wcqB+ACswAeAawA3P/G/24BPP58/6oEZv87/EcAVQAUAPoAp/9FAM8B3v/8FOISBQvICIoGtAL3/3EB3QDU/0r/YAAkAJf9gQJXAgD/rABgAGQAWAHyACwAzgJWAKEUGxXJCxMIbwW/AusAJwHVAGf/fv9yAIP+1/4jA03+Fv0cAaEA3f+AAd8ArQDnAU0A6xP+E7kKoQh7BbQDeAGBALH+Uv5x/6oBPP4G/P0CQgLqAfv/AAASAvAAHgDAAIoEJgB0FFAU1wk6CE0GRQNLAG8ACACb/k4ArgC//jr/dgKm/5n8UQBBAGkAigFBAWgA4gFs/6EUMxMjCy8JuwaIAxwAOgEZAGD/eP+C/07/h//GA9v/c/9MADz/GAHSAH//4wAcAnD/GRQzEzILuQdIBDkCIwFvAM//t/9k/+L/0f71/e0CPgE7/d8AJAE/AksACgCoAKgCwv8ZFMkUfguuCGUG7APYANcBsgG3//z+SgFC/9T9gQLsAg8BWwDiANcABAEKAGMAMwPcAM8U/hOrC7EJygcNBP4AjQFKAAcAcf8SADz+w/2LA3sDkgFo/2AAEgJEAZj/xf/TApAARhRcE6sL7wh+BssDLQFTAPD/v/5X/9z/Wv7Z/6cCAf+4/O4AagFFAToBjwDZ//ABTQDaEpkOyQsNC6AF6wFX/6kB1QCM/l8B7v8M/0X9oAMQALT7Xv8pAQUAaQDcAnv/kAK4/0YUrRNuCtMHxQX3Asj/AgH4/yQAkv9+AOn+q/4uAxj+yPzn/7UAl/+eAaMAJwDdATz/oRRsFW4KLwljBUUD6wBYAoMAzf+s/4QAof1IAC4DPP+e/IQAGgFQAJEAWP+ZACYB1f/PFO4RMgumCq8GUASeASECgwBZ/sL+KgBC//r/rQFAAOb+ogAFAN3/qAELAd3+fQFU/xkUrRObCpQIcgb3Ai0B+QCbACwAV/+EAGb+JP8DA979/Py2AGAA3ADQAYwBYwBaAqX/dBRQFLkKOgj5BuACiwFMAUT/3P6h/jAAKv+V/mEB+QA0AA8ACgCCAF8AMwF2AIYBfQCtEngUbgpuCEoFfAOwAdcBewCT/3j/AgG5/7D+XwPPAI7+7P8UAPAA8gJ3ACf/zgKb/wgTPxIFDGsHYASGAaAAywAnAYv/8AAqACr+Vf39A58Ac//4ABAB8ABxAdAANwF0AOX+vhOUFZsJwwZyBg0DEwBvAN0Amv8aAAwAof4Z/1oDUwFK/lEA1AHn/ygAaQGd/yUDBQD8FJ0RIwvNCpkHngOzAOABmQGb/nj/PgHc/yn/awJfABv+WwA8ADwA2gHBADYA3QFw/0YUFxLYCrULHgfLA4QAgQAOARj+ZP9+ADb/UP97AqL+4vyEAHQBOP/1AGMAtv+oASQB2hKtE8kKYQhvBTkCHABmADEAk/8Z/jIBxf5p/tICYgJDAVEAGgEhAhsCywCPAIECSv9jE/IUfQn8CKUHywOWAM4B6v5o/u3/hAAe/3H/UwSOAX7+6f5BAIIAtwHs//b+fAIDAesTvRWqCh4HoAX2AREBQwFKAJr/8/8aAU7+3PxvA6ICnAGEAKsAcQLhAPb/1P//AQAAYxO9FQQKqQb5Bp0CcQAcAE0CFQF4/9IAZv62/rwCNv/8/ez/8QBFAWcBhgCUABwCYAAIE9YT2AoyCnIGvwLiAKIC6wEX/6X/xgCn/8wAYAIwAEv8uwAKAbb+gAFBASMAHAFgAK0SCxPYCooJiga0A2UB4AFHATz+v/8SANf+Kf96A9L+Af1RAJcAGAHfAQEBsf+CAR0AdBStE9gKignFBb8DcQDnAGABkgB1APAASP55/i8CegDS/hQAAP/XADUB7QDY/pUACgD8FKEUQgzvCNIFRQNxABUBMQDH/lP+YACh/gsAiwMgAGT/6QDJALQASAKPADsAWgNWABkU4hIUDPEJGQVnBEIA2//CATT/zP8eADz+fP/MA2kBP/6G/6X/RQFaACMA1P8EAjcBNRNcE/YKbgjFBRgDwwHCAEcBaP5T/ngArf9I/tcDRwK8AFEAbwDHAWwB4v8F/5QCOQB0FMYRyQvCC3sF4QM2AZYBM//X/Ln/iP+JAC//gAMiAjQAnQC1AHwBEQJx//v+cgMTAAgT1hPJCpQITweqBFIBnwGLAPP9qP4UAfQAwf5lA3kBx/7I/3j/7wH9AW4BSv/dAVYACBPGE6kKhQgFBjMDdwARAWEAXP+X/3EAIv+1/tICBAHE/vv/MgAaARIBWwA5AF4CPwA1E7kS9gtuCHsFAgQo/0EAFgFu/xz9AgGu/PL+QwQx/z/+oP9z/qH/MAGUAB4BtwHTAOsTaBIyC4cIhQQjAx7/0v8WASX/uf+I/2D+NP+GApf+f/3X/6sAfQD9AT0BcQCb/+P/RhQzE8kLkQxZBr8DNAKbA/D/rwDy/Yz+GAC7/kEAKAKIAL7/ygEmAmsCRQA7ALsBWwC+EycUfQpJCZkHOQKwATMCQQCU/fb+Rv/6/mMAvQGVAGMAyP+XAFkByAApAbb/rAKXAesTFxL3DOkLvgckBLUDZgSJATX+Kv9W/rP/LwHDAFz/3P5CAPb//gE9/zD/SgBNATMB2hK5EiMMPAl+Bi8E9AAqAlz/Yf49/zT/+gAIAY0AEgKN/5H/ugBC/74AvQHFAK0Bev90FFwTugt/CmgHywN4AXoB7QA8/mv/EP/0/y8BsgHEAL3+sQDd/3wBYgEPAF4ADgAwAKEUrRPYCpQIQAaIBG8B3gAOAcb/v/+m/x7/Tf4jBD4BHwDLAGoA7wFaAG4BFAAJAtX/vhMzE34LIwnSBesCgQG7AakBYf7P/hb/dwD9AJECNQCp/CsBzv8PADoBYwBZALIA6wBSEtkWEwgOBooGLwQrAoEAWgDhAfb+SgHv/f3+vQHDAfUAT/+6/+z/4v8O//sAOQJGAWMTeBR+DHIKKgepA7MAjQFiADT/of6s/3f/CwCyAU4Bwv7aAI0AaAGxAgAAdgD6AcQAvhN4FMgJ+QdZBg0DcQAAAPUAdQATACwBYP2i/YADGwDX/dAAMwEZAKH/RgHKAKgBMwFYFa0T5wq+CaMGLgMYApYB3/9o/mv/YAAw/w7/AwNQAKL/BQCIATcA/wDn/88AtwGBAH8ShBOcCyUKQAYwBUkB8gFSAB/+/P7GADz/dgEIAyz/c//x/6YA1wDuASgA+wDKAP3+/BSdESMLmQpjBWcEZwCWAaQAhv0q/2AAj/+l/g8CJQD2/mAAMgB3AcYBswGx/4YCy//rExcSUAoWCdIFLgIvAPf/0gF9/6j+cgCt//v7ogEyApwBbwCDAXYC+AE9AVj/MABn/+sTrRP1CXsI0gUMAl4AlADf/6gAi//o/4r9zv8vAq8AIP9j/woAkQARAssA4v8qA6r/YxOEEyMKuQcPBp0CqQCmAJb/8/0j/2IBm/4c/hkD5ADR/77/+wAnAfH/QADx/v8Apf9jE/4TbgrsB0oF7AP+ADEBcwAB/0EAJABf/1v/WgN1AOf8hADdAGr/ywHT/7b/xQFk/usThBO6C1kKAwbVAosBFQH+AH3/EP8yAd39mv4XBQz/2PysAGUAiP/1AFQAwP7GAAUAmxG9FW0H1gMxBSIBvABvAKwASQB4/1YBDf4//zYA0v4r/t8AfgBC/1oAcgDx/t4AbgBSEmwVtwXUAmMFvgAcABIA1gOWBEr/VgHj/lX/7gFvAEX9m/9lAbkAfv9Y/6MB+gE3/xkU1hPYDLMKNgepAxEBPAL+ADz+Xv9UABj/Zv+GApgBeP/n/8T/oABsAT//NgCaAST/bhEnFKgFoAJvBXsBRP+dAFgBrQL8/pAA9fxY/qcCsP/7/1YA8QA6As0ANgCr/bcAUQBjE/IUbgoBBq0F9wLFAOcAPwHU/4v/IAGP/qD+dgKTATX+ogDsAOsAbAEr/0D/rgAAAFISeBSpCM4FVgWoAqAAFQFKAAAA//1aAEj+P/9bAvQAT/9HADMBBQDUAr/+HgFlAZQAGRR4FF8LhwhbBwIENgEqAtUAtgBt/mT/4v+B/x4D1AAv/6X/9gAWA6v/cgBT/+IB7P1jE0MVPwfyBOoFAAA4AEEApADFAB3/rgDL/TT/wgK+/W/9jgCrAEEASQHVANkAQwCxAEYU+hB+DasMlgaTA0ABcQH+AKX7ogAwAIgBE/9mARED3wLX/2n/mgEeAM//RQEcAZv/UhLmFakI8gR+BnECQgDJ/3MAgwAQ/z4B+/xg/S8CRv/wAFsAGgGGAX0AFQGeADAA2v8ZFL0VyQr/BE8H6wFLADEBygFOApv+av+n/Q7/kQKm/1T/RwD2/y0AIQGKAHEAtwAAABkUuRJgDAsKNgfLA0ABjwKsANf8cf8qANwAJwALAM8Avf53/0H/7wEJAZP/lACaALYA2hInFAQJRwjqBWYCqQDnAC8BhP8m/oQA+v46//IDRv/3/D0AoQCHABgBKABPAFYBKQGtEmgS1wlHCBkFvwL+ALsBgwCT/5D9VgGmAWv9LgM9AqwAUQBqAPUA4QA2AEUAOgA+APwUkRJ+C1sL0gVFBMMBqwJl/9b9RP90/sQARQGdAAAAvP+nACMAAABYARAB1P+fAOkBoRTyFJsJ4AeKBr8CpwGNARAAzf/JACABVP7D/8ICF//n/LEAoQAyAOYAXwEPANQAl/+hFNYTjg1iDjkIfgXyAdQAMQDJ+4H+tf2mAqIDMv9o/q39d/9vAJL/8ACO//IBRf6l//wUCxP2C30JWQaIA/f/HgG//y3+Cf8SAJv/W//XAh0CJAHBAHj/zv8hAVkAbADdAuP/RhQLEwULtQvgBiQFSQHsAmgB9Pxk/0D/HQF5AnYCHP/I/TgAbwBBAOYA7QCjAG8AXgH8FOYV5Qf1BUMH4AFCAF8BTv4L/E3+VgG5/gMBjQBnAsEAEgH2AAL+GQAh//H/qQCmATUTyRToDicLbwX1/z0Cv/8+/joArQGkAUEAWwFmAdf+vvpEAX4Ba/4KAIIBGQGoAo3/GRS9FSMLnwfFBRgDcQAlAGABZgAS/jYA0f3l/U8DGwCN//0AeP8jANIA/AAUAIcAEQFGFPIUIwovCeAGhwK8AA4CYAGF/rn/Cv+P/8EAdwDw/xUAfwD7ANIAZf/3AA8A3gDYANoSaBIzDJkKQwfABPQAjQGo/hj+aABCANAADv9KAlUA8f0FADwAmwAEAVQAngA+ATf/RhSREl8KuwhKBakD/gC+ApkB1P9R/7L/Df4GABkDhQBz/1H+bwEsAWIBBQTw/KMCFgEZFIgWUAoeBwUHyQHNATL+sgHP/esCUQIA//UBMwQh/777dwGSAQMCSQGzATH/GAEf/+sThBNuCqEIWQapA/QAigBiAG7/sv+uAGz+Rf/pAXL+Sv1MAJIArwD7/6MAp/+8AHgA6xP+EwUM9ApoB3EDpwFMAd//x/4tAH4Ap/8yAMMAAgLH/xcB0wDIAJsAP//2/zQC+QAkEskUQgzCC3QHwATk/yMDmQFx/Ln/vv9GA7sApwJXAvUBSQEKADACDgEQAZT/gQKD/0YUUBToDSoM1AYuA4QAMwIC/xj9Tf6eAQD/h/85AzH/Vf2R/z0BnwH4Ac3+9v8dAC39vhMLEzMMWQoPBlwEwwFGAgAAnP3dAED/dwAbAjsBAgJjAWoAMgCX//AAhgBxAFYBiwAqFRsVUAuXCa0FiARxAHEBzQDd/dAAwADj/pL9ewKm//D/m//sABkA8wGPAKz+bgHa/wgTJxR9Cj8KqgRbA1wBPP5oARj+vAAMABL/vv0JApv/dP3VALoBvgDcAHb/bQFXAD4AvhPJFKoK0wdZBrQClgCa/3MAof+O/pYAZv64/W8D5/7H/sP/CwJ4AF0B0AAK/wcEy/8IE1AUfAcuAxYEnQGI/pYBFAJGA9X+0gCz/XH/cQFx/6n8QgAPAJL/6wA7AGf+ef81AGMTAhdACBsGSgXgArX/uwH+AFcBKv+SAZv+s/+LAukAg/8jAC4Bpv8k/4EAmQCyAcL/vhPJFLkJwwatBdYDuf2R/7//Sv+X/dz/YP4G/MMBNwKI/y4ARv6GAQkE4P3KABcC7/5/Eg4WAwf5B0gEWgEz/lwAFgFPAUb+6P/0/mD9DQSTAcH/qgGEAmX//wDBABkB9gD5/hkUJxRQCwkJoAXsAzYBnwGsADv/RP/o/1r+7f4/Aqb/b/yg/7X/ov43AI7/IwD1AXEBvhMbFTEJOAd5BCMC2v8nAR4BNP/dABgAof67AIYCMAA7/T8BagFg/3gAgQDyAYcAVv5GFPIUqwuHCPkGAQL+AAwBaAF2/ir/lgC5/xz+oQLcAg8CVgAKAW0BDgHQAIoAaQFY/+sT5hUFDEkJ9gXWAwkAVgF4AeT+7/5gAFr/XgASBF3+nvy5AdgA4QArAagA7P/sAFEA/BRQFFALlAiKBmYD7f/CAM0AHv/m/xIA1/7t/rwC0P8vAGP/UAByAXYB5QHs/w0ClACFFfIUMgt9CY0HGAPWAWgBff+r/KX/5v4dA9wCtf7A/wUA/QCM/ksAO/2CAfYAUgAKANoSyRRuCacFQAZmA4QAgQBPAekAogD2AOn91/68AvgBDwJgABoBkAGRADYAgP/2ACQBCBPJFHwHpQRDB3ECHABBALQAbAG1/oYB6f5j/gUBvwAFAAAAFQHy/kEAZAHPAPACg/9jE0wRFAw/ClsHRQMaAXoBeAHH/Zj/iP+JAOT/nQFJASUAfwCNAaoA0gAfAQ8AlQGeADUTUBTXCeIIPgWzAV4AqwKZAWD/yP7kAPv9u/7hA74BC//7/yMAoABVADMBcQD1AZf/NRPmFakHkwK7BpIBc//k/+UAiQKs/6gAQv6g/lEB8QLLAUcAvwGr/7kA8f9x/6QAvf+QE70VyAleBzQGhwKUAc4BagAWAC0AuP94/gb+4gL/ANz+qv9lANIA0AFyAID/SAFgAOsTbBVACaEITQa1BI0ADAEGAb7/7f+EAKH9LP56A/YCoQF6AF//GAG0AJ4AWQDhA5f/vhM/ElEMmQpyBrQDNgECAZMA1v28AB4AcQEAAOQAtwI4AmAAbwClAD4CtwAxAMUB+f7rE9YT9gsaC68GngSNAPIBygE7/yr/mv+P/h7/9wPg/0v8nQBBAKb/wwC3AOL/zwF//2MTbBUFC+8IowZQBC0BywCF/4z+I/+6AJX/ov0ZA2ICOQHkAEEAef+vAPv/sf+aASQBQBGUFYsHUgIeB2QAO/8uACwCvAL2/koBnP1N/s4ASQGmAokAv//wAIwAOAH2/9n/l/9jE5QVuQhmBXsFLgKwAa8A5QAVAY7+7v+V/qUANgAh/43/gf+6AW4AiP9KACMAWgLj/74T1hMECpQI3gVFA3oAeADNAAn+ev6SASX9uP1pBGkBdP7kACkBqgCgAC0AQP8YATwBGRTiEtcJMgrFBWYCcQDnANf/WP9G/vwAp//v/94BcwF4/ykAdAH7/60BNgBeAYsBJP/aElAUEwm0Ba0FyQE4AMIAdgKnAbL/FAES/kj+/QKqAFT/lv8eAH/+1QHY/7b+zwEOAM8UMxN+DM0KlAWSAtgAnQC8AKX7JwBS/2sA9f8AAAgCvP+iABQANgH/AHMBmQD/ADUA9hGhFMcHcQSWBrIAJgC5APUADgF+/5gBlf55/ikDOgDH/5MA5/8dAaUAkgKZANQBhgAZFPIUJA3XCSoHcQOZ/yECygHO/nr+jv8SAHQAGgENAmT/nQDi/74APgKeAGMAfQGLAGMT1hMWDw0LHgdRBZH+3gDdALL9Mvx0AUAD1/5KAjEDsAK8/qv/vgDf/ooAOv45Ak79GRRDFUAJeAfvByMCq/96AUEAQgC1/mwAZf8Z/3YCzQEQ/44AGQAPAGkAav56/IYBSwEZFKkQNA8fDTQGWwPyAWQD+v4x+owB2v4dA+8Bu/3/ADkBd//w/jcAGQBN/oUAuP8iADUT5hVQCk8GKAbgAbwAegHSAQ8AHf9QARn9Vf2nAfMBxgGv/2T/ZAAeAE8AigASAo3/RhRQFFEMDQujBhkEsAGyAab/RP1t/kb/UwAFAncADgE4ArYAGQBfALQAE//eAKT/l/9GFPIUfAeaBaAFTwFCAEMBOQCL/37/6gCn/ooAiwN9/n/8tgDTAM7/SQH8ANn/UQEdAHQUUBTnCy8JlgYNA0ABqQH4/zv/7/7wAKf/5P9qA3L+b/xOAWoAKABYAe0AHgBIAQoA2hLyFKsLrgiKBtYDZwBmAOUAbv8D//AAxf3R/sICSgCo/pMATAEiAbkANgAZAMUCtgB0FLkSXwqhCIoGGAP3/68AZf8WAB3/KgAS/i/9hQPzAXgBsQBlAH0Atf8qAnH/qAIR/xkUoRT2CmMJ1AYYA3EAEgBaAFH/v/8CAfX9AP73A8gBSf9RAHP/5gD9ARUBhf8vAh0AoRQnFFAK9wZDB2YCHAA6Af4AAABx/1ABlf4h/lQDKQHM/mAACgHDAPH/HgAUAJAB4QBjE2wVIgjlBK0FDAG+/8sAxABXAfr/dAFO/lP+awI5AX7/egD7/87/NwCoANT/9gCv//wUlBW6CwsKTQbWA88AagJHAb/+rv6s/3EAw/9wAoMBRP9bALr/AwKD/8D/1P99AZL/vhO9FTEJ7wgxBTgBLwAlAMQAHQAGAA4BhP3l/VoDFQCj/HoAagCX/7IBWQAsAHMBoP/PFCcUXwukCZkHiAP+AA4CiQGp/1f//ABm/pX+PwODAWT9pf/JAMT/wQHF/0oAwAJuAOAVbBX2CtcJiAXLBA4CuwHH/3D94fx8/5z9sP7IAawC9v77/5wA1gGEAsIBNv9jBKz+RhQbFbkIXge5BWYDlgBvABQCSQDP/jYAs/4G/t0CnwAq/8P/HgAKAA4BLQBK/7cAowCQE+YVIgiaBSoHAgNAAa3/zQBHAjz9Iv9a/6AA7QKt/l/+mgF4/m0BYgHi/8//0P8wAJAT8hT1CI8LQwfqAP4ASgABA9T/1gBA/5b9LP63AnQE0v4wAUb+gQHmAMYA2P6oAfcBYxPyFEAI7QIKBCIBwP5KAIMAnwF+/3sC3f09+uX/EQOHAssAsP/7/+T+SAIKAAH/N/8ZFPYX9w3ICJQFvwNAAdQAvACvAKkAXQK//7P9KgLIAfz91/+q/in/QARpAYn9sgF9AtoSQxWcCwELFAhaAaAA0v9dAjz++v9dAjb/5/6FA98Aef7X/woBWQEvAtf+RQGtAfQAoRT+E9cJBghZBrQDSwB6AVIAvgDc/ggBB/1j/l8DKgBEAB4A1AGm/9IASwEO/90CoP8OFvIUBg1rBxkFRgUjAZYBrv98AO4BeAAvAsYAsQLzAYP/KQBvAXsCdP+jADYALwI5/vYRQxWpBvIE6gUBAvwBwgDKAYoB7f9OACr/+P7ZANb/f/0zAMUBzQAPAGMANgAOAbX+kBOUFQULCQm7Bg0DwwFWAbQASQA9/4L/+v50ACMD5/7C/f0AOAG5AI3/WQAT/8oArABYFScU6AwQDIUEtQS8AFEDvACt+qABGf07AtkD0P6t/q3/+/8VASsCi/2jANT/l/4f/+sTkRJ+DHcMygf4Bd0CvgIvAS3/HP1x/E0BhwXa//L+Nf91AHP/sf76AIj+3f9U/ej/YxNDFakHVwTSBRcCRP9cAPUARwIaAK4Aiv1p/msC1/7m/+4AYABI/tcANf8KAJH/9P6hFIQTQQsBC9QGLwSzAEwBG/+c/aH+iP++ALYA6QBpAX0Azf8UALgBtADfAHH/b/8+AH8SvRXWBmQEVAQXAmUB3gBPAQ4BqP50Afv9ef4PAjYDsAJyAUIBWgD/AC4BJwDYAVYA6xPyFH0JWgVPB0UD7f+BAIMA4AKIAAgBBv8y/oECu/90/h4CugGh/3YBsgDT/i8DBQDPFBcSyQy4DHcIzAXSA/UCSgB6+r//BP+sAiEEtf7G/8YAF/8ZACECtACGAJkAPwB//7gQDhYGDeII+QZPAZQBjwJSAIf8MQGs/zUDmgRV/KQA3P3u/kb+TP8s/bb/sgH3/qX/oRQzE14JOAfKB3ECvADpAR4B3vyo/qr+ZQFmA3/9jAJsA7L+HgCgAO3+Sf/ZAbj/CgDPFFAUyQolCu8HtQSZ/yUAewAAAH39VgEk/rb8MwQeBeH/LgCSAFcD8wGPAB3/sQIKAAgT1hP1CeIIGwbWAwAAbwC6Afn/jv7SACX9nf2PBDQB7P1bAH4A8ABW/6MA7P+yAIEAGRQvEPYKfwrqBdYDlgDnAFIAqv0kAZ7+sgGXA8D+KAKj/vMAHgCy/Sb++QFGAx3/Lf9YFT8S+A8vDh4HJQbFAHQC5/+e+q7+E/0LA0oFpf0pAS4Ba/5+ADsB8v5uAWkDoP4nAhkU1hNACFYJWQZQA1oCxv4MAh0AwAG2AXj+2f9OBNkAav04AD0BbgCAAeL/+wDsABgAvhN0EWEPQQu+BxcCgQFoAZMA4vh/Aa/98wJ8AyH//P4L/okAMgDT/+sAif+KAaD/cP+nFz8SJQ85DT4FRQP8AQwBWgDX/Jj/ffyaA74DM/7M/jb7kf9G/jkEngHyAMoAkv0KALMVeBQkDQMMygcDBksAiwQIAGP7VACk/iIE5wQG/yf/QPzs/xoBKwKa/Xr/lQSX/lEAYxPmFU8JgwZvBb8C6wBmAM//LAA6ADYAWv2o/3ACEf8L/rz+WwAFAFoAHgD7/wwEJgAZFMkUQgxmCk8H6wHk/1gCugGKAP/9GAAk/nT+BAIM/1r9YAA8ALQAtAAUACwATALc/ioVMxMGDjkNzAMOBdsDyQObAML7h/6q/ucC2QOh/EAAHwGn/kEAHQEG/8r/hQH2ABMAzxTJFEELMgplBloCBwFYAjkACv2y/8r/jwCgAkf/cv68/7n/UADi/wUAnf+FAAAAMABGFPIUQgyZCrIHvwKBAZYBagCr/L//9v2aAlIEq/0mA4wCTABqAHgACP56/5QB3/4a//wUMxMGDi8OsgftBC0BqwJHAU37v/9K/jUDjAV//joACgEUABUBEwG//5P/NwEB/0D/vhMnFNYGSgTbBN8A/gB4ACEA+v1e/yABxAFjBPb+v/wqAF7/DwD3/tn74v+F/6r90P8ZFHgUfAi+BDEFyQFeAK8AXP9BAZT+sAE8/0r9wwAmAzkB3wC6/0sA/wAeAI8A5gJ1/6EUGxU0D9YOFAjuBmwCNgOW/xv6YQBD/aYDNAWf/rL+4v2L/zwAswEhAZ3/4wJY/gMB6xNDFUELpAk0BgID9ABDAf4AWP/c/uL/Nv/9/h4D+AHc/gj/nAB9AL//BQCZAPUCiP/rE2wVQQo8CZQFywNlAWECeAEPACP/3P8B/j3+ZQKWAxAABQBa/vUAcQEkARP/2AJbAHQUeBRvDDQL+weeBN8BxAFHAR/+wv4c/5v/CwDzAqQAXv9/ABkAxwHXABoB4wA+Afb/RhSdEX4NKgwtCAMFfwKZAiEAj/tOAGr/xADJA7T/tv+Z/HUAiACw/4IABgHs/2v/GwGhFNYT2AumCoAHkgKBAZkC3QCU/tP/gv+//9//zQHoAU//VAGW/1AAhQHn/x4BqAEH/60SrRP2CpIH7Qa0AlwBKgIhAFn+lQBY/8oAAwNI/t797P4hAUIBdP8L/8r/OwA2/xMAYxPmFeUGSgQtCLQCQAE6AT8B4AIf/qIA4/7c/MMArgGsAXUA3f9xApMCyv/U/+ECDgD8FJQVXwqHCI0HcQP+APwBiwDO/hb/fgCh/nn+KQNTAQAAfwB+Aa4BggBpAcr/CQIiAL4TlBW5CE8GWQbKAt8BXwGLAAYBtf5sAOn8J/zXAsQAC/4PAtz+dgI4/+YC4wCyAHgARhS9FVALNAt+BnIEIQJDAR4B5f09/x4A+v+PAtX/vwDGAMP/RgAFAH7/0QFT/x0ABwHrE+4RJA3NCn4GOgMHAbIB3/8C/uMAVABrABEAKwEh/wz88wCmAEsA4QA///YA4wBIAJATCxNQCrsIxQXWA+IAvgL4/8j8Xv9A/xcCAwPb/u8AywCq/wAAwwDa/mX+LAA5AXMAkBNcE14JnQY7BKgBjQDUAB4BTPwD/17/KQJmAYT+NgOhAgAAI/9aADIAWgHx/5v/JgCQE3QRFAt7CD4FcQPPAGECEAAn/bYA2v4RBHkEuv4j/iD/MwDE/xQA5/8FAMYBzP6BAK0STBH1CC0I2wSdAaAAlgEQADv/BgBM/2sB8gJJ/b8AogCb/0IBR//k/uL/xQCR/6X/KhVoEhQLRwh7BYgD9AAFAikAYf2y/57+TQKaAtv+FAFXA1sAMgBQADD+fv7tATUAkAAOFskUXwuFB9sE1QItATwC4v6U/YX/Iv/WAaUCVP2r/+H/bf9lACT/3/4H/sUAAACq/60SqRAECVcEoAXgAs0BEQNiAL/+DQD+/mUBJAHV/oADiwMh/6D/IQKr/zsAFABNAfb/oRTWE6sLcgpyBi8E/AGJA33/Ef3t/4D+IwI6A2n++/8VAHoAc/8EAZf/iP7jACz/bgC+E3gUbgoJCd4FDQOUAeICNwE2/aH+Cv9HAmkE4P6S/q3+WwCIAOj+iP8KAIUBOgAV/1gV4hIUCycLxQV9BC0BDgKQ/hL8Uf8O/uECCwQj/cv/ywAzAMT/IwAL/6z/dwIKAHD/RhQLE7kKlwk0BkUEEwAhArb/nP1T/gAAvgKaBGP/IAB4AIH/7QGRANr+Z/+tAF3+hgDaEvIUEwmDBlkGTwKP/1YBlv9h/u3/xP/WAPICwP4s/zX/Jv/2/6b/nv4T/9QBYf9U/+sTrRMECmEIMQUYAxoBMwIr/z39GgAQ/44CgQMY/SUAeAHI/zcAjAAQ/9v9KAIs/4sAdBR0EfYKVgltBDoE9ADgAZMAaf17AIoALwNCBCz/5/6D/kIAQgFq/2r/hgCUAWb/JgCQE1wTEgdeB94F9gHR/8QByf5w/ToAFv//AbgDaf4QAHgADf+6/wUAwf5E/6MBXAAo/6EU1hPJCrEJAwYNBBEBMwI5AGr8rwCC/wsCIQRZ/tD/ywHz/qEAav/f/v/+rQAG/iYA6xP6ENcJcAmWBvcDLQHXAe0Aaf0TALb+vgIFBLD9LQKrAg3/N/8tAI3/xf9xAGv/H//8FD8SQQotCOgEIwItAf4CewBp/cb/Fv8FA4wBif64AUIDCP+H/ygAsv6Y/54Bx/6z/1gVoRT2ChgKiAUuA4QAJwHy/ob97f9w/74CfAMd/p3+nv1HALAAjv4N/oP+1ADH/pT+6xPJFJsKuwjPBA0DxQD8ARP/J/3jAGYALwLvA0j+ygBZAPgA8QDSAL4AmP9eAWb+ngB0FDMTfgumCgMGygIRAd4Atv8o/C0Abv52AyYEkP1fAHIBNf9QABgBdP9q/ooBa/6jAKEUhBN+C8YHtgSeAzYB4AHdAO38/P7+/jUCyQM3/0b/CgBU/0v/VAFaALv/UAIB/30AoRQnFEEK9wZ7BS8EhADwAK7/7P0EAfT/RwL1ASj+VQDr/+L/CgDx/0z/tv97AK/+VgBjE1wTYAzXCZQFRQTpAVgCsf7Z+ZL/Rv+sAKsCmv4H/8z+MwB+AAoASwDK/0ABb/8pAb4TtQ+bCvwIFgSeAy0B8AApAGn97f+Y/vMCpQSP/qn9mP4FACkBpQBE/gn/vAKI/57+Og6r/McGoAJ0Ai0AfwLpAb78j/ta/rD+QQIOAZP/SP7x/rf+S/90/wH/sP48Ab3/LgEZFMkUBAkgCOoFfQRX/6T/f/63/37/ZQPF/I/8NQLnAtUBCgDPAV4BQv8w/+z+hQMmAA==";
 
 const ANC_TSV = `Albania_Early_Medieval_Kenete_(n=1)	0	0	0	0		41150	20100	0	3	0		x
 Albania_Early_Medieval_Shtike_(n=1)	0	0	0	0		41177	20175	0	3	0		x
@@ -32,171 +32,171 @@ Albania_Late_Medieval_Barc_(n=1)	0	0	0	0		41184	20027	0	3	0		x
 Albania_Medieval	0	0	0	0		41223	20134	0	3	0		x
 Austria_Early_Medieval_Moedling_Lerchengasse_(Central_Euro_Profile)_(n=2)	1	1	1	0	2	47525	14527	1	3	0		x
 Austria_Early_Medieval_Pottenbrunn_(Balto-Slavic_Profile)_(n=1)	2	2	1	0		47566	14573	1	3	0		x
-Austria_Early_Medieval_Wels_(Alpine_Profile)_(n=2)	1	1	1	0	2	47681	14596	1	3	0		x
-Belarus_Early-High_Medieval_(n=1)	2	3	2	0		53700	27950	1	3	0		x
-Belgium_Early-High_Medieval_Carolingian-Holy_Roman_Empire_Sint-Truiden_(Western_Euro_Profile)_(n=1)	3	4	3	0		50820	5190	2	3	0		x
-Belgium_High_Medieval_Holy_Roman_Empire_Sint-Truiden_(Central_Euro_Profile)_(n=2)	3	4	3	0	2	50847	5265	2	3	0		x
-Belgium_High_Medieval_Holy_Roman_Empire_St._Rombout's_(Northwest_Euro_Profile)_(n=5)	3	4	3	0	5	50650	4650	1	3	0		x
-Belgium_High_Medieval_Holy_Roman_Empire_St._Rombout's_(Western_Euro_Profile)_(n=4)	3	4	3	0	4	50677	4725	1	3	0		x_med_belgium_high_medieval_holy_roman_empire_2
-Belgium_High_Medieval_Kingdom_of_France_Wulpen_(Northwest_Euro_Profile)_(n=3)	3	4	3	0	3	50723	4684	1	3	0		x
-Belgium_High-Late_Medieval_Holy_Roman_Empire_St._Rombout's_(Western_Euro_Profile)_(n=7)	3	4	3	0	7	50725	4623	1	3	0		x
-Belgium_Late_Medieval_Holy_Roman_Empire_Sint-Truiden_(Northwest_Euro_Profile)_(n=6)	3	4	3	0	6	50893	5224	2	3	0		x
-Belgium_Late_Medieval_Holy_Roman_Empire_Sint-Truiden_(Western_Euro_Profile)_(n=21)	3	4	3	0	21	50895	5163	2	3	0		x_med_belgium_late_medieval_holy_roman_empire_2
-Belgium_Late_Medieval_Holy_Roman_Empire_St._Rombout's_(Northwest_Euro_Profile)_(n=2)	3	4	3	0	2	50684	4577	1	3	0		x
-Belgium_Late_Medieval_Kingdom_of_France_Wulpen_(Northwest_Euro_Profile)_(n=2)	3	4	3	0	2	50623	4575	1	3	0		x
-Bosnia_Herzegovina_Medieval	2	5	4	0		43850	17850	3	3	0		x
-Bulgaria_High_Medieval_Ryahovets_(n=2)	2	5	5	0	2	42877	25565	0	3	0		x
-Bulgaria_Medieval	2	5	5	0		42719	25605	0	3	0		x
-Chelyabinsk_Early_Medieval_Karayakupovo_Uyelgi_(n=8)	4	6	6	0	8	54200	60600	1	3	0		x
-Chelyabinsk_Early_Medieval_Kushnarenkovo-Karayakupovo_Uyelgi_(n=1)	4	6	6	0		54227	60675	1	3	0		x
-Croatia_Early_Medieval_Brekinjova_Kosa_(Balto-Slavic_Profile)_(n=1)	2	5	7	0		45089	15725	3	3	0		x
-Croatia_Early_Medieval_Brekinjova_Kosa_(West_Med_Profile)_(n=1)	0	0	7	0		45247	15685	3	3	0		x_med_croatia_early_medieval_brekinjova_kosa_west_
-Croatia_Early_Medieval_Cepinski-Martinci_(Northern_Euro_Profile)_(n=1)	5	7	7	0		45264	15556	3	3	0		x
-Croatia_Early_Medieval_Old_Croat_Velim_(East_Med_Profile)_(n=1)	6	8	7	0		45185	15453	3	3	0		x_med_croatia_early_medieval_old_croat_velim_east_
-Croatia_Early_Medieval_Old_Croat_Velim_(South_Balkan_Profile)_(n=1)	0	0	7	0		45056	15436	3	3	0		x
-Croatia_Early_Medieval_Old_Croat_Velim_(South_Slavic_Profile)_(n=3)	2	5	7	0	3	44953	15515	3	3	0		x_med_croatia_early_medieval_old_croat_velim__2
-Croatia_Early_Medieval_Sipar_(Central_Med_Profile)_(n=4)	0	0	7	0	4	44936	15644	3	3	0		x
-Croatia_Early_Medieval_Sipar_(Paleo-Balkan_Profile)_(n=2)	0	0	7	0	2	45015	15747	3	3	0		x
-Croatia_Early_Medieval_Sipar_(West_Med_Profile)_(n=1)	0	0	7	0		45144	15764	3	3	0		x
-Croatia_Early-High_Medieval_Dubrovnik_(Central_Euro_Slavic_Profile)_(n=1)	2	5	7	0		45312	15637	3	3	0		x
-Croatia_High_Medieval_Gornji_Kosinj_(Balto-Slavic_Profile)_(n=2)	2	5	7	0	2	45316	15561	3	3	0		x
-Croatia_Medieval	2	5	7	0		45134	15527	3	3	0		x
+Austria_Early_Medieval_Wels_(Alpine_Profile)_(n=2)	3	3	1	0	2	47681	14596	1	3	0		x
+Belarus_Early-High_Medieval_(n=1)	2	4	2	0		53700	27950	1	3	0		x
+Belgium_Early-High_Medieval_Carolingian-Holy_Roman_Empire_Sint-Truiden_(Western_Euro_Profile)_(n=1)	3	5	3	0		50820	5190	2	3	0		x
+Belgium_High_Medieval_Holy_Roman_Empire_Sint-Truiden_(Central_Euro_Profile)_(n=2)	3	5	3	0	2	50847	5265	2	3	0		x
+Belgium_High_Medieval_Holy_Roman_Empire_St._Rombout's_(Northwest_Euro_Profile)_(n=5)	3	5	3	0	5	50650	4650	1	3	0		x
+Belgium_High_Medieval_Holy_Roman_Empire_St._Rombout's_(Western_Euro_Profile)_(n=4)	3	5	3	0	4	50677	4725	1	3	0		x_med_belgium_high_medieval_holy_roman_empire_2
+Belgium_High_Medieval_Kingdom_of_France_Wulpen_(Northwest_Euro_Profile)_(n=3)	3	5	3	0	3	50723	4684	1	3	0		x
+Belgium_High-Late_Medieval_Holy_Roman_Empire_St._Rombout's_(Western_Euro_Profile)_(n=7)	3	5	3	0	7	50725	4623	1	3	0		x
+Belgium_Late_Medieval_Holy_Roman_Empire_Sint-Truiden_(Northwest_Euro_Profile)_(n=6)	3	5	3	0	6	50893	5224	2	3	0		x
+Belgium_Late_Medieval_Holy_Roman_Empire_Sint-Truiden_(Western_Euro_Profile)_(n=21)	3	5	3	0	21	50895	5163	2	3	0		x_med_belgium_late_medieval_holy_roman_empire_2
+Belgium_Late_Medieval_Holy_Roman_Empire_St._Rombout's_(Northwest_Euro_Profile)_(n=2)	3	5	3	0	2	50684	4577	1	3	0		x
+Belgium_Late_Medieval_Kingdom_of_France_Wulpen_(Northwest_Euro_Profile)_(n=2)	3	5	3	0	2	50623	4575	1	3	0		x
+Bosnia_Herzegovina_Medieval	2	6	4	0		43850	17850	3	3	0		x
+Bulgaria_High_Medieval_Ryahovets_(n=2)	2	6	5	0	2	42877	25565	0	3			x
+Bulgaria_Medieval	2	6	5	0		42719	25605	0	3	0		x
+Chelyabinsk_Early_Medieval_Karayakupovo_Uyelgi_(n=8)	4	7	6	0	8	54200	60600	1	3	0		x
+Chelyabinsk_Early_Medieval_Kushnarenkovo-Karayakupovo_Uyelgi_(n=1)	4	7	6	0		54227	60675	1	3	0		x
+Croatia_Early_Medieval_Brekinjova_Kosa_(Balto-Slavic_Profile)_(n=1)	2	6	7	0		45089	15725	3	3	0		x
+Croatia_Early_Medieval_Brekinjova_Kosa_(West_Med_Profile)_(n=1)	0	8	7	0		45247	15685	3	3	0		x_med_croatia_early_medieval_brekinjova_kosa_west_
+Croatia_Early_Medieval_Cepinski-Martinci_(Northern_Euro_Profile)_(n=1)	5	9	7	0		45264	15556	3	3	0		x
+Croatia_Early_Medieval_Old_Croat_Velim_(East_Med_Profile)_(n=1)	6	10	7	0		45185	15453	3	3	0		x_med_croatia_early_medieval_old_croat_velim_east_
+Croatia_Early_Medieval_Old_Croat_Velim_(South_Balkan_Profile)_(n=1)	0	8	7	0		45056	15436	3	3	0		x
+Croatia_Early_Medieval_Old_Croat_Velim_(South_Slavic_Profile)_(n=3)	2	6	7	0	3	44953	15515	3	3	0		x_med_croatia_early_medieval_old_croat_velim__2
+Croatia_Early_Medieval_Sipar_(Central_Med_Profile)_(n=4)	0	8	7	0	4	44936	15644	3	3	0		x
+Croatia_Early_Medieval_Sipar_(Paleo-Balkan_Profile)_(n=2)	0	8	7	0	2	45015	15747	3	3	0		x
+Croatia_Early_Medieval_Sipar_(West_Med_Profile)_(n=1)	0	8	7	0		45144	15764	3	3	0		x
+Croatia_Early-High_Medieval_Dubrovnik_(Central_Euro_Slavic_Profile)_(n=1)	2	6	7	0		45312	15637	3	3	0		x
+Croatia_High_Medieval_Gornji_Kosinj_(Balto-Slavic_Profile)_(n=2)	2	6	7	0	2	45316	15561	3	3	0		x
+Croatia_Medieval	2	6	7	0		45134	15527	3	3	0		x
 Czechia_Early_Medieval_Early_Slav_Brandysek_(Balto-Slavic_Profile)_(n=1)	2	2	8	0		49847	15545	4	3	0		x_med_czechia_early_medieval_early_slav_brandysek_
 Czechia_Early_Medieval_Early_Slav_Brandysek_(Central_Euro_Slavic_Profile)_(n=1)	2	2	8	0		49893	15504	4	3	0		x_med_czechia_early_medieval_early_slav_brand_2
 Czechia_Early_Medieval_Early_Slav_Libiva_(Balto-Slavic_Profile)_(n=1)	2	2	8	0		49895	15443	4	3	0		x
 Czechia_Early_Medieval_Early_Slav_Libiva_(Central_Euro_Slavic_Profile)_(n=1)	2	2	8	0		49854	15397	4	3	0		x
 Czechia_Early_Medieval_Early_Slav_Pohansko_(South_Slavic_Profile)_(n=1)	2	2	8	0		49793	15395	4	3	0		x
-Denmark_Early_Medieval_Funen_(n=1)	5	9	9	0		55350	10400	1	3	0		x
-Denmark_Early_Medieval_Jutland_(n=1)	5	9	9	0		56200	9400	1	3	0		x
-Denmark_Early_Medieval_Mon_(n=1)	5	9	9	0		55927	10175	1	3	0		x
+Denmark_Early_Medieval_Funen_(n=1)	5	11	9	0		55350	10400	1	3	0		x
+Denmark_Early_Medieval_Jutland_(n=1)	5	11	9	0		56200	9400	1	3	0		x
+Denmark_Early_Medieval_Mon_(n=1)	5	11	9	0		55927	10175	1	3	0		x
 Denmark_Early_Medieval_Viking_Age_Funen_(Balto-Slavic_Profile)_(n=1)	2	2	9	0		55377	10475	5	3	0		x
-Denmark_Early_Medieval_Viking_Age_Funen_(Continental_Northern_Euro_Profile)_(n=3)	5	9	9	0	3	55423	10434	5	3	0		x
+Denmark_Early_Medieval_Viking_Age_Funen_(Continental_Northern_Euro_Profile)_(n=3)	5	11	9	0	3	55423	10434	5	3	0		x
 Denmark_Early_Medieval_Viking_Age_Funen_(Mixed_Norse-Balto-Slavic_Profile)_(n=2)	2	2	9	0	2	55425	10373	5	3	0		x
-Denmark_Early_Medieval_Viking_Age_Funen_(Mixed_Northern_Euro_Profile)_(n=1)	5	9	9	0		55384	10327	5	3	0		x_med_denmark_early_medieval_viking_age_funen_2
-Denmark_Early_Medieval_Viking_Age_Funen_(Mixed_Northern-Southern_Euro_Profile)_(n=1)	5	9	9	0		55323	10325	5	3	0		x_med_denmark_early_medieval_viking_age_funen_3
-Denmark_Early_Medieval_Viking_Age_Funen_(Norse_Profile)_(n=7)	5	9	9	0	7	55277	10366	5	3	0		x
-Denmark_Early_Medieval_Viking_Age_Funen_(Western_Euro_Profile)_(n=5)	3	4	9	0	5	55275	10427	5	3	0		x
+Denmark_Early_Medieval_Viking_Age_Funen_(Mixed_Northern_Euro_Profile)_(n=1)	5	11	9	0		55384	10327	5	3	0		x_med_denmark_early_medieval_viking_age_funen_2
+Denmark_Early_Medieval_Viking_Age_Funen_(Mixed_Northern-Southern_Euro_Profile)_(n=1)	5	11	9	0		55323	10325	5	3	0		x_med_denmark_early_medieval_viking_age_funen_3
+Denmark_Early_Medieval_Viking_Age_Funen_(Norse_Profile)_(n=7)	5	11	9	0	7	55277	10366	5	3	0		x
+Denmark_Early_Medieval_Viking_Age_Funen_(Western_Euro_Profile)_(n=5)	3	5	9	0	5	55275	10427	5	3	0		x
 Denmark_Early_Medieval_Viking_Age_Jutland_(Balto-Slavic_Profile)_(n=1)	2	2	9	0		56227	9475	5	3	0		x
-Denmark_Early_Medieval_Viking_Age_Jutland_(Continental_Northern_Euro_Profile)_(n=4)	5	9	9	0	4	56273	9434	5	3	0		x
-Denmark_Early_Medieval_Viking_Age_Jutland_(Mixed_Northern_Euro_Profile)_(n=2)	5	9	9	0	2	56275	9373	5	3	0		x
-Denmark_Early_Medieval_Viking_Age_Jutland_(Norse_Profile)_(n=1)	5	9	9	0		56234	9327	5	3	0		x
-Denmark_Early_Medieval_Viking_Age_Jutland_(Western_Euro_Profile)_(n=7)	3	4	9	0	7	56173	9325	5	3	0		x
+Denmark_Early_Medieval_Viking_Age_Jutland_(Continental_Northern_Euro_Profile)_(n=4)	5	11	9	0	4	56273	9434	5	3	0		x
+Denmark_Early_Medieval_Viking_Age_Jutland_(Mixed_Northern_Euro_Profile)_(n=2)	5	11	9	0	2	56275	9373	5	3	0		x
+Denmark_Early_Medieval_Viking_Age_Jutland_(Norse_Profile)_(n=1)	5	11	9	0		56234	9327	5	3	0		x
+Denmark_Early_Medieval_Viking_Age_Jutland_(Western_Euro_Profile)_(n=7)	3	5	9	0	7	56173	9325	5	3	0		x
 Denmark_Early_Medieval_Viking_Age_Langeland_(Balto-Slavic_Profile)_(n=4)	2	2	9	0	4	55973	10134	5	3	0		x_med_denmark_early_medieval_viking_age_langeland_
-Denmark_Early_Medieval_Viking_Age_Langeland_(Central_Euro_Profile)_(n=1)	3	4	9	0		55975	10073	5	3	0		x_med_denmark_early_medieval_viking_age_lange_2
+Denmark_Early_Medieval_Viking_Age_Langeland_(Central_Euro_Profile)_(n=1)	3	5	9	0		55975	10073	5	3	0		x_med_denmark_early_medieval_viking_age_lange_2
 Denmark_Early_Medieval_Viking_Age_Langeland_(Central_Euro_Slavic_Profile)_(n=2)	2	2	9	0	2	55934	10027	5	3	0		x_med_denmark_early_medieval_viking_age_lange_3
-Denmark_Early_Medieval_Viking_Age_Langeland_(Continental_Northern_Euro_Profile)_(n=4)	5	9	9	0	4	55873	10025	5	3	0		x_med_denmark_early_medieval_viking_age_lange_4
+Denmark_Early_Medieval_Viking_Age_Langeland_(Continental_Northern_Euro_Profile)_(n=4)	5	11	9	0	4	55873	10025	5	3	0		x_med_denmark_early_medieval_viking_age_lange_4
 Denmark_Early_Medieval_Viking_Age_Langeland_(Mixed_Norse-Balto-Slavic_Profile)_(n=3)	2	2	9	0	3	55827	10066	5	3	0		x_med_denmark_early_medieval_viking_age_lange_5
 Denmark_Early_Medieval_Viking_Age_Langeland_(Mixed_Norse-Balto-Slavic-Finnic_Profile)_(n=1)	2	2	9	0		55825	10127	5	3	0		x_med_denmark_early_medieval_viking_age_lange_6
-Denmark_Early_Medieval_Viking_Age_Langeland_(Mixed_Norse-Insular_Celtic_Profile)_(n=2)	5	9	9	0	2	55866	10173	5	3	0		x_med_denmark_early_medieval_viking_age_lange_7
-Denmark_Early_Medieval_Viking_Age_Langeland_(Mixed_Northern_Euro_Profile)_(n=6)	5	9	9	0	6	55981	10196	5	3	0		x_med_denmark_early_medieval_viking_age_lange_8
-Denmark_Early_Medieval_Viking_Age_Langeland_(Norse_Profile)_(n=9)	5	9	9	0	9	56025	10111	5	3	0		x_med_denmark_early_medieval_viking_age_lange_9
-Denmark_Early_Medieval_Viking_Age_Langeland_(Western_Euro_Profile)_(n=5)	3	4	9	0	5	55996	10019	5	3	0		x_med_denmark_early_medieval_viking_age_lange_10
-Denmark_High_Medieval_Aalborg_(n=2)	5	9	9	0	2	55911	9975	1	3	0		x
-Denmark_High_Medieval_Copenhagen_(n=13)	5	9	9	0	13	55680	12570	1	3	0		x
-Denmark_High_Medieval_Holbaek_(n=1)	5	9	9	0		55819	10004	1	3	0		x
-Denmark_High_Medieval_Randers_(n=7)	5	9	9	0	7	55775	10089	1	3	0		x
-Denmark_High-Late_Medieval_Aalborg_(n=4)	5	9	9	0	4	55804	10181	1	3	0		x
-Denmark_Late_Medieval_Aalborg_(n=3)	5	9	9	0	3	56047	10185	1	3	0		x
-Denmark_Late_Medieval_Randers_(n=10)	5	9	9	0	10	56064	10056	1	3	0		x
-England_Early_Medieval_Anglian_Hollow_Banks_(n=5)	7	10	10	0	5	52427	-1425	1	3	0		x
-England_Early_Medieval_Crantock_(Brittonic_Profile)_(n=1)	7	10	10	0		52411	-1625	1	3	0		x
+Denmark_Early_Medieval_Viking_Age_Langeland_(Mixed_Norse-Insular_Celtic_Profile)_(n=2)	5	11	9	0	2	55866	10173	5	3	0		x_med_denmark_early_medieval_viking_age_lange_7
+Denmark_Early_Medieval_Viking_Age_Langeland_(Mixed_Northern_Euro_Profile)_(n=6)	5	11	9	0	6	55981	10196	5	3	0		x_med_denmark_early_medieval_viking_age_lange_8
+Denmark_Early_Medieval_Viking_Age_Langeland_(Norse_Profile)_(n=9)	5	11	9	0	9	56025	10111	5	3	0		x_med_denmark_early_medieval_viking_age_lange_9
+Denmark_Early_Medieval_Viking_Age_Langeland_(Western_Euro_Profile)_(n=5)	3	5	9	0	5	55996	10019	5	3	0		x_med_denmark_early_medieval_viking_age_lange_10
+Denmark_High_Medieval_Aalborg_(n=2)	5	11	9	0	2	55911	9975	1	3	0		x
+Denmark_High_Medieval_Copenhagen_(n=13)	5	11	9	0	13	55680	12570	1	3	0		x
+Denmark_High_Medieval_Holbaek_(n=1)	5	11	9	0		55819	10004	1	3	0		x
+Denmark_High_Medieval_Randers_(n=7)	5	11	9	0	7	55775	10089	1	3	0		x
+Denmark_High-Late_Medieval_Aalborg_(n=4)	5	11	9	0	4	55804	10181	1	3	0		x
+Denmark_Late_Medieval_Aalborg_(n=3)	5	11	9	0	3	56047	10185	1	3	0		x
+Denmark_Late_Medieval_Randers_(n=10)	5	11	9	0	10	56064	10056	1	3	0		x
+England_Early_Medieval_Anglian_Hollow_Banks_(n=5)	7	12	10	0	5	52427	-1425	1	3	0		x
+England_Early_Medieval_Crantock_(Brittonic_Profile)_(n=1)	7	12	10	0		52411	-1625	1	3	0		x
 England_Early_Medieval_Viking_Age_Oxford_(Mixed_Norse-Balto-Slavic_Profile)_(n=1)	2	2	10	0		52319	-1596	5	3	0		x
-England_Early_Medieval_Viking_Age_Oxford_(Mixed_Norse-Finnic_Profile)_(n=2)	8	11	10	0	2	52275	-1511	5	3	0		x_med_england_early_medieval_viking_age_oxfor_2
-England_Early_Medieval_Viking_Age_Oxford_(Mixed_Northern_Euro_Profile)_(n=3)	5	7	10	0	3	52304	-1419	5	3	0		x_med_england_early_medieval_viking_age_oxfor_3
-England_Early_Medieval_Viking_Age_Oxford_(Western_Euro_Profile)_(n=3)	7	10	10	0	3	52389	-1375	5	3	0		x
-England_Early_Medieval_Viking_Age_Ridgeway_Hill_(Brittonic_Profile)_(n=1)	7	10	10	0		52547	-1415	5	3	0		x
-England_Early_Medieval_Viking_Age_Ridgeway_Hill_(Continental_Northern_Euro_Profile)_(n=2)	5	7	10	0	2	52564	-1544	5	3	0		x_med_england_early_medieval_viking_age_ridge_2
-England_Early_Medieval_Viking_Age_Ridgeway_Hill_(Mixed_Northern_Euro_Profile)_(n=4)	5	7	10	0	4	52485	-1647	5	3	0		x_med_england_early_medieval_viking_age_ridge_3
-England_Early_Medieval_Viking_Age_Ridgeway_Hill_(Norse_Profile)_(n=2)	5	7	10	0	2	52356	-1664	5	3	0		x_med_england_early_medieval_viking_age_ridge_4
-England_Early_Medieval_Viking_Age_Ridgeway_Hill_(Western_Euro_Profile)_(n=1)	7	10	10	0		52253	-1585	5	3	0		x_med_england_early_medieval_viking_age_ridge_5
-England_Early_Medieval_Widemouth_Bay_(Anglo-Saxon_Profile)_(n=1)	7	10	10	0		52236	-1456	6	3	0		x
-England_Early_Medieval_Worth_Matravers_(Brittonic_Profile)_(n=5)	7	10	10	0	5	52315	-1353	1	3	0		x
-England_High_Medieval_Cambridgeshire_Hospital_of_St._John_(n=1)	7	10	10	0		52200	120	7	3	0		x
-England_High_Medieval_Lincoln_(n=1)	7	10	10	0		52576	-1624	1	3	0		x
-England_High_Medieval_Tzarfati_Jew_Norwich_(n=6)	0	12	10	0	6	52437	-1712	1	3	0		x
-England_High-Late_Medieval_Cambridgeshire_All_Saints_(n=9)	7	10	10	0	9	52227	195	7	3	0		x
-England_Late_Medieval_Cambridgeshire_Bene't_Street_(n=2)	7	10	10	0	2	52273	154	7	3	0		x_med_england_late_medieval_cambridgeshire_bene_t_
-England_Late_Medieval_Cambridgeshire_Hospital_of_St._John_(n=1)	7	10	10	0		52275	93	7	3	0		x
+England_Early_Medieval_Viking_Age_Oxford_(Mixed_Norse-Finnic_Profile)_(n=2)	8	13	10	0	2	52275	-1511	5	3	0		x_med_england_early_medieval_viking_age_oxfor_2
+England_Early_Medieval_Viking_Age_Oxford_(Mixed_Northern_Euro_Profile)_(n=3)	5	9	10	0	3	52304	-1419	5	3	0		x_med_england_early_medieval_viking_age_oxfor_3
+England_Early_Medieval_Viking_Age_Oxford_(Western_Euro_Profile)_(n=3)	7	12	10	0	3	52389	-1375	5	3	0		x
+England_Early_Medieval_Viking_Age_Ridgeway_Hill_(Brittonic_Profile)_(n=1)	7	12	10	0		52547	-1415	5	3	0		x
+England_Early_Medieval_Viking_Age_Ridgeway_Hill_(Continental_Northern_Euro_Profile)_(n=2)	5	9	10	0	2	52564	-1544	5	3	0		x_med_england_early_medieval_viking_age_ridge_2
+England_Early_Medieval_Viking_Age_Ridgeway_Hill_(Mixed_Northern_Euro_Profile)_(n=4)	5	9	10	0	4	52485	-1647	5	3	0		x_med_england_early_medieval_viking_age_ridge_3
+England_Early_Medieval_Viking_Age_Ridgeway_Hill_(Norse_Profile)_(n=2)	5	9	10	0	2	52356	-1664	5	3	0		x_med_england_early_medieval_viking_age_ridge_4
+England_Early_Medieval_Viking_Age_Ridgeway_Hill_(Western_Euro_Profile)_(n=1)	7	12	10	0		52253	-1585	5	3	0		x_med_england_early_medieval_viking_age_ridge_5
+England_Early_Medieval_Widemouth_Bay_(Anglo-Saxon_Profile)_(n=1)	7	12	10	0		52236	-1456	6	3	0		x
+England_Early_Medieval_Worth_Matravers_(Brittonic_Profile)_(n=5)	7	12	10	0	5	52315	-1353	1	3	0		x
+England_High_Medieval_Cambridgeshire_Hospital_of_St._John_(n=1)	7	12	10	0		52200	120	7	3	0		x
+England_High_Medieval_Lincoln_(n=1)	7	12	10	0		52576	-1624	1	3	0		x
+England_High_Medieval_Tzarfati_Jew_Norwich_(n=6)	0	14	10	0	6	52437	-1712	1	3	0		x
+England_High-Late_Medieval_Cambridgeshire_All_Saints_(n=9)	7	12	10	0	9	52227	195	7	3	0		x
+England_Late_Medieval_Cambridgeshire_Bene't_Street_(n=2)	7	12	10	0	2	52273	154	7	3	0		x_med_england_late_medieval_cambridgeshire_bene_t_
+England_Late_Medieval_Cambridgeshire_Hospital_of_St._John_(n=1)	7	12	10	0		52275	93	7	3	0		x
 Estonia_Early_Medieval_Viking_Age_Saaremaa_(Mixed_Norse-Balto-Slavic-Finnic_Profile)_(n=1)	2	2	11	0		58400	22500	5	3	0		x
-Finland_High_Medieval_Palkane_Ristianmaki_(n=2)	8	11	12	0	2	61800	24900	8	3	0		x
-Finland_High_Medieval_Tampere_Vilusenharju_(n=2)	8	11	12	0	2	61827	24975	9	3	0		x
-France_Early-High_Medieval_Chausse_Saint-Pierre_(Alpine_Profile)_(n=1)	1	1	13	0		46834	2427	10	3	0		x
-France_High-Late_Medieval_Holy_Roman_Empire_Parancot_(Western_Euro_Profile)_(n=1)	3	4	13	0		46773	2425	10	3	0		x_med_france_high_late_medieval_holy_roman_empire_
-France_Late_Medieval_Metz_(Northwest_Euro_Profile)_(n=2)	3	4	13	0	2	46675	2489	10	3	0		x
-France_Medieval_Brittany_(n=1)	3	4	13	0		48227	-2825	10	3	0		x
-Germany_High_Medieval_Petersberg_Kleiner_Madron_(n=1)	3	4	14	0		51119	10304	1	3	0		x
+Finland_High_Medieval_Palkane_Ristianmaki_(n=2)	8	13	12	0	2	61800	24900	8	3	0		x
+Finland_High_Medieval_Tampere_Vilusenharju_(n=2)	8	13	12	0	2	61827	24975	9	3	0		x
+France_Early-High_Medieval_Chausse_Saint-Pierre_(Alpine_Profile)_(n=1)	3	15	13	0		46834	2427	10	3	0		x
+France_High-Late_Medieval_Holy_Roman_Empire_Parancot_(Western_Euro_Profile)_(n=1)	3	15	13	0		46773	2425	10	3	0		x_med_france_high_late_medieval_holy_roman_empire_
+France_Late_Medieval_Metz_(Northwest_Euro_Profile)_(n=2)	3	15	13	0	2	46675	2489	10	3	0		x
+France_Medieval_Brittany_(n=1)	3	15	13	0		48227	-2825	10	3	0		x
+Germany_High_Medieval_Petersberg_Kleiner_Madron_(n=1)	3	16	14	0		51119	10304	1	3	0		x
 Germany_High-Late_Medieval_Krakauer_Berg_(Balto-Slavic_Profile)_(n=9)	2	2	14	0	9	51075	10389	1	3	0		x
 Germany_High-Late_Medieval_Krakauer_Berg_(Mixed_Balto-Slavic-Germanic_Profile)_(n=2)	2	2	14	0	2	51104	10481	1	3	0		x
-Germany_Late_Medieval_Ashkenazi_Jew_Erfurt_(Eastern_Profile)_(n=8)	0	12	14	0	8	50980	11030	11	3	0		x
-Germany_Late_Medieval_Ashkenazi_Jew_Erfurt_(Mixed_Western-Eastern_Profile)_(n=4)	0	12	14	0	4	51007	11105	11	3	0		x
-Greece_High_Medieval_Chios_St._Isidore_(n=2)	0	0	15	0	2	38996	22319	0	3	0		x
-Iceland_Early_Medieval_Viking_Age_(Gaelic_Profile)_(n=2)	5	7	16	0	2	64800	-18500	5	3	0		x
-Iceland_Early_Medieval_Viking_Age_(Norse_Profile)_(n=3)	5	7	16	0	3	64827	-18425	5	3	0		x
-Iceland_High_Medieval_(n=1)	5	7	16	0		64873	-18466	1	3	0		x
-Iceland_Late_Medieval_(n=1)	5	7	16	0		64875	-18527	1	3	0		x
-Ireland_Early_Medieval_Viking_Age_Ballyhanna_(Insular_Celtic_Profile)_(n=1)	7	13	17	0		53300	-7800	5	3	0		x
-Ireland_Early_Medieval_Viking_Age_Dublin_(Insular_Celtic_Profile)_(n=1)	7	13	17	0		53350	-6260	5	3	0		x
-Ireland_Early_Medieval_Viking_Age_Dublin_(Norse_Profile)_(n=1)	5	7	17	0		53377	-6185	5	3	0		x
-Ireland_Early_Medieval_Viking_Age_Eyrephort_(Norse_Profile)_(n=1)	5	7	17	0		53327	-7725	5	3	0		x_med_ireland_early_medieval_viking_age_eyrephort_
-Ireland_High_Medieval_Ballyhanna_(n=1)	7	13	17	0		53375	-7827	1	3	0		x
-Isle_of_Man_Early_Medieval_Viking_Age_(Norse_Profile)_(n=1)	5	7	18	0		54230	-4550	5	3	0		x_med_isle_of_man_early_medieval_viking_age_norse_
-Italy_Apulia_High_Medieval_Foggia_(East_Med_Profile)_(n=4)	6	8	19	0	4	41173	16534	1	3	0		x
-Italy_Apulia_High_Medieval_Foggia_(North_Balkans_Profile)_(n=1)	0	0	19	0		41175	16473	1	3	0		x
-Italy_Apulia_High_Medieval_Ordona_(East_Med_Profile)_(n=1)	6	8	19	0		41134	16427	1	3	0		x
-Italy_Basilicata_Early_Medieval_Venosa_(East_Med_Profile)_(n=8)	6	8	19	0	8	40600	16000	1	3	0		x_med_italy_basilicata_early_medieval_venosa_east_
-Italy_Lazio_Early_Medieval_Rome_(Central_Italian_Profile)_(n=1)	0	0	19	0		41934	12427	12	3	0		x
-Italy_Lazio_Early_Medieval_Tarquinia_(East_Med_Profile)_(n=1)	6	8	19	0		42250	11760	13	3	0		x
-Italy_Lazio_Early_Medieval_Villa_Magna_(East_Med_Profile)_(n=2)	6	8	19	0	2	41873	12425	12	3	0		x_med_italy_lazio_early_medieval_villa_magna_east_
-Italy_Lazio_Early_Medieval_Villa_Magna_(Iberian_Profile)_(n=1)	0	0	19	0		41827	12466	12	3	0		x
-Italy_Lazio_Early-High_Medieval_Rome_(Central_Italian_Profile)_(n=1)	0	0	19	0		41825	12527	12	3	0		x
-Italy_Lazio_Early-High_Medieval_Tarquinia_(Central_Italian_Profile)_(n=1)	0	0	19	0		42277	11835	13	3	0		x
-Italy_Lazio_Early-High_Medieval_Tarquinia_(East_Med_Profile)_(n=1)	6	8	19	0		42323	11794	13	3	0		x
-Italy_Lazio_High_Medieval_Tarquinia_(Central_Italian_Profile)_(n=1)	0	0	19	0		42325	11733	13	3	0		x_med_italy_lazio_high_medieval_tarquinia_central_
-Italy_Lazio_High_Medieval_Villa_Magna_(Central_Euro_Profile)_(n=1)	3	4	19	0		41866	12573	12	3	0		x
-Italy_Lazio_High_Medieval_Villa_Magna_(East_Med_Profile)_(n=2)	6	8	19	0	2	41981	12596	12	3	0		x
-Italy_Lazio_Late_Medieval_Rome_(Alpine_Profile)_(n=1)	1	1	19	0		42076	12376	12	3	0		x
-Italy_Lazio_Late_Medieval_Rome_(Central_Euro_Profile)_(n=2)	3	4	19	0	2	41937	12288	12	3	0		x_med_italy_lazio_late_medieval_rome_central_euro_
-Italy_Lazio_Late_Medieval_Rome_(Central_Italian_Profile)_(n=1)	0	0	19	0		41776	12324	12	3	0		x
-Italy_Lazio_Late_Medieval_Rome_(East_Med_Profile)_(n=2)	6	8	19	0	2	41688	12463	12	3	0		x
-Italy_Lazio_Late_Medieval_Rome_(Iberian_Profile)_(n=1)	0	0	19	0		41724	12624	12	3	0		x
-Italy_Lazio_Late_Medieval_Rome_(Mixed_Western_Euro_Profile)_(n=2)	3	4	19	0	2	41863	12712	12	3	0		x
-Italy_Lazio_Late_Medieval_Rome_(Northern_Euro_Profile)_(n=1)	5	7	19	0		42024	12676	12	3	0		x
-Italy_Lazio_Late_Medieval_Villa_Magna_(North_Italian_Profile)_(n=2)	0	0	19	0	2	42116	12461	12	3	0		x_med_italy_lazio_late_medieval_villa_magna_north_
-Italy_Sardinia_Early_Medieval_(n=3)	0	0	19	0	3	40173	9134	14	3	0		x
-Italy_Sardinia_High_Medieval_(n=1)	0	0	19	0		40134	9027	14	3	0		x
-Italy_Sicily_High_Medieval_Segesta_Christian_(Central_Med_Profile)_(n=2)	0	0	19	0	2	37940	12830	15	3	0		x
-Italy_Sicily_High_Medieval_Segesta_Christian_(East_Med_Profile)_(n=2)	6	8	19	0	2	37967	12905	15	3	0		x_med_italy_sicily_high_medieval_segesta_chri_2
-Italy_Tuscany_Early_High_Medieval_Chiusi_(East_Med_Profile)_(n=1)	6	8	19	0		43400	11200	13	3	0		x
-Italy_Tuscany_Early_Medieval_Chiusi_(Central_Italian_Profile)_(n=1)	0	0	19	0		43427	11275	13	3	0		x_med_italy_tuscany_early_medieval_chiusi_central_
-Italy_Tuscany_Early_Medieval_Poggio_Pelliccia_(Central_Italian_Profile)_(n=1)	0	0	19	0		43473	11234	1	3	0		x
-Italy_Tuscany_Early-High_Medieval_Chiusi_(Central_Italian_Profile)_(n=2)	0	0	19	0	2	43475	11173	13	3	0		x
-Italy_Tuscany_High_Medieval_Chiusi_(Central_Italian_Profile)_(n=1)	0	0	19	0		43434	11127	13	3	0		x
-Latvia_Early_Medieval_Viking_Age_Livonian_Vampeniesi_(n=1)	8	14	20	0		56927	24675	5	3	0		x
-Latvia_High_Medieval_Livonian_Laukskola_(n=1)	8	14	20	0		56973	24634	16	3	0		x
-Latvia_High_Medieval_Livonian_Vampeniesi_(n=1)	8	14	20	0		56975	24573	16	3	0		x
-Latvia_High_Medieval_Viking_Age_Vend_Mezite_(Mixed_Northern_Euro_Profile)_(n=1)	5	7	20	0		56934	24527	5	3	0		x_med_latvia_high_medieval_viking_age_vend_mezite_
-Lithuania_Early_Medieval_Maudziorai_(n=1)	8	14	21	0		55375	23873	16	3	0		x
-Macedonia_High_Medieval_Bitola_(n=1)	2	5	22	0		41634	21627	3	3	0		x
-Macedonia_Medieval	2	5	22	0		41675	21673	3	3			x
-Montenegro_Early_Medieval_Doclea_(South_Slavic_Profile)_(n=1)	2	5	23	0		42727	19375	3	3	0		x
-Montenegro_Early-High_Medieval_Doclea_(South_Slavic_Profile)_(n=1)	2	5	23	0		42773	19334	3	3	0		x_med_montenegro_early_high_medieval_doclea_south_
-Montenegro_Medieval	2	5	23	0		42700	19300	3	3	0		x
-Netherlands_Early-High_Medieval_Groningen_(n=4)	3	4	24	0	4	53200	6600	1	3	0		x
-Netherlands_High_Medieval_Groningen_(n=4)	3	4	24	0	4	53227	6675	1	3	0		x
-Norway_Central_Early_Medieval_(n=6)	5	15	25	0	6	60827	9675	1	3	0		x
-Norway_Central_Early_Medieval_Viking_Age_(Mixed_Norse-Finnic_Profile)_(n=1)	8	11	25	0		60873	9634	5	3	0		x
-Norway_Central_Early_Medieval_Viking_Age_(Norse_Profile)_(n=1)	5	15	25	0		60875	9573	5	3	0		x
-Norway_Central_High_Medieval_(Norse_Profile)_(n=1)	5	15	25	0		60773	9525	1	3	0		x
-Norway_Central_High_Medieval_(Western_Euro_Profile)_(n=1)	3	4	25	0		60727	9566	1	3	0		x
-Norway_North_Early_Medieval_Viking_Age_(Insular_Celtic_Profile)_(n=3)	5	15	25	0	3	60766	9673	5	3	0		x
-Norway_North_Early_Medieval_Viking_Age_(Mixed_Norse-Finnic_Profile)_(n=7)	8	11	25	0	7	60881	9696	5	3	0		x
-Norway_North_Early_Medieval_Viking_Age_(Mixed_Norse-Insular_Celtic_Profile)_(n=1)	5	15	25	0		60925	9611	5	3	0		x_med_norway_north_early_medieval_viking_age__2
-Norway_North_Early_Medieval_Viking_Age_(Mixed_Northern_Euro_Profile)_(n=1)	5	15	25	0		60896	9519	5	3	0		x_med_norway_north_early_medieval_viking_age__3
-Norway_South_Early_Medieval_(n=2)	5	15	25	0	2	60675	9589	1	3	0		x
-Norway_South_Early_Medieval_Viking_Age_(Insular_Celtic_Profile)_(n=1)	5	15	25	0		60704	9681	5	3	0		x
-Norway_South_Early_Medieval_Viking_Age_(Mixed_Norse-Finnic_Profile)_(n=3)	8	11	25	0	3	60789	9725	5	3	0		x
-Norway_South_Early_Medieval_Viking_Age_(Mixed_Norse-Insular_Celtic_Profile)_(n=1)	5	15	25	0		60947	9685	5	3	0		x_med_norway_south_early_medieval_viking_age__2
-Norway_South_Early_Medieval_Viking_Age_(Western_Euro_Profile)_(n=1)	3	4	25	0		60964	9556	5	3	0		x
+Germany_Late_Medieval_Ashkenazi_Jew_Erfurt_(Eastern_Profile)_(n=8)	0	14	14	0	8	50980	11030	11	3	0		x
+Germany_Late_Medieval_Ashkenazi_Jew_Erfurt_(Mixed_Western-Eastern_Profile)_(n=4)	0	14	14	0	4	51007	11105	11	3	0		x
+Greece_High_Medieval_Chios_St._Isidore_(n=2)	0	17	15	0	2	38996	22319	0	3	0		x
+Iceland_Early_Medieval_Viking_Age_(Gaelic_Profile)_(n=2)	5	9	16	0	2	64800	-18500	5	3	0		x
+Iceland_Early_Medieval_Viking_Age_(Norse_Profile)_(n=3)	5	9	16	0	3	64827	-18425	5	3	0		x
+Iceland_High_Medieval_(n=1)	5	9	16	0		64873	-18466	1	3	0		x
+Iceland_Late_Medieval_(n=1)	5	9	16	0		64875	-18527	1	3	0		x
+Ireland_Early_Medieval_Viking_Age_Ballyhanna_(Insular_Celtic_Profile)_(n=1)	7	18	17	0		53300	-7800	5	3	0		x
+Ireland_Early_Medieval_Viking_Age_Dublin_(Insular_Celtic_Profile)_(n=1)	7	18	17	0		53350	-6260	5	3	0		x
+Ireland_Early_Medieval_Viking_Age_Dublin_(Norse_Profile)_(n=1)	5	9	17	0		53377	-6185	5	3	0		x
+Ireland_Early_Medieval_Viking_Age_Eyrephort_(Norse_Profile)_(n=1)	5	9	17	0		53327	-7725	5	3	0		x_med_ireland_early_medieval_viking_age_eyrephort_
+Ireland_High_Medieval_Ballyhanna_(n=1)	7	18	17	0		53375	-7827	1	3	0		x
+Isle_of_Man_Early_Medieval_Viking_Age_(Norse_Profile)_(n=1)	5	9	18	0		54230	-4550	5	3	0		x_med_isle_of_man_early_medieval_viking_age_norse_
+Italy_Apulia_High_Medieval_Foggia_(East_Med_Profile)_(n=4)	6	10	19	0	4	41173	16534	1	3	0		x
+Italy_Apulia_High_Medieval_Foggia_(North_Balkans_Profile)_(n=1)	0	8	19	0		41175	16473	1	3	0		x
+Italy_Apulia_High_Medieval_Ordona_(East_Med_Profile)_(n=1)	6	10	19	0		41134	16427	1	3	0		x
+Italy_Basilicata_Early_Medieval_Venosa_(East_Med_Profile)_(n=8)	6	10	19	0	8	40600	16000	1	3	0		x_med_italy_basilicata_early_medieval_venosa_east_
+Italy_Lazio_Early_Medieval_Rome_(Central_Italian_Profile)_(n=1)	0	8	19	0		41934	12427	12	3	0		x
+Italy_Lazio_Early_Medieval_Tarquinia_(East_Med_Profile)_(n=1)	6	10	19	0		42250	11760	13	3	0		x
+Italy_Lazio_Early_Medieval_Villa_Magna_(East_Med_Profile)_(n=2)	6	10	19	0	2	41873	12425	12	3	0		x_med_italy_lazio_early_medieval_villa_magna_east_
+Italy_Lazio_Early_Medieval_Villa_Magna_(Iberian_Profile)_(n=1)	0	8	19	0		41827	12466	12	3	0		x
+Italy_Lazio_Early-High_Medieval_Rome_(Central_Italian_Profile)_(n=1)	0	8	19	0		41825	12527	12	3	0		x
+Italy_Lazio_Early-High_Medieval_Tarquinia_(Central_Italian_Profile)_(n=1)	0	8	19	0		42277	11835	13	3	0		x
+Italy_Lazio_Early-High_Medieval_Tarquinia_(East_Med_Profile)_(n=1)	6	10	19	0		42323	11794	13	3	0		x
+Italy_Lazio_High_Medieval_Tarquinia_(Central_Italian_Profile)_(n=1)	0	8	19	0		42325	11733	13	3	0		x_med_italy_lazio_high_medieval_tarquinia_central_
+Italy_Lazio_High_Medieval_Villa_Magna_(Central_Euro_Profile)_(n=1)	0	8	19	0		41866	12573	12	3	0		x
+Italy_Lazio_High_Medieval_Villa_Magna_(East_Med_Profile)_(n=2)	6	10	19	0	2	41981	12596	12	3	0		x
+Italy_Lazio_Late_Medieval_Rome_(Alpine_Profile)_(n=1)	3	3	19	0		42076	12376	12	3	0		x
+Italy_Lazio_Late_Medieval_Rome_(Central_Euro_Profile)_(n=2)	0	8	19	0	2	41937	12288	12	3	0		x_med_italy_lazio_late_medieval_rome_central_euro_
+Italy_Lazio_Late_Medieval_Rome_(Central_Italian_Profile)_(n=1)	0	8	19	0		41776	12324	12	3	0		x
+Italy_Lazio_Late_Medieval_Rome_(East_Med_Profile)_(n=2)	6	10	19	0	2	41688	12463	12	3	0		x
+Italy_Lazio_Late_Medieval_Rome_(Iberian_Profile)_(n=1)	0	8	19	0		41724	12624	12	3	0		x
+Italy_Lazio_Late_Medieval_Rome_(Mixed_Western_Euro_Profile)_(n=2)	0	8	19	0	2	41863	12712	12	3	0		x
+Italy_Lazio_Late_Medieval_Rome_(Northern_Euro_Profile)_(n=1)	5	9	19	0		42024	12676	12	3	0		x
+Italy_Lazio_Late_Medieval_Villa_Magna_(North_Italian_Profile)_(n=2)	0	8	19	0	2	42116	12461	12	3	0		x_med_italy_lazio_late_medieval_villa_magna_north_
+Italy_Sardinia_Early_Medieval_(n=3)	0	8	19	0	3	40173	9134	14	3	0		x
+Italy_Sardinia_High_Medieval_(n=1)	0	8	19	0		40134	9027	14	3	0		x
+Italy_Sicily_High_Medieval_Segesta_Christian_(Central_Med_Profile)_(n=2)	0	8	19	0	2	37940	12830	15	3	0		x
+Italy_Sicily_High_Medieval_Segesta_Christian_(East_Med_Profile)_(n=2)	6	10	19	0	2	37967	12905	15	3	0		x_med_italy_sicily_high_medieval_segesta_chri_2
+Italy_Tuscany_Early_High_Medieval_Chiusi_(East_Med_Profile)_(n=1)	6	10	19	0		43400	11200	13	3	0		x
+Italy_Tuscany_Early_Medieval_Chiusi_(Central_Italian_Profile)_(n=1)	0	8	19	0		43427	11275	13	3	0		x_med_italy_tuscany_early_medieval_chiusi_central_
+Italy_Tuscany_Early_Medieval_Poggio_Pelliccia_(Central_Italian_Profile)_(n=1)	0	8	19	0		43473	11234	1	3	0		x
+Italy_Tuscany_Early-High_Medieval_Chiusi_(Central_Italian_Profile)_(n=2)	0	8	19	0	2	43475	11173	13	3	0		x
+Italy_Tuscany_High_Medieval_Chiusi_(Central_Italian_Profile)_(n=1)	0	8	19	0		43434	11127	13	3	0		x
+Latvia_Early_Medieval_Viking_Age_Livonian_Vampeniesi_(n=1)	8	19	20	0		56927	24675	5	3	0		x
+Latvia_High_Medieval_Livonian_Laukskola_(n=1)	8	19	20	0		56973	24634	16	3	0		x
+Latvia_High_Medieval_Livonian_Vampeniesi_(n=1)	8	19	20	0		56975	24573	16	3	0		x
+Latvia_High_Medieval_Viking_Age_Vend_Mezite_(Mixed_Northern_Euro_Profile)_(n=1)	5	9	20	0		56934	24527	5	3	0		x_med_latvia_high_medieval_viking_age_vend_mezite_
+Lithuania_Early_Medieval_Maudziorai_(n=1)	8	19	21	0		55375	23873	16	3	0		x
+Macedonia_High_Medieval_Bitola_(n=1)	2	6	22	0		41634	21627	3	3	0		x
+Macedonia_Medieval	2	6	22	0		41675	21673	3	3			x
+Montenegro_Early_Medieval_Doclea_(South_Slavic_Profile)_(n=1)	2	6	23	0		42727	19375	3	3	0		x
+Montenegro_Early-High_Medieval_Doclea_(South_Slavic_Profile)_(n=1)	2	6	23	0		42773	19334	3	3	0		x_med_montenegro_early_high_medieval_doclea_south_
+Montenegro_Medieval	2	6	23	0		42700	19300	3	3	0		x
+Netherlands_Early-High_Medieval_Groningen_(n=4)	3	5	24	0	4	53200	6600	1	3	0		x
+Netherlands_High_Medieval_Groningen_(n=4)	3	5	24	0	4	53227	6675	1	3	0		x
+Norway_Central_Early_Medieval_(n=6)	5	20	25	0	6	60827	9675	1	3	0		x
+Norway_Central_Early_Medieval_Viking_Age_(Mixed_Norse-Finnic_Profile)_(n=1)	8	13	25	0		60873	9634	5	3	0		x
+Norway_Central_Early_Medieval_Viking_Age_(Norse_Profile)_(n=1)	5	20	25	0		60875	9573	5	3	0		x
+Norway_Central_High_Medieval_(Norse_Profile)_(n=1)	5	20	25	0		60773	9525	1	3	0		x
+Norway_Central_High_Medieval_(Western_Euro_Profile)_(n=1)	3	5	25	0		60727	9566	1	3	0		x
+Norway_North_Early_Medieval_Viking_Age_(Insular_Celtic_Profile)_(n=3)	5	20	25	0	3	60766	9673	5	3	0		x
+Norway_North_Early_Medieval_Viking_Age_(Mixed_Norse-Finnic_Profile)_(n=7)	8	13	25	0	7	60881	9696	5	3	0		x
+Norway_North_Early_Medieval_Viking_Age_(Mixed_Norse-Insular_Celtic_Profile)_(n=1)	5	20	25	0		60925	9611	5	3	0		x_med_norway_north_early_medieval_viking_age__2
+Norway_North_Early_Medieval_Viking_Age_(Mixed_Northern_Euro_Profile)_(n=1)	5	20	25	0		60896	9519	5	3	0		x_med_norway_north_early_medieval_viking_age__3
+Norway_South_Early_Medieval_(n=2)	5	20	25	0	2	60675	9589	1	3	0		x
+Norway_South_Early_Medieval_Viking_Age_(Insular_Celtic_Profile)_(n=1)	5	20	25	0		60704	9681	5	3	0		x
+Norway_South_Early_Medieval_Viking_Age_(Mixed_Norse-Finnic_Profile)_(n=3)	8	13	25	0	3	60789	9725	5	3	0		x
+Norway_South_Early_Medieval_Viking_Age_(Mixed_Norse-Insular_Celtic_Profile)_(n=1)	5	20	25	0		60947	9685	5	3	0		x_med_norway_south_early_medieval_viking_age__2
+Norway_South_Early_Medieval_Viking_Age_(Western_Euro_Profile)_(n=1)	3	5	25	0		60964	9556	5	3	0		x
 Poland_Early_Medieval_Grodek_(n=7)	2	2	26	0	7	52175	19273	1	3	0		x
 Poland_Early_Medieval_Markowice_(Balto-Slavic_Profile)_(n=1)	2	2	26	0		52134	19227	1	3	0		x
 Poland_Early_Medieval_Niemcza_(Central_Euro_Slavic_Profile)_(n=3)	2	2	26	0	3	52073	19225	4	3	0		x
@@ -208,14 +208,14 @@ Poland_Early-High_Medieval_Grodek_(Central_Euro_Slavic_Profile)_(n=1)	2	2	26	0		
 Poland_High_Medieval_Balczewo_(Balto-Slavic_Profile)_(n=1)	2	2	26	0		52264	19256	1	3	0		x
 Poland_High_Medieval_Dziekanowice_(Balto-Slavic_Profile)_(n=2)	2	2	26	0	2	52185	19153	1	3	0		x
 Poland_High_Medieval_Grodek_(Balto-Slavic_Profile)_(n=5)	2	2	26	0	5	52056	19136	1	3	0		x
-Poland_High_Medieval_Grodek_(Central_Euro_Profile)_(n=1)	3	4	26	0		51953	19215	1	3	0		x
+Poland_High_Medieval_Grodek_(Central_Euro_Profile)_(n=1)	3	5	26	0		51953	19215	1	3	0		x
 Poland_High_Medieval_Konskie_(Balto-Slavic_Profile)_(n=2)	2	2	26	0	2	51936	19344	1	3	0		x
 Poland_High_Medieval_Lad_(Central_Euro_Slavic_Profile)_(n=3)	2	2	26	0	3	52015	19447	1	3	0		x
-Poland_High_Medieval_Lad_(Northwest_Euro_Profile)_(n=2)	3	4	26	0	2	52144	19464	1	3	0		x
+Poland_High_Medieval_Lad_(Northwest_Euro_Profile)_(n=2)	3	5	26	0	2	52144	19464	1	3	0		x
 Poland_High_Medieval_Legowo_(Balto-Slavic_Profile)_(n=4)	2	2	26	0	4	52312	19337	1	3	0		x
-Poland_High_Medieval_Markowice_(Alpine_Profile)_(n=1)	1	1	26	0		52276	19176	1	3	0		x
+Poland_High_Medieval_Markowice_(Alpine_Profile)_(n=1)	3	3	26	0		52276	19176	1	3	0		x
 Poland_High_Medieval_Markowice_(Balto-Slavic_Profile)_(n=1)	2	2	26	0		52137	19088	1	3	0		x_med_poland_high_medieval_markowice_balto_slavic_
-Poland_High_Medieval_Milicz_(Central_Euro_Profile)_(n=1)	3	4	26	0		51976	19124	1	3	0		x
+Poland_High_Medieval_Milicz_(Central_Euro_Profile)_(n=1)	3	5	26	0		51976	19124	1	3	0		x
 Poland_High_Medieval_Oblaczkowo_(Balto-Slavic_Profile)_(n=2)	2	2	26	0	2	51888	19263	1	3	0		x
 Poland_High_Medieval_Plonsk_(Balto-Slavic_Profile)_(n=7)	2	2	26	0	7	51924	19424	1	3	0		x
 Poland_High_Medieval_Poznan_(Balto-Slavic_Profile)_(n=1)	2	2	26	0		52063	19512	1	3	0		x
@@ -223,1371 +223,1542 @@ Poland_High_Medieval_Poznan_Srodka_(Balto-Slavic_Profile)_(n=1)	2	2	26	0		52224	
 Poland_High_Medieval_Rumin_(Balto-Slavic_Profile)_(n=2)	2	2	26	0	2	52316	19261	1	3	0		x
 Poland_High_Medieval_Santok_(Balto-Slavic_Profile)_(n=2)	2	2	26	0	2	52225	19119	1	3	0		x
 Poland_High_Medieval_Santok_(Central_Euro_Slavic_Profile)_(n=2)	2	2	26	0	2	52061	19084	1	3	0		x
-Portugal_Early_Medieval_Ummayad_Monte_da_Nora_(n=2)	0	16	27	0	2	39673	-8066	17	3	0		x
-Portugal_Early_Medieval_Ummayad_Santarem_Muslim_(n=3)	0	16	27	0	3	39675	-8127	17	3	0		x
-Portugal_High_Medieval_Almoravid-Kingdom_of_Portugal_Loule_Muslim_(n=4)	0	16	27	0	4	39573	-8175	17	3	0		x_med_portugal_high_medieval_almoravid_kingdom_of_
-Portugal_High_Medieval_Kingdoms_of_Galicia-Portugal_Castro_de_Avelas_(n=3)	0	16	27	0	3	39527	-8134	17	3	0		x
-Portugal_High_Medieval_Ummayad-Almohad_Loule_Muslim_(n=1)	0	16	27	0		39525	-8073	17	3	0		x
-Russia_Bashkortostan_High_Medieval_Chiyalik_Nizhne-Khozyatovo_(n=1)	2	3	28	0		56200	40500	1	3	0		x_med_russia_bashkortostan_high_medieval_chiyalik_
-Russia_Bashkortostan_High-Late_Medieval_Chiyalik_Nizhne-Khozyatovo_(Balto-Slavic_Profile)_(n=1)	2	3	28	0		56227	40575	1	3	0		x
-Russia_Ivanovo_Early_Medieval_(Uralic_Profile)_(n=1)	8	11	28	0		57027	41075	1	3	0		x
-Russia_Ivanovo_Early_Medieval_Viking_Age_(Slavic_Profile)_(n=1)	2	3	28	0		57073	41034	5	3	0		x
-Russia_Ivanovo_Early_Medieval_Viking_Age_(Uralic_Profile)_(n=1)	8	11	28	0		57075	40973	5	3	0		x
-Russia_Ivanovo_High_Medieval_Viking_Age_(Slavic_Profile)_(n=2)	2	3	28	0	2	57034	40927	5	3	0		x
-Russia_Ivanovo_High_Medieval_Viking_Age_(Uralic_Profile)_(n=1)	8	11	28	0		56973	40925	5	3	0		x
-Russia_Ivanovo_Late_Medieval_(Mixed_Northern_Euro_Profile)_(n=1)	5	7	28	0		56925	41027	1	3	0		x_med_russia_ivanovo_late_medieval_mixed_northern_
-Russia_Ivanovo_Late_Medieval_(Slavic_Profile)_(n=1)	2	3	28	0		56966	41073	1	3	0		x
-Russia_Leningrad_Early_Medieval_Viking_Age_Ladoga_(Mixed_Norse-Finnic_Profile)_(n=1)	8	11	28	0		56296	40419	5	3	0		x
-Russia_Leningrad_Early-High_Medieval_Viking_Age_Ladoga_(Mixed_Norse-Finnic_Profile)_(n=3)	8	11	28	0	3	56211	40375	5	3	0		x_med_russia_leningrad_early_high_medieval_viking_
-Russia_Leningrad_Early-High_Medieval_Viking_Age_Ladoga_(Norse_Profile)_(n=2)	5	7	28	0	2	56119	40404	5	3	0		x_med_russia_leningrad_early_high_medieval_vi_2
-Russia_Samara_Early_Medieval_Brusyany_Novinki_(South_Slavic/Carpathian_Basin_Profile)_(n=1)	2	3	28	0		53200	50100	1	3	0		x
-Russia_Smolensk_Early-High_Medieval_Viking_Age_Gnezdovo_(Balto-Slavic_Profile)_(n=1)	2	3	28	0		54800	32000	5	3	0		x
-Russia_Smolensk_Early-High_Medieval_Viking_Age_Gnezdovo_(Mixed_Norse-Balto-Slavic_Profile)_(n=1)	2	3	28	0		54827	32075	5	3	0		x_med_russia_smolensk_early_high_medieval_vik_2
-Russia_Smolensk_Early-High_Medieval_Viking_Age_Gnezdovo_(North_Balkan_Profile)_(n=1)	0	0	28	0		54873	32034	5	3			x_med_russia_smolensk_early_high_medieval_vik_3
-Russia_Tatarstan_Early_Medieval_Mellya_Tamak_(Balto-Slavic_Profile)_(n=1)	2	3	28	0		55800	49100	1	3	0		x
-Russia_Udmurtia_Early_Medieval_Nevolino_Sukhoy-Log_(n=1)	2	3	28	0		57000	53200	1	3	0		x
-Russia_Vladimir_Early_Medieval_(Uralic_Profile)_(n=1)	8	11	28	0		56189	40625	1	3	0		x
-Russia_Vladimir_High_Medieval_Viking_Age_(Central_Euro_Slavic_Profile)_(n=1)	2	3	28	0		56347	40585	5	3	0		x
-Russia_Vladimir_Late_Medieval_(Slavic_Profile)_(n=1)	2	3	28	0		56364	40456	1	3	0		x
-Russia_Vologda_Early-High_Medieval_Viking_Age_Kurevanikha_(Balto-Slavic_Profile)_(n=1)	2	3	28	0		59200	39900	5	3	0		x
-Scotland_Orkney_Early_Medieval_Viking_Age_(Mixed_Insular_Celtic-Norse_Profile)_(n=2)	5	7	29	0	2	59027	-2925	5	3	0		x
-Serbia_Early_Medieval_Gomolava_(Central_Euro_Slavic_Profile)_(n=1)	2	5	30	0		44227	20975	18	3	0		x_med_serbia_early_medieval_gomolava_central_euro_
-Serbia_Early_Medieval_Ravna_Kuline_(Central_Euro_Slavic_Profile)_(n=1)	2	5	30	0		44273	20934	3	3	0		x
-Serbia_Early_Medieval_Ravna_Kuline_(Western_Euro_Profile)_(n=1)	3	4	30	0		44275	20873	3	3	0		x
-Serbia_High_Medieval_Sirmium_(Central_Euro_Profile)_(n=1)	3	4	30	0		44166	20973	3	3	0		x
-Serbia_High_Medieval_Viminacium_Svetinja_(South_Slavic_Profile)_(n=2)	2	5	30	0	2	44730	21220	3	3	0		x
-Serbia_Medieval	2	5	30	0		44125	20927	3	3	0		x
+Portugal_Early_Medieval_Ummayad_Monte_da_Nora_(n=2)	0	21	27	0	2	39673	-8066	17	3	0		x
+Portugal_Early_Medieval_Ummayad_Santarem_Muslim_(n=3)	0	21	27	0	3	39675	-8127	17	3	0		x
+Portugal_High_Medieval_Almoravid-Kingdom_of_Portugal_Loule_Muslim_(n=4)	0	21	27	0	4	39573	-8175	17	3	0		x_med_portugal_high_medieval_almoravid_kingdom_of_
+Portugal_High_Medieval_Kingdoms_of_Galicia-Portugal_Castro_de_Avelas_(n=3)	0	21	27	0	3	39527	-8134	17	3	0		x
+Portugal_High_Medieval_Ummayad-Almohad_Loule_Muslim_(n=1)	0	21	27	0		39525	-8073	17	3	0		x
+Russia_Bashkortostan_High_Medieval_Chiyalik_Nizhne-Khozyatovo_(n=1)	2	4	28	0		56200	40500	1	3	0		x_med_russia_bashkortostan_high_medieval_chiyalik_
+Russia_Bashkortostan_High-Late_Medieval_Chiyalik_Nizhne-Khozyatovo_(Balto-Slavic_Profile)_(n=1)	2	4	28	0		56227	40575	1	3	0		x
+Russia_Ivanovo_Early_Medieval_(Uralic_Profile)_(n=1)	8	13	28	0		57027	41075	1	3	0		x
+Russia_Ivanovo_Early_Medieval_Viking_Age_(Slavic_Profile)_(n=1)	2	4	28	0		57073	41034	5	3	0		x
+Russia_Ivanovo_Early_Medieval_Viking_Age_(Uralic_Profile)_(n=1)	8	13	28	0		57075	40973	5	3	0		x
+Russia_Ivanovo_High_Medieval_Viking_Age_(Slavic_Profile)_(n=2)	2	4	28	0	2	57034	40927	5	3	0		x
+Russia_Ivanovo_High_Medieval_Viking_Age_(Uralic_Profile)_(n=1)	8	13	28	0		56973	40925	5	3	0		x
+Russia_Ivanovo_Late_Medieval_(Mixed_Northern_Euro_Profile)_(n=1)	5	9	28	0		56925	41027	1	3	0		x_med_russia_ivanovo_late_medieval_mixed_northern_
+Russia_Ivanovo_Late_Medieval_(Slavic_Profile)_(n=1)	2	4	28	0		56966	41073	1	3	0		x
+Russia_Leningrad_Early_Medieval_Viking_Age_Ladoga_(Mixed_Norse-Finnic_Profile)_(n=1)	8	13	28	0		56296	40419	5	3	0		x
+Russia_Leningrad_Early-High_Medieval_Viking_Age_Ladoga_(Mixed_Norse-Finnic_Profile)_(n=3)	8	13	28	0	3	56211	40375	5	3	0		x_med_russia_leningrad_early_high_medieval_viking_
+Russia_Leningrad_Early-High_Medieval_Viking_Age_Ladoga_(Norse_Profile)_(n=2)	5	9	28	0	2	56119	40404	5	3	0		x_med_russia_leningrad_early_high_medieval_vi_2
+Russia_Samara_Early_Medieval_Brusyany_Novinki_(South_Slavic/Carpathian_Basin_Profile)_(n=1)	2	4	28	0		53200	50100	1	3	0		x
+Russia_Smolensk_Early-High_Medieval_Viking_Age_Gnezdovo_(Balto-Slavic_Profile)_(n=1)	2	4	28	0		54800	32000	5	3	0		x
+Russia_Smolensk_Early-High_Medieval_Viking_Age_Gnezdovo_(Mixed_Norse-Balto-Slavic_Profile)_(n=1)	2	4	28	0		54827	32075	5	3	0		x_med_russia_smolensk_early_high_medieval_vik_2
+Russia_Smolensk_Early-High_Medieval_Viking_Age_Gnezdovo_(North_Balkan_Profile)_(n=1)	0	8	28	0		54873	32034	5	3			x_med_russia_smolensk_early_high_medieval_vik_3
+Russia_Tatarstan_Early_Medieval_Mellya_Tamak_(Balto-Slavic_Profile)_(n=1)	2	4	28	0		55800	49100	1	3	0		x
+Russia_Udmurtia_Early_Medieval_Nevolino_Sukhoy-Log_(n=1)	2	4	28	0		57000	53200	1	3	0		x
+Russia_Vladimir_Early_Medieval_(Uralic_Profile)_(n=1)	8	13	28	0		56189	40625	1	3	0		x
+Russia_Vladimir_High_Medieval_Viking_Age_(Central_Euro_Slavic_Profile)_(n=1)	2	4	28	0		56347	40585	5	3	0		x
+Russia_Vladimir_Late_Medieval_(Slavic_Profile)_(n=1)	2	4	28	0		56364	40456	1	3	0		x
+Russia_Vologda_Early-High_Medieval_Viking_Age_Kurevanikha_(Balto-Slavic_Profile)_(n=1)	2	4	28	0		59200	39900	5	3	0		x
+Scotland_Orkney_Early_Medieval_Viking_Age_(Mixed_Insular_Celtic-Norse_Profile)_(n=2)	5	9	29	0	2	59027	-2925	5	3	0		x
+Serbia_Early_Medieval_Gomolava_(Central_Euro_Slavic_Profile)_(n=1)	2	6	30	0		44227	20975	18	3	0		x_med_serbia_early_medieval_gomolava_central_euro_
+Serbia_Early_Medieval_Ravna_Kuline_(Central_Euro_Slavic_Profile)_(n=1)	2	6	30	0		44273	20934	3	3	0		x
+Serbia_Early_Medieval_Ravna_Kuline_(Western_Euro_Profile)_(n=1)	3	5	30	0		44275	20873	3	3	0		x
+Serbia_High_Medieval_Sirmium_(Central_Euro_Profile)_(n=1)	3	5	30	0		44166	20973	3	3	0		x
+Serbia_High_Medieval_Viminacium_Svetinja_(South_Slavic_Profile)_(n=2)	2	6	30	0	2	44730	21220	3	3	0		x
+Serbia_Medieval	2	6	30	0		44125	20927	3	3	0		x
 Slovakia_Early_Medieval_Carolingian-Conqueror_Period_(Central_Euro_Slavic_Profile)_(n=2)	2	2	31	0	2	48727	19575	1	3	0		x
-Slovakia_Early_Medieval_Carolingian-Conqueror_Period_(Central_Med_Profile)_(n=1)	0	0	31	0		48773	19534	1	3	0		x_med_slovakia_early_medieval_carolingian_con_2
+Slovakia_Early_Medieval_Carolingian-Conqueror_Period_(Central_Med_Profile)_(n=1)	0	8	31	0		48773	19534	1	3	0		x_med_slovakia_early_medieval_carolingian_con_2
 Slovakia_Early_Medieval_Early_Slav_Blatne_(Balto-Slavic_Profile)_(n=1)	2	2	31	0		48775	19473	4	3	0		x
 Slovakia_Early_Medieval_Early_Slav_Mlynska_Dolina_(Central_Euro_Slavic_Profile)_(n=1)	2	2	31	0		48734	19427	4	3	0		x
 Slovakia_Early_Medieval_Early_Slav_Vycapy-Opatovce_(Balto-Slavic_Profile)_(n=1)	2	2	31	0		48673	19425	4	3	0		x
-Spain_Andalusia_High_Medieval_(n=2)	0	16	32	0	2	37473	-4466	19	3	0		x
-Spain_Castile_and_Leon_Early_Medieval_(Ibero-Romance_Profile)_(n=4)	0	16	32	0	4	41734	-4773	19	3	0		x_med_spain_castile_and_leon_early_medieval_ibero_
-Spain_Castile_and_Leon_Early-High_Medieval_(Vasconic_Profile)_(n=3)	0	16	32	0	3	41673	-4775	19	3	0		x
-Spain_Castile_and_Leon_High_Medieval_(Vasconic_Profile)_(n=1)	0	16	32	0		41625	-4673	19	3	0		x
-Spain_Catalonia_Early_Medieval_(n=4)	0	16	32	0	4	41773	1834	19	3	0		x
-Spain_Catalonia_High_Medieval_(n=3)	0	16	32	0	3	41625	1827	19	3	0		x
-Spain_Catalonia_Late_Medieval_(n=1)	0	16	32	0		41825	1811	19	3	0		x
-Spain_Galicia_Early_Medieval_(n=1)	0	16	32	0		42800	-8100	19	3	0		x
-Spain_Valencia_Early-High_Medieval_Ummayad_Vall_d'Uixo_Muslim_(n=1)	0	16	32	0		39527	-525	19	3	0		x
-Spain_Valencia_High_Medieval_(n=2)	0	16	32	0	2	39575	-627	19	3	0		x
-Spain_Valencia_High-Late_Medieval_Vall_d'Uixo_Muslim_(n=2)	0	16	32	0	2	39534	-673	19	3	0		x
-Spain_Valencia_Late_Medieval_(n=3)	0	16	32	0	3	39427	-634	19	3	0		x
-Spain_Valencia_Late_Medieval_San_Lorenzo_Christian_(n=2)	0	16	32	0	2	39425	-573	19	3	0		x
-Sweden_Early_Medieval_Viking_Age_Albacksbacken_(Continental_Northern_Euro_Profile)_(n=1)	5	17	33	0		59334	15427	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Bjorko_(Mixed_Norse-Insular_Celtic_Profile)_(n=1)	5	17	33	0		59273	15425	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Gotland_(Baltic_BA_Profile)_(n=1)	8	14	33	0		57500	18500	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Gotland_(Baltic_Profile)_(n=3)	8	14	33	0	3	57527	18575	5	3	0		x_med_sweden_early_medieval_viking_age_gotlan_2
+Spain_Andalusia_High_Medieval_(n=2)	0	21	32	0	2	37473	-4466	19	3	0		x
+Spain_Castile_and_Leon_Early_Medieval_(Ibero-Romance_Profile)_(n=4)	0	21	32	0	4	41734	-4773	19	3	0		x_med_spain_castile_and_leon_early_medieval_ibero_
+Spain_Castile_and_Leon_Early-High_Medieval_(Vasconic_Profile)_(n=3)	0	21	32	0	3	41673	-4775	19	3	0		x
+Spain_Castile_and_Leon_High_Medieval_(Vasconic_Profile)_(n=1)	0	21	32	0		41625	-4673	19	3	0		x
+Spain_Catalonia_Early_Medieval_(n=4)	0	21	32	0	4	41773	1834	19	3	0		x
+Spain_Catalonia_High_Medieval_(n=3)	0	21	32	0	3	41625	1827	19	3	0		x
+Spain_Catalonia_Late_Medieval_(n=1)	0	21	32	0		41825	1811	19	3	0		x
+Spain_Galicia_Early_Medieval_(n=1)	0	21	32	0		42800	-8100	19	3	0		x
+Spain_Valencia_Early-High_Medieval_Ummayad_Vall_d'Uixo_Muslim_(n=1)	0	21	32	0		39527	-525	19	3	0		x
+Spain_Valencia_High_Medieval_(n=2)	0	21	32	0	2	39575	-627	19	3	0		x
+Spain_Valencia_High-Late_Medieval_Vall_d'Uixo_Muslim_(n=2)	0	21	32	0	2	39534	-673	19	3	0		x
+Spain_Valencia_Late_Medieval_(n=3)	0	21	32	0	3	39427	-634	19	3	0		x
+Spain_Valencia_Late_Medieval_San_Lorenzo_Christian_(n=2)	0	21	32	0	2	39425	-573	19	3	0		x
+Sweden_Early_Medieval_Viking_Age_Albacksbacken_(Continental_Northern_Euro_Profile)_(n=1)	5	22	33	0		59334	15427	5	3	0		x
+Sweden_Early_Medieval_Viking_Age_Bjorko_(Mixed_Norse-Insular_Celtic_Profile)_(n=1)	5	22	33	0		59273	15425	5	3	0		x
+Sweden_Early_Medieval_Viking_Age_Gotland_(Baltic_BA_Profile)_(n=1)	8	19	33	0		57500	18500	5	3	0		x
+Sweden_Early_Medieval_Viking_Age_Gotland_(Baltic_Profile)_(n=3)	8	19	33	0	3	57527	18575	5	3	0		x_med_sweden_early_medieval_viking_age_gotlan_2
 Sweden_Early_Medieval_Viking_Age_Gotland_(Balto-Slavic_Profile)_(n=1)	2	2	33	0		57573	18534	5	3	0		x_med_sweden_early_medieval_viking_age_gotlan_3
 Sweden_Early_Medieval_Viking_Age_Gotland_(Central_Euro_Slavic_Profile)_(n=2)	2	2	33	0	2	57575	18473	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Gotland_(Continental_Northern_Euro_Profile)_(n=5)	5	17	33	0	5	57534	18427	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Gotland_(Finnic_Profile)_(n=1)	8	11	33	0		57473	18425	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Gotland_(Insular_Celtic_Profile)_(n=1)	5	17	33	0		57427	18466	5	3	0		x
+Sweden_Early_Medieval_Viking_Age_Gotland_(Continental_Northern_Euro_Profile)_(n=5)	5	22	33	0	5	57534	18427	5	3	0		x
+Sweden_Early_Medieval_Viking_Age_Gotland_(Finnic_Profile)_(n=1)	8	13	33	0		57473	18425	5	3	0		x
+Sweden_Early_Medieval_Viking_Age_Gotland_(Insular_Celtic_Profile)_(n=1)	5	22	33	0		57427	18466	5	3	0		x
 Sweden_Early_Medieval_Viking_Age_Gotland_(Mixed_Norse-Balto-Slavic_Profile)_(n=4)	2	2	33	0	4	57425	18527	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Gotland_(Mixed_Norse-Insular_Celtic_Profile)_(n=1)	5	17	33	0		57466	18573	5	3	0		x_med_sweden_early_medieval_viking_age_gotlan_4
-Sweden_Early_Medieval_Viking_Age_Gotland_(Norse_Profile)_(n=1)	5	17	33	0		57581	18596	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Oland_(Continental_Northern_Euro_Profile)_(n=2)	5	17	33	0	2	56660	16640	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Oland_(Insular_Celtic_Profile)_(n=1)	5	17	33	0		56687	16715	5	3	0		x
+Sweden_Early_Medieval_Viking_Age_Gotland_(Mixed_Norse-Insular_Celtic_Profile)_(n=1)	5	22	33	0		57466	18573	5	3	0		x_med_sweden_early_medieval_viking_age_gotlan_4
+Sweden_Early_Medieval_Viking_Age_Gotland_(Norse_Profile)_(n=1)	5	22	33	0		57581	18596	5	3	0		x
+Sweden_Early_Medieval_Viking_Age_Oland_(Continental_Northern_Euro_Profile)_(n=2)	5	22	33	0	2	56660	16640	5	3	0		x
+Sweden_Early_Medieval_Viking_Age_Oland_(Insular_Celtic_Profile)_(n=1)	5	22	33	0		56687	16715	5	3	0		x
 Sweden_Early_Medieval_Viking_Age_Oland_(Mixed_Norse-Balto-Slavic_Profile)_(n=1)	2	2	33	0		56733	16674	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Oland_(Western_Euro_Profile)_(n=5)	3	4	33	0	5	56735	16613	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Sala_(Insular_Celtic_Profile)_(n=1)	5	17	33	0		59227	15466	5	3	0		x
+Sweden_Early_Medieval_Viking_Age_Oland_(Western_Euro_Profile)_(n=5)	3	5	33	0	5	56735	16613	5	3	0		x
+Sweden_Early_Medieval_Viking_Age_Sala_(Insular_Celtic_Profile)_(n=1)	5	22	33	0		59227	15466	5	3	0		x
 Sweden_Early_Medieval_Viking_Age_Sigtuna_(Mixed_Norse-Balto-Slavic_Profile)_(n=1)	2	2	33	0		59620	17720	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Sigtuna_(Mixed_Norse-Finnic_Profile)_(n=1)	8	11	33	0		59647	17795	5	3	0		x_med_sweden_early_medieval_viking_age_sigtun_2
+Sweden_Early_Medieval_Viking_Age_Sigtuna_(Mixed_Norse-Finnic_Profile)_(n=1)	8	13	33	0		59647	17795	5	3	0		x_med_sweden_early_medieval_viking_age_sigtun_2
 Sweden_Early_Medieval_Viking_Age_Uppsala_(Mixed_Norse-Balto-Slavic_Profile)_(n=2)	2	2	33	0	2	59860	17640	5	3	0		x
-Sweden_Early_Medieval_Viking_Age_Uppsala_(Mixed_Norse-Finnic_Profile)_(n=2)	8	11	33	0	2	59887	17715	5	3	0		x_med_sweden_early_medieval_viking_age_uppsal_2
-Sweden_Early-High_Medieval_Viking_Age_Gotland_(Mixed_Northern_Euro_Profile)_(n=2)	5	17	33	0	2	57625	18511	5	3	0		x
-Sweden_Early-High_Medieval_Viking_Age_Jamtland_(Mixed_Norse-Finnic_Profile)_(n=1)	8	11	33	0		63200	14600	5	3	0		x
-Sweden_Early-High_Medieval_Viking_Age_Karda_(Western_Euro_Profile)_(n=1)	3	4	33	0		59225	15527	5	3	0		x_med_sweden_early_high_medieval_viking_age_karda_
-Sweden_Early-High_Medieval_Viking_Age_Malmo_(Norse_Profile)_(n=1)	5	17	33	0		59266	15573	5	3	0		x_med_sweden_early_high_medieval_viking_age_malmo_
-Sweden_Early-High_Medieval_Viking_Age_Oland_(Central_Euro_Profile)_(n=1)	3	4	33	0		56694	16567	5	3	0		x_med_sweden_early_high_medieval_viking_age_oland_
-Sweden_Early-High_Medieval_Viking_Age_Oland_(Continental_Northern_Euro_Profile)_(n=2)	5	17	33	0	2	56633	16565	5	3	0		x_med_sweden_early_high_medieval_viking_age_o_2
+Sweden_Early_Medieval_Viking_Age_Uppsala_(Mixed_Norse-Finnic_Profile)_(n=2)	8	13	33	0	2	59887	17715	5	3	0		x_med_sweden_early_medieval_viking_age_uppsal_2
+Sweden_Early-High_Medieval_Viking_Age_Gotland_(Mixed_Northern_Euro_Profile)_(n=2)	5	22	33	0	2	57625	18511	5	3	0		x
+Sweden_Early-High_Medieval_Viking_Age_Jamtland_(Mixed_Norse-Finnic_Profile)_(n=1)	8	13	33	0		63200	14600	5	3	0		x
+Sweden_Early-High_Medieval_Viking_Age_Karda_(Western_Euro_Profile)_(n=1)	3	5	33	0		59225	15527	5	3	0		x_med_sweden_early_high_medieval_viking_age_karda_
+Sweden_Early-High_Medieval_Viking_Age_Malmo_(Norse_Profile)_(n=1)	5	22	33	0		59266	15573	5	3	0		x_med_sweden_early_high_medieval_viking_age_malmo_
+Sweden_Early-High_Medieval_Viking_Age_Oland_(Central_Euro_Profile)_(n=1)	3	5	33	0		56694	16567	5	3	0		x_med_sweden_early_high_medieval_viking_age_oland_
+Sweden_Early-High_Medieval_Viking_Age_Oland_(Continental_Northern_Euro_Profile)_(n=2)	5	22	33	0	2	56633	16565	5	3	0		x_med_sweden_early_high_medieval_viking_age_o_2
 Sweden_Early-High_Medieval_Viking_Age_Oland_(Mixed_Norse-Balto-Slavic_Profile)_(n=3)	2	2	33	0	3	56587	16606	5	3	0		x_med_sweden_early_high_medieval_viking_age_o_3
 Sweden_Early-High_Medieval_Viking_Age_Oland_(Mixed_Norse-Balto-Slavic-Finnic_Profile)_(n=1)	2	2	33	0		56585	16667	5	3	0		x_med_sweden_early_high_medieval_viking_age_o_4
-Sweden_Early-High_Medieval_Viking_Age_Oland_(Mixed_Norse-Finnic_Profile)_(n=3)	8	11	33	0	3	56626	16713	5	3	0		x_med_sweden_early_high_medieval_viking_age_o_5
-Sweden_Early-High_Medieval_Viking_Age_Oland_(Norse_Profile)_(n=1)	5	17	33	0		56741	16736	5	3	0		x_med_sweden_early_high_medieval_viking_age_o_6
-Sweden_Early-High_Medieval_Viking_Age_Oland_(Western_Euro_Profile)_(n=3)	3	4	33	0	3	56785	16651	5	3	0		x_med_sweden_early_high_medieval_viking_age_o_7
-Sweden_Early-High_Medieval_Viking_Age_Sigtuna_(Finnic_Profile)_(n=1)	8	11	33	0		59693	17754	5	3	0		x
+Sweden_Early-High_Medieval_Viking_Age_Oland_(Mixed_Norse-Finnic_Profile)_(n=3)	8	13	33	0	3	56626	16713	5	3	0		x_med_sweden_early_high_medieval_viking_age_o_5
+Sweden_Early-High_Medieval_Viking_Age_Oland_(Norse_Profile)_(n=1)	5	22	33	0		56741	16736	5	3	0		x_med_sweden_early_high_medieval_viking_age_o_6
+Sweden_Early-High_Medieval_Viking_Age_Oland_(Western_Euro_Profile)_(n=3)	3	5	33	0	3	56785	16651	5	3	0		x_med_sweden_early_high_medieval_viking_age_o_7
+Sweden_Early-High_Medieval_Viking_Age_Sigtuna_(Finnic_Profile)_(n=1)	8	13	33	0		59693	17754	5	3	0		x
 Sweden_Early-High_Medieval_Viking_Age_Sigtuna_(Mixed_Norse-Balto-Slavic_Profile)_(n=2)	2	2	33	0	2	59695	17693	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_2
 Sweden_Early-High_Medieval_Viking_Age_Sigtuna_(Mixed_Norse-Balto-Slavic-Finnic_Profile)_(n=1)	2	2	33	0		59654	17647	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_3
-Sweden_Early-High_Medieval_Viking_Age_Sigtuna_(Mixed_Norse-Finnic_Profile)_(n=1)	8	11	33	0		59593	17645	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_4
-Sweden_Early-High_Medieval_Viking_Age_Sigtuna_(Mixed_Northern_Euro_Profile)_(n=1)	5	17	33	0		59547	17686	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_5
-Sweden_Early-High_Medieval_Viking_Age_Sigtuna_(Norse_Profile)_(n=2)	5	17	33	0	2	59545	17747	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_6
+Sweden_Early-High_Medieval_Viking_Age_Sigtuna_(Mixed_Norse-Finnic_Profile)_(n=1)	8	13	33	0		59593	17645	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_4
+Sweden_Early-High_Medieval_Viking_Age_Sigtuna_(Mixed_Northern_Euro_Profile)_(n=1)	5	22	33	0		59547	17686	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_5
+Sweden_Early-High_Medieval_Viking_Age_Sigtuna_(Norse_Profile)_(n=2)	5	22	33	0	2	59545	17747	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_6
 Sweden_Early-High_Medieval_Viking_Age_Skara_(Central_Euro_Slavic_Profile)_(n=2)	2	2	33	0	2	59381	15596	5	3	0		x_med_sweden_early_high_medieval_viking_age_skara_
-Sweden_Early-High_Medieval_Viking_Age_Skara_(Continental_Northern_Euro_Profile)_(n=2)	5	17	33	0	2	59425	15511	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_7
-Sweden_Early-High_Medieval_Viking_Age_Skara_(Insular_Celtic_Profile)_(n=1)	5	17	33	0		59396	15419	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_8
+Sweden_Early-High_Medieval_Viking_Age_Skara_(Continental_Northern_Euro_Profile)_(n=2)	5	22	33	0	2	59425	15511	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_7
+Sweden_Early-High_Medieval_Viking_Age_Skara_(Insular_Celtic_Profile)_(n=1)	5	22	33	0		59396	15419	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_8
 Sweden_Early-High_Medieval_Viking_Age_Skara_(Mixed_Balto-Slavic-Finnic_Profile)_(n=1)	2	2	33	0		59311	15375	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_9
 Sweden_Early-High_Medieval_Viking_Age_Skara_(Mixed_Norse-Balto-Slavic_Profile)_(n=1)	2	2	33	0		59219	15404	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_10
-Sweden_Early-High_Medieval_Viking_Age_Skara_(Mixed_Norse-Finnic_Profile)_(n=2)	8	11	33	0	2	59175	15489	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_11
-Sweden_Early-High_Medieval_Viking_Age_Skara_(Mixed_Northern_Euro_Profile)_(n=3)	5	17	33	0	3	59204	15581	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_12
-Sweden_Early-High_Medieval_Viking_Age_Skara_(Western_Euro_Profile)_(n=4)	3	4	33	0	4	59289	15625	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_13
+Sweden_Early-High_Medieval_Viking_Age_Skara_(Mixed_Norse-Finnic_Profile)_(n=2)	8	13	33	0	2	59175	15489	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_11
+Sweden_Early-High_Medieval_Viking_Age_Skara_(Mixed_Northern_Euro_Profile)_(n=3)	5	22	33	0	3	59204	15581	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_12
+Sweden_Early-High_Medieval_Viking_Age_Skara_(Western_Euro_Profile)_(n=4)	3	5	33	0	4	59289	15625	5	3	0		x_med_sweden_early_high_medieval_viking_age_s_13
 Sweden_Early-High_Medieval_Viking_Age_Stockholm_(Mixed_Norse-Balto-Slavic-Finnic_Profile)_(n=1)	2	2	33	0		59330	18070	5	3	0		x
 Sweden_Early-High_Medieval_Viking_Age_Uppland_(Mixed_Norse-Balto-Slavic-Finnic_Profile)_(n=1)	2	2	33	0		59447	15585	5	3	0		x
-Sweden_High_Medieval_Viking_Age_Gotland_(Baltic_Profile)_(n=1)	8	14	33	0		57596	18419	5	3	0		x
-Sweden_High_Medieval_Viking_Age_Jamtland_(Mixed_Norse-Finnic_Profile)_(n=2)	8	11	33	0	2	63227	14675	5	3	0		x
-Sweden_High_Medieval_Viking_Age_Jamtland_(Mixed_Northern_Euro_Profile)_(n=3)	5	17	33	0	3	63273	14634	5	3	0		x_med_sweden_high_medieval_viking_age_jamtlan_2
-Sweden_High_Medieval_Viking_Age_Jamtland_(Norse_Profile)_(n=2)	5	17	33	0	2	63275	14573	5	3	0		x
-Sweden_High_Medieval_Viking_Age_Sigtuna_(Mixed_Norse-Finnic_Profile)_(n=1)	8	11	33	0		59586	17793	5	3	0		x
-Sweden_High_Medieval_Viking_Age_Skanninge_(Norse_Profile)_(n=4)	5	17	33	0	4	59385	15353	5	3	0		x
-Sweden_High_Medieval_Viking_Age_Uppsala_(Mixed_Norse-Finnic_Profile)_(n=2)	8	11	33	0	2	59933	17674	5	3	0		x
-Turkey_Anatolia_Early-High_Medieval_(Byzantine)_Barcin_(Central_Anatolian_Greek_Profile)_(n=1)	6	8	34	0		39066	34573	0	3	0		x
-Turkey_Anatolia_Early-High_Medieval_Stratonikeia_(East_Med_Profile)_(n=1)	6	8	34	0		39181	34596	0	3	0		x
-Turkey_Anatolia_High_Medieval_Stratonikeia_(East_Med-Anatolian_Profile)_(n=2)	6	8	34	0	2	38975	34489	0	3	0		x
-Turkey_Anatolia_Late_Medieval_Capalibag_(Turkish_Profile)_(n=2)	6	8	34	0	2	38936	34544	0	3	0		x
-Turkey_Levant_Gaziantep_High_Medieval_(Armenian_Profile)_(n=6)	6	8	34	0	6	37127	37475	0	3	0		x
-Turkey_Levant_Kilis_Early_Medieval_(Central_Anatolian_Greek_Profile)_(n=1)	6	8	34	0		39137	34288	0	3	0		x
-Turkey_Levant_Kilis_Early-High_Medieval_(Mixed_Near_Eastern_Profile)_(n=1)	6	8	34	0		38976	34324	0	3	0		x
-Turkey_Levant_Kilis_Early-High_Medieval_(Syrio-Mesopotamian_Profile)_(n=1)	6	8	34	0		38888	34463	0	3	0		x
-Turkey_Mesopotamia_Early_Medieval_Dara_(Mesopotamian_Profile)_(n=3)	6	8	34	0	3	39316	34461	0	3	0		x
-Turkey_Mesopotamia_Early_Medieval_Dara_(Mixed_Assyrian+Levantine_Profile)_(n=2)	6	8	34	0	2	39225	34319	0	3	0		x
-Turkey_Mesopotamia_Early_Medieval_Midyat_(Mixed_Assyrian+Levantine_Profile)_(n=1)	6	8	34	0		39061	34284	0	3	0		x
-Ukraine_Early-High_Medieval_Viking_Age_Shestovitsa_(Mixed_Norse-Finnic_Profile)_(n=2)	8	11	35	0	2	49073	31434	5	3	0		x
-Ukraine_High_Medieval_Cuman_Kumy_(Central_Asian_Turkic_Profile)_(n=1)	4	6	35	0		48824	31524	1	3	0		x
-Ukraine_High_Medieval_Kievan_Rus'_Chernigov_(Balto-Slavic_Profile)_(n=1)	2	3	35	0		48963	31612	1	3	0		x
-Ukraine_High_Medieval_Kievan_Rus'_Pidhirtsi_(Balto-Slavic_Profile)_(n=2)	2	3	35	0	2	49124	31576	1	3	0		x
-Ukraine_High_Medieval_Kievan_Rus'-Golden_Horde_Lutsk_(Balto-Slavic_Profile)_(n=1)	2	3	35	0		49216	31361	1	3	0		x
-Ukraine_High_Medieval_Kievan_Rus'-Golden_Horde_Pidhirtsi_(Central_Euro_Slavic_Profile)_(n=3)	2	3	35	0	3	49125	31219	1	3	0		x_med_ukraine_high_medieval_kievan_rus_golden_2
-Ukraine_High_Medieval_Kievan_Rus'-Golden_Horde_Pidhirtsi_(South_Slavic_Profile)_(n=1)	2	3	35	0		48961	31184	1	3	0		x_med_ukraine_high_medieval_kievan_rus_golden_3
-Ukraine_High_Medieval_Kievan_Rus'-Golden_Horde_Zvenyhorod_(Balto-Slavic_Profile)_(n=1)	2	3	35	0		48819	31275	1	3	0		x_med_ukraine_high_medieval_kievan_rus_golden_4
-Ukraine_High-Late_Medieval_Golden_Horde_Kharkiv_(Central_Euro_Slavic_Profile)_(n=2)	2	3	35	0	2	50000	36200	1	3	0		x
-68~I14685	0	0	0	1		42120	20520	0	3	0	
-68~I14686	0	0	0	1		42120	20520	0	3	0	0
-68~I14687	0	0	0	1		42120	20520	0	3	0	1
-68~I15707	0	0	0	1		42120	20520	0	3	0	2
-Albania_Cinamak_IA_I16251	0	0	0	2		42020	20370	0	3	0	1
-Albania_Medieval_I13839	0	0	0	3		40430	20710	0	3	0	
-Belgium_EarlyMedieval_ST2954	3	4	3	4		50820	5190	2	3	0	
-12~ST0735	3	4	3	5		50820	5190	2	3	0	
-12~ST0769	3	4	3	5		50820	5190	2	3	0	
-12~ST1308	3	4	3	5		50820	5190	2	3	0	
-12~ST1450	3	4	3	5		50820	5190	2	3	0	
-12~ST1516	3	4	3	6		50820	5190	2	3	0	
-12~ST1688	3	4	3	7		50820	5190	2	3	0	
-12~STR162	3	4	3	7		51030	4480	20	3	0	
-12~STR164	3	4	3	7		51030	4480	20	3	0	3
-12~STR165	3	4	3	5		51030	4480	20	3	0	4
-12~STR168	3	4	3	6		51030	4480	20	3	0	
-12~STR170	3	4	3	5		51030	4480	20	3	0	
-12~STR171	3	4	3	7		51030	4480	20	3	0	
-12~STR178	3	4	3	7		51030	4480	20	3	0	
-12~STR192	3	4	3	7		51030	4480	20	3	0	
-12~STR196	3	4	3	7		51030	4480	20	3	0	4
-12~STR197	3	4	3	7		51030	4480	20	3	0	
-12~STR204	3	4	3	7		51030	4480	20	3	0	
-12~STR205	3	4	3	7		51030	4480	20	3	0	2
-12~STR210	3	4	3	7		51030	4480	20	3	0	
-12~STR216	3	4	3	7		51030	4480	20	3	0	
-12~STR221	3	4	3	7		51030	4480	20	3	0	
-12~STR222	3	4	3	7		51030	4480	20	3	0	3
-12~STR226	3	4	3	7		51030	4480	20	3	0	3
-12~STR234	3	4	3	7		51030	4480	20	3	0	5
-6~ST0027	3	4	3	8		50820	5180	2	3	0	
-6~ST0042	3	4	3	9		50820	5180	2	3	0	
-6~ST1045	3	4	3	10		50820	5190	2	3	0	
-6~ST1184	3	4	3	10		50820	5190	2	3	0	
-6~ST1186	3	4	3	10		50820	5190	2	3	0	
-6~ST1197	3	4	3	11		50820	5190	2	3	0	
-6~ST1220	3	4	3	10		50820	5190	2	3	0	
-6~ST1232	3	4	3	10		50820	5190	2	3	0	
-6~ST1233	3	4	3	9		50820	5190	2	3	0	
-6~ST1237	3	4	3	10		50820	5190	2	3	0	
-6~ST1591	3	4	3	10		50820	5190	2	3	0	
-6~ST1596	3	4	3	10		50820	5190	2	3	0	
-6~ST1743	3	4	3	10		50820	5190	2	3	0	
-6~ST1753	3	4	3	10		50820	5190	2	3	0	
-6~ST1801	3	4	3	10		50820	5190	2	3	0	
-6~ST1913	3	4	3	11		50820	5190	2	3	0	
-6~ST2025	3	4	3	10		50820	5190	2	3	0	
-6~ST2054	3	4	3	10		50820	5190	2	3	0	
-6~ST2057	3	4	3	10		50820	5190	2	3	0	
-6~ST2142	3	4	3	11		50820	5190	2	3	0	
-6~ST2327	3	4	3	11		50820	5190	2	3	0	
-6~ST2363	3	4	3	10		50820	5190	2	3	0	
-6~STR172	3	4	3	12		51030	4480	20	3	0	
-6~STR182	3	4	3	12		51030	4480	20	3	0	6
-6~STR185	3	4	3	9		51030	4480	20	3	0	
-6~STR191	3	4	3	12		51030	4480	20	3	0	
-6~STR225	3	4	3	7		51030	4480	20	3	0	
-6~STR248	3	4	3	12		51030	4480	20	3	0	7
-6~WPK001A	3	4	3	10		51100	2700	21	3	0	
-6~WPK005	3	4	3	10		51100	2700	21	3	0	
-6~WPK006	3	4	3	11		51100	2700	21	3	0	
-28~ST1289	3	4	3	1		50820	5190	2	3	0	
-28~ST1298	3	4	3	1		50820	5190	2	3	0	
-28~ST1334	3	4	3	2		50820	5190	2	3	0	
-28~ST1481	3	4	3	2		50820	5190	2	3	0	
-28~STR025	3	4	3	13		51030	4480	20	3	0	8
-28~STR045	3	4	3	1		51030	4480	20	3	0	4
-28~STR129	3	4	3	1		51030	4480	20	3	0	9
-28~STR138	3	4	3	1		51030	4480	20	3	0	4
-28~STR140	3	4	3	1		51030	4480	20	3	0	10
-28~STR232	3	4	3	13		51030	4480	20	3	0	
-28~STR233	3	4	3	13		51030	4480	20	3	0	
-28~STR239	3	4	3	13		51030	4480	20	3	0	10
-43~ST1246	3	4	3	14		50820	5190	2	3	0	
-43~ST1307	3	4	3	5		50820	5190	2	3	0	
-43~ST1358	3	4	3	2		50820	5190	2	3	0	
-43~ST1377	3	4	3	5		50820	5190	2	3	0	
-43~ST1626	3	4	3	5		50820	5190	2	3	0	
-43~WPK002	3	4	3	14		51100	2700	21	3	0	
-43~WPK003	3	4	3	5		51100	2700	21	3	0	
-86~ST0080	3	4	3	8		50820	5180	2	3	0	
-86~ST2819	3	4	3	8		50820	5190	2	3	0	
-BosniaHerzegovina_Medieval_I19561	2	5	4	7		45070	18150	0	3	0	0
-87~I10548	2	5	5	10		43130	25650	0	3	0	
-87~I17980	0	0	5	10		43130	25650	0	3	0	
-56~I34980	2	5	7	10		44710	15270	3	3	0	
-56~I35008	1	1	7	10		44710	15270	3	3	0	11
-56~I35010	2	5	7	10		44710	15270	3	3	0	
-56~I35014	2	5	7	10		44710	15270	22	3	0	1
-56~I35095	2	5	7	10		44710	15270	3	3	0	
-88~I18719	1	1	7	13		44850	15420	23	3	0	12
-88~I18723	2	5	7	13		44850	15420	0	3	0	3
-89~I15741	0	0	7	4		43530	16260	0	3	0	
-89~I15743	0	0	7	15		43530	16260	0	3	0	
-29~I34821	2	5	7	1		45290	18800	24	3	0	
-29~I34822	2	5	7	1		45290	18800	24	3	0	
-29~I34823	2	5	7	1		45290	18800	24	3	0	
-29~I34824	2	5	7	14		45290	18800	24	3	0	
-29~I34825	2	5	7	1		45290	18800	24	3	0	
-29~I34826	1	1	7	1		45290	18800	24	3	0	
-29~I47217	2	5	7	1		45290	18800	24	3	0	
-29~I47224	1	1	7	1		45290	18800	24	3	0	
-29~I47233	1	1	7	1		45290	18800	24	3	0	
-29~I47234	2	5	7	1		45290	18800	24	3	0	
-29~I47237	0	0	7	1		45290	18800	24	3	0	
-29~I47238	2	5	7	1		45290	18800	24	3	0	
-57~VEM027	2	5	7	4		43950	15630	4	3	0	
-57~VEM029	2	5	7	4		43950	15630	4	3	0	
-57~VEM033	2	5	7	15		43950	15630	4	3	0	
-57~VEM035	2	5	7	3		43950	15630	4	3	0	
-57~VEM040	2	5	7	4		43950	15630	4	3	0	
-37~I39051	2	2	8	4		48870	17270	24	3	0	
-37~I39053	2	2	8	4		48870	17270	24	3	0	
-37~I39054	2	2	8	4		48870	17270	24	3	0	
-37~I39055	2	2	8	4		48870	17270	24	3	0	
-37~I39056	2	2	8	4		48870	17270	24	3	0	
-37~I39057	2	2	8	4		48870	17270	24	3	0	
-37~I39058	2	2	8	4		48870	17270	24	3	0	
-37~I39059	2	2	8	4		48870	17270	24	3	0	
-37~I39060	2	2	8	4		48870	17270	24	3	0	
-17~I47322	1	1	8	9		49470	17110	24	3	0	
-17~I47323	1	1	8	9		49470	17110	24	3	0	
-17~I47324	2	2	8	9		49470	17110	24	3	0	
-17~I47325	2	2	8	9		49470	17110	24	3	0	
-17~I47326	1	1	8	9		49470	17110	24	3	0	
-17~I47327	2	2	8	9		49470	17110	24	3	0	
-17~I47328	2	2	8	9		49470	17110	24	3	0	
-17~I47329	2	2	8	9		49470	17110	24	3	0	
-17~I47330	2	2	8	9		49470	17110	24	3	0	
-17~I47331	2	2	8	9		49470	17110	24	3	0	
-17~I47332	2	2	8	9		49470	17110	24	3	0	
-17~I47333	1	1	8	9		49470	17110	24	3	0	
-17~I47334	2	2	8	9		49470	17110	24	3	0	
-17~I47335	2	2	8	9		49470	17110	24	3	0	
-17~I47336	2	2	8	9		49470	17110	24	3	0	
-17~I47337	2	2	8	9		49470	17110	24	3	0	
-69~I38593	2	2	8	4		49080	17390	24	3	0	
-69~I38594	2	2	8	4		49080	17390	24	3	0	
-69~I38595	2	2	8	4		49080	17390	24	3	0	
-69~I38597	2	2	8	4		49080	17390	24	3	0	
-90~I13780	2	2	8	11		50050	14360	23	3	0	13
-90~I20515	2	2	8	3		50510	13770	23	3	0	
-49~POH13	2	2	8	4		48730	16900	25	3	0	
-49~POH3	2	2	8	3		48730	16900	25	3	0	
-49~POH36	2	2	8	4		48730	16900	25	3	0	
-49~POH39	2	2	8	15		48730	16900	25	3	0	
-49~POH40	2	2	8	15		48730	16900	25	3	0	
-49~POH41	2	2	8	4		48730	16900	25	3	0	
-Denmark_Bakkendrup_Viking_CGG_2_106483	5	9	9	4		55560	11250	26	3	0	
-91~106825	5	9	9	8		55560	11250	26	3	0	4
-91~106826	5	9	9	8		55560	11250	26	3	0	
-Denmark_Bodkergardsmark_Viking_CGG_2_106783	5	9	9	8		54800	10690	26	3	0	
-50~106774	5	9	9	8		54870	10700	26	3	0	
-50~106775	5	9	9	8		54870	10700	26	3	0	14
-50~106776	5	9	9	8		54870	10700	26	3	0	4
-50~106777	5	9	9	8		54870	10700	26	3	0	4
-50~106780	5	9	9	8		54870	10700	26	3	0	
-50~106781	5	9	9	8		54870	10700	26	3	0	4
-Denmark_EarlyModern_CGG100445	5	9	9	1		57050	9920	27	3	0	
-70~VK65	5	9	9	4		55870	12080	5	3	0	
-70~VK69	5	9	9	4		55870	12080	5	3	0	
-70~VK70	5	9	9	4		55870	12080	5	3	0	4
-70~VK71	5	9	9	4		55870	12080	5	3	0	4
-58~106787	5	9	9	8		54850	10770	26	3	0	4
-58~106788	5	9	9	8		54850	10770	26	3	0	
-58~106789	5	9	9	8		54850	10770	26	3	0	
-58~106791	5	9	9	8		54850	10770	26	3	0	12
-58~106792	5	9	9	8		54850	10770	26	3	0	3
-92~107579	5	9	9	11		55570	11250	26	3	0	3
-92~107580	5	9	9	11		55570	11250	26	3	0	12
-Denmark_Kongsted_Lyng_Store_Lyng_Viking_LateGermanic_CGG_2_019689	5	9	9	3		55230	12070	26	3	0	14
-93~106785	5	9	9	8		54890	10740	26	3	0	4
-93~106786	5	9	9	8		54890	10740	26	3	0	
-1~CGG100415	5	9	9	2		57050	9920	27	3	0	15
-1~CGG100441	5	9	9	14		57050	9920	27	3	0	4
-1~CGG100442	5	9	9	5		57050	9920	27	3	0	4
-1~CGG100492	5	9	9	11		57050	9920	27	3	0	
-1~CGG100493	5	9	9	5		57050	9920	27	3	0	14
-1~CGG100497	5	9	9	14		57050	9920	27	3	0	
-1~CGG100498	5	9	9	2		57050	9920	27	3	0	4
-1~CGG100501	5	9	9	10		57050	9920	27	3	0	
-1~CGG100507	5	9	9	12		57050	9920	27	3	0	
-1~CGG100512	5	9	9	5		57050	9920	27	3	0	3
-1~CGG100539	5	9	9	5		57050	9920	27	3	0	
-1~CGG100545	5	9	9	5		57050	9920	27	3	0	
-1~CGG100651	5	9	9	5		56470	10100	27	3	0	
-1~CGG100653	5	9	9	10		56470	10100	27	3	0	16
-1~CGG100678	5	9	9	5		56470	10100	27	3	0	17
-1~CGG100679	5	9	9	5		56470	10100	27	3	0	4
-1~CGG100682	5	9	9	5		56470	10100	27	3	0	3
-1~CGG100683	5	9	9	10		56470	10100	27	3	0	4
-1~CGG100686	5	9	9	10		56470	10100	27	3	0	18
-1~CGG100687	5	9	9	10		56470	10100	27	3	0	4
-1~CGG100692	5	9	9	10		56470	10100	27	3	0	
-1~CGG100748	5	9	9	10		56470	10100	27	3	0	
-1~CGG100749	5	9	9	5		56470	10100	27	3	0	3
-1~CGG100750	5	9	9	10		56470	10100	27	3	0	14
-1~CGG100751	5	9	9	5		56470	10100	27	3	0	3
-1~CGG100759	5	9	9	5		56470	10100	27	3	0	4
-1~CGG100802	5	9	9	5		56470	10100	27	3	0	
-1~CGG100820	5	9	9	5		56470	10100	27	3	0	
-1~CGG100918	5	9	9	10		56470	10100	27	3	0	3
-1~CGG100920	5	9	9	5		56470	10100	27	3	0	11
-1~CGG100921	5	9	9	10		56470	10100	27	3	0	
-1~CGG100926	5	9	9	10		56470	10100	27	3	0	4
-1~CGG100951	5	9	9	10		56470	10100	27	3	0	14
-1~CGG101680	5	9	9	5		55720	11710	27	3	0	
-1~CGG101689	5	9	9	13		55720	11710	27	3	0	13
-1~CGG101691	5	9	9	5		55720	11710	27	3	0	
-1~CGG101809	5	9	9	14		55720	11710	27	3	0	4
-1~CGG101811	5	9	9	14		55720	11710	27	3	0	
-1~CGG101813	5	9	9	5		55720	11710	27	3	0	
-1~CGG101822	5	9	9	5		55720	11710	27	3	0	
-1~CGG101825	5	9	9	10		55720	11710	27	3	0	
-1~CGG101829	5	9	9	14		55720	11710	27	3	0	
-1~CGG101833	5	9	9	5		55720	11710	27	3	0	
-1~CGG101835	5	9	9	14		55720	11710	27	3	0	4
-1~CGG101837	5	9	9	14		55720	11710	27	3	0	4
-1~CGG101838	5	9	9	5		55720	11710	27	3	0	17
-1~CGG101839	5	9	9	5		55720	11710	27	3	0	
-1~CGG101842	5	9	9	14		55720	11710	27	3	0	0
-1~CGG101845	5	9	9	14		55720	11710	27	3	0	
-1~CGG101850	5	9	9	14		55720	11710	27	3	0	
-1~CGG101854	5	9	9	13		55720	11710	27	3	0	17
-1~CGG101855	5	9	9	10		55720	11710	27	3	0	
-1~CGG101857	5	9	9	5		55720	11710	27	3	0	
-1~CGG101864	5	9	9	5		55720	11710	27	3	0	14
-1~CGG101873	5	9	9	14		55720	11710	27	3	0	17
-1~KPN001	5	9	9	9		55680	12570	6	3	0	
-1~KPN002	5	9	9	9		55680	12570	6	3	0	19
-1~KPN003	5	9	9	9		55680	12570	6	3	0	
-1~KPN004	5	9	9	9		55680	12570	6	3	0	
-1~KPN005	5	9	9	9		55680	12570	6	3	0	
-1~KPN006	5	9	9	9		55680	12570	6	3	0	
-1~KPN007	5	9	9	9		55680	12570	6	3	0	
-1~KPN008	5	9	9	9		55680	12570	6	3	0	
-1~KPN009	5	9	9	9		55680	12570	6	3	0	
-1~KPN011	5	9	9	9		55680	12570	6	3	0	20
-1~KPN012	5	9	9	9		55680	12570	6	3	0	
-1~KPN013	5	9	9	9		55680	12570	6	3	0	
-1~KPN014	5	9	9	9		55680	12570	6	3	0	
-1~KPN015	5	9	9	9		55680	12570	6	3	0	
-Denmark_Mors_EarlyModern_CGG_2_106711	5	9	9	13		56840	8730	26	3	0	
-Denmark_Norrebjerg_Viking_Viking_CGG_2_105541	5	9	9	8		55360	10480	26	3	0	4
-30~G1065	5	9	9	14		55400	10400	28	3	0	
-30~G1149	5	9	9	14		55400	10400	28	3	0	
-30~G208	5	9	9	14		55400	10400	28	3	0	
-30~G21	5	9	9	7		55400	10400	28	3	0	
-30~G300	5	9	9	7		55400	10400	28	3	0	
-30~G314	5	9	9	14		55400	10400	28	3	0	
-30~G34	5	9	9	7		55400	10400	28	3	0	
-30~G43	5	9	9	7		55400	10400	28	3	0	
-30~G658	5	9	9	14		55400	10400	28	3	0	
-30~G669	5	9	9	14		55400	10400	28	3	0	
-30~G722	5	9	9	6		55400	10400	28	3	0	
-30~G973	5	9	9	14		55400	10400	28	3	0	
-94~107581	5	9	9	8		55400	11260	26	3	0	
-94~107582	5	9	9	8		55400	11260	26	3	0	
-71~106823	5	9	9	8		55400	11260	26	3	0	4
-71~106824	5	9	9	8		55400	11260	26	3	0	
-71~106832	5	9	9	8		55400	11260	26	3	0	3
-71~106833	5	9	9	8		55400	11260	26	3	0	20
-2~VK138	5	9	9	3		55500	10330	5	3	0	3
-2~VK139	5	9	9	3		55500	10330	5	3	0	13
-2~VK141	5	9	9	3		55500	10330	5	3	0	
-2~VK215	5	9	9	4		55730	12120	5	3	0	3
-2~VK274	5	9	9	3		54850	10780	5	3	0	
-2~VK275	5	9	9	3		54850	10780	5	3	0	4
-2~VK276	5	9	9	3		54850	10780	5	3	0	
-2~VK278	5	9	9	3		55500	10330	5	3	0	
-2~VK279	5	9	9	3		55500	10330	5	3	0	4
-2~VK280	5	9	9	3		55500	10330	5	3	0	0
-2~VK281	5	9	9	3		55130	11950	5	3	0	4
-2~VK282	5	9	9	3		54960	10830	5	3	0	
-2~VK284	5	9	9	3		55650	12140	5	3	0	
-2~VK285	5	9	9	3		54850	10780	5	3	0	
-2~VK286	5	9	9	3		54870	10720	5	3	0	18
-2~VK287	5	9	9	3		54850	10780	5	3	0	14
-2~VK288	5	9	9	3		54870	10720	5	3	0	
-2~VK289	5	9	9	4		54800	10690	5	3	0	9
-2~VK290	5	9	9	3		54890	10740	5	3	0	14
-2~VK291	5	9	9	4		54800	10690	5	3	0	4
-2~VK294	5	9	9	15		55560	11250	5	3	0	
-2~VK295	5	9	9	3		55510	10450	5	3	0	4
-2~VK298	5	9	9	15		55850	10640	5	3	0	
-2~VK300	5	9	9	15		55950	10200	5	3	0	
-2~VK312	5	9	9	15		55050	10530	5	3	0	
-2~VK313	5	9	9	15		55050	10530	5	3	0	3
-2~VK314	5	9	9	15		55050	10530	5	3	0	
-2~VK315	5	9	9	15		55560	11250	5	3	0	4
-2~VK316	5	9	9	3		55510	10450	5	3	0	4
-2~VK320	5	9	9	3		54870	10720	5	3	0	4
-2~VK322	5	9	9	8		55330	8760	5	3	0	
-2~VK323	5	9	9	3		55330	8760	5	3	0	14
-2~VK324	5	9	9	8		55330	8760	5	3	0	14
-2~VK326	5	9	9	15		55330	8760	5	3	0	18
-2~VK327	5	9	9	3		55330	8760	5	3	0	4
-2~VK330	5	9	9	9		55330	8760	5	3	0	
-2~VK338	5	9	9	3		54870	10720	5	3	0	14
-2~VK340	5	9	9	15		55950	10200	5	3	0	
-2~VK361	5	9	9	3		54870	10720	5	3	0	
-2~VK362	5	9	9	3		54870	10720	5	3	0	16
-2~VK363	5	9	9	3		54870	10720	5	3	0	4
-2~VK364	5	9	9	3		54870	10720	5	3	0	
-2~VK365	5	9	9	3		54870	10720	5	3	0	17
-2~VK366	5	9	9	3		54870	10720	5	3	0	
-2~VK367	5	9	9	3		54870	10720	5	3	0	4
-2~VK368	5	9	9	3		54870	10720	5	3	0	
-2~VK369	5	9	9	15		55560	11250	5	3	0	3
-2~VK370	5	9	9	3		55500	10330	5	3	0	
-2~VK371	5	9	9	15		55500	10330	5	3	0	
-2~VK372	5	9	9	3		55500	10330	5	3	0	
-2~VK373	5	9	9	3		55500	10330	5	3	0	18
-2~VK384	5	9	9	15		55950	10200	5	3	0	
-2~VK385	5	9	9	15		55600	11950	5	3	0	
-2~VK445	5	9	9	3		55620	11970	5	3	0	4
-2~VK446	5	9	9	3		55500	10330	5	3	0	4
-2~VK84	5	9	9	15		55950	10200	5	3	0	
-2~VK87	5	9	9	15		55950	10200	5	3	0	3
-2~VK90	5	9	9	15		55600	11950	5	3	0	
-2~VK92	5	9	9	15		55600	11950	5	3	0	
-2~VK94	5	9	9	3		55620	11970	5	3	0	
-77~cambridgeshire412	7	10	36	7		52210	120	7	3	0	14
-77~cambridgeshire416	7	10	36	7		52210	120	7	3	0	14
-77~cambridgeshire417	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire1155	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire120	7	10	36	7		52210	120	7	3	0	4
-5~cambridgeshire1217	7	10	36	7		52210	120	7	3	0	17
-5~cambridgeshire1268	7	10	36	7		52210	120	7	3	0	3
-5~cambridgeshire1271	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire259	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire47	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire495	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire510	7	10	36	7		52210	120	7	3	0	4
-5~cambridgeshire514	7	10	36	7		52210	120	7	3	0	0
-5~cambridgeshire520	7	10	36	7		52210	120	7	3	0	3
-5~cambridgeshire62	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire68	7	10	36	7		52210	120	7	3	0	9
-5~cambridgeshire700	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire702	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire719	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire727	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire730	7	10	36	7		52210	120	7	3	0	4
-5~cambridgeshire741	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire748	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire75	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire751	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire90	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire905	7	10	36	7		52210	120	7	3	0	17
-5~cambridgeshire909	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire911	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire912	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire923	7	10	36	7		52210	120	7	3	0	14
-5~cambridgeshire931	7	10	36	7		52210	120	7	3	0	17
-5~cambridgeshire936	7	10	36	7		52210	120	7	3	0	21
-5~cambridgeshire937	7	10	36	7		52210	120	7	3	0	6
-5~cambridgeshire943	7	10	36	7		52210	120	7	3	0	19
-5~cambridgeshire946	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire950	7	10	36	7		52210	120	7	3	0	17
-5~cambridgeshire952	7	10	36	7		52210	120	7	3	0	
-5~cambridgeshire957	7	10	36	7		52210	120	7	3	0	3
-5~cambridgeshire969	7	10	36	7		52210	120	7	3	0	
-England_EarlyMedieval_Saxon_I3044	7	10	36	11		53230	-540	6	3	0	14
-13~VK143	7	10	36	3		51760	-1260	5	3	0	14
-13~VK144	7	10	36	3		51760	-1260	5	3	0	4
-13~VK145	7	10	36	3		51760	-1260	5	3	0	19
-13~VK146	7	10	36	3		51760	-1260	5	3	0	4
-13~VK147	7	10	36	3		51760	-1260	5	3	0	17
-13~VK151	7	10	36	3		51760	-1260	5	3	0	4
-13~VK165	7	10	36	3		51760	-1260	5	3	0	4
-13~VK166	7	10	36	3		51760	-1260	5	3	0	17
-13~VK167	7	10	36	3		51760	-1260	5	3	0	4
-13~VK168	7	10	36	3		51760	-1260	5	3	0	3
-13~VK172	7	10	36	3		51760	-1260	5	3	0	
-13~VK173	7	10	36	3		51760	-1260	5	3	0	
-13~VK174	7	10	36	3		51760	-1260	5	3	0	14
-13~VK175	7	10	36	3		51760	-1260	5	3	0	3
-13~VK177	7	10	36	3		51760	-1260	5	3	0	3
-13~VK256	7	10	36	8		50670	-2470	5	3	0	
-13~VK257	7	10	36	8		50670	-2470	5	3	0	4
-13~VK258	7	10	36	8		50670	-2470	5	3	0	
-13~VK259	7	10	36	8		50670	-2470	5	3	0	3
-13~VK260	7	10	36	8		50670	-2470	5	3	0	22
-13~VK261	7	10	36	8		50670	-2470	5	3	0	3
-13~VK262	7	10	36	8		50670	-2470	5	3	0	4
-13~VK264	7	10	36	8		50670	-2470	5	3	0	
-13~VK449	7	10	36	8		50670	-2470	5	3	0	17
-34~VK237	5	7	37	16		61850	-6800	5	3	0	
-34~VK238	5	7	37	16		61850	-6800	5	3	0	
-34~VK240	5	7	37	16		61850	-6800	5	3	0	
-34~VK241	5	7	37	16		61850	-6800	5	3	0	
-34~VK242	5	7	37	16		61850	-6800	5	3	0	9
-34~VK244	5	7	37	16		61850	-6800	5	3	0	
-34~VK248	5	7	37	16		61850	-6800	5	3	0	4
-34~VK25	5	7	37	16		61850	-6800	5	3	0	3
-34~VK27	5	7	37	16		61850	-6800	5	3	0	3
-34~VK46	5	7	37	16		61850	-6800	5	3	0	19
-FaroeIslands_Viking_VK24	5	7	37	9		61600	-6950	5	3	0	9
-44~PKN002	8	11	12	7		61500	23760	8	3	0	
-44~PKN006	8	11	12	7		61500	23760	8	3	0	
-44~PKN008	8	11	12	7		61500	23760	8	3	0	
-44~PLN001	8	11	12	10		61500	23760	8	3	0	
-44~PLN003	8	11	12	10		61500	23760	8	3	0	
-44~PLN004	8	11	12	10		61500	23760	8	3	0	
-44~TMP003	8	11	12	7		61500	23760	8	3	0	
-95~R2065	3	4	13	5		49120	6170	29	3	0	
-95~R2066	3	4	13	5		49120	6170	29	3	0	
-96~DUN007	3	4	14	15		53600	7650	6	3	0	
-96~DUN009	3	4	14	15		53600	7650	6	3	0	14
-59~HGH-1429	3	4	14	5		53870	10690	30	3	0	
-59~HGH-1579	3	4	14	5		53870	10690	30	3	0	
-59~HGH-1600	3	4	14	5		53870	10690	30	3	0	
-59~HGH-1607	3	4	14	5		53870	10690	30	3	0	
-59~HGH-1638	3	4	14	5		53870	10690	30	3	0	
-33~KRA001	2	2	14	10		51510	12060	31	3	0	
-33~KRA002	2	2	14	7		51510	12060	31	3	0	
-33~KRA003	2	2	14	10		51510	12060	31	3	0	
-33~KRA004	2	2	14	5		51510	12060	31	3	0	
-33~KRA005	2	2	14	12		51510	12060	31	3	0	
-33~KRA006	2	2	14	7		51510	12060	31	3	0	
-33~KRA007	2	2	14	12		51510	12060	31	3	0	
-33~KRA008	2	2	14	5		51510	12060	31	3	0	
-33~KRA009	2	2	14	12		51510	12060	31	3	0	
-33~KRA010	2	2	14	5		51510	12060	31	3	0	
-33~KRA011	2	2	14	11		51510	12060	31	3	0	
-38~I13862	0	12	14	5		50980	11030	11	3	0	23
-38~I13866	0	12	14	5		50980	11030	11	3	0	10
-38~I13868	0	12	14	5		50980	11030	11	3	0	18
-38~I14738	0	12	14	5		50980	11030	11	3	0	
-38~I14740	0	12	14	5		50980	11030	11	3	0	
-38~I14847	0	12	14	5		50980	11030	11	3	0	24
-38~I14850	0	12	14	5		50980	11030	11	3	0	
-38~I14897	0	12	14	5		50980	11030	11	3	0	
-38~I14904	0	12	14	5		50980	11030	11	3	0	1
-24~I13861	0	12	14	5		50980	11030	11	3	0	
-24~I13863	0	12	14	5		50980	11030	22	3	0	
-24~I13864	0	12	14	5		50980	11030	11	3	0	6
-24~I13865	0	12	14	5		50980	11030	11	3	0	1
-24~I13867	0	12	14	5		50980	11030	11	3	0	
-24~I13870	0	12	14	5		50980	11030	11	3	0	6
-24~I14736	0	12	14	5		50980	11030	11	3	0	
-24~I14737	0	12	14	5		50980	11030	11	3	0	
-24~I14739	0	12	14	5		50980	11030	11	3	0	
-24~I14741	0	12	14	5		50980	11030	11	3	0	
-24~I14851	0	12	14	5		50980	11030	11	3	0	
-24~I14852	0	12	14	5		50980	11030	11	3	0	
-24~I14903	0	12	14	5		50980	11030	11	3	0	
-7~NDW001	3	4	14	11		51300	11770	4	3	0	
-7~NDW002	2	2	14	11		51300	11770	4	3	0	
-7~NDW017	2	2	14	11		51300	11770	4	3	0	
-7~NDW020	3	4	14	11		51300	11770	4	3	0	
-7~NDW022	2	2	14	11		51300	11770	4	3	0	
-7~NDW026	3	4	14	11		51300	11770	4	3	0	
-7~NDW041	2	2	14	11		51300	11770	4	3	0	
-7~NDW051	2	2	14	11		51300	11770	4	3	0	
-7~NDW055	2	2	14	11		51300	11770	4	3	0	
-7~NDW062	2	2	14	11		51300	11770	4	3	0	
-7~NDW063	2	2	14	11		51300	11770	4	3	0	
-7~NDW066	2	2	14	11		51300	11770	4	3	0	
-7~NDW082	2	2	14	11		51300	11770	4	3	0	
-7~NDW083	2	2	14	11		51300	11770	4	3	0	
-7~NDW084	2	2	14	11		51300	11770	4	3	0	
-7~NDW086	3	4	14	11		51300	11770	4	3	0	
-7~NDW087	2	2	14	11		51300	11770	4	3	0	
-7~NDW101	2	2	14	11		51300	11770	4	3	0	
-7~NDW126	2	2	14	11		51300	11770	4	3	0	
-7~NDW160	2	2	14	11		51300	11770	4	3	0	
-7~NDW163	2	2	14	11		51300	11770	4	3	0	
-7~NDW174	2	2	14	11		51300	11770	4	3	0	
-7~NDW181	2	2	14	11		51300	11770	4	3	0	
-7~NDW183	2	2	14	11		51300	11770	4	3	0	
-7~NDW184	2	2	14	11		51300	11770	4	3	0	
-7~NDW187	2	2	14	11		51300	11770	4	3	0	
-7~NDW189	2	2	14	11		51300	11770	4	3	0	
-7~NDW190	2	2	14	11		51300	11770	4	3	0	
-7~NDW194	2	2	14	11		51300	11770	4	3	0	
-7~NDW198	2	2	14	11		51300	11770	4	3	0	
-16~OBM026	2	2	14	8		51160	11670	4	3	0	
-16~OBM027	2	2	14	8		51160	11670	4	3	0	
-16~OBM029	2	2	14	8		51160	11670	4	3	0	
-16~OBM031	2	2	14	8		51160	11670	4	3	0	
-16~OBM032	2	2	14	8		51160	11670	4	3	0	
-16~OBM033	2	2	14	8		51160	11670	4	3	0	
-16~OBM037	2	2	14	8		51160	11670	4	3	0	
-16~OBM038	3	4	14	8		51160	11670	4	3	0	
-16~OBM041	2	2	14	8		51160	11670	4	3	0	
-16~OBM042	2	2	14	8		51160	11670	4	3	0	
-16~OBM043	2	2	14	8		51160	11670	4	3	0	
-16~OBM044	2	2	14	8		51160	11670	4	3	0	
-16~OBM045	2	2	14	8		51160	11670	4	3	0	
-16~OBM046	3	4	14	8		51160	11670	4	3	0	
-16~OBM047	2	2	14	8		51160	11670	4	3	0	
-16~OBM048	2	2	14	8		51160	11670	4	3	0	
-16~OBM049	2	2	14	8		51160	11670	4	3	0	
+Sweden_High_Medieval_Viking_Age_Gotland_(Baltic_Profile)_(n=1)	8	19	33	0		57596	18419	5	3	0		x
+Sweden_High_Medieval_Viking_Age_Jamtland_(Mixed_Norse-Finnic_Profile)_(n=2)	8	13	33	0	2	63227	14675	5	3	0		x
+Sweden_High_Medieval_Viking_Age_Jamtland_(Mixed_Northern_Euro_Profile)_(n=3)	5	22	33	0	3	63273	14634	5	3	0		x_med_sweden_high_medieval_viking_age_jamtlan_2
+Sweden_High_Medieval_Viking_Age_Jamtland_(Norse_Profile)_(n=2)	5	22	33	0	2	63275	14573	5	3	0		x
+Sweden_High_Medieval_Viking_Age_Sigtuna_(Mixed_Norse-Finnic_Profile)_(n=1)	8	13	33	0		59586	17793	5	3	0		x
+Sweden_High_Medieval_Viking_Age_Skanninge_(Norse_Profile)_(n=4)	5	22	33	0	4	59385	15353	5	3	0		x
+Sweden_High_Medieval_Viking_Age_Uppsala_(Mixed_Norse-Finnic_Profile)_(n=2)	8	13	33	0	2	59933	17674	5	3	0		x
+Turkey_Anatolia_Early-High_Medieval_(Byzantine)_Barcin_(Central_Anatolian_Greek_Profile)_(n=1)	6	10	34	0		39066	34573	0	3	0		x
+Turkey_Anatolia_Early-High_Medieval_Stratonikeia_(East_Med_Profile)_(n=1)	6	10	34	0		39181	34596	0	3	0		x
+Turkey_Anatolia_High_Medieval_Stratonikeia_(East_Med-Anatolian_Profile)_(n=2)	6	10	34	0	2	38975	34489	0	3	0		x
+Turkey_Anatolia_Late_Medieval_Capalibag_(Turkish_Profile)_(n=2)	6	10	34	0	2	38936	34544	0	3	0		x
+Turkey_Levant_Gaziantep_High_Medieval_(Armenian_Profile)_(n=6)	6	10	34	0	6	37127	37475	0	3	0		x
+Turkey_Levant_Kilis_Early_Medieval_(Central_Anatolian_Greek_Profile)_(n=1)	6	10	34	0		39137	34288	0	3	0		x
+Turkey_Levant_Kilis_Early-High_Medieval_(Mixed_Near_Eastern_Profile)_(n=1)	6	10	34	0		38976	34324	0	3	0		x
+Turkey_Levant_Kilis_Early-High_Medieval_(Syrio-Mesopotamian_Profile)_(n=1)	6	10	34	0		38888	34463	0	3	0		x
+Turkey_Mesopotamia_Early_Medieval_Dara_(Mesopotamian_Profile)_(n=3)	6	10	34	0	3	39316	34461	0	3	0		x
+Turkey_Mesopotamia_Early_Medieval_Dara_(Mixed_Assyrian+Levantine_Profile)_(n=2)	6	10	34	0	2	39225	34319	0	3	0		x
+Turkey_Mesopotamia_Early_Medieval_Midyat_(Mixed_Assyrian+Levantine_Profile)_(n=1)	6	10	34	0		39061	34284	0	3	0		x
+Ukraine_Early-High_Medieval_Viking_Age_Shestovitsa_(Mixed_Norse-Finnic_Profile)_(n=2)	8	13	35	0	2	49073	31434	5	3	0		x
+Ukraine_High_Medieval_Cuman_Kumy_(Central_Asian_Turkic_Profile)_(n=1)	4	7	35	0		48824	31524	1	3	0		x
+Ukraine_High_Medieval_Kievan_Rus'_Chernigov_(Balto-Slavic_Profile)_(n=1)	2	4	35	0		48963	31612	1	3	0		x
+Ukraine_High_Medieval_Kievan_Rus'_Pidhirtsi_(Balto-Slavic_Profile)_(n=2)	2	4	35	0	2	49124	31576	1	3	0		x
+Ukraine_High_Medieval_Kievan_Rus'-Golden_Horde_Lutsk_(Balto-Slavic_Profile)_(n=1)	2	4	35	0		49216	31361	1	3	0		x
+Ukraine_High_Medieval_Kievan_Rus'-Golden_Horde_Pidhirtsi_(Central_Euro_Slavic_Profile)_(n=3)	2	4	35	0	3	49125	31219	1	3	0		x_med_ukraine_high_medieval_kievan_rus_golden_2
+Ukraine_High_Medieval_Kievan_Rus'-Golden_Horde_Pidhirtsi_(South_Slavic_Profile)_(n=1)	2	4	35	0		48961	31184	1	3	0		x_med_ukraine_high_medieval_kievan_rus_golden_3
+Ukraine_High_Medieval_Kievan_Rus'-Golden_Horde_Zvenyhorod_(Balto-Slavic_Profile)_(n=1)	2	4	35	0		48819	31275	1	3	0		x_med_ukraine_high_medieval_kievan_rus_golden_4
+Ukraine_High-Late_Medieval_Golden_Horde_Kharkiv_(Central_Euro_Slavic_Profile)_(n=2)	2	4	35	0	2	50000	36200	1	3	0		x
+Albania_Cinamak_IA_I16251	0	0	0	1		42020	20370	0	3	0	0
+Albania_Medieval_I13839	0	0	0	2		40430	20710	0	3	0	
+86~ST0085	3	5	3	3		50820	5180	2	3	0	
+86~ST2954	3	5	3	3		50820	5190	2	3	0	
+86~ST2985	3	5	3	3		50820	5190	2	3	0	
+13~ST0657	3	5	3	4		50820	5190	2	3	0	
+13~ST0735	3	5	3	4		50820	5190	2	3	0	
+13~ST0769	3	5	3	4		50820	5190	2	3	0	
+13~ST1308	3	5	3	4		50820	5190	2	3	0	
+13~ST1450	3	5	3	4		50820	5190	2	3	0	
+13~ST1516	3	5	3	5		50820	5190	2	3	0	
+13~ST1688	3	5	3	6		50820	5190	2	3	0	
+13~STR162	3	5	3	6		51030	4480	20	3	0	
+13~STR164	3	5	3	6		51030	4480	20	3	0	1
+13~STR165	3	5	3	4		51030	4480	20	3	0	2
+13~STR168	3	5	3	5		51030	4480	20	3	0	
+13~STR170	3	5	3	4		51030	4480	20	3	0	
+13~STR171	3	5	3	6		51030	4480	20	3	0	
+13~STR178	3	5	3	6		51030	4480	20	3	0	
+13~STR192	3	5	3	6		51030	4480	20	3	0	
+13~STR196	3	5	3	6		51030	4480	20	3	0	2
+13~STR197	3	5	3	6		51030	4480	20	3	0	
+13~STR204	3	5	3	6		51030	4480	20	3	0	
+13~STR205	3	5	3	6		51030	4480	20	3	0	3
+13~STR210	3	5	3	6		51030	4480	20	3	0	
+13~STR216	3	5	3	6		51030	4480	20	3	0	
+13~STR221	3	5	3	6		51030	4480	20	3	0	
+13~STR222	3	5	3	6		51030	4480	20	3	0	1
+13~STR226	3	5	3	6		51030	4480	20	3	0	1
+13~STR234	3	5	3	6		51030	4480	20	3	0	4
+8~SiteMean	3	5	3	7	211	50820	5190	2	3	0	
+8~ST0027	3	5	3	8		50820	5180	2	3	0	
+8~ST0042	3	5	3	9		50820	5180	2	3	0	
+8~ST0048	3	5	3	10		50820	5180	2	3	0	
+8~ST0719	3	5	3	10		50820	5190	2	3	0	
+8~ST0946	3	5	3	10		50820	5190	2	3	0	
+8~ST1045	3	5	3	10		50820	5190	2	3	0	
+8~ST1184	3	5	3	10		50820	5190	2	3	0	
+8~ST1186	3	5	3	10		50820	5190	2	3	0	
+8~ST1197	3	5	3	7		50820	5190	2	3	0	
+8~ST1220	3	5	3	10		50820	5190	2	3	0	
+8~ST1232	3	5	3	10		50820	5190	2	3	0	
+8~ST1233	3	5	3	9		50820	5190	2	3	0	
+8~ST1237	3	5	3	10		50820	5190	2	3	0	
+8~ST1591	3	5	3	10		50820	5190	2	3	0	
+8~ST1596	3	5	3	10		50820	5190	2	3	0	
+8~ST1743	3	5	3	10		50820	5190	2	3	0	
+8~ST1753	3	5	3	10		50820	5190	2	3	0	
+8~ST1787	3	5	3	10		50820	5190	2	3	0	
+8~ST1791	3	5	3	10		50820	5190	2	3	0	
+8~ST1801	3	5	3	10		50820	5190	2	3	0	
+8~ST1913	3	5	3	7		50820	5190	2	3	0	
+8~ST2025	3	5	3	10		50820	5190	2	3	0	
+8~ST2054	3	5	3	10		50820	5190	2	3	0	
+8~ST2057	3	5	3	10		50820	5190	2	3	0	
+8~ST2142	3	5	3	7		50820	5190	2	3	0	
+8~ST2327	3	5	3	7		50820	5190	2	3	0	
+8~ST2363	3	5	3	10		50820	5190	2	3	0	
+8~STR172	3	5	3	11		51030	4480	20	3	0	
+8~STR182	3	5	3	11		51030	4480	20	3	0	5
+8~STR185	3	5	3	9		51030	4480	20	3	0	
+8~STR191	3	5	3	11		51030	4480	20	3	0	
+8~STR225	3	5	3	6		51030	4480	20	3	0	
+8~STR248	3	5	3	11		51030	4480	20	3	0	6
+8~WPK001A	3	5	3	10		51100	2700	21	3	0	
+8~WPK005	3	5	3	10		51100	2700	21	3	0	
+8~WPK006	3	5	3	7		51100	2700	21	3	0	
+41~ST1246	3	5	3	12		50820	5190	2	3	0	
+41~ST1307	3	5	3	4		50820	5190	2	3	0	
+41~ST1358	3	5	3	1		50820	5190	2	3	0	
+41~ST1377	3	5	3	4		50820	5190	2	3	0	
+41~ST1378	3	5	3	4		50820	5190	2	3	0	
+41~ST1626	3	5	3	4		50820	5190	2	3	0	
+41~WPK002	3	5	3	12		51100	2700	21	3	0	
+41~WPK003	3	5	3	4		51100	2700	21	3	0	
+97~ST0080	3	5	3	8		50820	5180	2	3	0	
+97~ST2819	3	5	3	8		50820	5190	2	3	0	
+BosniaHerzegovina_Medieval_I19561	2	6	4	6		45070	18150	0	3	0	7
+98~I10548	2	6	5	10		43130	25650	0	3	0	
+98~I17980	0	17	5	10		43130	25650	0	3	0	
+64~I34980	2	6	7	10		44710	15270	3	3	0	
+64~I35008	1	1	7	10		44710	15270	3	3	0	8
+64~I35010	2	6	7	10		44710	15270	3	3	0	
+64~I35014	2	6	7	10		44710	15270	22	3	0	0
+64~I35095	2	6	7	10		44710	15270	3	3	0	
+87~TOR001	2	6	7	1		46220	16870	4	3	0	
+87~TOR004	2	6	7	1		46220	16870	4	3	0	9
+87~TOR005	2	6	7	1		46220	16870	4	3	0	
+99~I15741	0	8	7	3		43530	16260	0	3	0	
+99~I15743	0	8	7	13		43530	16260	0	3	0	
+65~VEM027	2	6	7	3		43950	15630	4	3	0	9
+65~VEM029	2	6	7	3		43950	15630	4	3	0	
+65~VEM033	2	6	7	13		43950	15630	4	3	0	3
+65~VEM035	2	6	7	2		43950	15630	4	3	0	8
+65~VEM040	2	6	7	3		43950	15630	4	3	0	
+35~I39051	2	2	8	3		48870	17270	22	3	0	
+35~I39053	2	2	8	3		48870	17270	22	3	0	
+35~I39054	2	2	8	3		48870	17270	22	3	0	
+35~I39055	2	2	8	3		48870	17270	22	3	0	
+35~I39056	2	2	8	3		48870	17270	22	3	0	
+35~I39057	2	2	8	3		48870	17270	22	3	0	
+35~I39058	2	2	8	3		48870	17270	22	3	0	
+35~I39059	2	2	8	3		48870	17270	22	3	0	
+35~I39060	2	2	8	3		48870	17270	22	3	0	
+19~I47322	1	1	8	9		49470	17110	22	3	0	
+19~I47323	1	1	8	9		49470	17110	22	3	0	
+19~I47324	2	2	8	9		49470	17110	22	3	0	
+19~I47325	2	2	8	9		49470	17110	22	3	0	
+19~I47326	1	1	8	9		49470	17110	22	3	0	
+19~I47327	2	2	8	9		49470	17110	22	3	0	
+19~I47328	2	2	8	9		49470	17110	22	3	0	
+19~I47329	2	2	8	9		49470	17110	22	3	0	
+19~I47330	2	2	8	9		49470	17110	22	3	0	
+19~I47331	2	2	8	9		49470	17110	22	3	0	
+19~I47332	2	2	8	9		49470	17110	22	3	0	
+19~I47333	1	1	8	9		49470	17110	22	3	0	
+19~I47334	2	2	8	9		49470	17110	22	3	0	
+19~I47335	2	2	8	9		49470	17110	22	3	0	
+19~I47336	2	2	8	9		49470	17110	22	3	0	
+19~I47337	2	2	8	9		49470	17110	22	3	0	
+79~I38593	2	2	8	3		49080	17390	22	3	0	
+79~I38594	2	2	8	3		49080	17390	22	3	0	
+79~I38595	2	2	8	3		49080	17390	22	3	0	
+79~I38597	2	2	8	3		49080	17390	22	3	0	
+100~I13780	2	2	8	7		50050	14360	23	3	0	10
+100~I20515	2	2	8	2		50510	13770	23	3	0	
+53~POH13	2	2	8	3		48730	16900	24	3	0	
+53~POH3	2	2	8	2		48730	16900	24	3	0	
+53~POH36	2	2	8	3		48730	16900	24	3	0	
+53~POH39	2	2	8	13		48730	16900	24	3	0	
+53~POH40	2	2	8	13		48730	16900	24	3	0	
+53~POH41	2	2	8	3		48730	16900	24	3	0	
+Denmark_Bakkendrup_Viking_CGG_2_106483	5	11	9	3		55560	11250	25	3	0	
+101~106825	5	11	9	8		55560	11250	25	3	0	2
+101~106826	5	11	9	8		55560	11250	25	3	0	
+Denmark_Bodkergardsmark_Viking_CGG_2_106783	5	11	9	8		54800	10690	25	3	0	
+Denmark_Bodkergardsmark_Viking_CGG_2_106784_rmContam	5	11	9	8		54800	10690	25	3	0	
+54~106774	5	11	9	8		54870	10700	25	3	0	
+54~106775	5	11	9	8		54870	10700	25	3	0	11
+54~106776	5	11	9	8		54870	10700	25	3	0	2
+54~106777	5	11	9	8		54870	10700	25	3	0	2
+54~106780	5	11	9	8		54870	10700	25	3	0	
+54~106781	5	11	9	8		54870	10700	25	3	0	2
+80~VK65	5	11	9	3		55870	12080	5	3	0	
+80~VK69	5	11	9	3		55870	12080	5	3	0	
+80~VK70	5	11	9	3		55870	12080	5	3	0	2
+80~VK71	5	11	9	3		55870	12080	5	3	0	2
+66~106787	5	11	9	8		54850	10770	25	3	0	2
+66~106788	5	11	9	8		54850	10770	25	3	0	
+66~106789	5	11	9	8		54850	10770	25	3	0	
+Denmark_Kaagarden_Viking_CGG_2_106790_rmContam	5	11	9	8		54850	10770	25	3	0	
+66~106791	5	11	9	8		54850	10770	25	3	0	9
+66~106792	5	11	9	8		54850	10770	25	3	0	1
+102~107579	5	11	9	7		55570	11250	25	3	0	1
+102~107580	5	11	9	7		55570	11250	25	3	0	9
+Denmark_Kongsted_Lyng_Store_Lyng_Viking_LateGermanic_CGG_2_019689	5	11	9	2		55230	12070	25	3	0	11
+103~106785	5	11	9	8		54890	10740	25	3	0	2
+103~106786	5	11	9	8		54890	10740	25	3	0	
+1~CGG100415	5	11	9	1		57050	9920	26	3	0	12
+1~CGG100441	5	11	9	12		57050	9920	26	3	0	2
+1~CGG100442	5	11	9	4		57050	9920	26	3	0	2
+1~CGG100492	5	11	9	7		57050	9920	26	3	0	
+1~CGG100493	5	11	9	4		57050	9920	26	3	0	11
+1~CGG100497	5	11	9	12		57050	9920	26	3	0	
+1~CGG100498	5	11	9	1		57050	9920	26	3	0	2
+1~CGG100501	5	11	9	10		57050	9920	26	3	0	
+1~CGG100507	5	11	9	11		57050	9920	26	3	0	
+1~CGG100512	5	11	9	4		57050	9920	26	3	0	1
+1~CGG100539	5	11	9	4		57050	9920	26	3	0	
+1~CGG100545	5	11	9	4		57050	9920	26	3	0	
+1~CGG100651	5	11	9	4		56470	10100	26	3	0	
+1~CGG100653	5	11	9	10		56470	10100	26	3	0	13
+1~CGG100678	5	11	9	4		56470	10100	26	3	0	14
+1~CGG100679	5	11	9	4		56470	10100	26	3	0	2
+1~CGG100682	5	11	9	4		56470	10100	26	3	0	1
+1~CGG100683	5	11	9	10		56470	10100	26	3	0	2
+1~CGG100686	5	11	9	10		56470	10100	26	3	0	15
+1~CGG100687	5	11	9	10		56470	10100	26	3	0	2
+1~CGG100692	5	11	9	10		56470	10100	26	3	0	
+1~CGG100748	5	11	9	10		56470	10100	26	3	0	
+1~CGG100749	5	11	9	4		56470	10100	26	3	0	1
+1~CGG100750	5	11	9	10		56470	10100	26	3	0	11
+1~CGG100751	5	11	9	4		56470	10100	26	3	0	1
+1~CGG100759	5	11	9	4		56470	10100	26	3	0	2
+1~CGG100802	5	11	9	4		56470	10100	26	3	0	
+1~CGG100820	5	11	9	4		56470	10100	26	3	0	
+1~CGG100918	5	11	9	10		56470	10100	26	3	0	1
+1~CGG100920	5	11	9	4		56470	10100	26	3	0	8
+1~CGG100921	5	11	9	10		56470	10100	26	3	0	
+1~CGG100926	5	11	9	10		56470	10100	26	3	0	2
+1~CGG100951	5	11	9	10		56470	10100	26	3	0	11
+1~CGG101680	5	11	9	4		55720	11710	26	3	0	
+1~CGG101689	5	11	9	14		55720	11710	26	3	0	10
+1~CGG101691	5	11	9	4		55720	11710	26	3	0	
+1~CGG101809	5	11	9	12		55720	11710	26	3	0	2
+1~CGG101811	5	11	9	12		55720	11710	26	3	0	
+1~CGG101813	5	11	9	4		55720	11710	26	3	0	
+1~CGG101822	5	11	9	4		55720	11710	26	3	0	
+1~CGG101825	5	11	9	10		55720	11710	26	3	0	
+1~CGG101829	5	11	9	12		55720	11710	26	3	0	
+1~CGG101833	5	11	9	4		55720	11710	26	3	0	
+1~CGG101835	5	11	9	12		55720	11710	26	3	0	2
+1~CGG101837	5	11	9	12		55720	11710	26	3	0	2
+1~CGG101838	5	11	9	4		55720	11710	26	3	0	14
+1~CGG101839	5	11	9	4		55720	11710	26	3	0	
+1~CGG101842	5	11	9	12		55720	11710	26	3	0	7
+1~CGG101845	5	11	9	12		55720	11710	26	3	0	
+1~CGG101850	5	11	9	12		55720	11710	26	3	0	
+1~CGG101854	5	11	9	14		55720	11710	26	3	0	14
+1~CGG101855	5	11	9	10		55720	11710	26	3	0	
+1~CGG101857	5	11	9	4		55720	11710	26	3	0	
+1~CGG101864	5	11	9	4		55720	11710	26	3	0	11
+1~CGG101873	5	11	9	12		55720	11710	26	3	0	14
+1~KPN001	5	11	9	9		55680	12570	6	3	0	
+1~KPN002	5	11	9	9		55680	12570	6	3	0	16
+1~KPN003	5	11	9	9		55680	12570	6	3	0	
+1~KPN004	5	11	9	9		55680	12570	6	3	0	
+1~KPN005	5	11	9	9		55680	12570	6	3	0	
+1~KPN006	5	11	9	9		55680	12570	6	3	0	
+1~KPN007	5	11	9	9		55680	12570	6	3	0	
+1~KPN008	5	11	9	9		55680	12570	6	3	0	
+1~KPN009	5	11	9	9		55680	12570	6	3	0	
+1~KPN011	5	11	9	9		55680	12570	6	3	0	17
+1~KPN012	5	11	9	9		55680	12570	6	3	0	
+1~KPN013	5	11	9	9		55680	12570	6	3	0	
+1~KPN014	5	11	9	9		55680	12570	6	3	0	
+1~KPN015	5	11	9	9		55680	12570	6	3	0	
+Denmark_Norrebjerg_Viking_Viking_CGG_2_105541	5	11	9	8		55360	10480	25	3	0	2
+12~G102	5	11	9	12		55400	10400	27	3	0	
+12~G1065	5	11	9	12		55400	10400	27	3	0	
+12~G1149	5	11	9	12		55400	10400	27	3	0	
+12~G118	5	11	9	12		55400	10400	27	3	0	
+12~G120	5	11	9	12		55400	10400	27	3	0	
+12~G208	5	11	9	12		55400	10400	27	3	0	
+12~G21	5	11	9	6		55400	10400	27	3	0	
+12~G300	5	11	9	6		55400	10400	27	3	0	
+12~G314	5	11	9	12		55400	10400	27	3	0	
+12~G33	5	11	9	12		55400	10400	27	3	0	
+12~G34	5	11	9	6		55400	10400	27	3	0	
+12~G393	5	11	9	12		55400	10400	27	3	0	
+12~G404	5	11	9	6		55400	10400	27	3	0	
+12~G427	5	11	9	11		55400	10400	27	3	0	
+12~G43	5	11	9	6		55400	10400	27	3	0	
+12~G658	5	11	9	12		55400	10400	27	3	0	
+12~G669	5	11	9	12		55400	10400	27	3	0	
+12~G722	5	11	9	5		55400	10400	27	3	0	
+12~G730	5	11	9	12		55400	10400	27	3	0	
+12~G738	5	11	9	12		55400	10400	27	3	0	
+12~G864	5	11	9	12		55400	10400	27	3	0	
+12~G876	5	11	9	12		55400	10400	27	3	0	
+12~G896	5	11	9	12		55400	10400	27	3	0	
+12~G911	5	11	9	12		55400	10400	27	3	0	
+12~G973	5	11	9	12		55400	10400	27	3	0	
+12~X2186	5	11	9	1		55400	10400	27	3	0	
+104~107581	5	11	9	8		55400	11260	25	3	0	
+104~107582	5	11	9	8		55400	11260	25	3	0	
+81~106823	5	11	9	8		55400	11260	25	3	0	2
+81~106824	5	11	9	8		55400	11260	25	3	0	
+81~106832	5	11	9	8		55400	11260	25	3	0	1
+81~106833	5	11	9	8		55400	11260	25	3	0	17
+2~VK138	5	11	9	2		55500	10330	5	3	0	1
+2~VK139	5	11	9	2		55500	10330	5	3	0	10
+2~VK141	5	11	9	2		55500	10330	5	3	0	
+2~VK215	5	11	9	3		55730	12120	5	3	0	1
+2~VK274	5	11	9	2		54850	10780	5	3	0	8
+2~VK275	5	11	9	2		54850	10780	5	3	0	2
+2~VK276	5	11	9	2		54850	10780	5	3	0	
+2~VK278	5	11	9	2		55500	10330	5	3	0	
+2~VK279	5	11	9	2		55500	10330	5	3	0	2
+2~VK280	5	11	9	2		55500	10330	5	3	0	7
+2~VK281	5	11	9	2		55130	11950	5	3	0	2
+2~VK282	5	11	9	2		54960	10830	5	3	0	8
+2~VK284	5	11	9	2		55650	12140	5	3	0	
+2~VK285	5	11	9	2		54850	10780	5	3	0	
+2~VK286	5	11	9	2		54870	10720	5	3	0	15
+2~VK287	5	11	9	2		54850	10780	5	3	0	11
+2~VK288	5	11	9	2		54870	10720	5	3	0	
+2~VK289	5	11	9	3		54800	10690	5	3	0	18
+2~VK290	5	11	9	2		54890	10740	5	3	0	11
+2~VK291	5	11	9	3		54800	10690	5	3	0	2
+2~VK294	5	11	9	13		55560	11250	5	3	0	
+2~VK295	5	11	9	2		55510	10450	5	3	0	2
+2~VK298	5	11	9	13		55850	10640	5	3	0	
+2~VK300	5	11	9	13		55950	10200	5	3	0	
+2~VK312	5	11	9	13		55050	10530	5	3	0	
+2~VK313	5	11	9	13		55050	10530	5	3	0	1
+2~VK314	5	11	9	13		55050	10530	5	3	0	
+2~VK315	5	11	9	13		55560	11250	5	3	0	2
+2~VK316	5	11	9	2		55510	10450	5	3	0	2
+2~VK320	5	11	9	2		54870	10720	5	3	0	2
+2~VK322	5	11	9	8		55330	8760	5	3	0	
+2~VK323	5	11	9	2		55330	8760	5	3	0	11
+2~VK324	5	11	9	8		55330	8760	5	3	0	11
+2~VK326	5	11	9	13		55330	8760	5	3	0	15
+2~VK327	5	11	9	2		55330	8760	5	3	0	2
+2~VK330	5	11	9	9		55330	8760	5	3	0	
+2~VK338	5	11	9	2		54870	10720	5	3	0	11
+2~VK340	5	11	9	13		55950	10200	5	3	0	
+2~VK361	5	11	9	2		54870	10720	5	3	0	
+2~VK362	5	11	9	2		54870	10720	5	3	0	13
+2~VK363	5	11	9	2		54870	10720	5	3	0	2
+2~VK364	5	11	9	2		54870	10720	5	3	0	
+2~VK365	5	11	9	2		54870	10720	5	3	0	14
+2~VK366	5	11	9	2		54870	10720	5	3	0	
+2~VK367	5	11	9	2		54870	10720	5	3	0	2
+2~VK368	5	11	9	2		54870	10720	5	3	0	
+2~VK369	5	11	9	13		55560	11250	5	3	0	1
+2~VK370	5	11	9	2		55500	10330	5	3	0	
+2~VK371	5	11	9	13		55500	10330	5	3	0	
+2~VK372	5	11	9	2		55500	10330	5	3	0	
+2~VK373	5	11	9	2		55500	10330	5	3	0	15
+2~VK384	5	11	9	13		55950	10200	5	3	0	19
+2~VK385	5	11	9	13		55600	11950	5	3	0	
+2~VK445	5	11	9	2		55620	11970	5	3	0	2
+2~VK446	5	11	9	2		55500	10330	5	3	0	2
+2~VK84	5	11	9	13		55950	10200	5	3	0	
+2~VK87	5	11	9	13		55950	10200	5	3	0	1
+2~VK90	5	11	9	13		55600	11950	5	3	0	
+2~VK92	5	11	9	13		55600	11950	5	3	0	
+2~VK94	5	11	9	2		55620	11970	5	3	0	
+18~J-02	7	12	36	4		52210	120	7	3	0	
+18~J-10	7	12	36	4		52210	120	7	3	0	
+18~J-12	7	12	36	6		52210	120	7	3	0	
+18~J-22	7	12	36	4		52210	120	7	3	0	
+18~J-23	7	12	36	4		52210	120	7	3	0	
+18~J-27	7	12	36	6		52210	120	7	3	0	
+18~J-32	7	12	36	4		52210	120	7	3	0	
+18~J-42	7	12	36	4		52210	120	7	3	0	
+18~J-44	7	12	36	4		52210	120	7	3	0	
+18~J-45	7	12	36	4		52210	120	7	3	0	
+18~J-48	7	12	36	4		52210	120	7	3	0	
+18~J-51	7	12	36	4		52210	120	7	3	0	
+18~J-60	7	12	36	4		52210	120	7	3	0	
+18~J-63	7	12	36	4		52210	120	7	3	0	
+18~J-73	7	12	36	4		52210	120	7	3	0	
+18~J-77	7	12	36	4		52210	120	7	3	0	
+18~J-80	7	12	36	4		52210	120	7	3	0	
+18~J-83	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire1155	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire120	7	12	36	6		52210	120	7	3	0	2
+4~cambridgeshire1217	7	12	36	6		52210	120	7	3	0	14
+4~cambridgeshire1268	7	12	36	6		52210	120	7	3	0	1
+4~cambridgeshire1271	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire190	7	12	36	6		52210	120	7	3	0	11
+4~cambridgeshire259	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire28	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire47	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire495	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire496	7	12	36	6		52210	120	7	3	0	1
+4~cambridgeshire510	7	12	36	6		52210	120	7	3	0	2
+4~cambridgeshire511	7	12	36	6		52210	120	7	3	0	2
+4~cambridgeshire512	7	12	36	6		52210	120	7	3	0	1
+4~cambridgeshire514	7	12	36	6		52210	120	7	3	0	7
+4~cambridgeshire520	7	12	36	6		52210	120	7	3	0	1
+4~cambridgeshire527	7	12	36	6		52210	120	7	3	0	7
+4~cambridgeshire62	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire68	7	12	36	6		52210	120	7	3	0	18
+4~cambridgeshire700	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire702	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire719	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire725	7	12	36	6		52210	120	7	3	0	14
+4~cambridgeshire727	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire730	7	12	36	6		52210	120	7	3	0	2
+4~cambridgeshire741	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire748	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire75	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire751	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire90	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire905	7	12	36	6		52210	120	7	3	0	14
+4~cambridgeshire909	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire911	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire912	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire920	7	12	36	6		52210	120	7	3	0	1
+4~cambridgeshire923	7	12	36	6		52210	120	7	3	0	11
+4~cambridgeshire931	7	12	36	6		52210	120	7	3	0	14
+4~cambridgeshire936	7	12	36	6		52210	120	7	3	0	20
+4~cambridgeshire937	7	12	36	6		52210	120	7	3	0	5
+4~cambridgeshire943	7	12	36	6		52210	120	7	3	0	16
+4~cambridgeshire946	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire950	7	12	36	6		52210	120	7	3	0	14
+4~cambridgeshire952	7	12	36	6		52210	120	7	3	0	
+4~cambridgeshire957	7	12	36	6		52210	120	7	3	0	1
+4~cambridgeshire969	7	12	36	6		52210	120	7	3	0	
+4~SiteMean	7	12	36	6	7	52210	120	7	3	0	21
+England_EarlyMedieval_Saxon_I3044	7	12	36	7		53230	-540	6	3	0	11
+67~SB604	3	15	36	11		52630	1290	28	3		
+67~SB605	3	15	36	11		52630	1290	28	3		
+67~SB606	3	15	36	11		52630	1290	28	3		
+67~SB671	3	15	36	10		52630	1290	28	3		
+67~SB676	3	15	36	11		52630	1290	28	3		
+14~VK143	7	12	36	2		51760	-1260	5	3	0	11
+14~VK144	7	12	36	2		51760	-1260	5	3	0	2
+14~VK145	7	12	36	2		51760	-1260	5	3	0	16
+14~VK146	7	12	36	2		51760	-1260	5	3	0	2
+14~VK147	7	12	36	2		51760	-1260	5	3	0	14
+14~VK151	7	12	36	2		51760	-1260	5	3	0	2
+14~VK165	7	12	36	2		51760	-1260	5	3	0	2
+14~VK166	7	12	36	2		51760	-1260	5	3	0	14
+14~VK167	7	12	36	2		51760	-1260	5	3	0	2
+14~VK168	7	12	36	2		51760	-1260	5	3	0	1
+14~VK172	7	12	36	2		51760	-1260	5	3	0	16
+14~VK173	7	12	36	2		51760	-1260	5	3	0	7
+14~VK174	7	12	36	2		51760	-1260	5	3	0	11
+14~VK175	7	12	36	2		51760	-1260	5	3	0	1
+14~VK177	7	12	36	2		51760	-1260	5	3	0	1
+14~VK256	7	12	36	8		50670	-2470	5	3	0	16
+14~VK257	7	12	36	8		50670	-2470	5	3	0	2
+14~VK258	7	12	36	8		50670	-2470	5	3	0	
+14~VK259	7	12	36	8		50670	-2470	5	3	0	1
+14~VK260	7	12	36	8		50670	-2470	5	3	0	22
+14~VK261	7	12	36	8		50670	-2470	5	3	0	1
+14~VK262	7	12	36	8		50670	-2470	5	3	0	2
+14~VK264	7	12	36	8		50670	-2470	5	3	0	
+14~VK449	7	12	36	8		50670	-2470	5	3	0	14
+Estonia_Medieval_s19_IIa_1	8	19	11	6		58380	26720	16	3	0	12
+Estonia_Medieval_s19_IIf_1	8	19	11	5		58380	26720	16	3	0	12
+Estonia_Medieval_s19_IVLS09KT_1	8	19	11	5		58380	26720	16	3	0	
+FaroeIslands_Viking_VK24	5	9	37	9		61600	-6950	5	3	0	18
+55~RK2002	8	13	12	6		60490	22170	29	3	0	
+55~RK2003	8	13	12	7		60490	22170	29	3	0	
+55~RK2004	8	13	12	7		60490	22170	29	3	0	
+55~RK2006	8	13	12	7		60490	22170	29	3	0	
+55~RK2009	8	13	12	7		60490	22170	29	3	0	
+55~RKA001	8	13	12	11		60490	22170	29	3	0	
+36~PKN002	8	13	12	6		61500	23760	8	3	0	
+36~PKN005	8	13	12	6		61500	23760	8	3	0	
+36~PKN006	8	13	12	6		61500	23760	8	3	0	
+36~PKN008	8	13	12	6		61500	23760	8	3	0	
+36~PLN001	8	13	12	10		61500	23760	8	3	0	
+36~PLN003	8	13	12	10		61500	23760	8	3	0	
+36~PLN004	8	13	12	10		61500	23760	8	3	0	
+36~TMP002	8	13	12	6		61500	23760	8	3	0	
+36~TMP003	8	13	12	6		61500	23760	8	3	0	
+56~TOM001	8	13	12	10		61270	24030	29	3	0	
+56~TOM002	8	13	12	11		61270	24030	29	3	0	
+56~TOM003	8	13	12	10		61270	24030	29	3	0	
+56~TOM004	8	13	12	10		61270	24030	29	3	0	
+56~TOM005	8	13	12	10		61270	24030	29	3	0	
+56~TOM006	8	13	12	10		61270	24030	29	3	0	
+105~DUN007	3	16	14	13		53600	7650	6	3	0	
+105~DUN009	3	16	14	13		53600	7650	6	3	0	11
+68~HGH-1429	3	16	14	4		53870	10690	30	3	0	
+68~HGH-1579	3	16	14	4		53870	10690	30	3	0	
+68~HGH-1600	3	16	14	4		53870	10690	30	3	0	
+68~HGH-1607	3	16	14	4		53870	10690	30	3	0	
+68~HGH-1638	3	16	14	4		53870	10690	30	3	0	
+32~KRA001	2	2	14	10		51510	12060	31	3	0	
+32~KRA002	2	2	14	6		51510	12060	31	3	0	
+32~KRA003	2	2	14	10		51510	12060	31	3	0	
+32~KRA004	2	2	14	4		51510	12060	31	3	0	
+32~KRA005	2	2	14	11		51510	12060	31	3	0	
+32~KRA006	2	2	14	6		51510	12060	31	3	0	
+32~KRA007	2	2	14	11		51510	12060	31	3	0	
+32~KRA008	2	2	14	4		51510	12060	31	3	0	
+32~KRA009	2	2	14	11		51510	12060	31	3	0	
+32~KRA010	2	2	14	4		51510	12060	31	3	0	
+32~KRA011	2	2	14	7		51510	12060	31	3	0	
+37~I13862	0	14	14	4		50980	11030	11	3	0	23
+37~I13866	0	14	14	4		50980	11030	11	3	0	24
+37~I13868	0	14	14	4		50980	11030	11	3	0	15
+37~I14738	0	14	14	4		50980	11030	11	3	0	
+37~I14740	0	14	14	4		50980	11030	11	3	0	
+37~I14847	0	14	14	4		50980	11030	11	3	0	25
+37~I14850	0	14	14	4		50980	11030	11	3	0	
+37~I14897	0	14	14	4		50980	11030	11	3	0	
+37~I14904	0	14	14	4		50980	11030	11	3	0	0
+26~I13861	0	14	14	4		50980	11030	11	3	0	
+26~I13863	0	14	14	4		50980	11030	22	3	0	
+26~I13864	0	14	14	4		50980	11030	11	3	0	5
+26~I13865	0	14	14	4		50980	11030	11	3	0	0
+26~I13867	0	14	14	4		50980	11030	11	3	0	
+26~I13870	0	14	14	4		50980	11030	11	3	0	5
+26~I14736	0	14	14	4		50980	11030	11	3	0	
+26~I14737	0	14	14	4		50980	11030	11	3	0	
+26~I14739	0	14	14	4		50980	11030	11	3	0	
+26~I14741	0	14	14	4		50980	11030	11	3	0	
+26~I14851	0	14	14	4		50980	11030	11	3	0	
+26~I14852	0	14	14	4		50980	11030	11	3	0	
+26~I14903	0	14	14	4		50980	11030	11	3	0	
+5~NDW001	2	2	14	7		51300	11770	4	3	0	
+5~NDW002	2	2	14	7		51300	11770	4	3	0	
+5~NDW003	2	2	14	7		51300	11770	4	3	0	8
+5~NDW017	2	2	14	7		51300	11770	4	3	0	8
+5~NDW020	2	2	14	7		51300	11770	4	3	0	8
+5~NDW022	2	2	14	7		51300	11770	4	3	0	
+5~NDW025	2	2	14	7		51300	11770	4	3	0	8
+5~NDW026	2	2	14	7		51300	11770	4	3	0	
+5~NDW028	2	2	14	7		51300	11770	4	3	0	
+5~NDW038	2	2	14	7		51300	11770	4	3	0	8
+5~NDW041	2	2	14	7		51300	11770	4	3	0	
+5~NDW051	2	2	14	7		51300	11770	4	3	0	8
+5~NDW055	2	2	14	7		51300	11770	4	3	0	8
+5~NDW062	2	2	14	7		51300	11770	4	3	0	8
+5~NDW063	2	2	14	7		51300	11770	4	3	0	
+5~NDW065	2	2	14	7		51300	11770	4	3	0	
+5~NDW066	2	2	14	7		51300	11770	4	3	0	
+5~NDW080	2	2	14	7		51300	11770	4	3	0	10
+5~NDW082	2	2	14	7		51300	11770	4	3	0	
+5~NDW083	2	2	14	7		51300	11770	4	3	0	
+5~NDW084	2	2	14	7		51300	11770	4	3	0	8
+5~NDW086	2	2	14	7		51300	11770	4	3	0	
+5~NDW087	2	2	14	7		51300	11770	4	3	0	
+5~NDW088	2	2	14	7		51300	11770	4	3	0	8
+5~NDW093	2	2	14	7		51300	11770	4	3	0	
+5~NDW101	2	2	14	7		51300	11770	4	3	0	
+5~NDW107	2	2	14	7		51300	11770	4	3	0	
+5~NDW114	2	2	14	7		51300	11770	4	3	0	8
+5~NDW119	2	2	14	7		51300	11770	4	3	0	
+5~NDW124	2	2	14	7		51300	11770	4	3	0	8
+5~NDW126	2	2	14	7		51300	11770	4	3	0	
+5~NDW144	2	2	14	7		51300	11770	4	3	0	
+5~NDW156	2	2	14	7		51300	11770	4	3	0	8
+5~NDW160	2	2	14	7		51300	11770	4	3	0	
+5~NDW163	2	2	14	7		51300	11770	4	3	0	
+5~NDW174	2	2	14	7		51300	11770	4	3	0	16
+5~NDW181	2	2	14	7		51300	11770	4	3	0	8
+5~NDW183	2	2	14	7		51300	11770	4	3	0	
+5~NDW184	2	2	14	7		51300	11770	4	3	0	8
+5~NDW187	2	2	14	7		51300	11770	4	3	0	
+5~NDW189	2	2	14	7		51300	11770	4	3	0	
+5~NDW190	2	2	14	7		51300	11770	4	3	0	
+5~NDW192	2	2	14	7		51300	11770	4	3	0	
+5~NDW194	2	2	14	7		51300	11770	4	3	0	
+5~NDW198	2	2	14	7		51300	11770	4	3	0	8
+5~SiteMean	2	2	14	7	73	51300	11770	4	3	0	26
+15~OBM026	2	2	14	8		51160	11670	4	3	0	
+15~OBM027	2	2	14	8		51160	11670	4	3	0	
+15~OBM028	2	2	14	8		51160	11670	4	3	0	9
+15~OBM029	2	2	14	8		51160	11670	4	3	0	9
+15~OBM030	2	2	14	8		51160	11670	4	3	0	9
+15~OBM031	2	2	14	8		51160	11670	4	3	0	9
+15~OBM032	2	2	14	8		51160	11670	4	3	0	
+15~OBM033	2	2	14	8		51160	11670	4	3	0	
+15~OBM034	2	2	14	8		51160	11670	4	3	0	
+15~OBM035	2	2	14	8		51160	11670	4	3	0	7
+15~OBM037	2	2	14	8		51160	11670	4	3	0	
+15~OBM038	3	16	14	8		51160	11670	4	3	0	22
+15~OBM039	2	2	14	8		51160	11670	4	3	0	
+15~OBM040	2	2	14	8		51160	11670	4	3	0	9
+15~OBM041	2	2	14	8		51160	11670	4	3	0	
+15~OBM042	2	2	14	8		51160	11670	4	3	0	7
+15~OBM043	2	2	14	8		51160	11670	4	3	0	9
+15~OBM044	2	2	14	8		51160	11670	4	3	0	
+15~OBM045	2	2	14	8		51160	11670	4	3	0	9
+15~OBM046	2	2	14	8		51160	11670	4	3	0	
+15~OBM047	2	2	14	8		51160	11670	4	3	0	
+15~OBM048	2	2	14	8		51160	11670	4	3	0	9
+15~OBM049	2	2	14	8		51160	11670	4	3	0	
 10~SDN005	2	2	14	9		51410	11770	4	3	0	
-10~SDN006	2	2	14	9		51410	11770	4	3	0	
-10~SDN007	2	2	14	9		51410	11770	4	3	0	
-10~SDN009	2	2	14	9		51410	11770	4	3	0	
+10~SDN006	2	2	14	9		51410	11770	4	3	0	5
+10~SDN007	2	2	14	9		51410	11770	4	3	0	9
+10~SDN009	2	2	14	9		51410	11770	4	3	0	9
 10~SDN010	2	2	14	9		51410	11770	4	3	0	
 10~SDN011	2	2	14	9		51410	11770	4	3	0	
-10~SDN013	2	2	14	9		51410	11770	4	3	0	
-10~SDN014	2	2	14	9		51410	11770	4	3	0	
+10~SDN012	2	2	14	9		51410	11770	4	3	0	
+10~SDN013	2	2	14	9		51410	11770	4	3	0	9
+10~SDN014	2	2	14	9		51410	11770	4	3	0	9
 10~SDN015	2	2	14	9		51410	11770	4	3	0	
 10~SDN016	2	2	14	9		51410	11770	4	3	0	
-10~SDN017	2	2	14	9		51410	11770	4	3	0	
-10~SDN018	2	2	14	9		51410	11770	4	3	0	
-10~SDN019	2	2	14	9		51410	11770	4	3	0	
+10~SDN017	2	2	14	9		51410	11770	4	3	0	10
+10~SDN018	2	2	14	9		51410	11770	4	3	0	10
+10~SDN019	2	2	14	9		51410	11770	4	3	0	10
 10~SDN021	2	2	14	9		51410	11770	4	3	0	
 10~SDN022	2	2	14	9		51410	11770	4	3	0	
+10~SDN023	2	2	14	9		51410	11770	4	3	0	
 10~SDN025	2	2	14	9		51410	11770	4	3	0	
-10~SDN028	2	2	14	9		51410	11770	4	3	0	
-10~SDN029	2	2	14	9		51410	11770	4	3	0	
+10~SDN027	2	2	14	9		51410	11770	4	3	0	
+10~SDN028	2	2	14	9		51410	11770	4	3	0	8
+10~SDN029	2	2	14	9		51410	11770	4	3	0	8
 10~SDN030	2	2	14	9		51410	11770	4	3	0	
-10~SDN032	2	2	14	9		51410	11770	4	3	0	
+10~SDN032	2	2	14	9		51410	11770	4	3	0	1
 10~SDN033	2	2	14	9		51410	11770	4	3	0	
 10~SDN034	2	2	14	9		51410	11770	4	3	0	
-10~SDN035	2	2	14	9		51410	11770	4	3	0	
-10~SDN036	2	2	14	9		51410	11770	4	3	0	
-10~SDN037	2	2	14	9		51410	11770	4	3	0	
-97~SDN002	2	2	14	9		51410	11770	4	3	0	
-97~SDN003	2	2	14	9		51410	11770	4	3	0	
-19~SWG001	3	4	14	10		54520	9560	6	3	0	18
-19~SWG002	3	4	14	12		54520	9560	6	3	0	
-19~SWG003	3	4	14	10		54520	9560	6	3	0	9
-19~SWG004	3	4	14	11		54520	9560	6	3	0	4
-19~SWG005	3	4	14	11		54520	9560	6	3	0	
-19~SWG006	3	4	14	11		54520	9560	6	3	0	17
-19~SWG007	3	4	14	11		54520	9560	6	3	0	4
-19~SWG008	3	4	14	10		54520	9560	6	3	0	4
-19~SWG009	3	4	14	11		54520	9560	6	3	0	15
-19~SWG010	3	4	14	11		54520	9560	6	3	0	0
-19~SWG012	3	4	14	11		54520	9560	6	3	0	14
-19~SWG013	3	4	14	12		54520	9560	6	3	0	14
-19~SWG014	3	4	14	11		54520	9560	6	3	0	17
-19~SWG015	3	4	14	11		54520	9560	6	3	0	4
-45~VK1	5	7	38	8		60990	-45420	5	3	0	
-45~VK183	5	7	38	9		61180	-45680	5	3	0	4
-45~VK184	5	7	38	9		61180	-45680	5	3	0	
-45~VK186	5	7	38	9		60990	-45420	5	3	0	4
-45~VK187	5	7	38	3		60990	-45420	5	3	0	
-45~VK513	5	7	38	9		61180	-45680	5	3	0	
-45~VK6	5	7	38	8		60990	-45420	5	3	0	
-98~VK190	5	7	38	11		60550	-45340	5	3	0	4
-98~VK75	5	7	38	8		64250	-50100	5	3	0	3
-60~HUAS261F	1	1	39	6		47790	20000	32	3	0	
-60~HUAS262F	1	1	39	5		47790	20000	32	3	0	
-60~HUAS309F	1	1	39	5		47790	20000	32	3	0	
-60~HUAS390F	1	1	39	12		47790	20000	32	3	0	
-60~HUAS450F	2	2	39	6		47790	20000	32	3	0	
-20~HUAS194B	1	1	39	7		47800	20000	32	3	0	13
-20~HUAS257	1	1	39	7		47800	20000	32	3	0	0
-20~HUAS341	1	1	39	7		47800	20000	32	3	0	11
-20~HUAS55A	1	1	39	7		47800	20000	32	3	0	11
-20~HUAS55B	1	1	39	7		47800	20000	32	3	0	3
-20~HUAS57	1	1	39	7		47800	20000	32	3	0	15
-20~HUAS581	1	1	39	14		47800	20000	32	3	0	
-20~HUAS59B	1	1	39	7		47800	20000	32	3	0	
-20~HUAS81	1	1	39	10		47800	20000	32	3	0	4
-20~HUAS82	1	1	39	14		47800	20000	32	3	0	5
-20~HUAS84	1	1	39	10		47800	20000	32	3	0	11
-20~HUAS85	1	1	39	10		47800	20000	32	3	0	12
-20~HUAS86	1	1	39	14		47800	20000	32	3	0	11
-20~HUAS87	2	2	39	14		47800	20000	32	3	0	11
-61~AHPS100	1	1	39	15		47790	18980	33	3	0	
-61~AHPS104	1	1	39	15		47790	18980	33	3	0	
-61~AHPS208W	1	1	39	4		47320	18240	33	3	0	
-61~AHPS256W	1	1	39	4		47350	18330	33	3	0	
-61~AHPS82	1	1	39	15		47790	18980	33	3	0	
-21~HMSZ-157	1	1	39	8		46540	19130	34	3	0	14
-21~HMSZ-229	1	1	39	8		46540	19130	34	3	0	
-21~HMSZ-231	4	6	39	8		46540	19130	34	3	0	20
-21~HMSZ-245	1	1	39	8		46540	19130	34	3	0	
-21~HMSZ-5	1	1	39	3		46540	19130	34	3	0	
-21~NTH-19	1	1	39	8		47610	19430	34	3	0	1
-21~NTH-2	1	1	39	3		47610	19430	34	3	0	
-21~NTH-20	1	1	39	8		47610	19430	34	3	0	
-21~PLE-200	4	6	39	3		47370	21120	34	3	0	5
-21~PLE-23	1	1	39	8		47370	21120	34	3	0	16
-21~PLE-38	1	1	39	3		47370	21120	34	3	0	4
-21~PLE-57	1	1	39	8		47370	21120	34	3	0	
-21~VPB-561	1	1	39	3		46800	17310	34	3	0	23
-21~VPB-588	1	1	39	8		46800	17310	34	3	0	
-22~IBE-154	1	1	39	3		48220	21810	34	3	0	4
-22~IBE-161	1	1	39	3		48220	21810	34	3	0	18
-22~IBE-206	1	1	39	3		48220	21810	34	3	0	
-22~SH-175	1	1	39	3		47310	21210	34	3	0	14
-22~SH-182	1	1	39	3		47310	21210	34	3	0	16
-22~SH-251	1	1	39	8		47310	21210	34	3	0	12
-22~SH-41	1	1	39	8		47310	21210	34	3	0	3
-22~SZA-154	4	6	39	3		46720	20320	34	3	0	
-22~SZA-29	1	1	39	3		46720	20320	34	3	0	
-22~SZA-44	1	1	39	3		46720	20320	34	3	0	
-22~SZA-52	4	6	39	3		46720	20320	34	3	0	1
-22~SZA-7	1	1	39	3		46720	20320	34	3	0	17
-22~SZOD-394	1	1	39	3		46720	20320	34	3	0	3
-22~SZOD-566	4	6	39	3		46720	20320	34	3	0	5
-39~I19071	4	6	39	15		46270	20140	35	3	0	
-39~I19073	4	6	39	15		46270	20140	35	3	0	15
-39~I19074	4	6	39	15		46270	20140	35	3	0	
-39~I19075	4	6	39	15		46670	17380	35	3	0	
-39~I19076	4	6	39	15		46670	17380	35	3	0	20
-39~I19077	4	6	39	15		46700	19030	35	3	0	
-39~I19099	4	6	39	3		46220	20500	35	3	0	
-39~I19100	4	6	39	3		46220	20500	35	3	0	15
-40~IBE-106	1	1	39	9		48220	21810	34	3	0	
-40~IBE-107	1	1	39	9		48220	21810	34	3	0	0
-40~MH-106	3	4	39	9		47070	21680	34	3	0	
-40~PLE-327	4	6	39	9		47370	21120	34	3	0	
-40~PLE-384	3	4	39	11		47370	21120	34	3	0	14
-40~PLE-441	1	1	39	9		47370	21120	34	3	0	9
-40~VPB-118	1	1	39	8		46800	17310	34	3	0	
-40~VPB-600	2	2	39	8		46800	17310	34	3	0	
-25~AGY-49	1	1	39	3		46480	20350	34	3	0	
-25~AGY-75	2	2	39	3		46480	20350	34	3	0	
-25~AGY-87	1	1	39	3		46480	20350	34	3	0	
-35~SE-114	1	1	39	8		46490	20130	34	3	0	24
-35~SE-16	4	6	39	3		46490	20130	34	3	0	
-35~SE-23	1	1	39	8		46490	20130	34	3	0	22
-35~SE-64	1	1	39	8		46490	20130	34	3	0	
-35~SEO-4	4	6	39	3		46400	20200	34	3	0	20
-35~SO-5	4	6	39	3		47310	21210	34	3	0	15
-35~SP-10	4	6	39	8		47310	21210	34	3	0	12
-35~SP-2	1	1	39	8		47310	21210	34	3	0	2
-35~SP-9	4	6	39	8		47310	21210	34	3	0	
-35~SZAK-1	4	6	39	3		47450	16810	34	3	0	15
-25~CSU-11	1	1	39	3		46370	20180	34	3	0	
-25~K1-3286	4	6	39	3		48460	21810	34	3	0	5
-25~K3-6	4	6	39	8		48460	21810	34	3	0	
-25~KeF1-10936	4	6	39	8		48200	21660	34	3	0	22
-25~KH-596	1	1	39	8		46380	20090	34	3	0	
-25~MH1-14	4	6	39	3		47070	21680	34	3	0	
-25~MH1-23	4	6	39	3		47070	21680	34	3	0	25
-25~MH1-4	4	6	39	3		47070	21680	34	3	0	12
-25~NK-2	4	6	39	3		47070	19930	34	3	0	
-25~TCS-18	1	1	39	8		47670	20570	34	3	0	16
-3~AHPS117	1	1	39	3		46890	18620	33	3	0	
-3~AHPS124	1	1	39	3		46890	18620	33	3	0	
-3~AHPS128	1	1	39	3		46890	18620	33	3	0	
-3~AHPS134	1	1	39	3		46890	18620	33	3	0	
-3~AHPS139	1	1	39	3		46890	18620	33	3	0	
-3~AHPS144	1	1	39	3		46890	18620	33	3	0	
-3~AHPS146	2	2	39	3		46890	18620	33	3	0	
-3~AHPS152	1	1	39	3		46890	18620	33	3	0	
-3~AHPS153	1	1	39	3		46890	18620	33	3	0	
-3~AHPS154	1	1	39	3		46890	18620	33	3	0	
-3~AHPS158	1	1	39	3		46890	18620	33	3	0	
-3~AHPS161W	1	1	39	8		47190	18420	33	3	0	
-3~AHPS163W	1	1	39	8		47190	18420	33	3	0	
-3~AHPS164W	1	1	39	8		47190	18420	33	3	0	
-3~AHPS173W	1	1	39	8		47190	18420	33	3	0	
-3~AHPS174W	1	1	39	8		47190	18420	33	3	0	
-3~AHPS177W	1	1	39	8		47190	18420	33	3	0	
-3~AHPS181W	1	1	39	8		47190	18420	33	3	0	
-3~AHPS183W	1	1	39	8		47190	18420	33	3	0	
-3~AHPS184W	1	1	39	8		47190	18420	33	3	0	
-3~AHPS185W	1	1	39	8		47190	18420	33	3	0	
-3~AHPS187W	1	1	39	8		47190	18420	33	3	0	
-3~AHPS190W	1	1	39	3		47320	18240	33	3	0	
-3~AHPS194W	1	1	39	3		47320	18240	33	3	0	
-3~AHPS199W	1	1	39	3		47320	18240	33	3	0	
-3~AHPS200W	1	1	39	3		47320	18240	33	3	0	
-3~AHPS201W	1	1	39	3		47320	18240	33	3	0	
-3~AHPS202W	1	1	39	3		47320	18240	33	3	0	
-3~AHPS77	1	1	39	11		47790	18980	33	3	0	
-3~AHS05	1	1	39	3		46670	17170	33	3	0	
-3~AHS06	1	1	39	3		46670	17170	33	3	0	
-3~AHS07	1	1	39	3		46670	17170	33	3	0	
-3~AHS09	1	1	39	3		46670	17170	33	3	0	
-3~AHS10	1	1	39	3		46670	17170	33	3	0	
-3~AHS18	2	2	39	15		46670	17170	33	3	0	
-3~AHS19	1	1	39	15		46670	17170	33	3	0	
-3~AHS22	1	1	39	15		46670	17170	33	3	0	
-3~AHS23	2	2	39	15		46670	17170	33	3	0	
-3~AHS29	2	2	39	15		46670	17170	33	3	0	
-3~AHS32	1	1	39	15		46670	17170	33	3	0	
-3~AHS41	1	1	39	10		46670	17170	33	3	0	
-3~AHS50	1	1	39	3		46670	17170	33	3	0	
-3~AHS54	1	1	39	10		46670	17170	33	3	0	
-3~AHS56	2	2	39	10		46670	17170	33	3	0	
-3~AHS58	1	1	39	10		46670	17170	33	3	0	
-3~AHS68	1	1	39	10		46670	17170	33	3	0	
-3~DA199	1	1	39	7		47560	21020	36	3	0	
-3~KBS03	2	2	39	4		47520	17010	33	3	0	
-3~KBS04	1	1	39	4		47520	17010	33	3	0	
-3~KBS05	1	1	39	4		47520	17010	33	3	0	
-3~KBS13	1	1	39	4		47520	17010	33	3	0	
-3~KBS14	1	1	39	4		47520	17010	33	3	0	
-3~KBS20	1	1	39	9		47520	17010	33	3	0	
-3~KBS21	4	6	39	9		47520	17010	33	3	0	
-3~KBS26	1	1	39	9		47520	17010	33	3	0	
-3~KBS27	1	1	39	9		47520	17010	33	3	0	
-3~KBS28	1	1	39	9		47520	17010	33	3	0	
-3~LAHPS74	1	1	39	11		47790	18980	33	3	0	
-3~LAHPS75	1	1	39	11		47790	18980	33	3	0	
-Iceland_Pre_Christian_DAV-A-8_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_DKS-A-1_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_FSS-A-1_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_GRS-A-1_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_HSJ-A-1_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_KNS-A-1_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_NNM-A-1_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_NTR-A-2_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_ORE-A-1_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_SBT-A-1_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_SSG-A-2_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_SSG-A-4_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_STT-A-2_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_SVK-A-1_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_TGS-A-1_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_VDP-A-5_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_VDP-A-6_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_VDP-A-7_38	5	7	16	3		64150	-21940	37	3	0	
-Iceland_Pre_Christian_YGS-B-2_38	5	7	16	3		64150	-21940	37	3	0	
-26~VK101	5	7	16	11		65610	-17160	5	3	0	3
-26~VK102	5	7	16	11		65610	-17160	5	3	0	18
-26~VK122	5	7	16	11		65610	-17160	5	3	0	
-26~VK123	5	7	16	11		65610	-17160	5	3	0	26
-26~VK127	5	7	16	3		65710	-23750	5	3	0	19
-26~VK128	5	7	16	3		65710	-23750	5	3	0	
-26~VK129	5	7	16	3		65790	-17340	5	3	0	19
-26~VK225	5	7	16	11		65610	-17160	5	3	0	
-26~VK227	5	7	16	11		65610	-17160	5	3	0	
-26~VK230	5	7	16	11		65610	-17160	5	3	0	
-26~VK95	5	7	16	11		65610	-17160	5	3	0	9
-26~VK98	5	7	16	11		65610	-17160	5	3	0	4
-26~VK99	5	7	16	11		65610	-17160	5	3	0	
-9~KIL001	7	13	17	8		54010	-8200	6	3	0	
-9~KIL003	7	13	17	8		54010	-8200	6	3	0	
-9~KIL004	7	13	17	8		54010	-8200	6	3	0	3
-9~KIL006	7	13	17	8		54010	-8200	6	3	0	
-9~KIL008	7	13	17	8		54010	-8200	6	3	0	
-9~KIL009	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL012	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL013	7	13	17	8		54010	-8200	6	3	0	
-9~KIL016	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL021	7	13	17	8		54010	-8200	6	3	0	
-9~KIL022	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL023	7	13	17	8		54010	-8200	6	3	0	
-9~KIL025	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL026	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL027	7	13	17	8		54010	-8200	6	3	0	17
-9~KIL028	7	13	17	8		54010	-8200	6	3	0	
-9~KIL031	7	13	17	8		54010	-8200	6	3	0	
-9~KIL032	7	13	17	8		54010	-8200	6	3	0	14
-9~KIL033	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL034	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL035	7	13	17	8		54010	-8200	6	3	0	3
-9~KIL037	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL038	7	13	17	8		54010	-8200	6	3	0	3
-9~KIL041	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL042	7	13	17	8		54010	-8200	6	3	0	
-9~KIL043	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL044	7	13	17	8		54010	-8200	6	3	0	9
-9~KIL047	7	13	17	8		54010	-8200	6	3	0	17
-78~VK543	7	13	17	4		53510	-10130	5	3	0	
-78~VK544	7	13	17	4		53390	-6300	5	3	0	
-78~VK546	7	13	17	4		53340	-6300	5	3	0	
-99~ORD010	0	0	19	11		41320	15630	38	3	0	
-99~VK536	0	0	19	10		41340	15260	5	3	0	
-79~TAQ009	0	0	19	8		42250	11770	13	3	0	4
-79~TAQ011	0	0	19	3		42250	11770	13	3	0	
-79~TAQ022	0	0	19	11		42250	11770	13	3	0	
-31~R1283	0	0	19	4		41900	12470	12	3	0	
-31~R1285	0	0	19	8		41900	12470	12	3	0	27
-31~R1287	0	0	19	2		41900	12470	12	3	0	3
-31~R1290	0	0	19	5		41900	12470	12	3	0	
-31~R52	0	0	19	5		41680	13110	12	3	0	20
-31~R53	0	0	19	5		41680	13110	12	3	0	24
-31~R56	0	0	19	5		41680	13110	12	3	0	
-31~R57	0	0	19	5		41680	13110	12	3	0	
-31~R58	0	0	19	11		41680	13110	12	3	0	14
-31~R59	0	0	19	15		41680	13110	12	3	0	24
-31~R64	0	0	19	11		41680	13110	12	3	0	20
-31~R65	0	0	19	11		41680	13110	12	3	0	
-100~SNN003	0	0	19	2		40730	8560	14	3	0	
-100~SNN004	0	0	19	6		40730	8560	14	3	0	1
-Italy_Sardinia_Medieval-1_SNN001	3	4	19	5		40730	8560	14	3	0	16
-Italy_Sardinia_Medieval-2_SNN002	0	0	19	5		40730	8560	14	3	0	3
-Italy_Sicily_Catania_SantAgataLaVetere_Christian_IslamicPeriod_SAVBN5	0	0	19	9		37510	15080	15	3	0	
-72~SAVBN1	0	0	19	11		37510	15080	15	3	0	
-72~SAVBN10	0	0	19	11		37510	15080	15	3	0	
-72~SAVBN11	0	0	19	11		37510	15080	15	3	0	
-72~SAVBN2	0	0	19	11		37510	15080	15	3	0	
-73~SGBN17	0	0	19	6		37940	12830	15	3	0	
-73~SGBN20	0	0	19	6		37940	12830	15	3	0	
-73~SGBN22	0	0	19	12		37940	12830	15	3	0	
-73~SGBN24	0	0	19	6		37940	12830	15	3	0	
-80~SGBN4	0	0	19	10		37940	12830	15	3	0	
-80~SGBN6	0	0	19	11		37940	12830	15	3	0	
-80~SGBN7	0	0	19	10		37940	12830	15	3	0	
-101~VK534	0	0	19	12		41420	15580	5	3	0	18
-101~VK535	0	0	19	7		41420	15580	5	3	0	3
-51~ETR003	0	0	19	9		43020	11950	13	3	0	3
-51~ETR007	0	0	19	4		43020	11950	13	3	0	
-51~ETR010	0	0	19	3		43020	11950	13	3	0	
-51~ETR013	0	0	19	3		43020	11950	13	3	0	
-51~ETR014	0	0	19	8		43020	11950	13	3	0	10
-51~POP001	0	0	19	4		42910	11020	13	3	0	18
-46~VL11	8	14	20	3		56950	24110	5	3	0	
-46~VL18	8	14	20	3		56950	24110	5	3	0	
-46~VL19	8	14	20	3		56950	24110	5	3	0	
-46~VL20	8	14	20	3		56950	24110	5	3	0	
-46~VL21	8	14	20	3		56950	24110	5	3	0	
-46~VL24	8	14	20	3		56950	24110	5	3	0	
-46~VL9	8	14	20	3		56950	24110	5	3	0	
-Lithuania_Vaineikiai_Modern_barrows_CGG_2_017687	8	14	21	13		55730	25530	26	3	0	
-74~R3482	2	5	23	11		42470	19270	29	3	0	
-74~R9918	2	5	23	9		42470	19270	29	3	0	2
-74~R9919	2	5	23	8		42470	19270	29	3	0	
-74~R9920	2	5	23	11		42470	19270	29	3	0	
-Netherlands_EarlyMedieval_Saxon_GRO017	3	4	24	15		53220	6570	22	3	0	3
-36~GRO002	3	4	24	3		53220	6570	22	3	0	7
-36~GRO004	3	4	24	8		53220	6570	22	3	0	
-36~GRO008	3	4	24	9		53220	6570	6	3	0	14
-36~GRO010	3	4	24	8		53220	6570	22	3	0	
-36~GRO012	3	4	24	3		53220	6570	22	3	0	3
-36~GRO014	3	4	24	15		53220	6570	6	3	0	
-36~GRO015	3	4	24	9		53220	6570	22	3	0	
-36~GRO019	3	4	24	3		53220	6570	22	3	0	0
-36~GRO020	3	4	24	8		53220	6570	22	3	0	
-36~GRO024	3	4	24	9		53220	6570	6	3	0	17
-NorthMacedonia_Medieval_I2530	2	5	22	9		41030	21330	0	3	0	
-Norway_LundNamsosM_IA_LateGermanic_CGG_2_107024	5	15	25	4		64770	11600	26	3	0	19
-75~VK114	5	15	25	12		63430	10390	5	3	0	
-75~VK117	5	15	25	12		63430	10390	5	3	0	3
-75~VK118	5	15	25	12		63430	10390	5	3	0	
-75~VK124	5	15	25	12		63430	10390	5	3	0	
-14~VK386	5	15	25	3		62090	9050	5	3	0	9
-14~VK387	5	15	25	8		60310	10430	5	3	0	
-14~VK388	5	15	25	10		68340	15660	5	3	0	4
-14~VK392	5	15	25	4		59220	9590	5	3	0	
-14~VK393	5	15	25	3		60840	11000	5	3	0	
-14~VK394	5	15	25	3		61150	11340	5	3	0	19
-14~VK414	5	15	25	8		61880	8400	5	3	0	
-14~VK415	5	15	25	15		60290	10630	5	3	0	
-14~VK417	5	15	25	4		60360	10570	5	3	0	
-14~VK420	5	15	25	15		60800	11100	5	3	0	4
-14~VK422	5	15	25	3		61150	11340	5	3	0	
-14~VK448	5	15	25	15		60840	11000	5	3	0	
-14~VK515	5	15	25	3		67280	14390	5	3	0	4
-14~VK516	5	15	25	3		63700	9750	5	3	0	19
-14~VK520	5	15	25	3		69470	18000	5	3	0	
-14~VK524	5	15	25	3		66260	12730	5	3	0	4
-14~VK525	5	15	25	4		66180	12720	5	3	0	
-14~VK526	5	15	25	4		65970	12270	5	3	0	
-14~VK530	5	15	25	3		67280	14390	5	3	0	
-14~VK547	5	15	25	15		68550	16400	5	3	0	4
-14~VK548	5	15	25	4		63440	11220	5	3	0	
-41~PCA0376	2	2	26	11		52740	15410	39	3	0	
-41~PCA0383	2	2	26	11		52740	15410	39	3	0	13
-41~PCA0391	2	2	26	11		52740	15410	39	3	0	18
-41~PCA0399	2	2	26	11		52740	15410	39	3	0	13
-41~PCA0408	2	2	26	11		52740	15410	39	3	0	
-41~PCA0410	2	2	26	11		52740	15410	39	3	0	
-41~PCA0411	2	2	26	11		52740	15410	39	3	0	
-41~PCA0426	2	2	26	11		52740	15410	39	3	0	
-15~PCA0167	2	2	26	11		52790	17170	39	3	0	11
-15~PCA0169	2	2	26	11		52790	17170	39	3	0	13
-15~PCA0181	2	2	26	11		52210	17890	39	3	0	13
-15~PCA0182	2	2	26	11		52210	17890	39	3	0	
-15~PCA0185	2	2	26	11		52210	17890	39	3	0	
-15~PCA0187	2	2	26	11		52210	17890	39	3	0	
-15~PCA0189	2	2	26	11		52210	17890	39	3	0	
-15~PCA0191	2	2	26	11		52210	17890	39	3	0	19
-15~PCA0192	2	2	26	11		52210	17890	39	3	0	
-15~PCA0193	3	4	26	11		52210	17890	39	3	0	3
-15~PCA0194	2	2	26	11		52210	17890	39	3	0	
-15~PCA0197	2	2	26	11		52210	17890	39	3	0	13
-15~PCA0198	2	2	26	10		52210	17890	39	3	0	
-15~PCA0199	2	2	26	11		52210	17890	39	3	0	
-15~PCA0201	3	4	26	11		52210	17890	39	3	0	
-15~PCA0203	2	2	26	11		52210	17890	39	3	0	13
-15~PCA0205	2	2	26	11		52210	17890	39	3	0	13
-15~PCA0206	2	2	26	11		52210	17890	39	3	0	
-15~PCA0211	2	2	26	11		52210	17890	39	3	0	11
-4~PCA0124	2	2	26	3		50720	16840	39	3	0	
-4~PCA0126	2	2	26	3		50720	16840	39	3	0	
-4~PCA0127	2	2	26	3		50720	16840	39	3	0	12
-4~PCA0132	2	2	26	3		50720	16840	39	3	0	12
-4~PCA0133	2	2	26	3		50720	16840	39	3	0	
-4~PCA0137	2	2	26	3		50720	16840	39	3	0	
-4~PCA0138	2	2	26	3		50720	16840	39	3	0	
-4~PCA0140	2	2	26	3		50720	16840	39	3	0	
-4~PCA0142	2	2	26	3		50720	16840	39	3	0	
-4~PCA0146	2	2	26	3		50720	16840	39	3	0	
-4~PCA0148	2	2	26	3		50720	16840	39	3	0	
-4~PCA0156	2	2	26	3		52710	18220	39	3	0	12
-4~PCA0157	3	4	26	11		52710	18220	39	3	0	
-4~PCA0166	2	2	26	11		52790	17170	39	3	0	13
-4~PCA0216	2	2	26	11		52300	17550	39	3	0	
-4~PCA0218	2	2	26	11		52300	17550	39	3	0	13
-4~PCA0225	2	2	26	11		52300	17550	39	3	0	
-4~PCA0244	2	2	26	11		52210	18190	39	3	0	
-4~PCA0246	2	2	26	11		52210	18190	39	3	0	11
-4~PCA0297	2	2	26	11		52620	20370	39	3	0	
-4~PCA0301	2	2	26	11		51190	20410	39	3	0	
-4~PCA0309	2	2	26	11		51190	20410	39	3	0	13
-4~PCA0314	2	2	26	11		52620	20370	39	3	0	
-4~PCA0317	2	2	26	11		52620	20370	39	3	0	13
-4~PCA0319	2	2	26	11		52620	20370	39	3	0	
-4~PCA0324	2	2	26	11		52620	20370	39	3	0	15
-4~PCA0327	2	2	26	11		52620	20370	39	3	0	
-4~PCA0328	2	2	26	11		52620	20370	39	3	0	13
-4~PCA0332	2	2	26	11		52530	17380	39	3	0	
-4~PCA0333	2	2	26	11		52530	17380	39	3	0	13
-4~PCA0334	2	2	26	11		52530	17380	39	3	0	5
-4~PCA0335	2	2	26	11		52530	17380	39	3	0	13
-4~PCA0339	2	2	26	11		52530	17380	39	3	0	
-4~PCA0340	2	2	26	11		52530	17380	39	3	0	
-4~PCA0341	2	2	26	11		52530	17380	39	3	0	
-4~PCA0343	2	2	26	11		52530	17380	39	3	0	
-4~PCA0344	2	2	26	11		52530	17380	39	3	0	
-4~PCA0354	2	2	26	11		52520	17390	39	3	0	11
-4~PCA0359	2	2	26	11		52520	17390	39	3	0	
-4~PCA0541	2	2	26	11		51520	17270	39	3	0	
-4~PCA0549	2	2	26	11		52400	16920	39	3	0	3
-4~PCA0551	2	2	26	11		52780	18370	39	3	0	13
-Poland_Lublin_Grodek_EarlyMedieval_GRK004	2	2	26	4		50800	23950	4	3	0	
-Poland_Lublin_Grodek_EarlyModern_GRK003	2	2	26	1		50800	23950	4	3	0	
-62~GRK001	2	2	26	11		50800	23950	4	3	0	
-62~GRK005	2	2	26	11		50800	23950	4	3	0	
-62~GRK006	2	2	26	11		50800	23950	4	3	0	
-62~GRK009	2	2	26	11		50800	23950	4	3	0	
-62~GRK012	2	2	26	11		50800	23950	4	3	0	
-Poland_Medieval-2_VK211	3	4	26	10		52880	14200	5	3	0	3
-63~VK154	2	2	26	8		52700	18900	5	3	0	
-63~VK156	2	2	26	8		52700	18900	5	3	0	
-63~VK157	2	2	26	8		52700	18900	5	3	0	
-63~VK212	2	2	26	9		52880	14200	5	3	0	13
-63~VK494	2	2	26	8		50680	21750	5	3	0	
-102~018558	0	16	27	4		39650	-8420	26	3	0	17
-102~018559	0	16	27	4		39650	-8420	26	3	0	10
-Romania_Medieval_I10495	4	6	40	8		44900	26010	0	3	0	20
-103~I25540	2	3	28	5		54460	55420	35	3	0	6
-103~I25543	2	3	28	6		54460	55420	35	3	0	4
-52~VK223	2	3	28	8		54780	31870	5	3	0	4
-52~VK224	2	3	28	8		54780	31870	5	3	0	15
-52~VK254	2	3	28	8		54780	31870	5	3	0	
-52~VK255	2	3	28	8		54780	31870	5	3	0	
-52~VK272	2	3	28	8		54780	31870	5	3	0	
-52~VK273	2	3	28	8		54780	31870	5	3	0	18
-Russia_EarlyMedieval_Viking_VK159	2	3	28	8		57820	28330	5	3	0	9
-104~SHE004	2	3	28	3		56530	40180	40	3	0	
-104~SHE006	2	3	28	8		56530	40180	40	3	0	
-76~SHE005	2	3	28	9		56530	40180	40	3	0	
-76~SHE007	2	3	28	10		56530	40180	40	3	0	0
-76~SHE008	2	3	28	5		56530	40180	40	3	0	
-76~SHE009	2	3	28	5		56530	40180	40	3	0	13
-Russia_Medieval_OldRus_GOS002	2	3	28	11		56210	42680	40	3	0	
-Russia_Tatarstan_EarlyMedieval_I6306	2	3	28	15		55310	53090	35	3	0	13
-18~VK14	2	3	28	9		60000	32300	5	3	0	4
-18~VK15	2	3	28	9		60000	32300	5	3	0	
-18~VK16	2	3	28	9		60000	32300	5	3	0	4
-18~VK17	2	3	28	9		60000	32300	5	3	0	23
-18~VK19	2	3	28	9		60000	32300	5	3	0	
-18~VK20	2	3	28	9		60000	32300	5	3	0	4
-18~VK218	2	3	28	9		60000	32300	5	3	0	3
-18~VK219	2	3	28	8		60000	32300	5	3	0	4
-18~VK22	2	3	28	9		60000	32300	5	3	0	
-18~VK220	2	3	28	9		60000	32300	5	3	0	4
-18~VK221	2	3	28	15		60000	32300	5	3	0	4
-18~VK23	2	3	28	9		60000	32300	5	3	0	
-18~VK408	2	3	28	9		60000	32300	5	3	0	13
-18~VK409	2	3	28	9		60000	32300	5	3	0	4
-18~VK410	2	3	28	11		60000	32300	5	3	0	4
-105~KED004	2	3	28	14		56440	40380	40	3	0	
-105~KRS001	2	3	28	2		56500	40540	40	3	0	
-81~VK202	7	10	36	3		59130	-3320	22	3	0	9
-81~VK204	7	10	36	3		58930	-2750	5	3	0	3
-81~VK207	7	10	36	8		59130	-3320	5	3	0	
-64~I15537	2	5	30	15		43650	22270	3	3	0	16
-64~I15540	1	1	30	15		43650	22270	3	3	0	
-64~I15541	1	1	30	15		43650	22270	3	3	0	12
-64~I15542	2	5	30	3		43650	22270	3	3	0	12
-64~I15543	1	1	30	15		43650	22270	3	3	0	6
-Serbia_LateRoman_R3918	2	5	30	9		44970	19610	29	3	0	18
-82~I32299	1	1	30	12		44730	21230	3	3	0	12
-82~I32300	1	1	30	12		44730	21230	3	3	0	
-82~I32301	2	5	30	12		44730	21230	3	3	0	
-Serbia_Medieval_I1116	2	5	30	3		44900	19750	3	3	0	12
-83~R3906	2	5	30	1		44970	19610	29	3	0	4
-83~R6737	2	5	30	1		44970	19610	29	3	0	
-83~R9662	2	5	30	1		44970	19610	29	3	0	
-65~018920	2	2	31	3		48310	17520	26	3	0	16
-65~018923	2	2	31	3		48310	17520	26	3	0	16
-65~018924	2	2	31	3		48310	17520	26	3	0	
-65~018926	1	1	31	3		48310	17520	26	3	0	
-65~018927	1	1	31	3		48310	17520	26	3	0	
-53~ROQ13	0	12	32	5		41650	1140	41	3	0	
-53~ROQ2	0	12	32	5		41650	1140	41	3	0	
-53~ROQ3	0	12	32	5		41650	1140	41	3	0	
-53~ROQ4	0	12	32	5		41650	1140	41	3	0	
-53~ROQ5	0	12	32	5		41650	1140	41	3	0	
-53~ROQ7	0	12	32	5		41650	1140	41	3	0	
-66~I10852	0	16	32	9		42050	2870	19	3	0	
-66~I10853	0	16	32	9		42050	2870	19	3	0	24
-66~I10892	0	16	32	8		42050	2870	19	3	0	
-66~I10895	0	16	32	15		42050	2870	19	3	0	14
-66~I10897	0	16	32	11		42050	2870	19	3	0	
-54~I12514	0	16	32	11		39930	-200	19	3	0	6
-54~I12515	0	16	32	12		39930	-200	19	3	0	6
-54~I12516	0	16	32	8		40470	480	19	3	0	
-54~I12644	0	16	32	12		39470	-380	19	3	0	28
-54~I12647	0	16	32	12		39470	-380	19	3	0	
-54~I12649	0	16	32	12		39470	-380	19	3	0	28
-84~I7497	0	16	32	9		37810	-2540	19	3	0	
-84~I7498	0	16	32	9		37810	-2540	19	3	0	16
-84~I7499	0	16	32	9		37810	-2540	19	3	0	
-Spain_NazariPeriod_LateMuslim_I8146	0	16	32	14		37150	-3590	19	3	0	
-85~I3808	0	16	32	1		36950	-3550	19	3	0	
-85~I7424	0	16	32	1		36950	-3550	19	3	0	
-85~I7425	0	16	32	1		36950	-3550	19	3	0	
-11~bns004	5	17	33	10		59330	18060	42	3	0	
-11~bns012	5	17	33	10		59330	18060	42	3	0	
-11~bns027	5	17	33	10		59330	18060	42	3	0	
-11~bns057	5	17	33	10		59330	18060	42	3	0	
-11~grt022	5	17	33	10		59330	18060	42	3	0	
-11~grt060	5	17	33	10		59330	18060	42	3	0	
-11~grt061	5	17	33	10		59330	18060	42	3	0	
-11~gtm029	5	17	33	10		59330	18060	42	3	0	
-11~mbs011	5	17	33	10		59330	18060	42	3	0	
-11~mbs022	5	17	33	10		59330	18060	42	3	0	
-11~mbs031	5	17	33	10		59330	18060	42	3	0	
-11~mbs032	5	17	33	10		59330	18060	42	3	0	
-11~mbs042	5	17	33	10		59330	18060	42	3	0	
-11~mbs062	5	17	33	10		59330	18060	42	3	0	
-11~mbs072	5	17	33	10		59330	18060	42	3	0	
-11~mbs081	5	17	33	10		59330	18060	42	3	0	
-11~mbs082	5	17	33	10		59330	18060	42	3	0	
-11~mbs091	5	17	33	10		59330	18060	42	3	0	
-11~mbs092	5	17	33	10		59330	18060	42	3	0	
-11~mbs112	5	17	33	10		59330	18060	42	3	0	
-11~mbs121	5	17	33	10		59330	18060	42	3	0	
-11~mbs142	5	17	33	10		59330	18060	42	3	0	
-11~mbs151	5	17	33	10		59330	18060	42	3	0	
-11~mbs162	5	17	33	10		59330	18060	42	3	0	
-11~stg011	5	17	33	10		59330	18060	42	3	0	
-47~ihr183A	5	17	33	15		57500	18500	43	3	0	
-47~ihr183b	5	17	33	15		57500	18500	43	3	0	
-47~ihr218	5	17	33	15		57500	18500	43	3	0	
-47~ihr370	5	17	33	15		57500	18500	43	3	0	
-47~ihr373	5	17	33	15		57500	18500	43	3	0	
-47~ihr504	5	17	33	15		57500	18500	43	3	0	
-47~irh220	5	17	33	15		57500	18500	43	3	0	
-8~mbv040	5	17	33	10		63190	14530	42	3	0	
-8~mbv061	5	17	33	10		63190	14530	42	3	0	
-8~mbv070	5	17	33	10		63190	14530	42	3	0	
-8~mbv081	5	17	33	10		63190	14530	42	3	0	
-8~mbv090	5	17	33	10		63190	14530	42	3	0	
-8~mbv110	5	17	33	10		63190	14530	42	3	0	
-8~mbv113	5	17	33	10		63190	14530	42	3	0	
-8~mbv114	5	17	33	10		63190	14530	42	3	0	
-8~mbv123	5	17	33	10		63190	14530	42	3	0	
-8~mbv130	5	17	33	10		63190	14530	42	3	0	
-8~mbv140	5	17	33	10		63190	14530	42	3	0	
-8~mbv151	5	17	33	10		63190	14530	42	3	0	
-8~mbv160	5	17	33	10		63190	14530	42	3	0	
-8~mbv180	5	17	33	10		63190	14530	42	3	0	
-8~mbv190	5	17	33	10		63190	14530	42	3	0	
-8~mbv191	5	17	33	10		63190	14530	42	3	0	
-8~mbv200	5	17	33	10		63190	14530	42	3	0	
-8~mbv240	5	17	33	10		63190	14530	42	3	0	
-8~mbv250	5	17	33	10		63190	14530	42	3	0	
-8~mbv251	5	17	33	10		63190	14530	42	3	0	
-8~mbv252	5	17	33	10		63190	14530	42	3	0	
-8~mbv254	5	17	33	10		63190	14530	42	3	0	
-8~mbv270	5	17	33	10		63190	14530	42	3	0	
-8~mbv281	5	17	33	10		63190	14530	42	3	0	
-8~mbv290	5	17	33	10		63190	14530	42	3	0	
-8~mbv291	5	17	33	10		63190	14530	42	3	0	
-8~mbv301	5	17	33	10		63190	14530	42	3	0	
-8~mbv310	5	17	33	10		63190	14530	42	3	0	
-8~mbv311	5	17	33	10		63190	14530	42	3	0	
-8~mbv331	5	17	33	10		63190	14530	42	3	0	
-27~als007	5	17	33	8		59800	17800	44	3	0	4
-27~als010	5	17	33	8		59800	17800	44	3	0	
-27~als015	5	17	33	4		59800	17800	44	3	0	4
-27~bro100	5	17	33	8		59440	18070	44	3	0	15
-27~enb508	5	17	33	9		59370	15220	44	3	0	
-27~frc007	5	17	33	9		63190	14530	44	3	0	
-27~gam872	5	17	33	9		60240	18340	44	3	0	3
-27~gor358	5	17	33	8		59700	18700	44	3	0	
-27~hav001	5	17	33	9		57470	18470	44	3	0	
-27~sal002	5	17	33	8		59900	16600	44	3	0	
-27~stg018	5	17	33	3		59600	17700	44	3	0	
-27~vls696	5	17	33	11		59590	17890	44	3	0	
-27~wes056	5	17	33	11		63200	14500	44	3	0	
-67~wes001	5	17	33	10		63200	14500	44	3	0	
-67~wes003	5	17	33	10		63200	14500	44	3	0	
-67~wes004	5	17	33	10		63200	14500	44	3	0	9
-67~wes005	5	17	33	10		63200	14500	44	3	0	4
-67~wes007	5	17	33	12		63200	14500	44	3	0	19
-48~fjk056	5	17	33	10		56040	14280	42	3	0	
-48~fjk065	5	17	33	10		56040	14280	42	3	0	
-48~fjk109	5	17	33	10		56040	14280	42	3	0	
-48~fjk363	5	17	33	10		56040	14280	42	3	0	
-48~fjk531	5	17	33	10		56040	14280	42	3	0	
-48~fjk534	5	17	33	10		56040	14280	42	3	0	
-48~fjk545	5	17	33	10		56040	14280	42	3	0	
-55~nuf018	5	17	33	10		59620	17720	42	3	0	
-55~nuf020	5	17	33	10		59620	17720	42	3	0	
-55~nuf025	5	17	33	10		59620	17720	42	3	0	
-55~nuf029	5	17	33	10		59620	17720	42	3	0	
-55~nuf030	5	17	33	10		59620	17720	42	3	0	
-55~nuf054	5	17	33	10		59620	17720	42	3	0	
-Sweden_Uppland_Sigtuna_Nunnan_Viking_nuf002	5	17	33	9		59620	17720	42	3	0	
-0~kvi001	5	17	33	3		57470	18470	44	3	0	
-23~84001	5	17	33	8		59620	17720	45	3	0	15
-23~84005	5	17	33	9		59620	17720	45	3	0	4
-23~97002	5	17	33	9		59620	17720	45	3	0	9
-23~97026	5	17	33	9		59620	17720	45	3	0	29
-23~grt035	5	17	33	3		59620	17720	45	3	0	20
-23~grt036	5	17	33	11		59620	17720	45	3	0	0
-23~gtm021	5	17	33	9		59620	17720	45	3	0	
-23~kls001	5	17	33	9		59620	17720	45	3	0	22
-23~nuf002	5	17	33	9		59620	17720	45	3	0	29
-23~stg021	5	17	33	9		59620	17720	45	3	0	
-23~stg026	5	17	33	3		59620	17720	45	3	0	
-23~urm035	5	17	33	11		59620	17720	45	3	0	4
-23~urm045	5	17	33	9		59620	17720	45	3	0	4
-23~urm160	5	17	33	10		59620	17720	45	3	0	3
-0~VK108	5	17	33	8		55540	13050	5	3	0	
-0~VK217	5	17	33	8		55540	13050	5	3	0	3
-0~VK232	5	17	33	8		57630	18280	5	3	0	3
-0~VK265	5	17	33	3		57180	13930	5	3	0	
-0~VK266	5	17	33	3		57180	13930	5	3	0	
-0~VK268	5	17	33	3		57180	13930	5	3	0	3
-0~VK269	5	17	33	3		57180	13930	5	3	0	3
-0~VK29	5	17	33	9		58380	13650	5	3	0	4
-0~VK30	5	17	33	9		58380	13650	5	3	0	
-0~VK303	5	17	33	9		58380	13650	5	3	0	
-0~VK306	5	17	33	9		58380	13650	5	3	0	4
-0~VK308	5	17	33	9		58380	13650	5	3	0	14
-0~VK309	5	17	33	9		58380	13650	5	3	0	13
-0~VK332	5	17	33	4		56880	16720	5	3	0	0
-0~VK333	5	17	33	15		56880	16720	5	3	0	3
-0~VK334	5	17	33	9		56880	16720	5	3	0	
-0~VK335	5	17	33	3		56880	16720	5	3	0	18
-0~VK336	5	17	33	4		56880	16720	5	3	0	9
-0~VK337	5	17	33	15		56880	16720	5	3	0	4
-0~VK34	5	17	33	9		58380	13650	5	3	0	14
-0~VK342	5	17	33	3		56880	16720	5	3	0	0
-0~VK343	5	17	33	3		56880	16720	5	3	0	4
-0~VK344	5	17	33	3		56880	16720	5	3	0	
-0~VK345	5	17	33	3		56880	16720	5	3	0	9
-0~VK346	5	17	33	3		56880	16720	5	3	0	2
-0~VK35	5	17	33	9		58380	13650	5	3	0	
-0~VK352	5	17	33	3		56880	16720	5	3	0	4
-0~VK353	5	17	33	9		56880	16720	5	3	0	
-0~VK354	5	17	33	8		56880	16720	5	3	0	
-0~VK355	5	17	33	4		56880	16720	5	3	0	21
-0~VK358	5	17	33	4		56880	16720	5	3	0	
-0~VK380	5	17	33	3		56880	16720	5	3	0	4
-0~VK39	5	17	33	9		58380	13650	5	3	0	20
-0~VK395	5	17	33	9		58380	13650	5	3	0	15
-0~VK396	5	17	33	9		58380	13650	5	3	0	14
-0~VK397	5	17	33	9		58380	13650	5	3	0	
-0~VK398	5	17	33	9		58380	13650	5	3	0	23
-0~VK399	5	17	33	9		58380	13650	5	3	0	15
-0~VK40	5	17	33	9		58380	13650	5	3	0	18
-0~VK400	5	17	33	9		58380	13650	5	3	0	4
-0~VK401	5	17	33	9		58380	13650	5	3	0	
-0~VK402	5	17	33	9		58380	13650	5	3	0	
-0~VK403	5	17	33	9		58380	13650	5	3	0	17
-0~VK404	5	17	33	9		58380	13650	5	3	0	4
-0~VK405	5	17	33	9		58380	13650	5	3	0	9
-0~VK406	5	17	33	9		58380	13650	5	3	0	15
-0~VK407	5	17	33	9		58380	13650	5	3	0	4
-0~VK42	5	17	33	9		58380	13650	5	3	0	6
-0~VK424	5	17	33	9		58380	13650	5	3	0	14
-0~VK425	5	17	33	9		58380	13650	5	3	0	14
-0~VK426	5	17	33	9		58380	13650	5	3	0	3
-0~VK427	5	17	33	9		58380	13650	5	3	0	0
-0~VK428	5	17	33	8		57340	18190	5	3	0	
-0~VK429	5	17	33	8		57340	18190	5	3	0	
-0~VK430	5	17	33	8		57340	18190	5	3	0	15
-0~VK431	5	17	33	8		57340	18190	5	3	0	17
-0~VK433	5	17	33	8		57340	18190	5	3	0	
-0~VK438	5	17	33	8		57340	18190	5	3	0	13
-0~VK440	5	17	33	8		57340	18190	5	3	0	
-0~VK442	5	17	33	4		56880	16720	5	3	0	
-0~VK443	5	17	33	3		56880	16720	5	3	0	4
-0~VK444	5	17	33	4		56880	16720	5	3	0	14
-0~VK450	5	17	33	8		57630	18280	5	3	0	
-0~VK452	5	17	33	8		57630	18280	5	3	0	
-0~VK453	5	17	33	8		57630	18280	5	3	0	
-0~VK454	5	17	33	8		57630	18280	5	3	0	
-0~VK455	5	17	33	8		57340	18190	5	3	0	
-0~VK456	5	17	33	8		57340	18190	5	3	0	
-0~VK457	5	17	33	8		57340	18190	5	3	0	
-0~VK460	5	17	33	8		57340	18190	5	3	0	
-0~VK461	5	17	33	8		57340	18190	5	3	0	15
-0~VK462	5	17	33	8		57340	18190	5	3	0	
-0~VK464	5	17	33	8		57340	18190	5	3	0	
-0~VK468	5	17	33	8		57630	18280	5	3	0	14
-0~VK469	5	17	33	8		57630	18280	5	3	0	17
-0~VK471	5	17	33	8		57630	18280	5	3		
-0~VK473	5	17	33	8		57630	18280	5	3	0	4
-0~VK474	5	17	33	8		57630	18280	5	3	0	24
-0~VK475	5	17	33	8		57630	18280	5	3	0	11
-0~VK476	5	17	33	8		57630	18280	5	3	0	
-0~VK477	5	17	33	8		57630	18280	5	3	0	
-0~VK479	5	17	33	8		57630	18280	5	3	0	20
-0~VK48	5	17	33	8		57630	18280	5	3	0	19
-0~VK50	5	17	33	8		57630	18280	5	3	0	4
-0~VK51	5	17	33	8		57630	18280	5	3	0	15
-0~VK527	5	17	33	9		59860	17650	5	3	0	
-0~VK53	5	17	33	8		57630	18280	5	3	0	12
-0~VK57	5	17	33	8		57340	18190	5	3	0	3
-0~VK58	5	17	33	8		57340	18190	5	3	0	
-0~VK63	5	17	33	8		57340	18190	5	3	0	
-0~VK64	5	17	33	8		57340	18190	5	3	0	11
-Ukraine_EarlyMedieval_Viking_OldRus_VK539	2	3	35	9		51370	31180	5	3	0	4
-106~UKR068	2	3	35	6		49920	36190	46	3	0	29
-106~UKR069	2	3	35	6		49920	36190	46	3	0	1
-42~PDH001	2	3	35	10		49940	24980	4	3	0	
-42~PDH002	2	3	35	9		49940	24980	4	3	0	
-42~PDH004	2	3	35	10		49940	24980	4	3	0	
-42~PDH006	2	3	35	10		49940	24980	4	3	0	
-42~PDH007	2	3	35	9		49940	24980	4	3	0	
-42~PDH008	2	3	35	10		49940	24980	4	3	0	
-42~PDH010	2	3	35	10		49940	24980	4	3	0	
-42~PDH012	2	3	35	10		49940	24980	4	3	0	
-Ukraine_Medieval_OldRus_VK541	2	3	35	7		50740	25320	5	3	0	13
-32~KRW001	2	3	35	7		48750	26010	4	3	0	
-32~KRW002	2	3	35	7		48750	26010	4	3	0	
-32~KRW003	2	3	35	7		48750	26010	4	3	0	
-32~KRW004	2	3	35	7		48750	26010	4	3	0	
-32~KRW005	2	3	35	7		48750	26010	4	3	0	
-32~KRW006	2	3	35	7		48750	26010	4	3	0	
-32~KRW007	2	3	35	7		48750	26010	4	3	0	
-32~KRW008	2	3	35	7		48750	26010	4	3	0	
-32~KRW009	2	3	35	7		48750	26010	4	3	0	
-32~KRW011	2	3	35	7		48750	26010	4	3	0	
-32~KRW013	2	3	35	7		48750	26010	4	3	0	
-32~KRW014	2	3	35	7		48750	26010	4	3	0	
-Wales_Viking_VK171	7	10	36	8		53300	-4220	5	3	0	`;
+10~SDN035	2	2	14	9		51410	11770	4	3	0	11
+10~SDN036	2	2	14	9		51410	11770	4	3	0	11
+10~SDN037	2	2	14	9		51410	11770	4	3	0	7
+88~SDN001	2	2	14	9		51410	11770	4	3	0	
+88~SDN002	2	2	14	9		51410	11770	4	3	0	
+88~SDN003	2	2	14	9		51410	11770	4	3	0	11
+21~SWG001	3	16	14	10		54520	9560	6	3	0	15
+21~SWG002	3	16	14	11		54520	9560	6	3	0	
+21~SWG003	3	16	14	10		54520	9560	6	3	0	18
+21~SWG004	3	16	14	7		54520	9560	6	3	0	2
+21~SWG005	3	16	14	7		54520	9560	6	3	0	
+21~SWG006	3	16	14	7		54520	9560	6	3	0	14
+21~SWG007	3	16	14	7		54520	9560	6	3	0	2
+21~SWG008	3	16	14	10		54520	9560	6	3	0	2
+21~SWG009	3	16	14	7		54520	9560	6	3	0	12
+21~SWG010	3	16	14	7		54520	9560	6	3	0	7
+21~SWG012	3	16	14	7		54520	9560	6	3	0	11
+21~SWG013	3	16	14	11		54520	9560	6	3	0	11
+21~SWG014	3	16	14	7		54520	9560	6	3	0	14
+21~SWG015	3	16	14	7		54520	9560	6	3	0	2
+Greece_Chios_StIsidorCathedral_Byzantine_I37184	0	17	15	5		38470	26140	32	3	0	4
+50~VK1	5	9	38	8		60990	-45420	5	3	0	
+50~VK183	5	9	38	9		61180	-45680	5	3	0	2
+50~VK184	5	9	38	9		61180	-45680	5	3	0	16
+50~VK186	5	9	38	9		60990	-45420	5	3	0	2
+50~VK187	5	9	38	2		60990	-45420	5	3	0	
+50~VK513	5	9	38	9		61180	-45680	5	3	0	
+50~VK6	5	9	38	8		60990	-45420	5	3	0	
+106~VK190	5	9	38	7		60550	-45340	5	3	0	2
+106~VK75	5	9	38	8		64250	-50100	5	3	0	1
+69~HUAS261F	1	1	39	5		47790	20000	33	3	0	
+69~HUAS262F	1	1	39	4		47790	20000	33	3	0	
+69~HUAS309F	1	1	39	4		47790	20000	33	3	0	
+69~HUAS390F	1	1	39	11		47790	20000	33	3	0	
+69~HUAS450F	2	2	39	5		47790	20000	33	3	0	
+22~HUAS194B	1	1	39	6		47800	20000	33	3	0	10
+22~HUAS257	1	1	39	6		47800	20000	33	3	0	7
+22~HUAS341	1	1	39	6		47800	20000	33	3	0	8
+22~HUAS55A	1	1	39	6		47800	20000	33	3	0	8
+22~HUAS55B	1	1	39	6		47800	20000	33	3	0	1
+22~HUAS57	1	1	39	6		47800	20000	33	3	0	12
+22~HUAS581	1	1	39	12		47800	20000	33	3	0	
+22~HUAS59B	1	1	39	6		47800	20000	33	3	0	
+22~HUAS81	1	1	39	10		47800	20000	33	3	0	2
+22~HUAS82	1	1	39	12		47800	20000	33	3	0	4
+22~HUAS84	1	1	39	10		47800	20000	33	3	0	8
+22~HUAS85	1	1	39	10		47800	20000	33	3	0	9
+22~HUAS86	1	1	39	12		47800	20000	33	3	0	8
+22~HUAS87	2	2	39	12		47800	20000	33	3	0	8
+70~AHPS100	1	1	39	13		47790	18980	34	3	0	
+70~AHPS104	1	1	39	13		47790	18980	34	3	0	
+70~AHPS208W	1	1	39	3		47320	18240	34	3	0	
+70~AHPS256W	1	1	39	3		47350	18330	34	3	0	
+70~AHPS82	1	1	39	13		47790	18980	34	3	0	
+23~HMSZ-157	1	1	39	8		46540	19130	35	3	0	11
+23~HMSZ-229	1	1	39	8		46540	19130	35	3	0	
+23~HMSZ-231	4	7	39	8		46540	19130	35	3	0	17
+23~HMSZ-245	1	1	39	8		46540	19130	35	3	0	
+23~HMSZ-5	1	1	39	2		46540	19130	35	3	0	
+23~NTH-19	1	1	39	8		47610	19430	35	3	0	0
+23~NTH-2	1	1	39	2		47610	19430	35	3	0	
+23~NTH-20	1	1	39	8		47610	19430	35	3	0	
+23~PLE-200	4	7	39	2		47370	21120	35	3	0	4
+23~PLE-23	1	1	39	8		47370	21120	35	3	0	13
+23~PLE-38	1	1	39	2		47370	21120	35	3	0	2
+23~PLE-57	1	1	39	8		47370	21120	35	3	0	
+23~VPB-561	1	1	39	2		46800	17310	35	3	0	23
+23~VPB-588	1	1	39	8		46800	17310	35	3	0	
+24~IBE-154	1	1	39	2		48220	21810	35	3	0	2
+24~IBE-161	1	1	39	2		48220	21810	35	3	0	15
+24~IBE-206	1	1	39	2		48220	21810	35	3	0	
+24~SH-175	1	1	39	2		47310	21210	35	3	0	11
+24~SH-182	1	1	39	2		47310	21210	35	3	0	13
+24~SH-251	1	1	39	8		47310	21210	35	3	0	9
+24~SH-41	1	1	39	8		47310	21210	35	3	0	1
+24~SZA-154	4	7	39	2		46720	20320	35	3	0	
+24~SZA-29	1	1	39	2		46720	20320	35	3	0	
+24~SZA-44	1	1	39	2		46720	20320	35	3	0	
+24~SZA-52	4	7	39	2		46720	20320	35	3	0	0
+24~SZA-7	1	1	39	2		46720	20320	35	3	0	14
+24~SZOD-394	1	1	39	2		46720	20320	35	3	0	1
+24~SZOD-566	4	7	39	2		46720	20320	35	3	0	4
+42~I19071	4	7	39	13		46270	20140	36	3	0	
+42~I19073	4	7	39	13		46270	20140	36	3	0	12
+42~I19074	4	7	39	13		46270	20140	36	3	0	
+42~I19075	4	7	39	13		46670	17380	36	3	0	
+42~I19076	4	7	39	13		46670	17380	36	3	0	17
+42~I19077	4	7	39	13		46700	19030	36	3	0	
+42~I19099	4	7	39	2		46220	20500	36	3	0	
+42~I19100	4	7	39	2		46220	20500	36	3	0	12
+43~IBE-106	1	1	39	9		48220	21810	35	3	0	
+43~IBE-107	1	1	39	9		48220	21810	35	3	0	7
+43~MH-106	3	16	39	9		47070	21680	35	3	0	
+43~PLE-327	4	7	39	9		47370	21120	35	3	0	
+43~PLE-384	3	16	39	7		47370	21120	35	3	0	11
+43~PLE-441	1	1	39	9		47370	21120	35	3	0	18
+43~VPB-118	1	1	39	8		46800	17310	35	3	0	
+43~VPB-600	2	2	39	8		46800	17310	35	3	0	
+27~AGY-49	1	1	39	2		46480	20350	35	3	0	
+27~AGY-75	2	2	39	2		46480	20350	35	3	0	
+27~AGY-87	1	1	39	2		46480	20350	35	3	0	
+33~SE-114	1	1	39	8		46490	20130	35	3	0	25
+33~SE-16	4	7	39	2		46490	20130	35	3	0	
+33~SE-23	1	1	39	8		46490	20130	35	3	0	22
+33~SE-64	1	1	39	8		46490	20130	35	3	0	
+33~SEO-4	4	7	39	2		46400	20200	35	3	0	17
+33~SO-5	4	7	39	2		47310	21210	35	3	0	12
+33~SP-10	4	7	39	8		47310	21210	35	3	0	9
+33~SP-2	1	1	39	8		47310	21210	35	3	0	3
+33~SP-9	4	7	39	8		47310	21210	35	3	0	
+33~SZAK-1	4	7	39	2		47450	16810	35	3	0	12
+27~CSU-11	1	1	39	2		46370	20180	35	3	0	
+27~K1-3286	4	7	39	2		48460	21810	35	3	0	4
+27~K3-6	4	7	39	8		48460	21810	35	3	0	
+27~KeF1-10936	4	7	39	8		48200	21660	35	3	0	22
+27~KH-596	1	1	39	8		46380	20090	35	3	0	
+27~MH1-14	4	7	39	2		47070	21680	35	3	0	
+27~MH1-23	4	7	39	2		47070	21680	35	3	0	27
+27~MH1-4	4	7	39	2		47070	21680	35	3	0	9
+27~NK-2	4	7	39	2		47070	19930	35	3	0	
+27~TCS-18	1	1	39	8		47670	20570	35	3	0	13
+3~AHPS117	1	1	39	2		46890	18620	34	3	0	
+3~AHPS124	1	1	39	2		46890	18620	34	3	0	
+3~AHPS128	1	1	39	2		46890	18620	34	3	0	
+3~AHPS134	1	1	39	2		46890	18620	34	3	0	
+3~AHPS139	1	1	39	2		46890	18620	34	3	0	
+3~AHPS144	1	1	39	2		46890	18620	34	3	0	
+3~AHPS146	2	2	39	2		46890	18620	34	3	0	
+3~AHPS152	1	1	39	2		46890	18620	34	3	0	
+3~AHPS153	1	1	39	2		46890	18620	34	3	0	
+3~AHPS154	1	1	39	2		46890	18620	34	3	0	
+3~AHPS158	1	1	39	2		46890	18620	34	3	0	
+3~AHPS161W	1	1	39	8		47190	18420	34	3	0	
+3~AHPS163W	1	1	39	8		47190	18420	34	3	0	
+3~AHPS164W	1	1	39	8		47190	18420	34	3	0	
+3~AHPS173W	1	1	39	8		47190	18420	34	3	0	
+3~AHPS174W	1	1	39	8		47190	18420	34	3	0	
+3~AHPS177W	1	1	39	8		47190	18420	34	3	0	
+3~AHPS181W	1	1	39	8		47190	18420	34	3	0	
+3~AHPS183W	1	1	39	8		47190	18420	34	3	0	
+3~AHPS184W	1	1	39	8		47190	18420	34	3	0	
+3~AHPS185W	1	1	39	8		47190	18420	34	3	0	
+3~AHPS187W	1	1	39	8		47190	18420	34	3	0	
+3~AHPS190W	1	1	39	2		47320	18240	34	3	0	
+3~AHPS194W	1	1	39	2		47320	18240	34	3	0	
+3~AHPS199W	1	1	39	2		47320	18240	34	3	0	
+3~AHPS200W	1	1	39	2		47320	18240	34	3	0	
+3~AHPS201W	1	1	39	2		47320	18240	34	3	0	
+3~AHPS202W	1	1	39	2		47320	18240	34	3	0	
+3~AHPS77	1	1	39	7		47790	18980	34	3	0	
+3~AHS05	1	1	39	2		46670	17170	34	3	0	
+3~AHS06	1	1	39	2		46670	17170	34	3	0	
+3~AHS07	1	1	39	2		46670	17170	34	3	0	
+3~AHS09	1	1	39	2		46670	17170	34	3	0	
+3~AHS10	1	1	39	2		46670	17170	34	3	0	
+3~AHS18	2	2	39	13		46670	17170	34	3	0	
+3~AHS19	1	1	39	13		46670	17170	34	3	0	
+3~AHS22	1	1	39	13		46670	17170	34	3	0	
+3~AHS23	2	2	39	13		46670	17170	34	3	0	
+3~AHS29	2	2	39	13		46670	17170	34	3	0	
+3~AHS32	1	1	39	13		46670	17170	34	3	0	
+3~AHS41	1	1	39	10		46670	17170	34	3	0	
+3~AHS50	1	1	39	2		46670	17170	34	3	0	
+3~AHS54	1	1	39	10		46670	17170	34	3	0	
+3~AHS56	2	2	39	10		46670	17170	34	3	0	
+3~AHS58	1	1	39	10		46670	17170	34	3	0	
+3~AHS68	1	1	39	10		46670	17170	34	3	0	
+3~DA199	1	1	39	6		47560	21020	37	3	0	
+3~KBS03	2	2	39	3		47520	17010	34	3	0	
+3~KBS04	1	1	39	3		47520	17010	34	3	0	
+3~KBS05	1	1	39	3		47520	17010	34	3	0	
+3~KBS13	1	1	39	3		47520	17010	34	3	0	
+3~KBS14	1	1	39	3		47520	17010	34	3	0	
+3~KBS20	1	1	39	9		47520	17010	34	3	0	
+3~KBS21	4	7	39	9		47520	17010	34	3	0	
+3~KBS26	1	1	39	9		47520	17010	34	3	0	
+3~KBS27	1	1	39	9		47520	17010	34	3	0	
+3~KBS28	1	1	39	9		47520	17010	34	3	0	
+3~LAHPS74	1	1	39	7		47790	18980	34	3	0	
+3~LAHPS75	1	1	39	7		47790	18980	34	3	0	
+Iceland_Pre_Christian_DAV-A-8_38	5	9	16	2		64150	-21940	38	3	0	
+Iceland_Pre_Christian_DKS-A-1_38	5	9	16	2		64150	-21940	38	3	0	16
+Iceland_Pre_Christian_FSS-A-1_38	5	9	16	2		64150	-21940	38	3	0	
+Iceland_Pre_Christian_GRS-A-1_38	5	9	16	2		64150	-21940	38	3	0	16
+Iceland_Pre_Christian_HSJ-A-1_38	5	9	16	2		64150	-21940	38	3	0	2
+Iceland_Pre_Christian_KNS-A-1_38	5	9	16	2		64150	-21940	38	3	0	1
+Iceland_Pre_Christian_NNM-A-1_38	5	9	16	2		64150	-21940	38	3	0	16
+Iceland_Pre_Christian_NTR-A-2_38	5	9	16	2		64150	-21940	38	3	0	
+Iceland_Pre_Christian_ORE-A-1_38	5	9	16	2		64150	-21940	38	3	0	1
+Iceland_Pre_Christian_SBT-A-1_38	5	9	16	2		64150	-21940	38	3	0	2
+Iceland_Pre_Christian_SSG-A-2_38	5	9	16	2		64150	-21940	38	3	0	1
+Iceland_Pre_Christian_SSG-A-4_38	5	9	16	2		64150	-21940	38	3	0	
+Iceland_Pre_Christian_STT-A-2_38	5	9	16	2		64150	-21940	38	3	0	1
+Iceland_Pre_Christian_SVK-A-1_38	5	9	16	2		64150	-21940	38	3	0	2
+Iceland_Pre_Christian_TGS-A-1_38	5	9	16	2		64150	-21940	38	3	0	1
+Iceland_Pre_Christian_VDP-A-5_38	5	9	16	2		64150	-21940	38	3	0	
+Iceland_Pre_Christian_VDP-A-6_38	5	9	16	2		64150	-21940	38	3	0	16
+Iceland_Pre_Christian_VDP-A-7_38	5	9	16	2		64150	-21940	38	3	0	1
+Iceland_Pre_Christian_YGS-B-2_38	5	9	16	2		64150	-21940	38	3	0	1
+28~VK101	5	9	16	7		65610	-17160	5	3	0	1
+28~VK102	5	9	16	7		65610	-17160	5	3	0	15
+28~VK122	5	9	16	7		65610	-17160	5	3	0	
+28~VK123	5	9	16	7		65610	-17160	5	3	0	28
+28~VK127	5	9	16	2		65710	-23750	5	3	0	16
+28~VK128	5	9	16	2		65710	-23750	5	3	0	
+28~VK129	5	9	16	2		65790	-17340	5	3	0	16
+28~VK225	5	9	16	7		65610	-17160	5	3	0	16
+28~VK227	5	9	16	7		65610	-17160	5	3	0	
+28~VK230	5	9	16	7		65610	-17160	5	3	0	
+28~VK95	5	9	16	7		65610	-17160	5	3	0	18
+28~VK98	5	9	16	7		65610	-17160	5	3	0	2
+28~VK99	5	9	16	7		65610	-17160	5	3	0	
+11~KIL001	7	18	17	8		54010	-8200	6	3	0	
+11~KIL003	7	18	17	8		54010	-8200	6	3	0	
+11~KIL004	7	18	17	8		54010	-8200	6	3	0	1
+11~KIL006	7	18	17	8		54010	-8200	6	3	0	
+11~KIL008	7	18	17	8		54010	-8200	6	3	0	
+11~KIL009	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL012	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL013	7	18	17	8		54010	-8200	6	3	0	
+11~KIL016	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL021	7	18	17	8		54010	-8200	6	3	0	
+11~KIL022	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL023	7	18	17	8		54010	-8200	6	3	0	
+11~KIL025	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL026	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL027	7	18	17	8		54010	-8200	6	3	0	14
+11~KIL028	7	18	17	8		54010	-8200	6	3	0	
+11~KIL031	7	18	17	8		54010	-8200	6	3	0	
+11~KIL032	7	18	17	8		54010	-8200	6	3	0	11
+11~KIL033	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL034	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL035	7	18	17	8		54010	-8200	6	3	0	1
+11~KIL037	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL038	7	18	17	8		54010	-8200	6	3	0	1
+11~KIL041	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL042	7	18	17	8		54010	-8200	6	3	0	
+11~KIL043	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL044	7	18	17	8		54010	-8200	6	3	0	18
+11~KIL047	7	18	17	8		54010	-8200	6	3	0	14
+89~VK543	7	18	17	3		53510	-10130	5	3	0	
+89~VK544	7	18	17	3		53390	-6300	5	3	0	
+89~VK546	7	18	17	3		53340	-6300	5	3	0	16
+IsleofMan_Viking_VK170	7	12	36	13		54080	-4680	5	3	0	1
+82~S32	0	8	19	3		42400	13310	12	3	0	
+82~S34	0	8	19	13		42400	13310	12	3	0	
+82~S35	0	8	19	13		42400	13310	12	3	0	
+82~S37	0	8	19	3		42400	13310	12	3	0	
+107~ORD010	0	8	19	7		41320	15630	39	3	0	
+107~VK536	0	8	19	10		41340	15260	5	3	0	
+90~TAQ009	0	8	19	8		42250	11770	13	3	0	2
+90~TAQ011	0	8	19	2		42250	11770	13	3	0	
+90~TAQ022	0	8	19	7		42250	11770	13	3	0	
+108~SNN003	0	8	19	1		40730	8560	14	3	0	
+108~SNN004	0	8	19	5		40730	8560	14	3	0	0
+Italy_Sardinia_Medieval-1_SNN001	3	16	19	4		40730	8560	14	3	0	13
+Italy_Sardinia_Medieval-2_SNN002	0	8	19	4		40730	8560	14	3	0	1
+Italy_Sicily_Catania_SantAgataLaVetere_Christian_IslamicPeriod_SAVBN5	0	8	19	9		37510	15080	15	3	0	
+83~SAVBN1	0	8	19	7		37510	15080	15	3	0	
+83~SAVBN10	0	8	19	7		37510	15080	15	3	0	
+83~SAVBN11	0	8	19	7		37510	15080	15	3	0	
+83~SAVBN2	0	8	19	7		37510	15080	15	3	0	
+Italy_Sicily_Palermo_CastelloSanPietro_Muslim_AghlabidPeriod_CSPBN1	1	1	19	3		38120	13360	15	3	0	
+Italy_Sicily_Palermo_CorsoDeiMille_ChristianOrJewish_AragonesePeriod_CDMBN4	0	8	19	4		38120	13360	15	3	0	
+109~GABN2	0	8	19	13		38120	13360	15	3	0	
+109~GABN9	0	8	19	2		38120	13360	15	3	0	
+Italy_Sicily_Palermo_MonteIato_Christian_SwabianPeriod_MIBN7	0	8	19	11		38120	13360	15	3	0	
+Italy_Sicily_Palermo_MonteIato_Muslim_NormanPeriod_MIBN8	0	8	19	10		38120	13360	15	3	0	
+Italy_Sicily_Palermo_MonteMaranfusa_Muslim_KalbidPeriod_MABN1	0	8	19	8		38120	13360	15	3	0	
+Italy_Sicily_Palermo_OratorioDeiBianchi_Muslim_KalbidPeriod_OBBN3	0	8	19	2		38120	13360	15	3	0	
+Italy_Sicily_Palermo_PianaDegliAlbanesi_Christian_NormanPeriod_SABN10	0	8	19	10		38120	13360	15	3	0	
+57~SGBN10	0	8	19	5		37940	12830	15	3	0	
+57~SGBN12	0	8	19	6		37940	12830	15	3	0	
+57~SGBN17	0	8	19	5		37940	12830	15	3	0	
+57~SGBN20	0	8	19	5		37940	12830	15	3	0	
+57~SGBN22	0	8	19	11		37940	12830	15	3	0	
+57~SGBN24	0	8	19	5		37940	12830	15	3	0	
+71~SGBN1	0	8	19	10		37940	12830	15	3	0	
+71~SGBN4	0	8	19	10		37940	12830	15	3	0	
+71~SGBN5	0	8	19	3		37940	12830	15	3	0	
+71~SGBN6	0	8	19	7		37940	12830	15	3	0	
+71~SGBN7	0	8	19	10		37940	12830	15	3	0	
+110~TLBN14	0	8	19	7		36800	15050	15	3	0	
+110~TLBN8	0	8	19	10		36800	15050	15	3	0	
+111~VK534	0	8	19	11		41420	15580	5	3	0	15
+111~VK535	0	8	19	6		41420	15580	5	3	0	1
+58~ETR003	0	8	19	9		43020	11950	13	3	0	1
+58~ETR007	0	8	19	3		43020	11950	13	3	0	
+58~ETR010	0	8	19	2		43020	11950	13	3	0	
+58~ETR013	0	8	19	2		43020	11950	13	3	0	
+58~ETR014	0	8	19	8		43020	11950	13	3	0	24
+58~POP001	0	8	19	3		42910	11020	13	3	0	15
+Latvia_Courland_VendiMezite_Medieval_MEZ002	8	19	20	9		57320	25280	4	3	0	
+44~VL11	8	19	20	2		56950	24110	5	3	0	
+44~VL18	8	19	20	2		56950	24110	5	3	0	
+44~VL19	8	19	20	2		56950	24110	5	3	0	
+44~VL2	8	19	20	2		56950	24110	5	3	0	
+44~VL20	8	19	20	2		56950	24110	5	3	0	
+44~VL21	8	19	20	2		56950	24110	5	3	0	
+44~VL24	8	19	20	2		56950	24110	5	3	0	
+44~VL9	8	19	20	2		56950	24110	5	3	0	
+84~R3482	2	6	23	7		42470	19270	40	3	0	
+84~R9918	2	6	23	9		42470	19270	40	3	0	3
+84~R9919	2	6	23	8		42470	19270	40	3	0	
+84~R9920	2	6	23	7		42470	19270	40	3	0	
+Netherlands_EarlyMedieval_Saxon_GRO017	3	5	24	13		53220	6570	22	3	0	1
+34~GRO002	3	5	24	2		53220	6570	22	3	0	6
+34~GRO004	3	5	24	8		53220	6570	22	3	0	
+34~GRO008	3	5	24	9		53220	6570	6	3	0	11
+34~GRO010	3	5	24	8		53220	6570	22	3	0	
+34~GRO012	3	5	24	2		53220	6570	22	3	0	1
+34~GRO014	3	5	24	13		53220	6570	6	3	0	
+34~GRO015	3	5	24	9		53220	6570	22	3	0	
+34~GRO019	3	5	24	2		53220	6570	22	3	0	7
+34~GRO020	3	5	24	8		53220	6570	22	3	0	
+34~GRO024	3	5	24	9		53220	6570	6	3	0	14
+NorthMacedonia_Medieval_I2530	2	6	22	9		41030	21330	0	3	0	
+Norway_LundNamsosM_IA_LateGermanic_CGG_2_107024	5	20	25	3		64770	11600	25	3	0	16
+85~VK114	5	20	25	11		63430	10390	5	3	0	
+85~VK117	5	20	25	11		63430	10390	5	3	0	1
+85~VK118	5	20	25	11		63430	10390	5	3	0	
+85~VK124	5	20	25	11		63430	10390	5	3	0	
+16~VK386	5	20	25	2		62090	9050	5	3	0	18
+16~VK387	5	20	25	8		60310	10430	5	3	0	
+16~VK388	5	20	25	10		68340	15660	5	3	0	2
+16~VK392	5	20	25	3		59220	9590	5	3	0	
+16~VK393	5	20	25	2		60840	11000	5	3	0	
+16~VK394	5	20	25	2		61150	11340	5	3	0	16
+16~VK414	5	20	25	8		61880	8400	5	3	0	16
+16~VK415	5	20	25	13		60290	10630	5	3	0	
+16~VK417	5	20	25	3		60360	10570	5	3	0	
+16~VK420	5	20	25	13		60800	11100	5	3	0	2
+16~VK422	5	20	25	2		61150	11340	5	3	0	16
+16~VK448	5	20	25	13		60840	11000	5	3	0	
+16~VK515	5	20	25	2		67280	14390	5	3	0	2
+16~VK516	5	20	25	2		63700	9750	5	3	0	16
+16~VK520	5	20	25	2		69470	18000	5	3	0	
+16~VK524	5	20	25	2		66260	12730	5	3	0	2
+16~VK525	5	20	25	3		66180	12720	5	3	0	
+16~VK526	5	20	25	3		65970	12270	5	3	0	
+16~VK530	5	20	25	2		67280	14390	5	3	0	
+16~VK547	5	20	25	13		68550	16400	5	3	0	2
+16~VK548	5	20	25	3		63440	11220	5	3	0	
+45~PCA0376	2	2	26	7		52740	15410	41	3	0	
+45~PCA0383	2	2	26	7		52740	15410	41	3	0	10
+45~PCA0391	2	2	26	7		52740	15410	41	3	0	15
+45~PCA0399	2	2	26	7		52740	15410	41	3	0	10
+45~PCA0408	2	2	26	7		52740	15410	41	3	0	
+45~PCA0410	2	2	26	7		52740	15410	41	3	0	
+45~PCA0411	2	2	26	7		52740	15410	41	3	0	
+45~PCA0426	2	2	26	7		52740	15410	41	3	0	
+17~PCA0167	2	2	26	7		52790	17170	41	3	0	8
+17~PCA0169	2	2	26	7		52790	17170	41	3	0	10
+17~PCA0181	2	2	26	7		52210	17890	41	3	0	10
+17~PCA0182	2	2	26	7		52210	17890	41	3	0	
+17~PCA0185	2	2	26	7		52210	17890	41	3	0	
+17~PCA0187	2	2	26	7		52210	17890	41	3	0	
+17~PCA0189	2	2	26	7		52210	17890	41	3	0	
+17~PCA0191	2	2	26	7		52210	17890	41	3	0	16
+17~PCA0192	2	2	26	7		52210	17890	41	3	0	
+17~PCA0193	3	16	26	7		52210	17890	41	3	0	1
+17~PCA0194	2	2	26	7		52210	17890	41	3	0	
+17~PCA0197	2	2	26	7		52210	17890	41	3	0	10
+17~PCA0198	2	2	26	10		52210	17890	41	3	0	
+17~PCA0199	2	2	26	7		52210	17890	41	3	0	
+17~PCA0201	3	16	26	7		52210	17890	41	3	0	
+17~PCA0203	2	2	26	7		52210	17890	41	3	0	10
+17~PCA0205	2	2	26	7		52210	17890	41	3	0	10
+17~PCA0206	2	2	26	7		52210	17890	41	3	0	
+17~PCA0211	2	2	26	7		52210	17890	41	3	0	8
+7~PCA0124	2	2	26	2		50720	16840	41	3	0	
+7~PCA0126	2	2	26	2		50720	16840	41	3	0	
+7~PCA0127	2	2	26	2		50720	16840	41	3	0	9
+7~PCA0132	2	2	26	2		50720	16840	41	3	0	9
+7~PCA0133	2	2	26	2		50720	16840	41	3	0	
+7~PCA0137	2	2	26	2		50720	16840	41	3	0	
+7~PCA0138	2	2	26	2		50720	16840	41	3	0	
+7~PCA0140	2	2	26	2		50720	16840	41	3	0	
+7~PCA0142	2	2	26	2		50720	16840	41	3	0	
+7~PCA0146	2	2	26	2		50720	16840	41	3	0	
+7~PCA0148	2	2	26	2		50720	16840	41	3	0	
+7~PCA0156	2	2	26	2		52710	18220	41	3	0	9
+7~PCA0166	2	2	26	7		52790	17170	41	3	0	10
+7~PCA0216	2	2	26	7		52300	17550	41	3	0	
+7~PCA0218	2	2	26	7		52300	17550	41	3	0	10
+7~PCA0225	2	2	26	7		52300	17550	41	3	0	
+7~PCA0244	2	2	26	7		52210	18190	41	3	0	
+7~PCA0246	2	2	26	7		52210	18190	41	3	0	8
+7~PCA0297	2	2	26	7		52620	20370	41	3	0	
+7~PCA0301	2	2	26	7		51190	20410	41	3	0	
+7~PCA0309	2	2	26	7		51190	20410	41	3	0	10
+7~PCA0314	2	2	26	7		52620	20370	41	3	0	
+7~PCA0317	2	2	26	7		52620	20370	41	3	0	10
+7~PCA0319	2	2	26	7		52620	20370	41	3	0	
+7~PCA0324	2	2	26	7		52620	20370	41	3	0	12
+7~PCA0327	2	2	26	7		52620	20370	41	3	0	
+7~PCA0328	2	2	26	7		52620	20370	41	3	0	10
+7~PCA0332	2	2	26	7		52530	17380	41	3	0	
+7~PCA0333	2	2	26	7		52530	17380	41	3	0	10
+7~PCA0334	2	2	26	7		52530	17380	41	3	0	4
+7~PCA0335	2	2	26	7		52530	17380	41	3	0	10
+7~PCA0339	2	2	26	7		52530	17380	41	3	0	
+7~PCA0340	2	2	26	7		52530	17380	41	3	0	
+7~PCA0341	2	2	26	7		52530	17380	41	3	0	
+7~PCA0343	2	2	26	7		52530	17380	41	3	0	
+7~PCA0344	2	2	26	7		52530	17380	41	3	0	
+7~PCA0354	2	2	26	7		52520	17390	41	3	0	8
+7~PCA0359	2	2	26	7		52520	17390	41	3	0	
+7~PCA0541	2	2	26	7		51520	17270	41	3	0	
+7~PCA0549	2	2	26	7		52400	16920	41	3	0	1
+7~PCA0551	2	2	26	7		52780	18370	41	3	0	10
+Poland_Lublin_Grodek_EarlyMedieval_GRK004	2	2	26	3		50800	23950	4	3	0	
+59~GRK001	2	2	26	7		50800	23950	4	3	0	
+59~GRK002	2	2	26	7		50800	23950	4	3	0	
+59~GRK005	2	2	26	7		50800	23950	4	3	0	
+59~GRK006	2	2	26	7		50800	23950	4	3	0	
+59~GRK009	2	2	26	7		50800	23950	4	3	0	9
+59~GRK012	2	2	26	7		50800	23950	4	3	0	10
+Poland_Medieval-2_VK211	3	16	26	10		52880	14200	5	3	0	1
+72~VK154	2	2	26	8		52700	18900	5	3	0	
+72~VK156	2	2	26	8		52700	18900	5	3	0	8
+72~VK157	2	2	26	8		52700	18900	5	3	0	
+72~VK212	2	2	26	9		52880	14200	5	3	0	10
+72~VK494	2	2	26	8		50680	21750	5	3	0	
+112~24170	0	21	27	3		40210	-8410	17	3	0	
+112~24173	0	21	27	3		40210	-8410	17	3	0	
+46~22218	0	21	27	5		40210	-8410	17	3	0	
+46~22219-23224	0	21	27	5		40210	-8410	17	3	0	
+46~22220	0	21	27	5		40210	-8410	17	3	0	
+46~23223	0	21	27	5		40210	-8410	17	3	0	
+46~23226	0	21	27	5		40210	-8410	17	3	0	
+46~23227	0	21	27	5		40210	-8410	17	3	0	
+46~23229	0	21	27	5		40210	-8410	17	3	0	
+46~23230	0	21	27	5		40210	-8410	17	3	0	
+113~018558	0	21	27	3		39650	-8420	25	3	0	14
+113~018559	0	21	27	3		39650	-8420	25	3	0	24
+91~22989	0	21	27	7		41150	-8610	17	3	0	
+91~22992	0	21	27	7		41150	-8610	17	3	0	
+91~22994	0	21	27	7		41150	-8610	17	3	0	
+Romania_Medieval_I10495	4	7	40	8		44900	26010	0	3	0	17
+73~I25535	2	4	28	2		55640	58300	36	3		12
+73~I25536	2	4	28	2		55640	58300	36	3		12
+73~I25537	2	4	28	2		55640	58300	36	3		12
+73~I25538	2	4	28	2		55640	58300	36	3		12
+73~I25539	2	4	28	2		55640	58300	36	3		12
+38~I25540	2	4	28	4		54460	55420	36	3	0	5
+38~I25541	2	4	28	4		54460	55420	36	3		
+38~I25542	2	4	28	4		54460	55420	36	3		8
+38~I25543	2	4	28	5		54460	55420	36	3	0	2
+38~I25544	2	4	28	6		54460	55420	36	3	0	
+38~I25545	2	4	28	5		54460	55420	36	3		8
+38~I25546	2	4	28	5		54460	55420	36	3	0	
+38~I25547	2	4	28	11		54900	55870	36	3		
+38~I25548	2	4	28	6		54900	55870	36	3		12
+60~VK223	2	4	28	8		54780	31870	5	3	0	2
+60~VK224	2	4	28	8		54780	31870	5	3	0	12
+60~VK254	2	4	28	8		54780	31870	5	3	0	
+60~VK255	2	4	28	8		54780	31870	5	3	0	
+60~VK272	2	4	28	8		54780	31870	5	3	0	
+60~VK273	2	4	28	8		54780	31870	5	3	0	15
+Russia_EarlyMedieval_Viking_VK159	2	4	28	8		57820	28330	5	3	0	18
+Russia_Gorokhovets_Medieval_GOR001	2	4	28	3		56210	42680	42	3	0	10
+114~SHE004	2	4	28	2		56530	40180	42	3	0	
+114~SHE006	2	4	28	8		56530	40180	42	3	0	
+61~SHE005	2	4	28	9		56530	40180	42	3	0	
+61~SHE007	2	4	28	10		56530	40180	42	3	0	7
+61~SHE008	2	4	28	4		56530	40180	42	3	0	
+61~SHE009	2	4	28	4		56530	40180	42	3	0	10
+61~SHK001	2	4	28	11		56530	40180	42	3		5
+61~SHK002	2	4	28	11		56530	40180	42	3		
+Russia_Medieval_Nomad_DA142	2	4	28	2		47280	39540	37	3		4
+Russia_Medieval_OldRus_GOS002	2	4	28	7		56210	42680	42	3	0	8
+Russia_PermKrai_EarlyMedieval_Nevolino_I19113	2	4	28	2		59250	57710	36	3		12
+62~I25527	2	4	28	8		54820	49120	36	3		0
+62~I25528	2	4	28	8		54820	49120	36	3		1
+62~I25529	2	4	28	8		54820	49120	36	3		28
+62~I25532	2	4	28	8		54820	49120	36	3		
+62~I25533	2	4	28	8		54820	49120	36	3		
+62~I25534	2	4	28	8		54820	49120	36	3	0	0
+Russia_Tatarstan_EarlyMedieval_I6306	2	4	28	13		55310	53090	36	3	0	10
+74~I19105	2	4	28	13		54950	50370	36	3		
+74~I19106	2	4	28	13		54950	50370	36	3		
+74~I19107	2	4	28	13		54950	50370	36	3		
+74~I19108	2	4	28	13		54950	50370	36	3		2
+74~I19109	2	4	28	13		54950	50370	36	3		
+115~I25489	2	4	28	13		54950	50370	36	3		
+115~I25490	2	4	28	13		54950	50370	36	3		12
+47~I19078	2	4	28	10		55820	52920	36	3		
+47~I19079	2	4	28	10		55820	52920	36	3		4
+47~I19080	2	4	28	10		55820	52920	36	3		
+47~I19081	2	4	28	7		55820	52920	36	3		12
+47~I25503	2	4	28	10		55820	52920	36	3		12
+47~I33730	2	4	28	10		55820	52920	36	3		
+47~I33733	2	4	28	10		55710	53140	36	3		1
+47~I34074	2	4	28	10		55820	52920	36	3		4
+Russia_Udmurtia_EarlyMedieval_I33979	2	4	28	2		57680	53730	36	3		12
+48~I30341	2	4	28	4		55880	53290	36	3		
+48~I30342	2	4	28	4		55880	53290	36	3		
+48~I32546	2	4	28	6		55880	53290	36	3		
+48~I32547	2	4	28	4		55880	53290	36	3		
+48~I32801	2	4	28	5		55880	53290	36	3		
+48~I32802	2	4	28	5		55880	53290	36	3		1
+48~I32803	2	4	28	5		55880	53290	36	3		
+48~I32804	2	4	28	5		55880	53290	36	3		
+20~VK14	2	4	28	9		60000	32300	5	3	0	2
+20~VK15	2	4	28	9		60000	32300	5	3	0	
+20~VK16	2	4	28	9		60000	32300	5	3	0	2
+20~VK17	2	4	28	9		60000	32300	5	3	0	23
+20~VK19	2	4	28	9		60000	32300	5	3	0	
+20~VK20	2	4	28	9		60000	32300	5	3	0	2
+20~VK218	2	4	28	9		60000	32300	5	3	0	1
+20~VK219	2	4	28	8		60000	32300	5	3	0	2
+20~VK22	2	4	28	9		60000	32300	5	3	0	6
+20~VK220	2	4	28	9		60000	32300	5	3	0	2
+20~VK221	2	4	28	13		60000	32300	5	3	0	2
+20~VK23	2	4	28	9		60000	32300	5	3	0	
+20~VK408	2	4	28	9		60000	32300	5	3	0	10
+20~VK409	2	4	28	9		60000	32300	5	3	0	2
+20~VK410	2	4	28	7		60000	32300	5	3	0	2
+116~KED004	2	4	28	12		56440	40380	42	3	0	
+116~KRS001	2	4	28	1		56500	40540	42	3	0	
+92~VK202	7	12	36	2		59130	-3320	22	3	0	18
+92~VK204	7	12	36	2		58930	-2750	5	3	0	1
+92~VK207	7	12	36	8		59130	-3320	5	3	0	
+75~I15537	2	6	30	13		43650	22270	3	3	0	13
+75~I15540	1	1	30	13		43650	22270	3	3	0	
+75~I15541	1	1	30	13		43650	22270	3	3	0	9
+75~I15542	2	6	30	2		43650	22270	3	3	0	9
+75~I15543	1	1	30	13		43650	22270	3	3	0	5
+Serbia_LateRoman_R3918	1	1	30	9		44970	19610	40	3	0	15
+93~I32299	1	1	30	11		44730	21230	3	3	0	9
+93~I32300	1	1	30	11		44730	21230	3	3	0	
+93~I32301	2	6	30	11		44730	21230	3	3	0	
+Serbia_Medieval_I1116	2	6	30	2		44900	19750	3	3	0	9
+Serbia_OttomanPeriod_Ottoman_R9662	2	6	30	15		44970	19610	40	3	0	
+76~018920	2	2	31	2		48310	17520	25	3	0	13
+76~018923	2	2	31	2		48310	17520	25	3	0	13
+76~018924	2	2	31	2		48310	17520	25	3	0	
+76~018926	1	1	31	2		48310	17520	25	3	0	
+76~018927	1	1	31	2		48310	17520	25	3	0	
+39~s.101	0	21	32	9		38910	1430	19	3	0	
+39~s.103	0	21	32	9		38910	1430	19	3	0	
+39~s.131	0	21	32	9		38910	1430	19	3	0	
+39~s.133	0	21	32	9		38910	1430	19	3	0	
+39~s.157	0	21	32	9		38910	1430	19	3	0	
+39~s.162	0	21	32	9		38910	1430	19	3	0	
+39~s.167	0	21	32	9		38910	1430	19	3	0	
+39~s.313	0	21	32	9		38910	1430	19	3	0	
+39~s.315	0	21	32	9		38910	1430	19	3	0	
+51~ROQ1	0	14	32	4		41650	1140	43	3	0	
+51~ROQ13	0	14	32	4		41650	1140	43	3	0	
+51~ROQ2	0	14	32	4		41650	1140	43	3	0	
+51~ROQ3	0	14	32	4		41650	1140	43	3	0	
+51~ROQ4	0	14	32	4		41650	1140	43	3	0	
+51~ROQ5	0	14	32	4		41650	1140	43	3	0	
+51~ROQ7	0	14	32	4		41650	1140	43	3	0	
+77~I10852	0	21	32	9		42050	2870	19	3	0	
+77~I10853	0	21	32	9		42050	2870	19	3	0	25
+77~I10892	0	21	32	8		42050	2870	19	3	0	
+77~I10895	0	21	32	13		42050	2870	19	3	0	11
+77~I10897	0	21	32	7		42050	2870	19	3	0	
+63~I12514	0	21	32	7		39930	-200	19	3	0	5
+63~I12515	0	21	32	11		39930	-200	19	3	0	5
+63~I12516	0	21	32	8		40470	480	19	3	0	
+63~I12644	0	21	32	11		39470	-380	19	3	0	29
+63~I12647	0	21	32	11		39470	-380	19	3	0	
+63~I12649	0	21	32	11		39470	-380	19	3	0	29
+94~I7497	0	21	32	9		37810	-2540	19	3	0	
+94~I7498	0	21	32	9		37810	-2540	19	3	0	13
+94~I7499	0	21	32	9		37810	-2540	19	3	0	
+Spain_NazariPeriod_LateMuslim_I8146	0	21	32	12		37150	-3590	19	3	0	
+95~I3808	0	21	32	15		36950	-3550	19	3	0	
+95~I7424	0	21	32	15		36950	-3550	19	3	0	
+95~I7425	0	21	32	15		36950	-3550	19	3	0	
+96~GOG020	0	21	32	5		39470	-380	19	3	0	
+96~GOG024	0	21	32	2		39470	-380	19	3	0	
+96~GOG025	0	21	32	2		39470	-380	19	3	0	
+Spain_Visigoth_South_Guadalajara_Gualda_I19663	0	21	32	13		37180	-3600	22	3	0	
+9~bns004	5	22	33	10		59330	18060	44	3	0	
+9~bns012	5	22	33	10		59330	18060	44	3	0	
+9~bns027	5	22	33	10		59330	18060	44	3	0	
+9~bns057	5	22	33	10		59330	18060	44	3	0	
+9~grt022	5	22	33	10		59330	18060	44	3	0	
+9~grt060	5	22	33	10		59330	18060	44	3	0	
+9~grt061	5	22	33	10		59330	18060	44	3	0	
+9~gtm029	5	22	33	10		59330	18060	44	3	0	
+9~mbs011	5	22	33	10		59330	18060	44	3	0	
+9~mbs022	5	22	33	10		59330	18060	44	3	0	
+9~mbs031	5	22	33	10		59330	18060	44	3	0	
+9~mbs032	5	22	33	10		59330	18060	44	3	0	
+9~mbs042	5	22	33	10		59330	18060	44	3	0	
+9~mbs052	5	22	33	10		59330	18060	44	3	0	
+9~mbs061	5	22	33	10		59330	18060	44	3	0	
+9~mbs062	5	22	33	10		59330	18060	44	3	0	
+9~mbs072	5	22	33	10		59330	18060	44	3	0	
+9~mbs081	5	22	33	10		59330	18060	44	3	0	
+9~mbs082	5	22	33	10		59330	18060	44	3	0	
+9~mbs091	5	22	33	10		59330	18060	44	3	0	
+9~mbs092	5	22	33	10		59330	18060	44	3	0	
+9~mbs112	5	22	33	10		59330	18060	44	3	0	
+9~mbs121	5	22	33	10		59330	18060	44	3	0	
+9~mbs132	5	22	33	10		59330	18060	44	3	0	
+9~mbs142	5	22	33	10		59330	18060	44	3	0	
+9~mbs151	5	22	33	10		59330	18060	44	3	0	
+9~mbs161	5	22	33	10		59330	18060	44	3	0	
+9~mbs162	5	22	33	10		59330	18060	44	3	0	
+9~mbs172	5	22	33	10		59330	18060	44	3	0	
+9~stg011	5	22	33	10		59330	18060	44	3	0	
+30~ihr183A	5	22	33	13		57500	18500	45	3	0	
+30~ihr183b	5	22	33	13		57500	18500	45	3	0	
+30~ihr218	5	22	33	13		57500	18500	45	3	0	
+30~ihr241	5	22	33	13		57500	18500	45	3	0	
+30~ihr370	5	22	33	13		57500	18500	45	3	0	
+30~ihr373	5	22	33	13		57500	18500	45	3	0	
+30~ihr380	5	22	33	13		57500	18500	45	3	0	
+30~ihr504	5	22	33	13		57500	18500	45	3	0	
+30~ihr505	5	22	33	13		57500	18500	45	3	0	
+30~irh220	5	22	33	13		57500	18500	45	3	0	
+30~irh230	5	22	33	13		57500	18500	45	3	0	
+30~irh233	5	22	33	13		57500	18500	45	3	0	
+6~mbv021	5	22	33	10		63190	14530	44	3	0	
+6~mbv040	5	22	33	10		63190	14530	44	3	0	
+6~mbv061	5	22	33	10		63190	14530	44	3	0	
+6~mbv070	5	22	33	10		63190	14530	44	3	0	
+6~mbv081	5	22	33	10		63190	14530	44	3	0	
+6~mbv090	5	22	33	10		63190	14530	44	3	0	
+6~mbv110	5	22	33	10		63190	14530	44	3	0	
+6~mbv111	5	22	33	10		63190	14530	44	3	0	
+6~mbv113	5	22	33	10		63190	14530	44	3	0	
+6~mbv114	5	22	33	10		63190	14530	44	3	0	
+6~mbv120	5	22	33	10		63190	14530	44	3	0	
+6~mbv123	5	22	33	10		63190	14530	44	3	0	
+6~mbv130	5	22	33	10		63190	14530	44	3	0	
+6~mbv131	5	22	33	10		63190	14530	44	3	0	
+6~mbv140	5	22	33	10		63190	14530	44	3	0	
+6~mbv141	5	22	33	10		63190	14530	44	3	0	
+6~mbv142	5	22	33	10		63190	14530	44	3	0	
+6~mbv150	5	22	33	10		63190	14530	44	3	0	
+6~mbv151	5	22	33	10		63190	14530	44	3	0	
+6~mbv160	5	22	33	10		63190	14530	44	3	0	
+6~mbv161	5	22	33	10		63190	14530	44	3	0	
+6~mbv180	5	22	33	10		63190	14530	44	3	0	
+6~mbv181	5	22	33	10		63190	14530	44	3	0	
+6~mbv190	5	22	33	10		63190	14530	44	3	0	
+6~mbv191	5	22	33	10		63190	14530	44	3	0	
+6~mbv200	5	22	33	10		63190	14530	44	3	0	
+6~mbv201	5	22	33	10		63190	14530	44	3	0	
+6~mbv221	5	22	33	10		63190	14530	44	3	0	
+6~mbv240	5	22	33	10		63190	14530	44	3	0	
+6~mbv250	5	22	33	10		63190	14530	44	3	0	
+6~mbv251	5	22	33	10		63190	14530	44	3	0	
+6~mbv252	5	22	33	10		63190	14530	44	3	0	
+6~mbv253	5	22	33	10		63190	14530	44	3	0	
+6~mbv254	5	22	33	10		63190	14530	44	3	0	
+6~mbv270	5	22	33	10		63190	14530	44	3	0	
+6~mbv281	5	22	33	10		63190	14530	44	3	0	
+6~mbv290	5	22	33	10		63190	14530	44	3	0	
+6~mbv291	5	22	33	10		63190	14530	44	3	0	
+6~mbv301	5	22	33	10		63190	14530	44	3	0	
+6~mbv310	5	22	33	10		63190	14530	44	3	0	
+6~mbv311	5	22	33	10		63190	14530	44	3	0	
+6~mbv331	5	22	33	10		63190	14530	44	3	0	
+6~mbv341	5	22	33	10		63190	14530	44	3	0	
+6~SiteMean	5	22	33	10	13	63190	14530	44	3	0	
+6~wes009	5	22	33	10		63190	14530	44	3	0	
+6~wes014	5	22	33	10		63190	14530	44	3	0	
+29~als007	5	22	33	8		59800	17800	46	3	0	2
+29~als010	5	22	33	8		59800	17800	46	3	0	
+29~als015	5	22	33	3		59800	17800	46	3	0	2
+29~bro100	5	22	33	8		59440	18070	46	3	0	12
+29~enb508	5	22	33	9		59370	15220	46	3	0	
+29~frc007	5	22	33	9		63190	14530	46	3	0	
+29~gam872	5	22	33	9		60240	18340	46	3	0	1
+29~gor358	5	22	33	8		59700	18700	46	3	0	
+29~hav001	5	22	33	9		57470	18470	46	3	0	
+29~sal002	5	22	33	8		59900	16600	46	3	0	
+29~stg018	5	22	33	2		59600	17700	46	3	0	
+29~vls696	5	22	33	7		59590	17890	46	3	0	
+29~wes056	5	22	33	7		63200	14500	46	3	0	
+78~wes001	5	22	33	10		63200	14500	46	3	0	
+78~wes003	5	22	33	10		63200	14500	46	3	0	
+78~wes004	5	22	33	10		63200	14500	46	3	0	18
+78~wes005	5	22	33	10		63200	14500	46	3	0	2
+78~wes007	5	22	33	11		63200	14500	46	3	0	16
+49~fjk056	5	22	33	10		56040	14280	44	3	0	
+49~fjk065	5	22	33	10		56040	14280	44	3	0	
+49~fjk109	5	22	33	10		56040	14280	44	3	0	
+49~fjk363	5	22	33	10		56040	14280	44	3	0	
+49~fjk531	5	22	33	10		56040	14280	44	3	0	
+49~fjk533	5	22	33	10		56040	14280	44	3	0	
+49~fjk534	5	22	33	10		56040	14280	44	3	0	
+49~fjk545	5	22	33	10		56040	14280	44	3	0	
+52~nuf018	5	22	33	10		59620	17720	44	3	0	
+52~nuf020	5	22	33	10		59620	17720	44	3	0	
+52~nuf025	5	22	33	10		59620	17720	44	3	0	
+52~nuf029	5	22	33	10		59620	17720	44	3	0	
+52~nuf030	5	22	33	10		59620	17720	44	3	0	
+52~nuf035	5	22	33	10		59620	17720	44	3	0	
+52~nuf054	5	22	33	10		59620	17720	44	3	0	
+Sweden_Uppland_Sigtuna_Nunnan_Viking_nuf002	5	22	33	9		59620	17720	44	3	0	
+0~kvi001	5	22	33	2		57470	18470	46	3	0	
+25~84001	5	22	33	8		59620	17720	47	3	0	12
+25~84005	5	22	33	9		59620	17720	47	3	0	2
+25~97002	5	22	33	9		59620	17720	47	3	0	18
+25~97026	5	22	33	9		59620	17720	47	3	0	30
+25~grt035	5	22	33	2		59620	17720	47	3	0	17
+25~grt036	5	22	33	7		59620	17720	47	3	0	7
+25~gtm021	5	22	33	9		59620	17720	47	3	0	
+25~kls001	5	22	33	9		59620	17720	47	3	0	22
+25~nuf002	5	22	33	9		59620	17720	47	3	0	30
+25~stg021	5	22	33	9		59620	17720	47	3	0	
+25~stg026	5	22	33	2		59620	17720	47	3	0	
+25~urm035	5	22	33	7		59620	17720	47	3	0	2
+25~urm045	5	22	33	9		59620	17720	47	3	0	2
+25~urm160	5	22	33	10		59620	17720	47	3	0	1
+0~VK108	5	22	33	8		55540	13050	5	3	0	
+0~VK217	5	22	33	8		55540	13050	5	3	0	1
+0~VK232	5	22	33	8		57630	18280	5	3	0	1
+0~VK265	5	22	33	2		57180	13930	5	3	0	
+0~VK266	5	22	33	2		57180	13930	5	3	0	
+0~VK268	5	22	33	2		57180	13930	5	3	0	1
+0~VK269	5	22	33	2		57180	13930	5	3	0	1
+0~VK29	5	22	33	9		58380	13650	5	3	0	2
+0~VK30	5	22	33	9		58380	13650	5	3	0	
+0~VK303	5	22	33	9		58380	13650	5	3	0	
+0~VK306	5	22	33	9		58380	13650	5	3	0	2
+0~VK308	5	22	33	9		58380	13650	5	3	0	11
+0~VK309	5	22	33	9		58380	13650	5	3	0	10
+0~VK332	5	22	33	3		56880	16720	5	3	0	7
+0~VK333	5	22	33	13		56880	16720	5	3	0	1
+0~VK334	5	22	33	9		56880	16720	5	3	0	
+0~VK335	5	22	33	2		56880	16720	5	3	0	15
+0~VK336	5	22	33	3		56880	16720	5	3	0	18
+0~VK337	5	22	33	13		56880	16720	5	3	0	2
+0~VK34	5	22	33	9		58380	13650	5	3	0	11
+0~VK342	5	22	33	2		56880	16720	5	3	0	7
+0~VK343	5	22	33	2		56880	16720	5	3	0	2
+0~VK344	5	22	33	2		56880	16720	5	3	0	
+0~VK345	5	22	33	2		56880	16720	5	3	0	18
+0~VK346	5	22	33	2		56880	16720	5	3	0	3
+0~VK35	5	22	33	9		58380	13650	5	3	0	
+0~VK352	5	22	33	2		56880	16720	5	3	0	2
+0~VK353	5	22	33	9		56880	16720	5	3	0	
+0~VK354	5	22	33	8		56880	16720	5	3	0	16
+0~VK355	5	22	33	3		56880	16720	5	3	0	20
+0~VK358	5	22	33	3		56880	16720	5	3	0	
+0~VK380	5	22	33	2		56880	16720	5	3	0	2
+0~VK39	5	22	33	9		58380	13650	5	3	0	17
+0~VK395	5	22	33	9		58380	13650	5	3	0	12
+0~VK396	5	22	33	9		58380	13650	5	3	0	11
+0~VK397	5	22	33	9		58380	13650	5	3	0	
+0~VK398	5	22	33	9		58380	13650	5	3	0	23
+0~VK399	5	22	33	9		58380	13650	5	3	0	12
+0~VK40	5	22	33	9		58380	13650	5	3	0	15
+0~VK400	5	22	33	9		58380	13650	5	3	0	2
+0~VK401	5	22	33	9		58380	13650	5	3	0	
+0~VK402	5	22	33	9		58380	13650	5	3	0	
+0~VK403	5	22	33	9		58380	13650	5	3	0	14
+0~VK404	5	22	33	9		58380	13650	5	3	0	2
+0~VK405	5	22	33	9		58380	13650	5	3	0	18
+0~VK406	5	22	33	9		58380	13650	5	3	0	12
+0~VK407	5	22	33	9		58380	13650	5	3	0	2
+0~VK42	5	22	33	9		58380	13650	5	3	0	5
+0~VK424	5	22	33	9		58380	13650	5	3	0	11
+0~VK425	5	22	33	9		58380	13650	5	3	0	11
+0~VK426	5	22	33	9		58380	13650	5	3	0	1
+0~VK427	5	22	33	9		58380	13650	5	3	0	7
+0~VK428	5	22	33	8		57340	18190	5	3	0	
+0~VK429	5	22	33	8		57340	18190	5	3	0	
+0~VK430	5	22	33	8		57340	18190	5	3	0	12
+0~VK431	5	22	33	8		57340	18190	5	3	0	14
+0~VK433	5	22	33	8		57340	18190	5	3	0	
+0~VK438	5	22	33	8		57340	18190	5	3	0	10
+0~VK440	5	22	33	8		57340	18190	5	3	0	
+0~VK442	5	22	33	3		56880	16720	5	3	0	
+0~VK443	5	22	33	2		56880	16720	5	3	0	2
+0~VK444	5	22	33	3		56880	16720	5	3	0	11
+0~VK450	5	22	33	8		57630	18280	5	3	0	
+0~VK452	5	22	33	8		57630	18280	5	3	0	10
+0~VK453	5	22	33	8		57630	18280	5	3	0	
+0~VK454	5	22	33	8		57630	18280	5	3	0	
+0~VK455	5	22	33	8		57340	18190	5	3	0	
+0~VK456	5	22	33	8		57340	18190	5	3	0	
+0~VK457	5	22	33	8		57340	18190	5	3	0	
+0~VK458	5	22	33	8		57340	18190	5	3		
+0~VK460	5	22	33	8		57340	18190	5	3	0	
+0~VK461	5	22	33	8		57340	18190	5	3	0	12
+0~VK462	5	22	33	8		57340	18190	5	3	0	
+0~VK464	5	22	33	8		57340	18190	5	3	0	
+0~VK468	5	22	33	8		57630	18280	5	3	0	11
+0~VK469	5	22	33	8		57630	18280	5	3	0	14
+0~VK471	5	22	33	8		57630	18280	5	3	0	
+0~VK473	5	22	33	8		57630	18280	5	3	0	2
+0~VK474	5	22	33	8		57630	18280	5	3	0	25
+0~VK475	5	22	33	8		57630	18280	5	3	0	8
+0~VK476	5	22	33	8		57630	18280	5	3	0	
+0~VK477	5	22	33	8		57630	18280	5	3	0	
+0~VK478	5	22	33	8		57630	18280	5	3		
+0~VK479	5	22	33	8		57630	18280	5	3	0	17
+0~VK48	5	22	33	8		57630	18280	5	3	0	16
+0~VK50	5	22	33	8		57630	18280	5	3	0	2
+0~VK51	5	22	33	8		57630	18280	5	3	0	12
+0~VK527	5	22	33	9		59860	17650	5	3	0	
+0~VK53	5	22	33	8		57630	18280	5	3	0	9
+0~VK57	5	22	33	8		57340	18190	5	3	0	1
+0~VK58	5	22	33	8		57340	18190	5	3	0	
+0~VK63	5	22	33	8		57340	18190	5	3	0	
+0~VK64	5	22	33	8		57340	18190	5	3	0	8
+Ukraine_EarlyMedieval_Viking_OldRus_VK539	2	4	35	9		51370	31180	5	3	0	2
+117~UKR068	2	4	35	5		49920	36190	48	3	0	30
+117~UKR069	2	4	35	5		49920	36190	48	3	0	0
+Ukraine_LateMedieval_UKR166	2	4	35	11		49730	24250	48	3	0	
+40~PDH001	2	4	35	10		49940	24980	4	3	0	
+40~PDH002	2	4	35	9		49940	24980	4	3	0	
+40~PDH003	2	4	35	10		49940	24980	4	3	0	5
+40~PDH004	2	4	35	10		49940	24980	4	3	0	9
+40~PDH006	2	4	35	10		49940	24980	4	3	0	10
+40~PDH007	2	4	35	9		49940	24980	4	3	0	9
+40~PDH008	2	4	35	10		49940	24980	4	3	0	9
+40~PDH010	2	4	35	10		49940	24980	4	3	0	
+40~PDH012	2	4	35	10		49940	24980	4	3	0	8
+Ukraine_Medieval_OldRus_VK541	2	4	35	6		50740	25320	5	3	0	10
+31~KRW001	2	4	35	6		48750	26010	4	3	0	
+31~KRW002	2	4	35	6		48750	26010	4	3	0	13
+31~KRW003	2	4	35	6		48750	26010	4	3	0	
+31~KRW004	2	4	35	6		48750	26010	4	3	0	
+31~KRW005	2	4	35	6		48750	26010	4	3	0	17
+31~KRW006	2	4	35	6		48750	26010	4	3	0	
+31~KRW007	2	4	35	6		48750	26010	4	3	0	8
+31~KRW008	2	4	35	6		48750	26010	4	3	0	8
+31~KRW009	2	4	35	6		48750	26010	4	3	0	
+31~KRW011	2	4	35	6		48750	26010	4	3	0	
+31~KRW013	2	4	35	6		48750	26010	4	3	0	
+31~KRW014	2	4	35	6		48750	26010	4	3	0	
+Ukraine_Zaporizhzhia_Post-Cuman_Cuman_Medieval_UKR028	4	7	35	4		47430	34280	48	3	0	
+Wales_Viking_VK171	7	12	36	8		53300	-4220	5	3	0	`;
 
 export const SHARD_MODERN_POPULATIONS: readonly ModernPopulation[] = [];
 
@@ -1608,16 +1779,16 @@ export const SHARD_ANCIENT_COHORTS: readonly AncientCohort[] = decodeAncientShar
 export const SHARD_STATS: RegionShardStats = {
   "scope": "europe",
   "modernCount": 0,
-  "ancientCount": 1562,
-  "totalCount": 1562,
-  "totalIndividuals": 1927,
-  "yDnaEnrichedAncientCount": 430,
-  "uniqueCitationCount": 47,
+  "ancientCount": 1733,
+  "totalCount": 1733,
+  "totalIndividuals": 2398,
+  "yDnaEnrichedAncientCount": 532,
+  "uniqueCitationCount": 49,
   "byEpoch": {
     "copper_bronze": 0,
     "iron_age": 0,
     "migration": 0,
-    "medieval": 1562,
+    "medieval": 1733,
     "modern": 0
   }
 } as const;

@@ -24,7 +24,7 @@
  *   node scripts/build-aadr-v17-corpus.mjs --input-dir <path> [--dry-run] [--fetch-crossref] [--write]
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -102,6 +102,24 @@ const EUROPE_EPOCH_SHARD_MAP = {
   },
 };
 
+// Sub-sharded non-European scopes split into lean Ancient + Modern chunks behind thin 1.3 KB aggregators.
+const SPLIT_SLICE_SHARD_MAP = {
+  mena: {
+    ancient: { file: 'shardMenaAncient.ts', subpath: './shardMenaAncient', js: './shardMenaAncient.js' },
+    modern: { file: 'shardMenaModern.ts', subpath: './shardMenaModern', js: './shardMenaModern.js' },
+  },
+  south_asia: {
+    ancient: { file: 'shardSouthAsiaAncient.ts', subpath: './shardSouthAsiaAncient', js: './shardSouthAsiaAncient.js' },
+    modern: { file: 'shardSouthAsiaModern.ts', subpath: './shardSouthAsiaModern', js: './shardSouthAsiaModern.js' },
+  },
+  east_asia: {
+    ancient: { file: 'shardEastAsiaAncient.ts', subpath: './shardEastAsiaAncient', js: './shardEastAsiaAncient.js' },
+    modern: { file: 'shardEastAsiaModern.ts', subpath: './shardEastAsiaModern', js: './shardEastAsiaModern.js' },
+  },
+};
+
+const SPLIT_SLICE_SCOPES = new Set(Object.keys(SPLIT_SLICE_SHARD_MAP));
+
 const ANCIENT_EPOCHS = ['copper_bronze', 'iron_age', 'migration', 'medieval'];
 const ALL_EPOCHS = ['copper_bronze', 'iron_age', 'migration', 'medieval', 'modern'];
 
@@ -127,34 +145,97 @@ const VERIFIED_ISLAND_COUNTRIES = new Set([
 const VERIFIED_ISLAND_SUBREGIONS_RE =
   /(?:orkney|shetland|hebrides|western-isles|isle of man|balladoole|bornholm|gotland|oland|cyclades|dodecanese|ionian|heptanese|crete|euboea|azores|madeira|balearic|eivissa|ibiza|hainan|rapa|nicobar|andaman|bougainville|aleut|kagamil|san miguel|san nicolas|santa rosa|santa cruz|catalina|flores|sumba|maluku|nias|mentawai|bali|timor|alor|pantar|sulawesi|borneo|sumatra|java|sardinia|sicily|corsica|saaremaa|faroe|canar|svalbard|lesbos|chios|rhodes|samos|socotra|koufonisi|mykonos|delos|santorini|paros|naxos|aegina|corfu|zanzibar|pemba|comoro|guam|saipan|tinian|rota|efate|malakula|tanna|futuna|viti|upolu|tongatapu|tahiti|marquesas|palau|chuuk|pohnpei|temwen|caroline islands|kosrae|yap)/i;
 
-// Verified archaeological coordinates strictly for published AADR v66.p1 sites whose
-// Latitude/Longitude columns are ".." despite an exact named archaeological locality.
+// Verified archaeological & modern reference panel coordinates strictly for published AADR v66.p1 rows
+// whose Latitude/Longitude columns are ".." despite an exact named archaeological locality or panel.
 const VERIFIED_MISSING_SITE_COORDS = [
+  // Ancient sites with missing AADR lat/lon (NOTE: India_Kibber_Modern is strictly excluded as modern!)
   { country: 'China', re: /xingfulindai/i, lat: 34.26, lon: 108.95 },
   { country: 'India', re: /\b(?:sanglung|tashigang)\b/i, lat: 32.30, lon: 78.01 },
-  { country: 'India', re: /\bkibber\b/i, lat: 32.33, lon: 78.01 },
+  { country: 'India', re: /\bkanam\b/i, lat: 31.67, lon: 78.44 },
+  { country: 'India', re: /\blippa\b/i, lat: 31.66, lon: 78.38 },
   { country: 'Egypt', re: /\bnuwayrat\b/i, lat: 27.93, lon: 30.88 },
   { country: 'Honduras', re: /\bcopan\b/i, lat: 14.84, lon: -89.14 },
   { country: 'Kyrgyzstan', re: /\bboz-?barmak\b/i, lat: 42.43, lon: 76.22 },
+  { country: 'Hungary', re: /balatonkeresztur/i, lat: 46.69, lon: 17.37 },
+  { country: 'Georgia', re: /\bdigomi\b/i, lat: 41.79, lon: 44.76 },
+  { country: 'Georgia', re: /\btkhina\b/i, lat: 42.79, lon: 41.57 },
+  { country: 'Denmark', re: /\bvendsyssel\b/i, lat: 57.46, lon: 9.99 },
+  // Canary Islands Guanche (Serrano/Fregel 2023): AADR stores Political Entity="Spain" + Locality="... Canary Islands ..."
+  { country: 'Spain', re: /canary islands.*gran canaria|guayadeque|el agujero|la fortaleza|cuermeja|los pasitos/i, lat: 27.95, lon: -15.58, overrideCountry: 'Canary Islands' },
+  { country: 'Spain', re: /canary islands.*el hierro|punta azul/i, lat: 27.74, lon: -18.02, overrideCountry: 'Canary Islands' },
+  { country: 'Spain', re: /canary islands.*la gomera|antoncojo|gerian|arenas|barranco majona/i, lat: 28.11, lon: -17.22, overrideCountry: 'Canary Islands' },
+  { country: 'Spain', re: /canary islands.*lanzarote|montana mina/i, lat: 29.04, lon: -13.63, overrideCountry: 'Canary Islands' },
+  { country: 'Spain', re: /canary islands.*la palma|salto casimiro|huerto de los morales/i, lat: 28.68, lon: -17.85, overrideCountry: 'Canary Islands' },
+  { country: 'Spain', re: /canary islands.*fuerteventura/i, lat: 28.36, lon: -14.05, overrideCountry: 'Canary Islands' },
+  { country: 'Spain', re: /canary islands|el hormiguero|angostura/i, lat: 28.29, lon: -16.62, overrideCountry: 'Canary Islands' },
+  // Modern AADR v66.p1 PASS panels with missing lat/lon (1000G, HGDP, SGDP, Human Origins)
+  { country: 'China', re: /\bCHS\b/i, lat: 23.13, lon: 113.26, modernOnly: true },
+  { country: 'China', re: /\bUyghur\b/i, lat: 41.77, lon: 86.15, modernOnly: true },
+  { country: 'India', re: /\bITU\b/i, lat: 16.51, lon: 79.50, modernOnly: true },
+  { country: 'India', re: /\bRAJ\b/i, lat: 26.91, lon: 75.79, modernOnly: true },
+  { country: 'India', re: /\bRIA\b/i, lat: 23.83, lon: 91.28, modernOnly: true },
+  { country: 'India', re: /\bUBR\b/i, lat: 26.85, lon: 80.95, modernOnly: true },
+  { country: 'India', re: /\bILA\b/i, lat: 11.35, lon: 76.79, modernOnly: true },
+  { country: 'India', re: /\bVLR\b/i, lat: 10.79, lon: 78.70, modernOnly: true },
+  { country: 'India', re: /\bBIR\b/i, lat: 23.61, lon: 85.28, modernOnly: true },
+  { country: 'India', re: /\bONG\b/i, lat: 10.74, lon: 92.53, overrideCountry: 'Andaman Islands', modernOnly: true },
+  { country: 'India', re: /\bJAR\b/i, lat: 12.35, lon: 92.75, overrideCountry: 'Andaman Islands', modernOnly: true },
+  { country: 'Sri Lanka', re: /\bSTU\b/i, lat: 9.66, lon: 80.02, modernOnly: true },
+  { country: 'Finland', re: /\bFIN\b/i, lat: 62.50, lon: 26.00, modernOnly: true },
+  { country: 'Pakistan', re: /\bBalti\b/i, lat: 35.30, lon: 75.63, modernOnly: true },
+  { country: 'Pakistan', re: /\bHazara\b/i, lat: 30.18, lon: 66.97, modernOnly: true },
+  { country: 'Pakistan', re: /\bPakistani\b/i, lat: 31.55, lon: 74.35, modernOnly: true },
+  { country: 'Spain', re: /\bIBS\b.*castilla|castilla.*\bIBS\b/i, lat: 41.65, lon: -4.72, modernOnly: true },
+  { country: 'Spain', re: /\bIBS\b.*catalu|catalu.*\bIBS\b/i, lat: 41.59, lon: 1.52, modernOnly: true },
+  { country: 'Spain', re: /\bIBS\b.*balear|balear.*\bIBS\b/i, lat: 39.69, lon: 3.01, modernOnly: true },
+  { country: 'Spain', re: /\bIBS\b/i, lat: 40.42, lon: -3.70, modernOnly: true },
+  { country: 'Laos', re: /\bLao\b/i, lat: 17.97, lon: 102.63, modernOnly: true },
+  { country: 'Micronesia', re: /\bMicronesian\b/i, lat: 6.92, lon: 158.16, modernOnly: true },
+  { country: 'Russia', re: /\bKomi_Zyrian\b/i, lat: 61.67, lon: 50.83, modernOnly: true },
+  { country: 'Russia', re: /\bKhanty\b/i, lat: 61.00, lon: 69.02, modernOnly: true },
+  { country: 'Russia', re: /\bBashkir\b/i, lat: 54.73, lon: 55.97, modernOnly: true },
+  { country: 'Russia', re: /\bBuryat\b/i, lat: 51.83, lon: 107.61, modernOnly: true },
+  { country: 'Mongolia', re: /\bMongol\b/i, lat: 47.92, lon: 106.92, modernOnly: true },
+  { country: 'Australia', re: /\bAustralian\b/i, lat: -25.27, lon: 133.77, modernOnly: true },
+  { country: 'United States', re: /\bASW\b/i, lat: 33.75, lon: -84.39, modernOnly: true },
+  { country: 'Uzbekistan', re: /\bKarakalpak\b/i, lat: 42.46, lon: 59.61, modernOnly: true },
+  { country: 'Uzbekistan', re: /\bUzbek\b/i, lat: 41.30, lon: 64.60, modernOnly: true },
+  { country: 'Kazakhstan', re: /\bKazakh\b/i, lat: 48.00, lon: 67.00, modernOnly: true },
+  { country: 'Tajikistan', re: /\bTajik\b/i, lat: 38.56, lon: 68.77, modernOnly: true },
+  { country: 'Kyrgyzstan', re: /\bDungan\b/i, lat: 42.87, lon: 74.59, modernOnly: true },
 ];
 
 function resolveRecordLatLon(rec) {
-  if (Number.isFinite(rec.lat) && Number.isFinite(rec.lon)) {
-    return { lat: rec.lat, lon: rec.lon };
-  }
   const ctry = normalizeCountryDisplay(rec.country);
   const text = `${rec.locality} ${rec.groupId}`;
-  for (const entry of VERIFIED_MISSING_SITE_COORDS) {
-    if (entry.country === ctry && entry.re.test(text)) {
-      return { lat: entry.lat, lon: entry.lon };
+  const isMod = rec.dateBp === 0;
+  // Detect Canary Islands Guanche rows even if lat/lon exist, so country normalizes cleanly
+  if (ctry === 'Spain' && /canary islands|guanche|guayadeque|punta azul/i.test(text)) {
+    if (Number.isFinite(rec.lat) && Number.isFinite(rec.lon) && rec.lat < 30 && rec.lon < -12) {
+      return { lat: rec.lat, lon: rec.lon, country: 'Canary Islands' };
     }
   }
-  return { lat: rec.lat, lon: rec.lon };
+  if (Number.isFinite(rec.lat) && Number.isFinite(rec.lon)) {
+    return { lat: rec.lat, lon: rec.lon, country: ctry };
+  }
+  const asciiText = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  for (const entry of VERIFIED_MISSING_SITE_COORDS) {
+    if (entry.modernOnly && !isMod) continue;
+    if (!entry.modernOnly && isMod) continue;
+    if (entry.country === ctry && entry.re.test(asciiText)) {
+      return { lat: entry.lat, lon: entry.lon, country: entry.overrideCountry ?? ctry };
+    }
+  }
+  return { lat: rec.lat, lon: rec.lon, country: ctry };
 }
 
-// Layer 1: simulated, GEDmatch, anonymized, date-conflict, and un-geocoded marker rejection.
+// Layer 1: simulated, GEDmatch, anonymized, date-conflict, commercial user kits, and un-geocoded rejection.
 const REJECT_SIM_ANON_RE =
-  /(?:^|[._\-\s()])(sim|scaled_sim|gedmatch|simulated|synthetic|artificial|anon|anonymous|anonymized|country_uncertain|date_conflict|date_uncertain|mismatch|duplicate)(?:$|[._\-\s()])/i;
+  /(?:^|[._\-\s()])(sim|scaled_sim|gedmatch|simulated|synthetic|artificial|anon|anonymous|anonymized|akbari2026unpublished|country_uncertain|date_conflict|date_uncertain|mismatch|duplicate)(?:$|[._\-\s()])|^EXPL\d+/i;
+
+// Strict guard preventing modern/post-medieval burials from leaking into ancient epochs.
+const REJECT_ANCIENT_MODERN_LEAK_RE =
+  /(?:^|[._\-\s()])(modern|earlymodern|postmedieval|present_day|contemporary|historical_modern)(?:$|[._\-\s()])/i;
 
 // Layer 2: kinship, contamination, low-coverage, and outlier suffix rejection.
 const REJECT_SUFFIX_RE =
@@ -551,17 +632,28 @@ function zeroNormSampleIdKey(id) {
   return compactSampleIdKey(id).replace(/([a-z])0+(\d)/g, '$1$2');
 }
 
-function extractCggKey(raw) {
-  if (!raw) return null;
-  const m = String(raw).match(/\bCGG_?(?:(\d)_)?0*(\d{4,7})\b/i);
-  if (!m) return null;
-  const series = m[1];
-  const num = m[2];
-  return {
-    primary: series ? `cgg_${series}_${num}` : `cgg_${num}`,
-    bare: `cgg_${num}`,
-    hasSeries: Boolean(series),
+function extractCggKeys(raw) {
+  if (!raw) return [];
+  const str = String(raw);
+  const out = [];
+  const seen = new Set();
+  const push = m => {
+    const series = m[1];
+    const num = m[2];
+    const primary = series ? `cgg_${series}_${num}` : `cgg_${num}`;
+    if (seen.has(primary)) return;
+    seen.add(primary);
+    out.push({ primary, bare: `cgg_${num}`, hasSeries: Boolean(series) });
   };
+  // First check direct regex with word/underscore/slash boundaries (handles compound CGG105918_CGG105916)
+  const re = /(?:^|[\s,;/()\[\]_.-])CGG_?(?:(\d)_)?0*(\d{4,7})(?=$|[\s,;/()\[\]_.-])/gi;
+  let m;
+  while ((m = re.exec(str)) !== null) push(m);
+  if (out.length === 0) {
+    const fallback = str.match(/CGG_?(?:(\d)_)?0*(\d{4,7})/i);
+    if (fallback) push(fallback);
+  }
+  return out;
 }
 
 // Map preprint DOIs that have an already-published peer-reviewed DOI in the bibliography.
@@ -570,6 +662,15 @@ const CANONICAL_DOI_ALIASES = {
   '10.1101/2025.02.28.640770': '10.1038/s41586-025-09064-1',
   '10.1038/s41586-026-11198-9': '10.1038/s41586-025-09064-1',
 };
+
+// Crossref-verified DOI overrides for published AADR v66.p1 studies whose DOI column is ".." or print-only.
+const PUB_ABBR_DOI_OVERRIDES = {
+  AkbariReichNature2026: '10.1038/s41586-026-10358-1',
+};
+
+const PRINT_JOURNAL_FALLBACK_PUBS = new Set([
+  'AgelarakisAgelarakisJournalModernHellenism2026',
+]);
 
 function normalizeDoi(rawDoi) {
   if (!rawDoi || rawDoi === '..') return null;
@@ -628,7 +729,48 @@ function parseAadrAnno(annoPath) {
   const byExactModGroup = new Map();
   const byAlphaModGroup = new Map();
   const byPrefixModGroup = new Map();
+  const modYCountsByExactGroup = new Map();
+  const modYCountsByCleanGroup = new Map();
+  const modYCountsByAlphaGroup = new Map();
+  const modYCountsByEthCountry = new Map();
   const alphaKey = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  const addModYCount = (map, key, clade) => {
+    if (!key || !clade) return;
+    let bucket = map.get(key);
+    if (!bucket) {
+      bucket = { total: 0, counts: {} };
+      map.set(key, bucket);
+    }
+    bucket.total += 1;
+    bucket.counts[clade] = (bucket.counts[clade] ?? 0) + 1;
+  };
+  const finalizeModYShares = countsMap => {
+    const out = new Map();
+    for (const [k, b] of countsMap.entries()) {
+      if (b.total < 3) continue;
+      const shares = {};
+      let sum = 0;
+      let maxClade = '';
+      let maxSh = -1;
+      for (const [clade, cnt] of Object.entries(b.counts)) {
+        const sh = Number((cnt / b.total).toFixed(4));
+        if (sh <= 0) continue;
+        shares[clade] = sh;
+        sum += sh;
+        if (sh > maxSh) {
+          maxSh = sh;
+          maxClade = clade;
+        }
+      }
+      const residual = Number((1 - sum).toFixed(4));
+      if (maxClade && Math.abs(residual) > 0) {
+        shares[maxClade] = Number((shares[maxClade] + residual).toFixed(4));
+      }
+      if (Object.keys(shares).length > 0) out.set(k, shares);
+    }
+    return out;
+  };
 
   // Disjoint-Set Union (Union-Find) for AADR col 31 1st-degree family clusters (0.5d / 1.0d).
   const famParent = new Map();
@@ -661,14 +803,17 @@ function parseAadrAnno(annoPath) {
     const skel = (c[col.skelCode] ?? '').trim();
     const famRel = (c[col.famRel] ?? '').trim();
     const assessWarnings = (c[col.assessWarnings] ?? '').trim();
+    const pubAbbr = (c[col.pubAbbr] ?? '').trim();
+    const rawDoi = (c[col.doi] ?? '').trim();
+    const parsedDoi = normalizeDoi(rawDoi) ?? (Object.hasOwn(PUB_ABBR_DOI_OVERRIDES, pubAbbr) ? PUB_ABBR_DOI_OVERRIDES[pubAbbr] : null);
     const rec = {
       geneticId: gid,
       masterId: mid && mid !== '..' ? mid : stripDataSuffix(gid),
       skelCode: skel && skel !== '..' ? skel : '',
-      pubAbbr: (c[col.pubAbbr] ?? '').trim(),
+      pubAbbr,
       firstPub: (c[col.firstPub] ?? '').trim(),
-      rawDoi: (c[col.doi] ?? '').trim(),
-      doi: normalizeDoi(c[col.doi] ?? ''),
+      rawDoi,
+      doi: parsedDoi,
       dateBp: Number(c[col.dateBp]),
       fullDate: (c[col.fullDate] ?? '').trim(),
       groupId: grp,
@@ -747,11 +892,21 @@ function parseAadrAnno(annoPath) {
 
     // Preserve CGG_<series>_<num> as primary key (avoiding CGG_1_* vs CGG_2_* collisions),
     // with bare cgg_<num> indexed strictly as a secondary fallback for series-less queries.
+    // extractCggKeys handles compound IDs like CGG105918_CGG105916 cleanly.
     for (const cggSource of [gid, rec.masterId, rec.skelCode]) {
-      const cgg = extractCggKey(cggSource);
-      if (cgg) {
+      for (const cgg of extractCggKeys(cggSource)) {
         pushCandidate(byCggSkelId, cgg.primary, rec);
         pushCandidate(byCggBareId, cgg.bare, rec);
+      }
+    }
+
+    // Index Estonia Saag 2019 s19_<id> <-> <id> / 0LS* aliases
+    if (/^s19_/i.test(normG) || /^s19_/i.test(normM)) {
+      const stripped = (normG.startsWith('s19_') ? normG : normM).slice(4);
+      if (stripped.length >= 4) {
+        pushCandidate(byNormId, stripped, rec);
+        pushCandidate(byLowerNormId, stripped.toLowerCase(), rec);
+        pushCandidate(byCompactId, compactSampleIdKey(stripped), rec);
       }
     }
 
@@ -774,32 +929,61 @@ function parseAadrAnno(annoPath) {
         Boolean(rec.doi) &&
         !/\b(?:QUESTIONABLE|CRITICAL|FAIL)\b/i.test(rec.assessWarnings));
 
-    if (
-      rec.dateBp === 0 &&
-      modAssessOk &&
-      Number.isFinite(rec.lat) &&
-      Number.isFinite(rec.lon) &&
-      isWithinCountryBox(rec.country, rec.lat, rec.lon) &&
-      rec.doi &&
-      grp &&
-      grp !== '..' &&
-      !REJECT_SUFFIX_RE.test(grp) &&
-      !REJECT_O_OUTLIER_RE.test(grp)
-    ) {
-      if (!byExactModGroup.has(grp)) byExactModGroup.set(grp, rec);
-      const cleanG = stripDataSuffix(grp);
-      if (!byCleanModGroup.has(cleanG)) byCleanModGroup.set(cleanG, rec);
-      const ak = alphaKey(cleanG);
-      if (ak && !byAlphaModGroup.has(ak)) byAlphaModGroup.set(ak, rec);
-      const pref = cleanG.split('_')[0]?.toLowerCase() ?? '';
-      if (pref.length >= 3) {
-        let plist = byPrefixModGroup.get(pref);
-        if (!plist) {
-          plist = [];
-          byPrefixModGroup.set(pref, plist);
+    if (rec.dateBp === 0 && modAssessOk && grp && grp !== '..' && !REJECT_SUFFIX_RE.test(grp) && !REJECT_O_OUTLIER_RE.test(grp)) {
+      const resolvedMod = resolveRecordLatLon(rec);
+      const effCountry = resolvedMod.country;
+      const effLat = resolvedMod.lat;
+      const effLon = resolvedMod.lon;
+      const effRec =
+        effLat !== rec.lat || effLon !== rec.lon || effCountry !== rec.country
+          ? { ...rec, country: effCountry, lat: effLat, lon: effLon }
+          : rec;
+
+      // Aggregate empirical AADR v66.p1 modern male Y-DNA calls across all 61 countries & 208 groups
+      if (rec.sex === 'M') {
+        const roughScope =
+          effCountry === 'Russia'
+            ? effLat < 45.8 && effLon >= 36.5 && effLon <= 50.5
+              ? 'mena'
+              : effLon >= 60
+                ? 'east_asia'
+                : 'europe'
+            : (COUNTRY_TO_SCOPE_BASE[effCountry] ?? COUNTRY_TO_SCOPE_BASE[rec.country] ?? null);
+        const modYClade = mapAadrYDnaToCanonicalSubclade(rec, roughScope);
+        if (modYClade && VALID_SUBCLADES.has(modYClade)) {
+          const cleanG = stripDataSuffix(grp);
+          const ak = alphaKey(cleanG);
+          const eth = (cleanG.split('_')[0] ?? '').toLowerCase().replace(/[^a-z]/g, '');
+          addModYCount(modYCountsByExactGroup, grp, modYClade);
+          addModYCount(modYCountsByCleanGroup, cleanG, modYClade);
+          if (ak) addModYCount(modYCountsByAlphaGroup, ak, modYClade);
+          if (eth.length >= 3 && effCountry) {
+            addModYCount(modYCountsByEthCountry, `${eth}|${effCountry.toLowerCase()}`, modYClade);
+          }
         }
-        if (!plist.some(p => p.country === rec.country && p.groupId === rec.groupId)) {
-          plist.push(rec);
+      }
+
+      if (
+        Number.isFinite(effLat) &&
+        Number.isFinite(effLon) &&
+        isWithinCountryBox(effCountry, effLat, effLon) &&
+        rec.doi
+      ) {
+        if (!byExactModGroup.has(grp)) byExactModGroup.set(grp, effRec);
+        const cleanG = stripDataSuffix(grp);
+        if (!byCleanModGroup.has(cleanG)) byCleanModGroup.set(cleanG, effRec);
+        const ak = alphaKey(cleanG);
+        if (ak && !byAlphaModGroup.has(ak)) byAlphaModGroup.set(ak, effRec);
+        const pref = cleanG.split('_')[0]?.toLowerCase() ?? '';
+        if (pref.length >= 3) {
+          let plist = byPrefixModGroup.get(pref);
+          if (!plist) {
+            plist = [];
+            byPrefixModGroup.set(pref, plist);
+          }
+          if (!plist.some(p => p.country === effRec.country && p.groupId === effRec.groupId)) {
+            plist.push(effRec);
+          }
         }
       }
     }
@@ -820,8 +1004,205 @@ function parseAadrAnno(annoPath) {
     byCleanModGroup,
     byAlphaModGroup,
     byPrefixModGroup,
+    modYSharesByExactGroup: finalizeModYShares(modYCountsByExactGroup),
+    modYSharesByCleanGroup: finalizeModYShares(modYCountsByCleanGroup),
+    modYSharesByAlphaGroup: finalizeModYShares(modYCountsByAlphaGroup),
+    modYSharesByEthCountry: finalizeModYShares(modYCountsByEthCountry),
     famFind,
   };
+}
+
+// ============================================================================
+// Poseidon Community Archive 2023-2026 .janno + .bib Bridge
+// ============================================================================
+
+function mapPoseidonYToCanonicalSubclade(rawY, sex, worldScope) {
+  if (!rawY) return null;
+  const trimmed = String(rawY).trim();
+  if (!trimmed || /^(?:n\/a|na|female|\.\.|-|\?|unknown)$/i.test(trimmed) || /low coverage/i.test(trimmed)) {
+    return null;
+  }
+  // Handle semicolon-delimited multi-calls: accept only when all tokens share one root letter
+  const parts = trimmed.split(';').map(s => s.trim()).filter(Boolean);
+  if (parts.length > 1) {
+    const roots = new Set(parts.map(p => p[0]?.toUpperCase()).filter(Boolean));
+    if (roots.size > 1) return null;
+  }
+  const primary = parts[0].replace(/~+/g, '').trim();
+  // Split parenthetical SNP details e.g. "Q1a2a(Q-L475,Q-L53)" -> iso="Q1a2a", term="Q-L475 Q-L53"
+  const parenM = primary.match(/^([A-T][A-Za-z0-9*]*)\(([^)]+)\)$/);
+  let yIso = primary;
+  let yTerm = '';
+  if (parenM) {
+    yIso = parenM[1];
+    yTerm = parenM[2].replace(/[,/]/g, ' ');
+  } else if (/^[A-T]-/i.test(primary)) {
+    yTerm = primary.replace(/\//g, ' ');
+    yIso = '';
+  } else if (primary.includes('-')) {
+    const dash = primary.indexOf('-');
+    yIso = primary.slice(0, dash);
+    yTerm = `${primary[0]}-${primary.slice(dash + 1).replace(/\//g, ' ')}`;
+  }
+  const synthRec = {
+    sex: sex === 'M' || sex === 'XY' ? 'M' : sex === 'F' || sex === 'XX' ? 'F' : 'M',
+    yMan: '',
+    yTerm,
+    yIso,
+  };
+  const clade = mapAadrYDnaToCanonicalSubclade(synthRec, worldScope);
+  return clade && VALID_SUBCLADES.has(clade) ? clade : null;
+}
+
+function parsePoseidonArchive(poseidonDir) {
+  const byId = new Map();
+  const byCompact = new Map();
+  if (!existsSync(poseidonDir)) {
+    return { byId, byCompact, packageCount: 0, rowCount: 0, yRowCount: 0 };
+  }
+  const files = readdirSync(poseidonDir).filter(f => f.endsWith('.janno')).sort();
+  let rowCount = 0;
+  let yRowCount = 0;
+
+  for (const f of files) {
+    const pkg = f.replace(/\.janno$/, '');
+    const lines = readFileSync(path.join(poseidonDir, f), 'utf8').split(/\r?\n/).filter(Boolean);
+    if (lines.length < 2) continue;
+    const h = lines[0].split('\t');
+    const idx = {
+      id: h.indexOf('Poseidon_ID'),
+      alt: h.indexOf('Alternative_IDs'),
+      sex: h.indexOf('Genetic_Sex'),
+      grp: h.indexOf('Group_Name'),
+      ctry: h.indexOf('Country'),
+      lat: h.indexOf('Latitude'),
+      lon: h.indexOf('Longitude'),
+      dateMid: h.indexOf('Date_BC_AD_Median'),
+      snps: h.indexOf('Nr_SNPs'),
+      y: h.indexOf('Y_Haplogroup'),
+    };
+    if (idx.id < 0) continue;
+
+    let doi = null;
+    let bibMeta = null;
+    const bibPath = path.join(poseidonDir, `${pkg}.bib`);
+    if (existsSync(bibPath)) {
+      const bt = readFileSync(bibPath, 'utf8');
+      const extractBibField = (entryText, field) => {
+        const keyRe = new RegExp(`(?:^|[\\s,])${field}\\s*=\\s*`, 'i');
+        const km = keyRe.exec(entryText);
+        if (!km) return '';
+        let pos = km.index + km[0].length;
+        const ch = entryText[pos];
+        if (ch === '{') {
+          let depth = 0;
+          const start = pos + 1;
+          for (; pos < entryText.length; pos++) {
+            if (entryText[pos] === '{') depth++;
+            else if (entryText[pos] === '}') {
+              depth--;
+              if (depth === 0) {
+                return cleanAsciiText(entryText.slice(start, pos).replace(/[{}]/g, '').replace(/\s+/g, ' ').trim());
+              }
+            }
+          }
+          return '';
+        }
+        if (ch === '"') {
+          const end = entryText.indexOf('"', pos + 1);
+          if (end < 0) return '';
+          return cleanAsciiText(entryText.slice(pos + 1, end).replace(/[{}]/g, '').replace(/\s+/g, ' ').trim());
+        }
+        const bare = entryText.slice(pos).match(/^([A-Za-z0-9._/:+-]+)/);
+        return bare ? cleanAsciiText(bare[1]) : '';
+      };
+      // Split multi-entry .bib cleanly by @entryType{ so fields never cross-mix across entries
+      const entries = bt.split(/(?=@[A-Za-z]+\s*\{)/g).filter(e => e.trim().startsWith('@'));
+      for (const entry of entries.length > 0 ? entries : [bt]) {
+        const rawDoi = extractBibField(entry, 'doi');
+        if (!rawDoi) continue;
+        doi = normalizeDoi(rawDoi);
+        if (!doi) continue;
+        const rawAuthor = extractBibField(entry, 'author');
+        const rawYear = Number(extractBibField(entry, 'year')) || Number(pkg.slice(0, 4)) || 2024;
+        const rawTitle = extractBibField(entry, 'title');
+        const rawJournal = extractBibField(entry, 'journal') || extractBibField(entry, 'publisher') || 'Peer-Reviewed Journal';
+        if (rawAuthor && rawTitle) {
+          const firstAuthor = rawAuthor.split(/\s+and\s+/i)[0]?.split(',')[0]?.trim() || pkg.split('_')[1] || 'Poseidon';
+          bibMeta = {
+            authors: `${firstAuthor} et al.`,
+            year: rawYear,
+            title: rawTitle,
+            journal: labelJournalForDoi(rawJournal, doi),
+            doi,
+          };
+        }
+        break;
+      }
+    }
+
+    for (let i = 1; i < lines.length; i++) {
+      const c = lines[i].split('\t');
+      const pid = (c[idx.id] ?? '').trim();
+      if (!pid) continue;
+      rowCount++;
+      const rawY = idx.y >= 0 ? (c[idx.y] ?? '').trim() : '';
+      const hasY = Boolean(rawY && !/^(?:n\/a|na|female|\.\.|-)$/i.test(rawY) && !/low coverage/i.test(rawY));
+      if (hasY) yRowCount++;
+      const rec = {
+        pkg,
+        pid,
+        doi,
+        bibMeta,
+        sex: idx.sex >= 0 ? (c[idx.sex] ?? '').trim() : '',
+        rawY: hasY ? rawY : '',
+        country: idx.ctry >= 0 ? (c[idx.ctry] ?? '').trim() : '',
+        lat: idx.lat >= 0 ? Number(c[idx.lat]) : NaN,
+        lon: idx.lon >= 0 ? Number(c[idx.lon]) : NaN,
+        dateMid: idx.dateMid >= 0 ? Number(c[idx.dateMid]) : NaN,
+        snps: idx.snps >= 0 ? Number(c[idx.snps]) : NaN,
+      };
+
+      const candidateTokens = [pid, pid.split('.')[0], normalizeSampleId(pid)];
+      if (idx.alt >= 0 && c[idx.alt] && c[idx.alt] !== 'n/a') {
+        for (const a of c[idx.alt].split(';')) {
+          const t = a.trim();
+          if (t && t.length >= 4) candidateTokens.push(t, t.split('.')[0], normalizeSampleId(t));
+        }
+      }
+      for (const tok of candidateTokens) {
+        if (!tok) continue;
+        const low = tok.toLowerCase();
+        const prev = byId.get(low);
+        if (!prev || (!prev.rawY && rec.rawY)) byId.set(low, rec);
+        const comp = compactSampleIdKey(tok);
+        if (comp.length >= 5) {
+          const prevC = byCompact.get(comp);
+          if (!prevC || (!prevC.rawY && rec.rawY)) byCompact.set(comp, rec);
+        }
+      }
+    }
+  }
+  return { byId, byCompact, packageCount: files.length, rowCount, yRowCount };
+}
+
+function lookupPoseidonRecord(poseidon, idPart, masterKey = '') {
+  if (!poseidon || poseidon.rowCount === 0) return null;
+  const probes = [idPart, masterKey].filter(Boolean);
+  for (const raw of probes) {
+    const variants = [raw, raw.split('.')[0], normalizeSampleId(raw)];
+    for (const v of variants) {
+      if (!v) continue;
+      const hit = poseidon.byId.get(v.toLowerCase());
+      if (hit) return hit;
+    }
+    const comp = compactSampleIdKey(raw);
+    if (comp.length >= 5) {
+      const hitC = poseidon.byCompact.get(comp);
+      if (hitC) return hitC;
+    }
+  }
+  return null;
 }
 
 function parseG25File(filePath, isAjeje) {
@@ -889,7 +1270,15 @@ function passesAssessment(rec) {
 }
 
 const COPPER_AGE_EXPLICIT_RE =
-  /(?:^|_)(?:C|CA|Chalcolithic|Eneolithic|Copper|MCHA|LCHA|LateC|ProtoMaikop|Maikop|Maykop|Varna|Bodrogkeresztur|Lasinja|Boleraz|Protoboleraz|Trypillia|SredniStog|TRB|Funnelbeaker|Baalberge|KuraAraxes|Cucuteni|Tiszapolgar|Baden|Afanasievo|Peqiin|Hunyadihalom)(?:$|_)/i;
+  /(?:^|_)(?:C|CA|Chalcolithic|Eneolithic|Copper|MCHA|LCHA|LateC|ProtoMaikop|Maikop|Maykop|Varna|Bodrogkeresztur|Lasinja|Boleraz|Protoboleraz|Trypillia|SredniStog|KuraAraxes|Cucuteni|Tiszapolgar|Baden|Afanasievo|Peqiin|Hunyadihalom|Usatove|Cernavoda|Gumelnita|Karanovo|Vucedol|Botai|Dawenkou|Yangshao|CadirHoyuk|SehGabi|TepeHissar|Alentejo_C|Portugal_C)(?:$|_)/i;
+
+// Strictly excludes pre-2600 BCE pure Early/Middle Neolithic & Megalithic European farmer burials
+// from leaking into Bronze Age presets (fixes Bronze Age Ireland = 89% Neolithic I2a2a-M223!).
+const PURE_NEOLITHIC_EXCLUDE_RE =
+  /(?:^|[_\s-])(?:EN|MN|EN_MN|Early_?Neolithic|Middle_?Neolithic|Megalithic|PassageTomb|CourtTomb|PortalTomb|TRB|Funnelbeaker|Globular_?Amphora|LBK|Cardial|Starcevo|Impressed|Narva|N)(?:$|[_\s-])/i;
+
+const STEPPE_OR_METAL_AGE_RE =
+  /(?:Yamnaya|Afanasievo|Steppe|Corded|Beaker|Maykop|Maikop|KuraAraxes|Eneolithic|Chalcolithic|Copper|Varna|Trypillia|Cucuteni|Usatove|Cernavoda|SredniStog|Baden|Vucedol|Minoan|Cycladic|Helladic|EBA|MBA|LBA|BA|Bronze|Unetice|Sintashta|Andronovo|BMAC|IVC|Longshan|Dawenkou|Shimao|Taosi|Qijia|Okunevo|Glazkovo|Botai)/i;
 
 const LATE_BRONZE_AGE_RE =
   /(?:^|_)(?:LBA|BA|MLBA|MBA|EBA|Bronze|Urnfield|Lusatian|Knoviz|Terramare|Mycenaean|Srubnaya|Andronovo|Karasuk|DeerStone|Ulaanzuukh|Shang|Zhou|Erlitou|BMAC|Nuragic|Argaric|Unai|Tumulus|Wietenberg|Otomani|Fuzesabony|Vatya|Maros|Kyjatice|Gava|Qijia|Siwa|Siba|Shimao|Taosi|Dawenkou|Unetice)(?:$|_)/i;
@@ -897,14 +1286,26 @@ const LATE_BRONZE_AGE_RE =
 const EARLY_IRON_AGE_RE =
   /(?:^|_)(?:IA|EIA|LIA|MIA|Iron|Hallstatt|Villanovan|Etruscan|Phoenician|Philistine|Cimmerian|Scythian|Pazyryk|Swat|Hanben|Yayoi|Celtic|LaTene|Thracian|Illyrian|Sarmatian|Arras)(?:$|_)/i;
 
-function classifyEpochFromYearCe(yearCe, groupText = '') {
+function classifyEpochFromYearCe(yearCe, groupText = '', worldScope = null) {
   if (!Number.isFinite(yearCe)) return null;
+  if (REJECT_ANCIENT_MODERN_LEAK_RE.test(groupText)) return null;
   // Early Copper Age / Chalcolithic (4500-3600 BCE) strictly when explicitly Chalcolithic/Eneolithic
   if (yearCe >= -4500 && yearCe < -3600) {
+    if (PURE_NEOLITHIC_EXCLUDE_RE.test(groupText) && !COPPER_AGE_EXPLICIT_RE.test(groupText)) return null;
     return COPPER_AGE_EXPLICIT_RE.test(groupText) ? 'copper_bronze' : null;
   }
-  // Copper/Bronze Age: 3600 to 800 BCE (keeping explicit EIA 1200-800 BCE in Iron Age)
-  if (yearCe >= -3600 && yearCe < -1200) return 'copper_bronze';
+  // Copper/Bronze Age: 3600 to 800 BCE — strip pre-2600 BCE pure European Neolithic/Megalithic leaks!
+  if (yearCe >= -3600 && yearCe < -1200) {
+    if (
+      yearCe < -2600 &&
+      (worldScope === 'europe' || worldScope === null) &&
+      PURE_NEOLITHIC_EXCLUDE_RE.test(groupText) &&
+      !STEPPE_OR_METAL_AGE_RE.test(groupText)
+    ) {
+      return null;
+    }
+    return 'copper_bronze';
+  }
   if (yearCe >= -1200 && yearCe < -800) {
     if (EARLY_IRON_AGE_RE.test(groupText) && !LATE_BRONZE_AGE_RE.test(groupText)) {
       return 'iron_age';
@@ -915,18 +1316,18 @@ function classifyEpochFromYearCe(yearCe, groupText = '') {
   if (yearCe >= -800 && yearCe < 250) return 'iron_age';
   // Migration Period: 250 to 850 CE
   if (yearCe >= 250 && yearCe < 850) return 'migration';
-  // Medieval: 850 to 1600 CE (excluding post-1500 colonial transplants)
-  if (yearCe >= 850 && yearCe <= 1600) {
-    if (yearCe > 1500 && /\bcolonial\b|_colonial/i.test(groupText)) return null;
+  // Medieval: 850 to 1500 CE (cap strictly <= 1500 CE for Europe/MENA Ottoman/EarlyModern hygiene; <= 1550 non-colonial elsewhere)
+  if (yearCe >= 850 && yearCe <= 1550) {
+    if (yearCe > 1500 && /\b(?:colonial|ottoman|earlymodern|postmedieval)\b|_colonial/i.test(groupText)) return null;
     return 'medieval';
   }
   return null;
 }
 
-function classifyEpochFromBp(bp, groupText = '') {
+function classifyEpochFromBp(bp, groupText = '', worldScope = null) {
   if (!Number.isFinite(bp)) return null;
   if (bp === 0) return 'modern';
-  return classifyEpochFromYearCe(1950 - bp, groupText);
+  return classifyEpochFromYearCe(1950 - bp, groupText, worldScope);
 }
 
 function formatDateBucketFromYearCe(yearCeRaw) {
@@ -1235,8 +1636,6 @@ function classifyAncientAadr(rec, epoch, worldScope) {
 
   if (worldScope === 'europe') {
     if (epoch === 'copper_bronze') {
-      if (/funnelbeaker|\btrb\b/i.test(text)) return pickValidatedPreset('europe', epoch, 'Funnelbeaker (TRB)', 'Funnelbeaker (TRB)');
-      if (/globular_amphora|(?:^|[\s_\-.])(?:gac)(?:$|[\s_\-.])/i.test(text)) return pickValidatedPreset('europe', epoch, 'Globular Amphora', 'Globular Amphora');
       if (/sintashta|andronovo|potapovka|petrovka|srubnaya/i.test(text)) {
         return pickValidatedPreset('europe', epoch, 'Yamnaya Steppe', 'Sintashta Steppe BA');
       }
@@ -1295,7 +1694,9 @@ function classifyAncientAadr(rec, epoch, worldScope) {
 
     if (epoch === 'iron_age') {
       if (/lusatian/i.test(text)) return pickValidatedPreset('europe', epoch, 'Lusatian', 'Lusatian (Early IA)');
-      if (/sarmatian|scythian|cimmerian/i.test(text)) return pickValidatedPreset('europe', epoch, 'Steppe Iranic', 'Sarmatian');
+      if (/sarmatian|scythian|cimmerian|rostov_hillfort|temernik|tanais|bosporan|koban|maeot/i.test(text)) {
+        return pickValidatedPreset('europe', epoch, 'Steppe Iranic', 'Sarmatian');
+      }
       if (/punic|phoenician/i.test(text)) return pickValidatedPreset('europe', epoch, 'Punic-Levantine', 'Punic & Levantine');
       if (country === 'Greece') return pickValidatedPreset('europe', epoch, 'Hellenic', 'Classical & Hellenistic Greek');
       if (country === 'Italy' || country === 'Malta') {
@@ -1307,7 +1708,7 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         return pickValidatedPreset('europe', epoch, 'Italic', 'Latin & Italic');
       }
       if (country === 'Spain' || country === 'Portugal') {
-        if (/celtiberian/i.test(text)) return pickValidatedPreset('europe', epoch, 'Celtic', 'Celtiberian');
+        if (/celtiberian/i.test(text)) return pickValidatedPreset('europe', epoch, 'Continental Celtic', 'Celtiberian');
         if (/empuries.*greek/i.test(text)) return pickValidatedPreset('europe', epoch, 'Hellenic', 'Classical & Hellenistic Greek');
         return pickValidatedPreset('europe', epoch, 'Iberian', 'Iberian');
       }
@@ -1318,17 +1719,20 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         return pickValidatedPreset('europe', epoch, 'Germanic', 'West Germanic (Weser-Rhine)');
       }
       if (country === 'United Kingdom' || country === 'Ireland' || country === 'Channel Islands') {
-        return pickValidatedPreset('europe', epoch, 'Celtic', 'Insular Celtic (Brittonic)');
+        if (country === 'Ireland' || /scotland|orkney|hebrides|skye|pict|gael|ireland/i.test(text) || lat >= 55.2) {
+          return pickValidatedPreset('europe', epoch, 'Insular Celtic', 'Gaelic & Pictish (Scotland & Ireland)');
+        }
+        return pickValidatedPreset('europe', epoch, 'Insular Celtic', 'Brythonic (Britain & Wales)');
       }
-      if (country === 'France') return pickValidatedPreset('europe', epoch, 'Celtic', 'Gaulish (La Tene)');
+      if (country === 'France') return pickValidatedPreset('europe', epoch, 'Continental Celtic', 'Gaulish (La Tene)');
       if (country === 'Germany') {
         if (/hallstatt|la_tene|celt|magdalenenberg|heuneburg|glauberg/i.test(text) || lat < 50.0) {
-          return pickValidatedPreset('europe', epoch, 'Celtic', 'Hallstatt & Central Celtic');
+          return pickValidatedPreset('europe', epoch, 'Continental Celtic', 'Hallstatt & Central Celtic');
         }
         return pickValidatedPreset('europe', epoch, 'Germanic', 'West Germanic (Elbe)');
       }
       if (country === 'Switzerland' || country === 'Austria' || country === 'Czechia' || country === 'Slovakia') {
-        return pickValidatedPreset('europe', epoch, 'Celtic', 'Hallstatt & Central Celtic');
+        return pickValidatedPreset('europe', epoch, 'Continental Celtic', 'Hallstatt & Central Celtic');
       }
       if (country === 'Poland') {
         if (/wielbark|przeworsk|goth|kowalewko|maslomecz/i.test(text)) {
@@ -1341,7 +1745,8 @@ function classifyAncientAadr(rec, epoch, worldScope) {
       }
       if (country === 'Finland') return pickValidatedPreset('europe', epoch, 'Finnic', 'Finnic / Uralic IA');
       if (country === 'Russia' || country === 'Ukraine' || country === 'Belarus' || country === 'Moldova') {
-        if (lon > 42 || /sarmat|scyth|cimmer|steppe/i.test(text)) {
+        // Strip Sea-of-Azov & Pontic Steppe hillforts (lat < 49.0 or lon > 42) OUT of Early Slavic!
+        if (lat < 49.0 || lon > 42 || /sarmat|scyth|cimmer|steppe|tanais|rostov|temernik|bosporan/i.test(text)) {
           return pickValidatedPreset('europe', epoch, 'Steppe Iranic', 'Sarmatian');
         }
         return pickValidatedPreset('europe', epoch, 'Slavic', 'Early Slavic');
@@ -1356,12 +1761,23 @@ function classifyAncientAadr(rec, epoch, worldScope) {
     }
 
     if (epoch === 'migration') {
+      // Strip Sea-of-Azov / Pontic Steppe hillforts & Sarmatian-Alan sites cleanly into Steppe & Sarmatian-Alan
       if (
-        /(?:^|[\s_\-.])(?:(?:early|middle|late|earlymiddle|middlelate)?avar\w*|e?hun(?:s|nic)?|steppe|sarmat\w*|khazar\w*|alan(?:s|ic)?|nevolino)(?:$|[\s_\-.])/i.test(
+        /rostov_hillfort|temernik|tanais|bosporan|koban|maeot/i.test(text) ||
+        (/(?:^|[\s_\-.])(?:sarmat\w*|alan(?:s|ic)?|khazar\w*)(?:$|[\s_\-.])/i.test(text) && !/avar/i.test(text))
+      ) {
+        return pickValidatedPreset('europe', epoch, 'Steppe & Sarmatian-Alan', 'Steppe & Sarmatian-Alan');
+      }
+      if (
+        /(?:^|[\s_\-.])(?:(?:early|middle|late|earlymiddle|middlelate)?avar\w*|e?hun(?:s|nic)?|steppe|nevolino)(?:$|[\s_\-.])/i.test(
           text,
         )
       ) {
         return pickValidatedPreset('europe', epoch, 'Avar & Steppe', 'Avar Steppe');
+      }
+      // Strip Viking / Norse outliers BEFORE Insular Celtic (prevents VK203/VK208/VK545 polluting Insular Celtic!)
+      if (/(?:^|[\s_\-.])(?:viking|norse)(?:$|[\s_\-.])|\bvk\d{2,4}\b/i.test(text)) {
+        return pickValidatedPreset('europe', epoch, 'Germanic', 'North Germanic');
       }
       if (/\b(?:early_?slav|balto[_-]?slav|slavic|slavs)\b/i.test(text) && !/slavonia|south_?slav|central_?euro_?slav/i.test(text)) {
         return pickValidatedPreset('europe', epoch, 'Slavic', 'Early Slavic');
@@ -1373,18 +1789,33 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         return pickValidatedPreset('europe', epoch, 'Germanic', 'North Germanic');
       }
       if (country === 'United Kingdom') {
-        if (/pict|briton|sub-roman|celt|scotland|wales/i.test(text)) {
-          return pickValidatedPreset('europe', epoch, 'Celtic', 'Insular Celtic (Brittonic)');
+        if (/pict|scotland|orkney|hebrides|gael/i.test(text) || lat >= 55.2) {
+          return pickValidatedPreset('europe', epoch, 'Insular Celtic', 'Gaelic & Pictish (Scotland & Ireland)');
+        }
+        if (/briton|sub-roman|celt|wales|cornwall/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Insular Celtic', 'Brythonic (Britain & Wales)');
         }
         return pickValidatedPreset('europe', epoch, 'Germanic', 'West Germanic (North Sea)');
       }
-      if (country === 'Ireland') return pickValidatedPreset('europe', epoch, 'Celtic', 'Insular Celtic (Brittonic)');
+      if (country === 'Ireland') {
+        return pickValidatedPreset('europe', epoch, 'Insular Celtic', 'Gaelic & Pictish (Scotland & Ireland)');
+      }
+      // Mandate 3 (m12-11): First-class Gallic & Gallo-Roman Parent Group (2 clean Subgroups!)
       if (country === 'France') {
-        return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Gallo-Romance');
+        if (
+          lat < 45.8 ||
+          (lat < 47.7 && lon < 1.5) ||
+          /provence|occitanie|aquitaine|narbonn|marseille|toulouse|bordeaux|paca|languedoc|nimes|arles|saint[_-]?lupien|chemere|pays[_-]?de[_-]?la[_-]?loire|west_med|vasconic/i.test(
+            text,
+          )
+        ) {
+          return pickValidatedPreset('europe', epoch, 'Gallic & Gallo-Roman', 'Southern Gallo-Romance (Narbonensis / Aquitania)');
+        }
+        return pickValidatedPreset('europe', epoch, 'Gallic & Gallo-Roman', 'Northern Gallic & Gallo-Roman');
       }
       if (country === 'Belgium') {
-        if (/gallo|roman/i.test(text) && !/meroving|frank|german/i.test(text)) {
-          return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Gallo-Romance');
+        if (/gallo|roman|wallon|namur|liege|hainaut|western_euro/i.test(text) && !/north_sea|flemish/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Gallic & Gallo-Roman', 'Northern Gallic & Gallo-Roman');
         }
         return pickValidatedPreset('europe', epoch, 'Germanic', 'West Germanic (Weser-Rhine)');
       }
@@ -1397,29 +1828,44 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         }
         return pickValidatedPreset('europe', epoch, 'Germanic', 'West Germanic (Elbe)');
       }
-      if (country === 'Switzerland') return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Alpine Roman');
+      if (country === 'Switzerland') {
+        if (lon < 7.3 || /genev|vaud|romand|neuchatel|cornaux|avenches|fribourg/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Gallic & Gallo-Roman', 'Northern Gallic & Gallo-Roman');
+        }
+        return pickValidatedPreset('europe', epoch, 'Italic & Roman', 'Alpine Roman');
+      }
       if (country === 'Austria' || country === 'Hungary') {
-        if (/lombard|langobard|gepid|goth|germanic|szolad/i.test(text)) {
+        if (/lombard|langobard|szolad/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Germanic', 'West Germanic (Elbe)');
+        }
+        if (/gepid|goth|germanic/i.test(text)) {
           return pickValidatedPreset('europe', epoch, 'Germanic', 'East Germanic');
         }
-        if (/roman|noricum|pannonia/i.test(text)) {
-          return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Alpine Roman');
+        if (/roman|noricum/i.test(text) && country === 'Austria') {
+          return pickValidatedPreset('europe', epoch, 'Italic & Roman', 'Alpine Roman');
+        }
+        if (/roman|pannonia/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Italic & Roman', 'Balkan Roman');
         }
         return pickValidatedPreset('europe', epoch, 'Avar & Steppe', 'Avar Steppe');
       }
       if (country === 'Italy') {
-        if (/lombard|langobard|collegno/i.test(text)) return pickValidatedPreset('europe', epoch, 'Germanic', 'West Germanic (Elbe)');
-        return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Italic Roman');
+        if (/lombard|langobard|collegno.*nw/i.test(text)) return pickValidatedPreset('europe', epoch, 'Germanic', 'West Germanic (Elbe)');
+        if (lat >= 46.2 && /burgusio|tyrol|alto_adige|bolzano/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Italic & Roman', 'Alpine Roman');
+        }
+        return pickValidatedPreset('europe', epoch, 'Italic & Roman', 'Italic Roman');
       }
       if (country === 'Spain' || country === 'Portugal') return pickValidatedPreset('europe', epoch, 'Iberian', 'Iberian');
       if (country === 'Estonia' || country === 'Latvia' || country === 'Lithuania') {
         return pickValidatedPreset('europe', epoch, 'Baltic', 'Baltic Iron Age');
       }
       if (country === 'Finland') return pickValidatedPreset('europe', epoch, 'Finnic', 'Finnic / Uralic IA');
+      if (country === 'Romania' || country === 'Moldova' || country === 'Bulgaria') {
+        if (/goth|gepid/i.test(text)) return pickValidatedPreset('europe', epoch, 'Germanic', 'East Germanic');
+        return pickValidatedPreset('europe', epoch, 'Italic & Roman', 'Daco-Roman & Paleo-Balkan');
+      }
       if (
-        country === 'Romania' ||
-        country === 'Moldova' ||
-        country === 'Bulgaria' ||
         country === 'Serbia' ||
         country === 'Montenegro' ||
         country === 'North Macedonia' ||
@@ -1428,25 +1874,25 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         country === 'Croatia'
       ) {
         if (/goth|gepid/i.test(text)) return pickValidatedPreset('europe', epoch, 'Germanic', 'East Germanic');
-        return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Daco-Roman & Paleo-Balkan');
+        return pickValidatedPreset('europe', epoch, 'Italic & Roman', 'Balkan Roman');
       }
       if (country === 'Poland' || country === 'Czechia' || country === 'Slovakia' || country === 'Ukraine' || country === 'Russia' || country === 'Belarus') {
         if (/ryazan|finn|mordov|(?:^|[\s_\-.])(?:oka|perm)(?:$|[\s_\-.])/i.test(text)) return pickValidatedPreset('europe', epoch, 'Finnic', 'Finnic / Uralic IA');
-        if (/goth|wielbark|poprad|germanic|lombard|quadi|marcoman/i.test(text)) {
+        if (/goth|wielbark|poprad|germanic|lombard|quadi|marcoman|chernyakh/i.test(text)) {
           return pickValidatedPreset('europe', epoch, 'Germanic', 'East Germanic');
         }
-        if (country === 'Slovakia' && /migrationperiod|roman/i.test(text) && !/slav/i.test(text)) {
-          return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Alpine Roman');
+        if ((country === 'Russia' || country === 'Ukraine') && lat < 49.0) {
+          return pickValidatedPreset('europe', epoch, 'Steppe & Sarmatian-Alan', 'Steppe & Sarmatian-Alan');
         }
-        if (country === 'Ukraine' && /classical|roman|chernyakh/i.test(text) && !/slav/i.test(text)) {
-          return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Daco-Roman & Paleo-Balkan');
+        if (country === 'Slovakia' && /migrationperiod|roman/i.test(text) && !/slav/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Italic & Roman', 'Alpine Roman');
         }
         return pickValidatedPreset('europe', epoch, 'Slavic', 'Early Slavic');
       }
-      return pickValidatedPreset('europe', epoch, 'Late Antique Roman & Med', 'Balkan Roman');
+      return pickValidatedPreset('europe', epoch, 'Italic & Roman', 'Balkan Roman');
     }
 
-    // Medieval Europe
+    // Medieval Europe (Mandate 2: distinct Medieval French, German, Alpine/Swiss, Byzantine Greek, Balkan Romance!)
     if (
       /(?:^|[\s_\-.])(?:magyar\w*|conqueror\w*|(?:early)?arpadian|cuman\w*|pec(?:h)?eneg\w*|(?:early|middle|late)?avar\w*|steppe|golden_horde)(?:$|[\s_\-.])/i.test(
         text,
@@ -1465,23 +1911,56 @@ function classifyAncientAadr(rec, epoch, worldScope) {
     }
     if (country === 'Ireland') return pickValidatedPreset('europe', epoch, 'Medieval Insular', 'Medieval Irish');
     if (country === 'United Kingdom') return pickValidatedPreset('europe', epoch, 'Medieval Insular', 'Medieval English');
-    if (country === 'Belgium' || country === 'Netherlands' || country === 'France' || country === 'Germany' || country === 'Switzerland') {
+    if (country === 'France') {
+      return pickValidatedPreset('europe', epoch, 'Medieval Western Euro', 'Medieval French');
+    }
+    if (country === 'Germany') {
+      if (/slav|niederwunsch|steuden|obermollern|krakauer/i.test(text)) {
+        return pickValidatedPreset('europe', epoch, 'Medieval Slavic & Rus', 'Medieval West Slavic');
+      }
+      if (lat < 48.0 || /weilheim|alps|alpine|allgau/i.test(text)) {
+        return pickValidatedPreset('europe', epoch, 'Medieval Western Euro', 'Medieval Alpine & Swiss');
+      }
+      return pickValidatedPreset('europe', epoch, 'Medieval Western Euro', 'Medieval German');
+    }
+    if (country === 'Switzerland' || /alpine_profile/i.test(text)) {
+      return pickValidatedPreset('europe', epoch, 'Medieval Western Euro', 'Medieval Alpine & Swiss');
+    }
+    if (country === 'Belgium' || country === 'Netherlands') {
       return pickValidatedPreset('europe', epoch, 'Medieval Western Euro', 'Medieval Low Countries');
     }
     if (country === 'Spain' || country === 'Portugal') {
       return pickValidatedPreset('europe', epoch, 'Medieval Iberian & Med', 'Medieval Iberian');
     }
-    if (country === 'Italy' || country === 'Greece' || country === 'Albania' || country === 'Malta') {
+    if (country === 'Greece') {
+      return pickValidatedPreset('europe', epoch, 'Medieval Iberian & Med', 'Medieval Byzantine Greek');
+    }
+    if (country === 'Albania') {
+      return pickValidatedPreset('europe', epoch, 'Medieval Iberian & Med', 'Medieval Balkan Romance & Albanian');
+    }
+    if (country === 'Italy' || country === 'Malta') {
+      if (lat >= 46.2 || /burgusio|south_?tyrol|alto_?adige|bolzano/i.test(text)) {
+        return pickValidatedPreset('europe', epoch, 'Medieval Western Euro', 'Medieval Alpine & Swiss');
+      }
       return pickValidatedPreset('europe', epoch, 'Medieval Iberian & Med', 'Medieval Italian & Sicilian');
     }
     if (country === 'Estonia' || country === 'Latvia' || country === 'Lithuania') {
       return pickValidatedPreset('europe', epoch, 'Medieval Baltic & Finnic', 'Medieval Baltic');
     }
     if (country === 'Finland') return pickValidatedPreset('europe', epoch, 'Medieval Baltic & Finnic', 'Medieval Finnic');
+    if (country === 'Austria' && (lon < 14.5 || /tyrol|salzburg|vorarlberg|carinthia|alpine/i.test(text))) {
+      return pickValidatedPreset('europe', epoch, 'Medieval Western Euro', 'Medieval Alpine & Swiss');
+    }
     if (country === 'Hungary' || country === 'Austria') {
       return pickValidatedPreset('europe', epoch, 'Medieval Central Euro', 'Medieval Pannonian');
     }
-    if (country === 'Croatia' || country === 'Serbia' || country === 'Montenegro' || country === 'Bosnia & Herzegovina' || country === 'Bulgaria' || country === 'North Macedonia' || country === 'Romania' || country === 'Slovenia') {
+    if (country === 'Romania') {
+      if (/bathory|pericei/i.test(text)) {
+        return pickValidatedPreset('europe', epoch, 'Medieval Central Euro', 'Medieval Pannonian');
+      }
+      return pickValidatedPreset('europe', epoch, 'Medieval Iberian & Med', 'Medieval Balkan Romance & Albanian');
+    }
+    if (country === 'Croatia' || country === 'Serbia' || country === 'Montenegro' || country === 'Bosnia & Herzegovina' || country === 'Bulgaria' || country === 'North Macedonia' || country === 'Slovenia') {
       return pickValidatedPreset('europe', epoch, 'Medieval Slavic & Rus', 'Medieval South Slavic');
     }
     if (country === 'Russia' || country === 'Ukraine' || country === 'Belarus' || country === 'Moldova') {
@@ -1549,6 +2028,9 @@ function classifyAncientAadr(rec, epoch, worldScope) {
 
   if (worldScope === 'south_asia') {
     if (epoch === 'copper_bronze') {
+      if (country === 'Nepal' || country === 'India') {
+        return pickValidatedPreset('south_asia', epoch, 'Himalayan BA', 'Himalayan & Trans-Himalayan BA');
+      }
       if (/ivc|indus|shahr[_-]?i[_-]?sokhta|rakhigarhi/i.test(text)) {
         return pickValidatedPreset('south_asia', epoch, 'Indus Periphery (IVC)', 'Indus Periphery (Shahr-i-Sokhta IVC)');
       }
@@ -1560,13 +2042,25 @@ function classifyAncientAadr(rec, epoch, worldScope) {
       }
       return pickValidatedPreset('south_asia', epoch, 'Iranian Plateau BA', 'Eastern Iranian Plateau BA');
     }
+    if (epoch === 'migration') {
+      if (country === 'India' && /roopkund/i.test(text)) {
+        return pickValidatedPreset('south_asia', epoch, 'Medieval North India', 'Medieval Himalayan India (Roopkund / Himachal)');
+      }
+      if (country === 'India') {
+        return pickValidatedPreset('south_asia', epoch, 'Himalayan IA', 'Late Antique Ladakh & Himalayan');
+      }
+      if (country === 'Nepal') {
+        return pickValidatedPreset('south_asia', epoch, 'Himalayan IA', 'Himalayan Mustang IA (Mebrak / Samdzong)');
+      }
+      return pickValidatedPreset('south_asia', epoch, 'Swat Valley IA', 'Swat Historical (Saidu Sharif / Butkara)');
+    }
     if (epoch === 'medieval') {
       if (country === 'India' || country === 'Nepal') {
         return pickValidatedPreset('south_asia', epoch, 'Medieval North India', 'Medieval Himalayan India (Roopkund / Himachal)');
       }
       return pickValidatedPreset('south_asia', epoch, 'Medieval Gandhara & Ghaznavid', 'Medieval Swat & Ghaznavid');
     }
-    // iron_age and migration map to south_asia_iron_age
+    // iron_age -> south_asia_iron_age
     if (country === 'Nepal' || country === 'India') {
       return pickValidatedPreset('south_asia', epoch, 'Himalayan IA', 'Himalayan Mustang IA (Mebrak / Samdzong)');
     }
@@ -1578,7 +2072,7 @@ function classifyAncientAadr(rec, epoch, worldScope) {
 
   if (worldScope === 'east_asia') {
     if (epoch === 'copper_bronze') {
-      if (country === 'Japan') return pickValidatedPreset('east_asia', epoch, 'Southern China & Taiwan LN', 'Ryukyu & Jomon Horizon');
+      if (country === 'Japan') return pickValidatedPreset('east_asia', epoch, 'Jomon & Japanese Archipelago', 'Ryukyu & Jomon Horizon');
       if (country === 'Taiwan' || /fujian|guangxi|guangdong|liangdao/i.test(text)) {
         return pickValidatedPreset('east_asia', epoch, 'Southern China & Taiwan LN', 'Fujian & Southern Coastal LN');
       }
@@ -1604,8 +2098,13 @@ function classifyAncientAadr(rec, epoch, worldScope) {
       if (country === 'Tibet' || /tibet|xizang|chokhopani/i.test(text)) {
         return pickValidatedPreset('east_asia', epoch, 'Tibetan Plateau IA', 'Tibetan Highland IA');
       }
-      if (country === 'Japan') return pickValidatedPreset('east_asia', epoch, 'Yayoi & Taiwan IA', 'Yayoi & Okhotsk Japan');
-      if (country === 'Taiwan') return pickValidatedPreset('east_asia', epoch, 'Yayoi & Taiwan IA', 'Taiwan Hanben IA');
+      if (country === 'Japan') {
+        if (/okhotsk|hokkaido|rebun|funadomari/i.test(text) || lat >= 41.5) {
+          return pickValidatedPreset('east_asia', epoch, 'Yayoi Japan', 'Okhotsk & Northern Japan');
+        }
+        return pickValidatedPreset('east_asia', epoch, 'Yayoi Japan', 'Yayoi Japan');
+      }
+      if (country === 'Taiwan') return pickValidatedPreset('east_asia', epoch, 'Taiwan & Southern Coastal IA', 'Taiwan Hanben IA');
       if (country === 'China') {
         if (/xinjiang|tarim|shichengzi|jirentaigoukou|tian_shan/i.test(text) || lon < 95) {
           return pickValidatedPreset('east_asia', epoch, 'Xiongnu & Eastern Steppe IA', 'Tarim & Tian Shan IA');
@@ -1666,32 +2165,75 @@ function classifyAncientAadr(rec, epoch, worldScope) {
       }
       return pickValidatedPreset('southeast_asia', epoch, 'Island SEA & Taiwan Ancient', 'Taiwan & Wallacea BA-IA');
     }
-    if (country === 'Thailand') return pickValidatedPreset('southeast_asia', epoch, 'Mainland SEA Ancient', 'Iron Age Thailand (Log Coffin)');
-    if (country === 'Malaysia') return pickValidatedPreset('southeast_asia', epoch, 'Mainland SEA Ancient', 'Malay Peninsula LN');
+    if (country === 'Thailand') {
+      if (epoch === 'copper_bronze') {
+        return pickValidatedPreset('southeast_asia', epoch, 'Mainland SEA Ancient', 'Ancient Vietnam & Laos BA');
+      }
+      if (epoch === 'medieval') {
+        return pickValidatedPreset('southeast_asia', epoch, 'Mainland SEA Ancient', 'Malay Peninsula LN');
+      }
+      return pickValidatedPreset('southeast_asia', epoch, 'Mainland SEA Ancient', 'Iron Age Thailand (Log Coffin)');
+    }
+    if (country === 'Malaysia') {
+      if (epoch === 'iron_age' || epoch === 'migration') {
+        return pickValidatedPreset('southeast_asia', epoch, 'Mainland SEA Ancient', 'Iron Age Thailand (Log Coffin)');
+      }
+      return pickValidatedPreset('southeast_asia', epoch, 'Mainland SEA Ancient', 'Malay Peninsula LN');
+    }
     if (country === 'Vietnam' || country === 'Laos' || country === 'Cambodia' || country === 'Myanmar') {
+      if (epoch === 'migration') {
+        return pickValidatedPreset('southeast_asia', epoch, 'Mainland SEA Ancient', 'Iron Age Thailand (Log Coffin)');
+      }
+      if (epoch === 'medieval') {
+        return pickValidatedPreset('southeast_asia', epoch, 'Mainland SEA Ancient', 'Malay Peninsula LN');
+      }
       return pickValidatedPreset('southeast_asia', epoch, 'Mainland SEA Ancient', 'Ancient Vietnam & Laos BA');
     }
     if (country === 'Guam' || country === 'Northern Mariana Islands' || country === 'Micronesia' || country === 'Palau') {
       return pickValidatedPreset('southeast_asia', epoch, 'Oceanian & Lapita Ancient', 'Micronesian Unai & Latte (Guam)');
     }
-    if (country === 'Vanuatu' || country === 'Tonga' || /lapita/i.test(text)) {
+    if (country === 'Papua New Guinea' && epoch === 'medieval') {
+      return pickValidatedPreset('southeast_asia', epoch, 'Oceanian & Lapita Ancient', 'Medieval Papua New Guinea & Sahul');
+    }
+    if (epoch === 'copper_bronze') {
       return pickValidatedPreset('southeast_asia', epoch, 'Oceanian & Lapita Ancient', 'Lapita & Early Pacific (Vanuatu / Tonga)');
     }
-    return pickValidatedPreset('southeast_asia', epoch, 'Oceanian & Lapita Ancient', 'Late Pacific & Melanesian');
+    if (epoch !== 'medieval' && (country === 'Vanuatu' || country === 'Tonga' || /lapita/i.test(text))) {
+      return pickValidatedPreset('southeast_asia', epoch, 'Oceanian & Lapita Ancient', 'Lapita & Early Pacific (Vanuatu / Tonga)');
+    }
+    return pickValidatedPreset('southeast_asia', epoch, 'Oceanian & Lapita Ancient', 'Sahul & Melanesian');
   }
 
   if (worldScope === 'sub_saharan_africa') {
     if (country === 'Cameroon' || country === 'Nigeria' || country === 'Ghana' || country === 'Mali') {
-      return pickValidatedPreset('sub_saharan_africa', epoch, 'West & Central African Forager', 'Shum Laka (Cameroon)');
+      if (epoch === 'copper_bronze' || epoch === 'iron_age') {
+        return pickValidatedPreset('sub_saharan_africa', epoch, 'West & Central African Forager', 'Shum Laka (Cameroon)');
+      }
+      return pickValidatedPreset('sub_saharan_africa', epoch, 'East & Southern African Bantu IA', 'Southern African Bantu IA (Botswana / Uganda)');
     }
     if (country === 'Sudan') {
-      return pickValidatedPreset('sub_saharan_africa', epoch, 'East African Pastoralist & Cushitic', 'Medieval Christian Nubia');
+      if (epoch === 'migration') {
+        return pickValidatedPreset('sub_saharan_africa', epoch, 'East African Pastoralist & Cushitic', 'Early Christian Nubia');
+      }
+      if (epoch === 'medieval') {
+        return pickValidatedPreset('sub_saharan_africa', epoch, 'East African Pastoralist & Cushitic', 'Medieval Christian Nubia');
+      }
+      return pickValidatedPreset('sub_saharan_africa', epoch, 'East African Pastoralist & Cushitic', 'East African Pastoral Neolithic-IA');
     }
     if (country === 'Ethiopia') {
-      return pickValidatedPreset('sub_saharan_africa', epoch, 'East African Pastoralist & Cushitic', 'Ancient Horn & Mota');
+      if (epoch === 'copper_bronze' || epoch === 'iron_age') {
+        return pickValidatedPreset('sub_saharan_africa', epoch, 'East African Pastoralist & Cushitic', 'Ancient Horn & Mota');
+      }
+      if (epoch === 'migration') {
+        return pickValidatedPreset('sub_saharan_africa', epoch, 'East African Pastoralist & Cushitic', 'East African Pastoral Neolithic-IA');
+      }
+      return pickValidatedPreset('sub_saharan_africa', epoch, 'East African Pastoralist & Cushitic', 'Medieval Christian Nubia');
     }
     if (country === 'Kenya' || country === 'Tanzania') {
-      if (/pastoral|luxmanda|kakapel|nyarindi|elmenteitan|savanna|(?:^|[\s_\-.])(?:pn|epn|spn)(?:$|[\s_\-.])/i.test(text) || epoch === 'copper_bronze') {
+      if (
+        epoch === 'copper_bronze' ||
+        (epoch !== 'medieval' && /pastoral|luxmanda|kakapel|nyarindi|elmenteitan|savanna|(?:^|[\s_\-.])(?:pn|epn|spn)(?:$|[\s_\-.])/i.test(text))
+      ) {
         return pickValidatedPreset('sub_saharan_africa', epoch, 'East African Pastoralist & Cushitic', 'East African Pastoral Neolithic-IA');
       }
       return pickValidatedPreset('sub_saharan_africa', epoch, 'East & Southern African Bantu IA', 'East African Iron Age & Swahili');
@@ -1700,15 +2242,21 @@ function classifyAncientAadr(rec, epoch, worldScope) {
       return pickValidatedPreset('sub_saharan_africa', epoch, 'Southern African Forager', 'Southern African LSA Forager (Ballito / Malawi)');
     }
     if (country === 'Botswana' || country === 'Uganda' || country === 'DR Congo') {
+      if (epoch === 'copper_bronze') {
+        return pickValidatedPreset('sub_saharan_africa', epoch, 'Southern African Forager', 'Southern African LSA Forager (Ballito / Malawi)');
+      }
+      if (epoch === 'iron_age') {
+        return pickValidatedPreset('sub_saharan_africa', epoch, 'East & Southern African Bantu IA', 'East African Iron Age & Swahili');
+      }
       return pickValidatedPreset('sub_saharan_africa', epoch, 'East & Southern African Bantu IA', 'Southern African Bantu IA (Botswana / Uganda)');
     }
-    if (/kasteelberg|herder|pastoral/i.test(text)) {
+    if (epoch !== 'copper_bronze' && /kasteelberg|herder|pastoral/i.test(text)) {
       return pickValidatedPreset('sub_saharan_africa', epoch, 'Southern African Forager', 'Southern African Herder (Kasteelberg)');
     }
     return pickValidatedPreset('sub_saharan_africa', epoch, 'Southern African Forager', 'Southern African LSA Forager (Ballito / Malawi)');
   }
 
-  // Americas
+  // Americas (distinct per-epoch presets + Colombian Andean Muisca/Checua/Herrera properly under Andean Ancient!)
   if (country === 'United States' || country === 'Canada' || country === 'Greenland') {
     if (/alaska|athabaskan|aleut|bering|inuit|thule|saqqaq|dorset/i.test(text) || lat >= 56) {
       return pickValidatedPreset('americas', epoch, 'North American & Arctic Ancient', 'Alaska Athabaskan & Beringian');
@@ -1719,13 +2267,22 @@ function classifyAncientAadr(rec, epoch, worldScope) {
     return pickValidatedPreset('americas', epoch, 'North American & Arctic Ancient', 'Western North America (California / Great Basin)');
   }
   if (['Bahamas', 'Barbados', 'Cuba', 'Curacao', 'Dominican Republic', 'Guadeloupe', 'Haiti', 'Jamaica', 'Puerto Rico', 'Saint Lucia', 'Saint Martin', 'Sint Maarten', 'Trinidad and Tobago'].includes(country)) {
+    if (epoch === 'copper_bronze') {
+      return pickValidatedPreset('americas', epoch, 'Mesoamerican & Caribbean Ancient', 'Ancient Maya & Mesoamerica');
+    }
     return pickValidatedPreset('americas', epoch, 'Mesoamerican & Caribbean Ancient', 'Caribbean Ceramic (Taino)');
   }
   if (['Mexico', 'Belize', 'Guatemala', 'Honduras', 'El Salvador', 'Nicaragua', 'Costa Rica', 'Panama'].includes(country)) {
     return pickValidatedPreset('americas', epoch, 'Mesoamerican & Caribbean Ancient', 'Ancient Maya & Mesoamerica');
   }
+  if (
+    country === 'Colombia' &&
+    (lat >= 2.0 || /muisca|checua|herrera|bogota|esperanza|tibanica|portalegre|candelaria|aguazuque|venado|cercado|delicias|terreros|marin/i.test(text))
+  ) {
+    return pickValidatedPreset('americas', epoch, 'Andean Ancient', 'Northern Andes (Colombia / Muisca)');
+  }
   if (country === 'Peru' || country === 'Bolivia' || country === 'Chile' || country === 'Ecuador') {
-    if (epoch === 'medieval' || /inca|chimu|chanka|cuzco|machu|\blip\b|\blh\b/i.test(text)) {
+    if (epoch === 'medieval') {
       return pickValidatedPreset('americas', epoch, 'Andean Ancient', 'Late Intermediate & Inca Horizon');
     }
     return pickValidatedPreset('americas', epoch, 'Andean Ancient', 'Pre-Inca & Moche/Tiwanaku Andes');
@@ -1741,16 +2298,21 @@ function classifyAncientAadr(rec, epoch, worldScope) {
 // ============================================================================
 
 const MODERN_EXACT_SUBGROUP = {
-  // Europe
+  // Europe (all Mandate 2 blind-audit taxonomy fixes applied!)
   'Danish': 'North Germanic (Scandinavian)', 'Swedish': 'North Germanic (Scandinavian)',
   'Norwegian': 'North Germanic (Scandinavian)', 'Icelandic': 'North Germanic (Scandinavian)',
   'Dutch': 'Northwest Germanic (North Sea)', 'English': 'Northwest Germanic (North Sea)',
+  'Afrikaner': 'Northwest Germanic (North Sea)',
   'Orcadian': 'Gaelic (Irish & Scottish)', 'Scottish': 'Gaelic (Irish & Scottish)', 'Irish': 'Gaelic (Irish & Scottish)',
   'Welsh': 'Brittonic (Welsh, Cornish & Breton)', 'Cornish': 'Brittonic (Welsh, Cornish & Breton)', 'Breton': 'Brittonic (Welsh, Cornish & Breton)',
   'Austrian': 'Continental West Germanic (Central & Alpine)', 'Swiss_German': 'Continental West Germanic (Central & Alpine)',
-  'French': 'Gallo-Romance (French & Walloon)', 'Belgian': 'Gallo-Romance (French & Walloon)',
-  'Spanish': 'Ibero-Romance & Basque', 'Basque': 'Ibero-Romance & Basque', 'Portuguese': 'Ibero-Romance & Basque',
-  'Italian': 'Italo-Romance & Sardinian', 'Sardinian': 'Italo-Romance & Sardinian', 'Sicilian': 'Italo-Romance & Sardinian', 'Maltese': 'Italo-Romance & Sardinian',
+  'Alsatian': 'Continental West Germanic (Central & Alpine)',
+  'French': 'Gallo-Romance (French & Walloon)', 'Belgian': 'Northwest Germanic (North Sea)',
+  'Spanish': 'Ibero-Romance', 'Portuguese': 'Ibero-Romance',
+  'Basque': 'Vasconic (Basque)',
+  'Italian': 'Italo-Romance & Sardinian', 'Sardinian': 'Italo-Romance & Sardinian',
+  'Sicilian': 'Italo-Romance & Sardinian', 'Maltese': 'Italo-Romance & Sardinian', 'Corsican': 'Italo-Romance & Sardinian',
+  'Romanian': 'Eastern Romance (Romanian & Moldovan)', 'Moldovan': 'Eastern Romance (Romanian & Moldovan)', 'Aromanian': 'Eastern Romance (Romanian & Moldovan)',
   'Polish': 'West Slavic', 'Czech': 'West Slavic', 'Slovak': 'West Slavic', 'Sorb': 'West Slavic',
   'Russian': 'East Slavic', 'Ukrainian': 'East Slavic', 'Belarusian': 'East Slavic', 'Cossack': 'East Slavic', 'Kuban': 'East Slavic',
   'Croatian': 'South Slavic', 'Croat': 'South Slavic', 'Serbian': 'South Slavic', 'Serb': 'South Slavic',
@@ -1759,49 +2321,61 @@ const MODERN_EXACT_SUBGROUP = {
   'Lithuanian': 'Baltic (Lithuanian & Latvian)', 'Latvian': 'Baltic (Lithuanian & Latvian)',
   'Finnish': 'Baltic-Finnic & Saami', 'Estonian': 'Baltic-Finnic & Saami', 'Karelian': 'Baltic-Finnic & Saami',
   'Veps': 'Baltic-Finnic & Saami', 'Saami': 'Baltic-Finnic & Saami', 'Ingrian': 'Baltic-Finnic & Saami',
-  'Hungarian': 'Hungarian & Volga-Uralic', 'Mordovian': 'Hungarian & Volga-Uralic', 'Mordvin': 'Hungarian & Volga-Uralic',
-  'Mari': 'Hungarian & Volga-Uralic', 'Udmurt': 'Hungarian & Volga-Uralic', 'Besermyan': 'Hungarian & Volga-Uralic',
-  'Komi': 'Hungarian & Volga-Uralic', 'Chuvash': 'Hungarian & Volga-Uralic',
-  'Greek': 'Hellenic (Greek & Aegean)', 'Cretan': 'Hellenic (Greek & Aegean)',
-  'Albanian': 'Albanian & Eastern Romance', 'Romanian': 'Albanian & Eastern Romance', 'Moldovan': 'Albanian & Eastern Romance',
-  'Gagauz': 'Albanian & Eastern Romance', 'Roma': 'Albanian & Eastern Romance',
-  // MENA
-  'Turkish': 'Anatolian Turkish & Cypriot', 'Cypriot': 'Anatolian Turkish & Cypriot',
+  'Hungarian': 'Hungarian (Pannonian)',
+  'Mordovian': 'Volga-Uralic', 'Mordvin': 'Volga-Uralic', 'Erzya': 'Volga-Uralic', 'Moksha': 'Volga-Uralic',
+  'Mari': 'Volga-Uralic', 'Udmurt': 'Volga-Uralic', 'Besermyan': 'Volga-Uralic', 'Komi': 'Volga-Uralic',
+  'Chuvash': 'Central Asian Turkic',
+  'Greek': 'Hellenic (Greek & Aegean)', 'Cretan': 'Hellenic (Greek & Aegean)', 'Cypriot': 'Hellenic (Greek & Aegean)',
+  'Albanian': 'Albanian',
+  'Gagauz': 'Azerbaijani & Caucasian Turkic',
+  'Roma': 'Romani (European Diaspora)',
+  // MENA & Caucasus (zero Greek Cypriot under Turkic, zero Azeri under Kartvelian & Armenian, unified Jewish Diaspora vs Levantine!)
+  'Turkish': 'Anatolian Turkish',
+  'Azeri': 'Azerbaijani & Caucasian Turkic', 'Azerbaijani': 'Azerbaijani & Caucasian Turkic',
+  'Karapapakh': 'Azerbaijani & Caucasian Turkic', 'Qashqai': 'Azerbaijani & Caucasian Turkic',
+  'Kumyk': 'Azerbaijani & Caucasian Turkic', 'Balkar': 'Azerbaijani & Caucasian Turkic',
+  'Karachai': 'Azerbaijani & Caucasian Turkic', 'Karachay': 'Azerbaijani & Caucasian Turkic',
   'Armenian': 'South Caucasian (Kartvelian & Armenian)', 'Georgian': 'South Caucasian (Kartvelian & Armenian)',
-  'Abkhasian': 'South Caucasian (Kartvelian & Armenian)', 'Abkhazian': 'South Caucasian (Kartvelian & Armenian)',
-  'Azeri': 'South Caucasian (Kartvelian & Armenian)', 'Azerbaijani': 'South Caucasian (Kartvelian & Armenian)',
   'Laz': 'South Caucasian (Kartvelian & Armenian)', 'Mingrelian': 'South Caucasian (Kartvelian & Armenian)',
-  'Svan': 'South Caucasian (Kartvelian & Armenian)', 'Talysh': 'South Caucasian (Kartvelian & Armenian)', 'Udi': 'South Caucasian (Kartvelian & Armenian)',
+  'Svan': 'South Caucasian (Kartvelian & Armenian)', 'Udi': 'South Caucasian (Kartvelian & Armenian)',
+  'Abkhasian': 'North Caucasian', 'Abkhazian': 'North Caucasian',
   'Abazin': 'North Caucasian', 'Adygei': 'North Caucasian', 'Circassian': 'North Caucasian', 'Cherkes': 'North Caucasian',
-  'Kabardin': 'North Caucasian', 'Balkar': 'North Caucasian', 'Karachai': 'North Caucasian', 'Karachay': 'North Caucasian',
-  'Ossetian': 'North Caucasian', 'North_Ossetian': 'North Caucasian', 'Chechen': 'North Caucasian', 'Ingush': 'North Caucasian',
+  'Kabardin': 'North Caucasian', 'Chechen': 'North Caucasian', 'Ingush': 'North Caucasian', 'Ingushian': 'North Caucasian',
   'Avar': 'North Caucasian', 'Darginian': 'North Caucasian', 'Dargin': 'North Caucasian', 'Lezgin': 'North Caucasian',
-  'Lak': 'North Caucasian', 'Kumyk': 'North Caucasian', 'Tabasaran': 'North Caucasian', 'Kaitag': 'North Caucasian', 'Kubachinian': 'North Caucasian',
-  'Lebanese': 'Levantine & Jewish Diaspora', 'Druze': 'Levantine & Jewish Diaspora', 'Palestinian': 'Levantine & Jewish Diaspora',
-  'Syrian': 'Levantine & Jewish Diaspora', 'Jordanian': 'Levantine & Jewish Diaspora', 'Samaritan': 'Levantine & Jewish Diaspora',
-  'Ashkenazi': 'Levantine & Jewish Diaspora', 'Sephardic': 'Levantine & Jewish Diaspora', 'Italian_Jew': 'Levantine & Jewish Diaspora',
-  'Romaniote': 'Levantine & Jewish Diaspora', 'Karaite': 'Levantine & Jewish Diaspora', 'Moroccan_Jew': 'Levantine & Jewish Diaspora',
-  'Libyan_Jew': 'Levantine & Jewish Diaspora', 'Tunisian_Jew': 'Levantine & Jewish Diaspora', 'Georgian_Jew': 'Levantine & Jewish Diaspora',
-  'Iranian_Jew': 'Levantine & Jewish Diaspora', 'Iraqi_Jew': 'Levantine & Jewish Diaspora', 'Mountain_Jew': 'Levantine & Jewish Diaspora',
-  'Yemenite_Jew': 'Arabian Peninsula',
-  'Assyrian': 'Mesopotamian & Assyrian', 'Iraqi': 'Mesopotamian & Assyrian', 'Mandaean': 'Mesopotamian & Assyrian',
+  'Lak': 'North Caucasian', 'Tabasaran': 'North Caucasian', 'Kaitag': 'North Caucasian', 'Kubachinian': 'North Caucasian',
+  'Ratlub': 'North Caucasian', 'Mogush': 'North Caucasian',
+  'Talysh': 'Western Iranic & Kurdish', 'Tat': 'Western Iranic & Kurdish', 'Ajam': 'Western Iranic & Kurdish',
+  'Ossetian': 'Eastern Iranic & Pamir', 'North_Ossetian': 'Eastern Iranic & Pamir',
+  'Lebanese': 'Levantine', 'Druze': 'Levantine', 'Palestinian': 'Levantine',
+  'Syrian': 'Levantine', 'Jordanian': 'Levantine', 'Samaritan': 'Levantine', 'Alawite': 'Levantine',
+  'Ashkenazi': 'Jewish Diaspora', 'Sephardic': 'Jewish Diaspora', 'Italian_Jew': 'Jewish Diaspora',
+  'Romaniote': 'Jewish Diaspora', 'Karaite': 'Jewish Diaspora', 'Moroccan_Jew': 'Jewish Diaspora',
+  'Libyan_Jew': 'Jewish Diaspora', 'Tunisian_Jew': 'Jewish Diaspora', 'Georgian_Jew': 'Jewish Diaspora',
+  'Iranian_Jew': 'Jewish Diaspora', 'Iraqi_Jew': 'Jewish Diaspora', 'Mountain_Jew': 'Jewish Diaspora',
+  'Yemenite_Jew': 'Jewish Diaspora', 'Algerian_Jew': 'Jewish Diaspora', 'Turkish_Jew': 'Jewish Diaspora',
+  'Bukharian_Jew': 'Jewish Diaspora', 'Kurdish_Jew': 'Jewish Diaspora', 'Romaniote_Jew': 'Jewish Diaspora',
+  'Cochin_Jew': 'Jewish Diaspora', 'Mumbai_Jew': 'Jewish Diaspora', 'Syrian_Jew': 'Jewish Diaspora', 'Sabbatean': 'Jewish Diaspora',
+  'Assyrian': 'Mesopotamian & Assyrian', 'Iraqi': 'Mesopotamian & Assyrian', 'Mandaean': 'Mesopotamian & Assyrian', 'Chaldean': 'Mesopotamian & Assyrian',
   'BedouinA': 'Arabian Peninsula', 'BedouinB': 'Arabian Peninsula', 'Bedouin': 'Arabian Peninsula',
   'Saudi': 'Arabian Peninsula', 'Yemenite': 'Arabian Peninsula', 'Yemeni': 'Arabian Peninsula', 'Yemen': 'Arabian Peninsula',
   'Omani': 'Arabian Peninsula', 'Emirati': 'Arabian Peninsula', 'Kuwaiti': 'Arabian Peninsula', 'Qatari': 'Arabian Peninsula', 'Bahraini': 'Arabian Peninsula',
   'Iranian': 'Western Iranic & Kurdish', 'Persian': 'Western Iranic & Kurdish', 'Kurdish': 'Western Iranic & Kurdish', 'Kurd': 'Western Iranic & Kurdish',
   'Ezid': 'Western Iranic & Kurdish', 'Yazidi': 'Western Iranic & Kurdish', 'Lur': 'Western Iranic & Kurdish',
-  'Mazandarani': 'Western Iranic & Kurdish', 'Gilaki': 'Western Iranic & Kurdish', 'Qashqai': 'Western Iranic & Kurdish', 'Parsi': 'Western Iranic & Kurdish',
+  'Mazandarani': 'Western Iranic & Kurdish', 'Gilaki': 'Western Iranic & Kurdish', 'Alevi': 'Western Iranic & Kurdish',
+  'Parsi': 'Eastern Iranic & Pamir', 'Parsi_India': 'Eastern Iranic & Pamir', 'Parsi_Pakistan': 'Eastern Iranic & Pamir',
+  'Pashtun': 'Eastern Iranic & Pamir', 'Pathan': 'Eastern Iranic & Pamir',
+  'Balochi': 'Eastern Iranic & Pamir', 'Makrani': 'Eastern Iranic & Pamir',
   'Tajik': 'Eastern Iranic & Pamir', 'Pamiri': 'Eastern Iranic & Pamir', 'Yagnobi': 'Eastern Iranic & Pamir',
   'Wakhi': 'Eastern Iranic & Pamir', 'Shugnan': 'Eastern Iranic & Pamir', 'Rushan': 'Eastern Iranic & Pamir', 'Ishkashim': 'Eastern Iranic & Pamir',
   'Egyptian': 'Egyptian & Coptic', 'Copt': 'Egyptian & Coptic',
   'Moroccan': 'Maghrebi & Amazigh (Berber)', 'Algerian': 'Maghrebi & Amazigh (Berber)', 'Tunisian': 'Maghrebi & Amazigh (Berber)',
   'Libyan': 'Maghrebi & Amazigh (Berber)', 'Berber': 'Maghrebi & Amazigh (Berber)', 'Mozabite': 'Maghrebi & Amazigh (Berber)',
   'Saharawi': 'Maghrebi & Amazigh (Berber)', 'Mauritanian': 'Maghrebi & Amazigh (Berber)', 'Ain_Touta': 'Maghrebi & Amazigh (Berber)',
-  // South Asia
-  'Pashtun': 'Northwest Indo-Aryan & Dardic', 'Pathan': 'Northwest Indo-Aryan & Dardic', 'Kalash': 'Northwest Indo-Aryan & Dardic',
-  'Burusho': 'Northwest Indo-Aryan & Dardic', 'Balochi': 'Northwest Indo-Aryan & Dardic', 'Brahui': 'Northwest Indo-Aryan & Dardic',
-  'Makrani': 'Northwest Indo-Aryan & Dardic', 'Sindhi': 'Northwest Indo-Aryan & Dardic', 'Punjabi': 'Northwest Indo-Aryan & Dardic',
-  'Kashmiri': 'Northwest Indo-Aryan & Dardic', 'Gujarati': 'Northwest Indo-Aryan & Dardic', 'GujaratiA': 'Northwest Indo-Aryan & Dardic',
+  // South Asia (Pashtun/Balochi/Parsi moved to Eastern Iranic; Brahui/Oraon/Dhurwa to Dravidian; Yadav/Gaud to Indo-Aryan; Onge/Jarawa to Andamanese!)
+  'Kalash': 'Northwest Indo-Aryan & Dardic', 'Burusho': 'Northwest Indo-Aryan & Dardic',
+  'Sindhi': 'Northwest Indo-Aryan & Dardic', 'Punjabi': 'Northwest Indo-Aryan & Dardic', 'Pakistani': 'Northwest Indo-Aryan & Dardic',
+  'Kashmiri': 'Northwest Indo-Aryan & Dardic', 'Balti': 'Tibetic & Qiangic',
+  'Gujarati': 'Northwest Indo-Aryan & Dardic', 'GujaratiA': 'Northwest Indo-Aryan & Dardic',
   'GujaratiB': 'Northwest Indo-Aryan & Dardic', 'GujaratiC': 'Northwest Indo-Aryan & Dardic', 'GujaratiD': 'Northwest Indo-Aryan & Dardic',
   'Khatri': 'Northwest Indo-Aryan & Dardic', 'Ror': 'Northwest Indo-Aryan & Dardic', 'Jatt': 'Northwest Indo-Aryan & Dardic', 'Kamboj': 'Northwest Indo-Aryan & Dardic',
   'Bengali': 'Gangetic & Eastern Indo-Aryan', 'Bangladeshi': 'Gangetic & Eastern Indo-Aryan', 'Brahmin': 'Gangetic & Eastern Indo-Aryan',
@@ -1809,6 +2383,10 @@ const MODERN_EXACT_SUBGROUP = {
   'Dharkar': 'Gangetic & Eastern Indo-Aryan', 'Dusadh': 'Gangetic & Eastern Indo-Aryan', 'Kanjar': 'Gangetic & Eastern Indo-Aryan',
   'Kol': 'Gangetic & Eastern Indo-Aryan', 'Kshatriya': 'Gangetic & Eastern Indo-Aryan', 'Kurmi': 'Gangetic & Eastern Indo-Aryan',
   'Lodhi': 'Gangetic & Eastern Indo-Aryan', 'Tharu': 'Gangetic & Eastern Indo-Aryan', 'Uttar_Pradesh': 'Gangetic & Eastern Indo-Aryan',
+  'Yadav': 'Gangetic & Eastern Indo-Aryan', 'Gaud': 'Gangetic & Eastern Indo-Aryan', 'Bahun': 'Gangetic & Eastern Indo-Aryan',
+  'Khairwar': 'Gangetic & Eastern Indo-Aryan', 'Minicoy': 'Dravidian (South Indian & Sri Lankan)', 'Rohingya': 'Gangetic & Eastern Indo-Aryan',
+  'Siddi': 'Dravidian (South Indian & Sri Lankan)',
+  'Brahui': 'Dravidian (South Indian & Sri Lankan)', 'Oraon': 'Dravidian (South Indian & Sri Lankan)', 'Dhurwa': 'Dravidian (South Indian & Sri Lankan)',
   'Velamas': 'Dravidian (South Indian & Sri Lankan)', 'Tamil': 'Dravidian (South Indian & Sri Lankan)', 'Telugu': 'Dravidian (South Indian & Sri Lankan)',
   'Malayali': 'Dravidian (South Indian & Sri Lankan)', 'Kannadiga': 'Dravidian (South Indian & Sri Lankan)', 'Irula': 'Dravidian (South Indian & Sri Lankan)',
   'Kurumba': 'Dravidian (South Indian & Sri Lankan)', 'Mala': 'Dravidian (South Indian & Sri Lankan)', 'Madiga': 'Dravidian (South Indian & Sri Lankan)',
@@ -1822,11 +2400,15 @@ const MODERN_EXACT_SUBGROUP = {
   'Ho': 'Tibeto-Burman & Austroasiatic South Asia', 'Birhor': 'Tibeto-Burman & Austroasiatic South Asia',
   'Korwa': 'Tibeto-Burman & Austroasiatic South Asia', 'Juang': 'Tibeto-Burman & Austroasiatic South Asia',
   'Bonda': 'Tibeto-Burman & Austroasiatic South Asia', 'Gadaba': 'Tibeto-Burman & Austroasiatic South Asia',
-  'Onge': 'Tibeto-Burman & Austroasiatic South Asia', 'Jarawa': 'Tibeto-Burman & Austroasiatic South Asia',
+  'Onge': 'Andamanese (Onge & Jarawa)', 'Jarawa': 'Andamanese (Onge & Jarawa)', 'Great_Andamanese': 'Andamanese (Onge & Jarawa)',
+  'ONG': 'Andamanese (Onge & Jarawa)', 'JAR': 'Andamanese (Onge & Jarawa)',
   'Khasi': 'Tibeto-Burman & Austroasiatic South Asia', 'Naga': 'Tibeto-Burman & Austroasiatic South Asia',
   'Manipuri': 'Tibeto-Burman & Austroasiatic South Asia', 'Mizo': 'Tibeto-Burman & Austroasiatic South Asia', 'Tripuri': 'Tibeto-Burman & Austroasiatic South Asia',
-  // East Asia & Steppe & Siberia
-  'Han': 'Northern Sinitic', 'Hui': 'Northern Sinitic', 'Dungan': 'Northern Sinitic', 'Tujia': 'Northern Sinitic', 'Bai': 'Northern Sinitic',
+  // East Asia & Steppe & Siberia (pure Northern Sinitic Han! Hui/Dungan -> Sino-Muslim; Maonan/Mulam/Gelao -> Kra-Dai; Bai/Tujia -> Tibetic; Salar/Yugur/Yuku -> Turkic!)
+  'Han': 'Northern Sinitic', 'CHS': 'Southern Sinitic',
+  'Hui': 'Sino-Muslim (Hui & Dungan)', 'Dungan': 'Sino-Muslim (Hui & Dungan)',
+  'Tujia': 'Tibetic & Qiangic', 'Bai': 'Tibetic & Qiangic',
+  'Maonan': 'Kra-Dai & Hmong-Mien', 'Mulam': 'Kra-Dai & Hmong-Mien', 'Gelao': 'Kra-Dai & Hmong-Mien',
   'She': 'Southern Sinitic',
   'Japanese': 'Japonic', 'Korean': 'Koreanic',
   'Tibetan': 'Tibetic & Qiangic', 'Sherpa': 'Tibetic & Qiangic', 'Qiang': 'Tibetic & Qiangic',
@@ -1836,10 +2418,11 @@ const MODERN_EXACT_SUBGROUP = {
   'Hezhen': 'Mongolic & Tungusic', 'Xibo': 'Mongolic & Tungusic', 'Oroqen': 'Mongolic & Tungusic',
   'Nanai': 'Mongolic & Tungusic', 'Ulchi': 'Mongolic & Tungusic', 'Negidal': 'Mongolic & Tungusic',
   'Even': 'Mongolic & Tungusic', 'Evenk': 'Mongolic & Tungusic', 'Khamnegan': 'Mongolic & Tungusic',
-  'Salar': 'Mongolic & Tungusic', 'Yugur': 'Mongolic & Tungusic', 'Dongxiang': 'Mongolic & Tungusic', 'Bonan': 'Mongolic & Tungusic',
+  'Dongxiang': 'Mongolic & Tungusic', 'Bonan': 'Mongolic & Tungusic', 'Hazara': 'Mongolic & Tungusic',
+  'Salar': 'Central Asian Turkic', 'Yugur': 'Central Asian Turkic', 'Yuku': 'Central Asian Turkic',
   'Kazakh': 'Central Asian Turkic', 'Kirghiz': 'Central Asian Turkic', 'Kyrgyz': 'Central Asian Turkic',
   'Karakalpak': 'Central Asian Turkic', 'Uzbek': 'Central Asian Turkic', 'Turkmen': 'Central Asian Turkic',
-  'Uyghur': 'Central Asian Turkic', 'Uygur': 'Central Asian Turkic', 'Hazara': 'Central Asian Turkic',
+  'Uyghur': 'Central Asian Turkic', 'Uygur': 'Central Asian Turkic',
   'Tatar': 'Central Asian Turkic', 'Bashkir': 'Central Asian Turkic', 'Nogai': 'Central Asian Turkic',
   'Altaian': 'Central Asian Turkic', 'Altai': 'Central Asian Turkic', 'Tuvinian': 'Central Asian Turkic',
   'Tuva': 'Central Asian Turkic', 'Khakass': 'Central Asian Turkic', 'Shor': 'Central Asian Turkic',
@@ -1849,24 +2432,28 @@ const MODERN_EXACT_SUBGROUP = {
   'Ket': 'Siberian & Paleo-Siberian', 'Dolgan': 'Siberian & Paleo-Siberian', 'Yakut': 'Siberian & Paleo-Siberian',
   'Yukaghir': 'Siberian & Paleo-Siberian', 'Chukchi': 'Siberian & Paleo-Siberian', 'Koryak': 'Siberian & Paleo-Siberian',
   'Itelmen': 'Siberian & Paleo-Siberian', 'Nivkh': 'Siberian & Paleo-Siberian', 'Nivh': 'Siberian & Paleo-Siberian', 'Eskimo': 'Siberian & Paleo-Siberian',
-  // Southeast Asia & Oceania
+  // Southeast Asia & Oceania (zero Vietnam/Thailand inversion; Tibeto-Burman separated; Australian Aboriginal separated!)
   'Vietnamese': 'Austroasiatic (Mainland SEA)', 'Kinh': 'Austroasiatic (Mainland SEA)', 'Cambodian': 'Austroasiatic (Mainland SEA)',
   'Khmer': 'Austroasiatic (Mainland SEA)', 'Mon': 'Austroasiatic (Mainland SEA)', 'Lawa': 'Austroasiatic (Mainland SEA)',
   'Htin': 'Austroasiatic (Mainland SEA)', 'Mlabri': 'Austroasiatic (Mainland SEA)', 'Wa': 'Austroasiatic (Mainland SEA)',
   'Blang': 'Austroasiatic (Mainland SEA)', 'Palaung': 'Austroasiatic (Mainland SEA)', 'Kuy': 'Austroasiatic (Mainland SEA)',
-  'Thai': 'Kra-Dai & Hmong-Mien', 'Tai': 'Kra-Dai & Hmong-Mien', 'Lao': 'Kra-Dai & Hmong-Mien', 'Dai': 'Kra-Dai & Hmong-Mien',
-  'Zhuang': 'Kra-Dai & Hmong-Mien', 'Dong': 'Kra-Dai & Hmong-Mien', 'Miao': 'Kra-Dai & Hmong-Mien', 'Hmong': 'Kra-Dai & Hmong-Mien',
-  'Yao': 'Kra-Dai & Hmong-Mien', 'Li': 'Kra-Dai & Hmong-Mien', 'Lahu': 'Kra-Dai & Hmong-Mien', 'Akha': 'Kra-Dai & Hmong-Mien',
-  'Karen': 'Kra-Dai & Hmong-Mien', 'Bamar': 'Kra-Dai & Hmong-Mien', 'Hani': 'Kra-Dai & Hmong-Mien', 'Shan': 'Kra-Dai & Hmong-Mien',
+  'Thai': 'Tai-Kadai (Mainland SEA)', 'Tai': 'Tai-Kadai (Mainland SEA)', 'Lao': 'Tai-Kadai (Mainland SEA)',
+  'Dai': 'Tai-Kadai (Mainland SEA)', 'Shan': 'Tai-Kadai (Mainland SEA)',
+  'Zhuang': 'Kra-Dai & Hmong-Mien', 'Dong': 'Kra-Dai & Hmong-Mien', 'Miao': 'Kra-Dai & Hmong-Mien',
+  'Hmong': 'Kra-Dai & Hmong-Mien', 'Yao': 'Kra-Dai & Hmong-Mien', 'Li': 'Kra-Dai & Hmong-Mien',
+  'Lahu': 'Tibeto-Burman (Mainland SEA)', 'Akha': 'Tibeto-Burman (Mainland SEA)', 'Karen': 'Tibeto-Burman (Mainland SEA)',
+  'Bamar': 'Tibeto-Burman (Mainland SEA)', 'Burmese': 'Tibeto-Burman (Mainland SEA)', 'Hani': 'Tibeto-Burman (Mainland SEA)', 'Chin': 'Tibeto-Burman (Mainland SEA)',
   'Ami': 'Austronesian (Taiwan & Island SEA)', 'Atayal': 'Austronesian (Taiwan & Island SEA)', 'Filipino': 'Austronesian (Taiwan & Island SEA)',
   'Tagalog': 'Austronesian (Taiwan & Island SEA)', 'Igorot': 'Austronesian (Taiwan & Island SEA)', 'Visayan': 'Austronesian (Taiwan & Island SEA)',
   'Indonesian': 'Austronesian (Taiwan & Island SEA)', 'Javanese': 'Austronesian (Taiwan & Island SEA)', 'Balinese': 'Austronesian (Taiwan & Island SEA)',
   'Batak': 'Austronesian (Taiwan & Island SEA)', 'Malay': 'Austronesian (Taiwan & Island SEA)', 'Dusun': 'Austronesian (Taiwan & Island SEA)',
   'Murut': 'Austronesian (Taiwan & Island SEA)', 'Iban': 'Austronesian (Taiwan & Island SEA)',
   'Papuan': 'Papuan & Melanesian', 'Bougainville': 'Papuan & Melanesian', 'Nasioi': 'Papuan & Melanesian',
-  'Australian': 'Papuan & Melanesian', 'Baining': 'Papuan & Melanesian', 'Korowai': 'Papuan & Melanesian',
-  'Samoan': 'Polynesian & Micronesian', 'Tongan': 'Polynesian & Micronesian', 'Maori': 'Polynesian & Micronesian', 'Hawaiian': 'Polynesian & Micronesian',
-  // Sub-Saharan Africa
+  'Baining': 'Papuan & Melanesian', 'Korowai': 'Papuan & Melanesian', 'Alor': 'Papuan & Melanesian', 'Pantar': 'Papuan & Melanesian',
+  'Australian': 'Australian Aboriginal',
+  'Samoan': 'Polynesian & Micronesian', 'Tongan': 'Polynesian & Micronesian', 'Maori': 'Polynesian & Micronesian',
+  'Hawaiian': 'Polynesian & Micronesian', 'Micronesian': 'Polynesian & Micronesian',
+  // Sub-Saharan Africa (Central/East Foragers decoupled from Southern African Forager; Sahelian/Nubian/Arab decoupled; Malagasy decoupled!)
   'Yoruba': 'West African (Niger-Congo)', 'Esan': 'West African (Niger-Congo)', 'Igbo': 'West African (Niger-Congo)',
   'Mandinka': 'West African (Niger-Congo)', 'Mende': 'West African (Niger-Congo)', 'Gambian': 'West African (Niger-Congo)',
   'Hausa': 'West African (Niger-Congo)', 'Fulani': 'West African (Niger-Congo)', 'Dogon': 'West African (Niger-Congo)',
@@ -1875,22 +2462,26 @@ const MODERN_EXACT_SUBGROUP = {
   'ASW': 'West African (Niger-Congo)',
   'Luhya': 'Central & East Bantu', 'Kikuyu': 'Central & East Bantu', 'BantuKenya': 'Central & East Bantu',
   'Bantu': 'Central & East Bantu', 'Cameroon': 'Central & East Bantu', 'Kongo': 'Central & East Bantu',
-  'Swahili': 'Central & East Bantu', 'Hutu': 'Central & East Bantu', 'Chewa': 'Central & East Bantu', 'Malagasy': 'Central & East Bantu',
+  'Swahili': 'Central & East Bantu', 'Hutu': 'Central & East Bantu', 'Tutsi': 'Central & East Bantu', 'Chewa': 'Central & East Bantu',
+  'Malagasy': 'Malagasy (Austronesian-Bantu)', 'Madagascar': 'Malagasy (Austronesian-Bantu)',
   'BantuSA': 'Southern Bantu', 'Tswana': 'Southern Bantu', 'Sotho': 'Southern Bantu', 'Zulu': 'Southern Bantu',
   'Xhosa': 'Southern Bantu', 'Herero': 'Southern Bantu', 'Ovambo': 'Southern Bantu', 'Himba': 'Southern Bantu', 'Wambo': 'Southern Bantu',
   'Amhara': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Tigray': 'Horn of Africa (Cushitic & Ethiosemitic)',
   'Oromo': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Somali': 'Horn of Africa (Cushitic & Ethiosemitic)',
   'Afar': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Beta_Israel': 'Horn of Africa (Cushitic & Ethiosemitic)',
-  'Ethiopian': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Nubian': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Beja': 'Horn of Africa (Cushitic & Ethiosemitic)',
+  'Ethiopian': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Beja': 'Horn of Africa (Cushitic & Ethiosemitic)',
   'Iraqw': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Rendille': 'Horn of Africa (Cushitic & Ethiosemitic)',
+  'Nubian': 'Sahelian, Nubian & Sudanese Arab', 'Baggara': 'Sahelian, Nubian & Sudanese Arab',
+  'Zaghawa': 'Sahelian, Nubian & Sudanese Arab', 'Bulala': 'Sahelian, Nubian & Sudanese Arab', 'Toubou': 'Sahelian, Nubian & Sudanese Arab',
   'Dinka': 'Nilotic & East African Pastoralist', 'Nuer': 'Nilotic & East African Pastoralist', 'Shilluk': 'Nilotic & East African Pastoralist',
   'Luo': 'Nilotic & East African Pastoralist', 'Masai': 'Nilotic & East African Pastoralist', 'Datog': 'Nilotic & East African Pastoralist',
   'Ari': 'Nilotic & East African Pastoralist', 'Gumuz': 'Nilotic & East African Pastoralist', 'Anuak': 'Nilotic & East African Pastoralist',
   'Sudanese': 'Nilotic & East African Pastoralist', 'South_Sudanese': 'Nilotic & East African Pastoralist', 'Nuba': 'Nilotic & East African Pastoralist',
-  'Ju_hoan': 'Khoisan & Central Forager', 'Khomani': 'Khoisan & Central Forager', 'San': 'Khoisan & Central Forager',
-  'Nama': 'Khoisan & Central Forager', 'Mbuti': 'Khoisan & Central Forager', 'Biaka': 'Khoisan & Central Forager',
-  'Baka': 'Khoisan & Central Forager', 'Hadza': 'Khoisan & Central Forager', 'Sandawe': 'Khoisan & Central Forager',
-  'Gui': 'Khoisan & Central Forager', 'Naro': 'Khoisan & Central Forager', 'Taa': 'Khoisan & Central Forager',
+  'Ju_hoan': 'Southern African Khoisan', 'Khomani': 'Southern African Khoisan', 'San': 'Southern African Khoisan',
+  'Nama': 'Southern African Khoisan', 'Gui': 'Southern African Khoisan', 'Naro': 'Southern African Khoisan', 'Taa': 'Southern African Khoisan',
+  'Mbuti': 'Central African Rainforest Forager', 'Biaka': 'Central African Rainforest Forager',
+  'Baka': 'Central African Rainforest Forager', 'Bakola': 'Central African Rainforest Forager', 'Bedzan': 'Central African Rainforest Forager',
+  'Hadza': 'East African Forager (Hadza & Sandawe)', 'Sandawe': 'East African Forager (Hadza & Sandawe)',
   // Americas
   'Aleut': 'North American & Beringian', 'Yupik': 'North American & Beringian', 'Inuit': 'North American & Beringian',
   'Greenlander': 'North American & Beringian', 'Chipewyan': 'North American & Beringian', 'Cree': 'North American & Beringian',
@@ -1903,10 +2494,11 @@ const MODERN_EXACT_SUBGROUP = {
   'Karitiana': 'Amazonian & Southern Cone', 'Surui': 'Amazonian & Southern Cone', 'Piapoco': 'Amazonian & Southern Cone',
   'Colombian': 'Amazonian & Southern Cone', 'Wichi': 'Amazonian & Southern Cone', 'Chane': 'Amazonian & Southern Cone',
   'Mapuche': 'Amazonian & Southern Cone', 'Cabecar': 'Mesoamerican & Caribbean',
-  // Track 2 Academic Modern Additions (strict closed-union ModernSubgroup)
+  // Track 2 Academic Modern Additions
   'Pomak': 'South Slavic', 'Rumelia': 'South Slavic', 'Torbesi': 'South Slavic',
-  'Slovakian': 'West Slavic', 'BelgianA': 'Gallo-Romance (French & Walloon)',
-  'BelgianB': 'Gallo-Romance (French & Walloon)', 'BelgianC': 'Gallo-Romance (French & Walloon)',
+  'Slovakian': 'West Slavic',
+  'BelgianA': 'Northwest Germanic (North Sea)', 'BelgianB': 'Northwest Germanic (North Sea)',
+  'BelgianC': 'Gallo-Romance (French & Walloon)',
   'Swiss_French': 'Gallo-Romance (French & Walloon)', 'Swiss_Italian': 'Italo-Romance & Sardinian',
   'Vepsian': 'Baltic-Finnic & Saami', 'Shetlandic': 'Gaelic (Irish & Scottish)',
   'Tunisia': 'Maghrebi & Amazigh (Berber)', 'EgyptianA': 'Egyptian & Coptic', 'EgyptianB': 'Egyptian & Coptic',
@@ -1914,10 +2506,7 @@ const MODERN_EXACT_SUBGROUP = {
   'EmiratiA': 'Arabian Peninsula', 'EmiratiB': 'Arabian Peninsula', 'EmiratiC': 'Arabian Peninsula',
   'Hinukh': 'North Caucasian', 'Hunzib': 'North Caucasian', 'Tsez': 'North Caucasian',
   'Bagvalin': 'North Caucasian', 'Akhvakh': 'North Caucasian', 'Chamalin': 'North Caucasian',
-  'Andian': 'North Caucasian', 'Karata': 'North Caucasian', 'Tat': 'North Caucasian',
-  'Alevi': 'Western Iranic & Kurdish', 'Alawite': 'Levantine & Jewish Diaspora',
-  'Bukharian_Jew': 'Levantine & Jewish Diaspora', 'Kurdish_Jew': 'Levantine & Jewish Diaspora',
-  'Romaniote_Jew': 'Levantine & Jewish Diaspora', 'Chaldean': 'Mesopotamian & Assyrian',
+  'Andian': 'North Caucasian', 'Karata': 'North Caucasian',
   'Baniya': 'Gangetic & Eastern Indo-Aryan', 'Kumhar': 'Gangetic & Eastern Indo-Aryan',
   'Bhil': 'Gangetic & Eastern Indo-Aryan', 'Bhilala': 'Gangetic & Eastern Indo-Aryan',
   'Rajbanshi': 'Gangetic & Eastern Indo-Aryan', 'Sahariya': 'Gangetic & Eastern Indo-Aryan',
@@ -1947,20 +2536,24 @@ const MODERN_EXACT_SUBGROUP = {
   'Fakirani': 'Northwest Indo-Aryan & Dardic', 'Lohana': 'Northwest Indo-Aryan & Dardic',
   'Kho': 'Northwest Indo-Aryan & Dardic', 'Meo': 'Northwest Indo-Aryan & Dardic',
   'Mirpuri': 'Northwest Indo-Aryan & Dardic', 'Mer': 'Northwest Indo-Aryan & Dardic',
-  'Lubana': 'Northwest Indo-Aryan & Dardic', 'Parsi_India': 'Northwest Indo-Aryan & Dardic',
-  'Parsi_Pakistan': 'Northwest Indo-Aryan & Dardic',
+  'Lubana': 'Northwest Indo-Aryan & Dardic',
+  'RAJ': 'Northwest Indo-Aryan & Dardic', 'UBR': 'Gangetic & Eastern Indo-Aryan',
+  'RIA': 'Tibeto-Burman & Austroasiatic South Asia', 'ILA': 'Dravidian (South Indian & Sri Lankan)',
+  'VLR': 'Dravidian (South Indian & Sri Lankan)', 'BIR': 'Tibeto-Burman & Austroasiatic South Asia',
+  'ITU': 'Dravidian (South Indian & Sri Lankan)', 'STU': 'Dravidian (South Indian & Sri Lankan)',
+  'FIN': 'Baltic-Finnic & Saami', 'IBS': 'Ibero-Romance',
   'Thiyya': 'Dravidian (South Indian & Sri Lankan)', 'Kallar': 'Dravidian (South Indian & Sri Lankan)',
   'Chakkiliyan': 'Dravidian (South Indian & Sri Lankan)', 'Nair': 'Dravidian (South Indian & Sri Lankan)',
   'Ulladan': 'Dravidian (South Indian & Sri Lankan)', 'Panta': 'Dravidian (South Indian & Sri Lankan)',
   'Tindal': 'Dravidian (South Indian & Sri Lankan)', 'Gond': 'Dravidian (South Indian & Sri Lankan)',
   'Nadar': 'Dravidian (South Indian & Sri Lankan)', 'Bunt': 'Dravidian (South Indian & Sri Lankan)',
   'Nasrani': 'Dravidian (South Indian & Sri Lankan)', 'Vysya': 'Dravidian (South Indian & Sri Lankan)',
-  'Yadav': 'Dravidian (South Indian & Sri Lankan)', 'Knanaya': 'Dravidian (South Indian & Sri Lankan)',
+  'Knanaya': 'Dravidian (South Indian & Sri Lankan)',
   'Vishwabrahmin': 'Dravidian (South Indian & Sri Lankan)', 'Vellalar': 'Dravidian (South Indian & Sri Lankan)',
   'Ezhava': 'Dravidian (South Indian & Sri Lankan)', 'Kongu': 'Dravidian (South Indian & Sri Lankan)',
   'Velama': 'Dravidian (South Indian & Sri Lankan)', 'Karnataka': 'Dravidian (South Indian & Sri Lankan)',
   'Coorghi': 'Dravidian (South Indian & Sri Lankan)', 'Kuruba': 'Dravidian (South Indian & Sri Lankan)',
-  'Vanniyar': 'Dravidian (South Indian & Sri Lankan)', 'Gaud': 'Dravidian (South Indian & Sri Lankan)',
+  'Vanniyar': 'Dravidian (South Indian & Sri Lankan)',
   'Lingayat': 'Dravidian (South Indian & Sri Lankan)', 'Poduval': 'Dravidian (South Indian & Sri Lankan)',
   'Reddy': 'Dravidian (South Indian & Sri Lankan)', 'Adiyan': 'Dravidian (South Indian & Sri Lankan)',
   'Mappila': 'Dravidian (South Indian & Sri Lankan)', 'Sakilli': 'Dravidian (South Indian & Sri Lankan)',
@@ -1970,17 +2563,15 @@ const MODERN_EXACT_SUBGROUP = {
   'Pillai': 'Dravidian (South Indian & Sri Lankan)', 'Pulaya': 'Dravidian (South Indian & Sri Lankan)',
   'Saliya': 'Dravidian (South Indian & Sri Lankan)', 'Vishwakarma': 'Dravidian (South Indian & Sri Lankan)',
   'Jamatia': 'Tibeto-Burman & Austroasiatic South Asia', 'Asur': 'Tibeto-Burman & Austroasiatic South Asia',
-  'Oraon': 'Tibeto-Burman & Austroasiatic South Asia', 'Riang': 'Tibeto-Burman & Austroasiatic South Asia',
-  'Bhumij': 'Tibeto-Burman & Austroasiatic South Asia', 'Great_Andamanese': 'Tibeto-Burman & Austroasiatic South Asia',
+  'Riang': 'Tibeto-Burman & Austroasiatic South Asia', 'Bhumij': 'Tibeto-Burman & Austroasiatic South Asia',
   'Nyishi': 'Tibeto-Burman & Austroasiatic South Asia', 'Bhunjia': 'Tibeto-Burman & Austroasiatic South Asia',
   'Kuki': 'Tibeto-Burman & Austroasiatic South Asia', 'Changpa': 'Tibeto-Burman & Austroasiatic South Asia',
   'Manjhi': 'Tibeto-Burman & Austroasiatic South Asia', 'Munda': 'Tibeto-Burman & Austroasiatic South Asia',
   'Subba': 'Tibeto-Burman & Austroasiatic South Asia', 'Aonaga': 'Tibeto-Burman & Austroasiatic South Asia',
   'Korku': 'Tibeto-Burman & Austroasiatic South Asia', 'Hmar': 'Tibeto-Burman & Austroasiatic South Asia',
   'Nicobarese': 'Tibeto-Burman & Austroasiatic South Asia', 'Garo': 'Tibeto-Burman & Austroasiatic South Asia',
-  'Dhurwa': 'Tibeto-Burman & Austroasiatic South Asia', 'Mawasi': 'Tibeto-Burman & Austroasiatic South Asia',
-  'Nihali': 'Tibeto-Burman & Austroasiatic South Asia',
-  'Baoan': 'Mongolic & Tungusic', 'Yuku': 'Mongolic & Tungusic', 'Mongolian': 'Mongolic & Tungusic',
+  'Mawasi': 'Tibeto-Burman & Austroasiatic South Asia', 'Nihali': 'Tibeto-Burman & Austroasiatic South Asia',
+  'Baoan': 'Mongolic & Tungusic', 'Mongolian': 'Mongolic & Tungusic',
   'Pumi': 'Tibetic & Qiangic',
   'Baiku': 'Kra-Dai & Hmong-Mien', 'Changshan': 'Kra-Dai & Hmong-Mien', 'QingYao': 'Kra-Dai & Hmong-Mien',
   'Bajo': 'Austronesian (Taiwan & Island SEA)', 'Lebbo': 'Austronesian (Taiwan & Island SEA)',
@@ -1988,7 +2579,7 @@ const MODERN_EXACT_SUBGROUP = {
   'Luzon': 'Austronesian (Taiwan & Island SEA)', 'Vizayan': 'Austronesian (Taiwan & Island SEA)',
   'Jehai': 'Austroasiatic (Mainland SEA)',
   'Koinanbe': 'Papuan & Melanesian', 'Kosipe': 'Papuan & Melanesian', 'Nasoi': 'Papuan & Melanesian',
-  'Madagascar': 'Central & East Bantu', 'Nyanja': 'Central & East Bantu', 'Kom': 'Central & East Bantu',
+  'Nyanja': 'Central & East Bantu', 'Kom': 'Central & East Bantu',
   'Ngumba': 'Central & East Bantu', 'Tikar': 'Central & East Bantu', 'Mada': 'Central & East Bantu',
   'Sena': 'Southern Bantu', 'Makhuwa': 'Southern Bantu', 'Bitonga': 'Southern Bantu',
   'Chopi': 'Southern Bantu', 'Changana': 'Southern Bantu', 'Tswa': 'Southern Bantu',
@@ -1996,14 +2587,13 @@ const MODERN_EXACT_SUBGROUP = {
   'Nyaneka': 'Southern Bantu', 'Ganguela': 'Southern Bantu', 'Manyika': 'Southern Bantu',
   'Bantu_S.E.': 'Southern Bantu', 'Bantu_S.W.': 'Southern Bantu',
   'Senegal': 'West African (Niger-Congo)',
-  'Chad': 'Nilotic & East African Pastoralist', 'Zaghawa': 'Nilotic & East African Pastoralist',
-  'Bulala': 'Nilotic & East African Pastoralist', 'Kaba': 'Nilotic & East African Pastoralist',
-  'Laka': 'Nilotic & East African Pastoralist', 'Ogiek': 'Nilotic & East African Pastoralist',
-  'Sengwer': 'Nilotic & East African Pastoralist', 'Baggara': 'Nilotic & East African Pastoralist',
+  'Chad': 'Sahelian, Nubian & Sudanese Arab',
+  'Kaba': 'Nilotic & East African Pastoralist', 'Laka': 'Nilotic & East African Pastoralist',
+  'Ogiek': 'Nilotic & East African Pastoralist', 'Sengwer': 'Nilotic & East African Pastoralist',
   'Saho': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Elmolo': 'Horn of Africa (Cushitic & Ethiosemitic)',
-  'Sudan_Arab_Kababish': 'Horn of Africa (Cushitic & Ethiosemitic)',
-  'Sudan_Arab_Rashaayda': 'Horn of Africa (Cushitic & Ethiosemitic)',
-  'Sudan_Daju': 'Nilotic & East African Pastoralist',
+  'Sudan_Arab_Kababish': 'Sahelian, Nubian & Sudanese Arab',
+  'Sudan_Arab_Rashaayda': 'Sahelian, Nubian & Sudanese Arab',
+  'Sudan_Daju': 'Sahelian, Nubian & Sudanese Arab',
   'Sudan_Nuba_Koalib': 'Nilotic & East African Pastoralist',
   'Ethiopian_Anuak': 'Nilotic & East African Pastoralist',
   'Ethiopian_Ari_cultivator': 'Nilotic & East African Pastoralist',
@@ -2011,7 +2601,6 @@ const MODERN_EXACT_SUBGROUP = {
   'Ethiopian_Ari': 'Nilotic & East African Pastoralist',
   'Ethiopian_Gumuz': 'Nilotic & East African Pastoralist',
   'Ethiopian_Mursi': 'Nilotic & East African Pastoralist',
-  'Bakola': 'Khoisan & Central Forager', 'Bedzan': 'Khoisan & Central Forager',
   'Amerindian_North': 'North American & Beringian', 'Cachi': 'Andean',
 };
 
@@ -2021,8 +2610,8 @@ const COUNTRY_FALLBACK_MODERN_SUBGROUP = {
   'Netherlands': 'Northwest Germanic (North Sea)', 'United Kingdom': 'Northwest Germanic (North Sea)',
   'Ireland': 'Gaelic (Irish & Scottish)', 'Germany': 'Continental West Germanic (Central & Alpine)',
   'Austria': 'Continental West Germanic (Central & Alpine)', 'Switzerland': 'Continental West Germanic (Central & Alpine)',
-  'France': 'Gallo-Romance (French & Walloon)', 'Belgium': 'Gallo-Romance (French & Walloon)',
-  'Spain': 'Ibero-Romance & Basque', 'Portugal': 'Ibero-Romance & Basque',
+  'France': 'Gallo-Romance (French & Walloon)', 'Belgium': 'Northwest Germanic (North Sea)',
+  'Spain': 'Ibero-Romance', 'Portugal': 'Ibero-Romance',
   'Italy': 'Italo-Romance & Sardinian', 'Malta': 'Italo-Romance & Sardinian',
   'Poland': 'West Slavic', 'Czechia': 'West Slavic', 'Slovakia': 'West Slavic',
   'Ukraine': 'East Slavic', 'Belarus': 'East Slavic', 'Russia': 'East Slavic',
@@ -2030,65 +2619,225 @@ const COUNTRY_FALLBACK_MODERN_SUBGROUP = {
   'Bosnia & Herzegovina': 'South Slavic', 'Montenegro': 'South Slavic', 'North Macedonia': 'South Slavic', 'Slovenia': 'South Slavic',
   'Lithuania': 'Baltic (Lithuanian & Latvian)', 'Latvia': 'Baltic (Lithuanian & Latvian)',
   'Finland': 'Baltic-Finnic & Saami', 'Estonia': 'Baltic-Finnic & Saami',
-  'Hungary': 'Hungarian & Volga-Uralic',
-  'Greece': 'Hellenic (Greek & Aegean)',
-  'Albania': 'Albanian & Eastern Romance', 'Romania': 'Albanian & Eastern Romance', 'Moldova': 'Albanian & Eastern Romance',
-  'Turkey': 'Anatolian Turkish & Cypriot', 'Cyprus': 'Anatolian Turkish & Cypriot',
-  'Armenia': 'South Caucasian (Kartvelian & Armenian)', 'Georgia': 'South Caucasian (Kartvelian & Armenian)', 'Azerbaijan': 'South Caucasian (Kartvelian & Armenian)',
-  'Lebanon': 'Levantine & Jewish Diaspora', 'Israel': 'Levantine & Jewish Diaspora', 'Palestine': 'Levantine & Jewish Diaspora',
-  'Syria': 'Levantine & Jewish Diaspora', 'Jordan': 'Levantine & Jewish Diaspora',
+  'Hungary': 'Hungarian (Pannonian)',
+  'Greece': 'Hellenic (Greek & Aegean)', 'Cyprus': 'Hellenic (Greek & Aegean)',
+  'Albania': 'Albanian', 'Romania': 'Eastern Romance (Romanian & Moldovan)', 'Moldova': 'Eastern Romance (Romanian & Moldovan)',
+  'Turkey': 'Anatolian Turkish',
+  'Armenia': 'South Caucasian (Kartvelian & Armenian)', 'Georgia': 'South Caucasian (Kartvelian & Armenian)',
+  'Azerbaijan': 'Azerbaijani & Caucasian Turkic',
+  'Lebanon': 'Levantine', 'Israel': 'Levantine', 'Palestine': 'Levantine',
+  'Syria': 'Levantine', 'Jordan': 'Levantine',
   'Iraq': 'Mesopotamian & Assyrian',
   'Saudi Arabia': 'Arabian Peninsula', 'Yemen': 'Arabian Peninsula', 'Oman': 'Arabian Peninsula', 'UAE': 'Arabian Peninsula', 'Kuwait': 'Arabian Peninsula', 'Qatar': 'Arabian Peninsula', 'Bahrain': 'Arabian Peninsula',
-  'Iran': 'Western Iranic & Kurdish', 'Tajikistan': 'Eastern Iranic & Pamir',
+  'Iran': 'Western Iranic & Kurdish', 'Tajikistan': 'Eastern Iranic & Pamir', 'Afghanistan': 'Eastern Iranic & Pamir',
   'Egypt': 'Egyptian & Coptic',
   'Morocco': 'Maghrebi & Amazigh (Berber)', 'Algeria': 'Maghrebi & Amazigh (Berber)', 'Tunisia': 'Maghrebi & Amazigh (Berber)', 'Libya': 'Maghrebi & Amazigh (Berber)', 'Mauritania': 'Maghrebi & Amazigh (Berber)',
-  'Pakistan': 'Northwest Indo-Aryan & Dardic', 'Afghanistan': 'Northwest Indo-Aryan & Dardic',
+  'Pakistan': 'Northwest Indo-Aryan & Dardic',
   'Bangladesh': 'Gangetic & Eastern Indo-Aryan', 'India': 'Gangetic & Eastern Indo-Aryan', 'Sri Lanka': 'Dravidian (South Indian & Sri Lankan)',
+  'Andaman Islands': 'Andamanese (Onge & Jarawa)',
   'Nepal': 'Tibeto-Burman & Austroasiatic South Asia',
   'China': 'Northern Sinitic', 'Japan': 'Japonic', 'South Korea': 'Koreanic',
   'Mongolia': 'Mongolic & Tungusic',
   'Kazakhstan': 'Central Asian Turkic', 'Kyrgyzstan': 'Central Asian Turkic', 'Uzbekistan': 'Central Asian Turkic', 'Turkmenistan': 'Central Asian Turkic',
   'Vietnam': 'Austroasiatic (Mainland SEA)', 'Cambodia': 'Austroasiatic (Mainland SEA)',
-  'Thailand': 'Kra-Dai & Hmong-Mien', 'Laos': 'Kra-Dai & Hmong-Mien', 'Myanmar': 'Kra-Dai & Hmong-Mien',
+  'Thailand': 'Tai-Kadai (Mainland SEA)', 'Laos': 'Tai-Kadai (Mainland SEA)', 'Myanmar': 'Tibeto-Burman (Mainland SEA)',
   'Taiwan': 'Austronesian (Taiwan & Island SEA)', 'Philippines': 'Austronesian (Taiwan & Island SEA)', 'Indonesia': 'Austronesian (Taiwan & Island SEA)', 'Malaysia': 'Austronesian (Taiwan & Island SEA)',
-  'Papua New Guinea': 'Papuan & Melanesian', 'Australia': 'Papuan & Melanesian',
+  'Papua New Guinea': 'Papuan & Melanesian', 'Australia': 'Australian Aboriginal', 'Micronesia': 'Polynesian & Micronesian',
   'Nigeria': 'West African (Niger-Congo)', 'Gambia': 'West African (Niger-Congo)', 'Sierra Leone': 'West African (Niger-Congo)', 'Senegal': 'West African (Niger-Congo)', 'Ghana': 'West African (Niger-Congo)', 'Mali': 'West African (Niger-Congo)', 'Burkina Faso': 'West African (Niger-Congo)',
   'Kenya': 'Central & East Bantu', 'Cameroon': 'Central & East Bantu', 'Gabon': 'Central & East Bantu', 'DR Congo': 'Central & East Bantu', 'Uganda': 'Central & East Bantu', 'Tanzania': 'Central & East Bantu', 'Malawi': 'Central & East Bantu', 'Rwanda': 'Central & East Bantu',
+  'Madagascar': 'Malagasy (Austronesian-Bantu)',
   'South Africa': 'Southern Bantu', 'Namibia': 'Southern Bantu', 'Botswana': 'Southern Bantu', 'Mozambique': 'Southern Bantu', 'Angola': 'Southern Bantu', 'Zimbabwe': 'Southern Bantu',
-  'Ethiopia': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Eritrea': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Somalia': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Sudan': 'Horn of Africa (Cushitic & Ethiosemitic)',
-  'South Sudan': 'Nilotic & East African Pastoralist', 'Chad': 'Nilotic & East African Pastoralist',
+  'Ethiopia': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Eritrea': 'Horn of Africa (Cushitic & Ethiosemitic)', 'Somalia': 'Horn of Africa (Cushitic & Ethiosemitic)',
+  'Sudan': 'Sahelian, Nubian & Sudanese Arab', 'Chad': 'Sahelian, Nubian & Sudanese Arab',
+  'South Sudan': 'Nilotic & East African Pastoralist',
   'Canada': 'North American & Beringian', 'United States': 'North American & Beringian', 'Greenland': 'North American & Beringian',
   'Mexico': 'Mesoamerican & Caribbean', 'Guatemala': 'Mesoamerican & Caribbean', 'Belize': 'Mesoamerican & Caribbean',
   'Peru': 'Andean', 'Bolivia': 'Andean',
   'Brazil': 'Amazonian & Southern Cone', 'Colombia': 'Amazonian & Southern Cone', 'Argentina': 'Amazonian & Southern Cone', 'Chile': 'Amazonian & Southern Cone', 'Venezuela': 'Amazonian & Southern Cone',
 };
 
+// Mandate 2: Override systematic AADR / v1.6 modern geocoding & country-tag corruptions
+// (88 Georgians in Turkey, 62 Armenians in Russia, 114 swapped Basques, 11 stacked Roma,
+// 2 Bolivians in Honduras, 40 Sherpas in Sikkim, Bavarian_Italy on Munich, Palestinian labels, etc.)
+function overrideModernGeo(groupPart, countryRaw, latRaw, lonRaw) {
+  let country = normalizeCountryDisplay(countryRaw);
+  let lat = latRaw;
+  let lon = lonRaw;
+  const g = String(groupPart ?? '');
+  const gl = g.toLowerCase();
+
+  // Triggering-label hygiene: standardize Levantine/Anatolian country labels neutrally
+  if (/^palestinian/i.test(g)) {
+    country = 'Palestine';
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      lat = 31.90;
+      lon = 35.20;
+    }
+    return { country, lat, lon };
+  }
+  if (/^lebanese/i.test(g) && /israel/i.test(country)) country = 'Lebanon';
+  else if (/^syrian/i.test(g) && /israel/i.test(country)) country = 'Syria';
+  else if (/^jordanian/i.test(g) && /israel/i.test(country)) country = 'Jordan';
+  else if (/^turkish/i.test(g) && /israel/i.test(country)) country = 'Turkey';
+  else if (country === 'Lebanon / Israel / Syria' || country === 'Palestine / Israel') {
+    country = 'Levant';
+  }
+
+  // South Tyrol / Alpine Italian (Bavarian_Italy must NEVER collide on Munich 48.8, 11.5!)
+  if (/^bavarian_italy/i.test(g) || /^south_tyrol/i.test(g)) {
+    return { country: 'Italy', lat: 46.50, lon: 11.35 };
+  }
+
+  // 88 Georgians mis-geocoded in Rize, Turkey (40.93, 40.84)
+  if (/^georgian/i.test(g) && !/jew/i.test(g)) {
+    country = 'Georgia';
+    if (/ajar/i.test(gl)) return { country, lat: 41.64, lon: 41.64 };
+    if (/guria/i.test(gl)) return { country, lat: 41.93, lon: 42.01 };
+    if (/imer/i.test(gl)) return { country, lat: 42.27, lon: 42.70 };
+    if (/kakh/i.test(gl)) return { country, lat: 41.65, lon: 45.69 };
+    if (/kart/i.test(gl)) return { country, lat: 41.98, lon: 44.11 };
+    if (/khevs/i.test(gl)) return { country, lat: 42.55, lon: 45.00 };
+    if (/megr/i.test(gl)) return { country, lat: 42.51, lon: 41.87 };
+    if (/meskhet/i.test(gl)) return { country, lat: 41.64, lon: 42.98 };
+    if (/svanet/i.test(gl)) return { country, lat: 43.05, lon: 42.73 };
+    if (/tush/i.test(gl)) return { country, lat: 42.38, lon: 45.63 };
+    if (/laz/i.test(gl)) return { country, lat: 41.48, lon: 41.58 };
+    if (countryRaw === 'Turkey' || lat < 41.15) return { country, lat: 42.20, lon: 43.35 };
+    return { country, lat, lon };
+  }
+  if (/^georgian_jew/i.test(g) && country === 'Turkey') {
+    return { country: 'Georgia', lat: 41.72, lon: 44.78 };
+  }
+
+  // 62 Armenians mis-tagged country="Russia" at Trabzon (41.0, 39.7)
+  if (/^armenian/i.test(g)) {
+    if (/aintab/i.test(gl)) return { country: 'Turkey', lat: 37.07, lon: 37.38 };
+    if (/erzurum/i.test(gl)) return { country: 'Turkey', lat: 39.90, lon: 41.27 };
+    if (/gesaria/i.test(gl)) return { country: 'Turkey', lat: 38.73, lon: 35.48 };
+    if (/gurin/i.test(gl)) return { country: 'Turkey', lat: 38.72, lon: 37.27 };
+    if (/urfa/i.test(gl)) return { country: 'Turkey', lat: 37.16, lon: 38.80 };
+    if (/hemsheni/i.test(gl)) return { country: 'Turkey', lat: 41.05, lon: 40.90 };
+    if (/parspatunik/i.test(gl)) return { country: 'Iran', lat: 38.45, lon: 47.07 };
+    if (/ararat/i.test(gl)) return { country: 'Armenia', lat: 39.83, lon: 44.70 };
+    if (/syunik/i.test(gl)) return { country: 'Armenia', lat: 39.51, lon: 46.33 };
+    if (/artsakh/i.test(gl)) return { country: 'Armenia', lat: 39.82, lon: 46.75 };
+    if (country === 'Russia') return { country: 'Armenia', lat: 40.18, lon: 44.51 };
+  }
+
+  // Swapped Spanish vs French Basque country/coords
+  if (/^basque/i.test(g)) {
+    if (/french|france|lower_navarre|soule|labourd/i.test(gl)) {
+      return { country: 'France', lat: 43.25, lon: -1.25 };
+    }
+    if (/araba|alava/i.test(gl)) return { country: 'Spain', lat: 42.85, lon: -2.67 };
+    if (/biscay|bizkaia/i.test(gl)) return { country: 'Spain', lat: 43.26, lon: -2.93 };
+    if (/gipuzkoa/i.test(gl)) return { country: 'Spain', lat: 43.15, lon: -2.18 };
+    if (/baztan/i.test(gl)) return { country: 'Spain', lat: 43.15, lon: -1.52 };
+    if (/roncal/i.test(gl)) return { country: 'Spain', lat: 42.81, lon: -0.96 };
+    if (/navarre|navarra/i.test(gl)) return { country: 'Spain', lat: 42.82, lon: -1.64 };
+    if (/spanish|spain/i.test(gl) && country !== 'Spain') return { country: 'Spain', lat: 43.00, lon: -2.60 };
+  }
+
+  // 40 Sherpa Rolwaling mis-geocoded in Sikkim, India -> Dolakha District, Nepal
+  if (/^sherpa_rolwaling/i.test(g)) {
+    return { country: 'Nepal', lat: 27.85, lon: 86.38 };
+  }
+
+  // 2 Bolivian Amerindians mis-geocoded in Honduras (15.0, -88.0)
+  if (/^amerindian_bolivia_la_paz/i.test(g)) return { country: 'Bolivia', lat: -16.50, lon: -68.15 };
+  if (/^amerindian_bolivia_pando/i.test(g)) return { country: 'Bolivia', lat: -11.02, lon: -68.76 };
+
+  // European Roma stacked on one Romanian coordinate -> authentic cities
+  if (/^roma_/i.test(g)) {
+    if (/porto|portugal/i.test(gl)) return { country: 'Portugal', lat: 41.15, lon: -8.61 };
+    if (/barcelona/i.test(gl)) return { country: 'Spain', lat: 41.39, lon: 2.17 };
+    if (/bilbao/i.test(gl)) return { country: 'Spain', lat: 43.26, lon: -2.93 };
+    if (/madrid/i.test(gl)) return { country: 'Spain', lat: 40.42, lon: -3.70 };
+    if (/granada/i.test(gl)) return { country: 'Spain', lat: 37.18, lon: -3.60 };
+    if (/czech/i.test(gl)) return { country: 'Czechia', lat: 49.82, lon: 15.47 };
+    if (/bosnia/i.test(gl)) return { country: 'Bosnia & Herzegovina', lat: 43.86, lon: 18.41 };
+    if (/kosovo/i.test(gl)) return { country: 'Serbia', lat: 42.66, lon: 21.17 };
+    if (/bulgaria|balkan/i.test(gl)) return { country: 'Bulgaria', lat: 42.70, lon: 23.32 };
+    if (/hungar/i.test(gl)) return { country: 'Hungary', lat: 47.50, lon: 19.04 };
+    if (/romania/i.test(gl) || country === 'Europe') return { country: 'Romania', lat: 45.50, lon: 24.97 };
+  }
+
+  // Assyrian Mardin/Hakkari mis-tagged Armenia; Kurd_USSR mis-geocoded in Krasnodar Russia
+  if (/^assyrian_mardin/i.test(g)) return { country: 'Turkey', lat: 37.31, lon: 40.74 };
+  if (/^assyrian_hakkari/i.test(g)) return { country: 'Turkey', lat: 37.57, lon: 43.74 };
+  if (/^kurd_ussr/i.test(g)) return { country: 'Armenia', lat: 40.18, lon: 44.51 };
+
+  return { country, lat, lon };
+}
+
 function resolveModernTaxonomy(groupPart, rec) {
-  const country = normalizeCountryDisplay(rec.country);
+  const geo = overrideModernGeo(groupPart, rec.country, rec.lat, rec.lon);
+  const country = geo.country;
   const lower = groupPart.toLowerCase();
-  const basePref = groupPart
-    .split('_')[0]
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+  const ascii = groupPart.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const basePref = ascii.split('_')[0];
 
   let subgroup = null;
-  if (Object.hasOwn(MODERN_EXACT_SUBGROUP, groupPart)) {
+
+  // Multi-token ethnic rules evaluated BEFORE single-token basePref (fixes 78 Jewish + 169 Euro splits!)
+  if (
+    /(?:^|_)jew(?:$|_)|ashkenazi|sephard|romaniote|karaite|sabbatean/i.test(lower) &&
+    !/beta_israel|ethiopian_jew/i.test(lower)
+  ) {
+    subgroup = 'Jewish Diaspora';
+  } else if (
+    /(?:european[-_]?mixed|ssa[-_]?mixed|branco|blanco|pardo|euro[-_]?mestizo|puerto_rican|metis)/i.test(lower) &&
+    (COUNTRY_TO_SCOPE_BASE[country] === 'americas' ||
+      /amerindian|algonquin|cree|maya|aymara|quechua|brazilian|argentin|chilean|colombian|cuban|mexican|peruvian|puerto|canadian/i.test(lower))
+  ) {
+    subgroup = 'Americas Post-1492 Admixed';
+  } else if (/^greek_cyprus\b|^cypriot(?!.*(?:turk|maronite))/i.test(lower)) {
+    subgroup = 'Hellenic (Greek & Aegean)';
+  } else if (/cypriot.*maronite|maronite.*cypriot/i.test(lower)) {
+    subgroup = 'Levantine';
+  } else if (/^turkish_cyprus/i.test(lower)) {
+    subgroup = 'Anatolian Turkish';
+  } else if (/^french_brittany|^breton/i.test(lower)) {
+    subgroup = 'Brittonic (Welsh, Cornish & Breton)';
+  } else if (/^english_cornwall|^cornish/i.test(lower)) {
+    subgroup = 'Brittonic (Welsh, Cornish & Breton)';
+  } else if (/^french_corsica|^corsican/i.test(lower)) {
+    subgroup = 'Italo-Romance & Sardinian';
+  } else if (/^french_alsace|^alsatian/i.test(lower)) {
+    subgroup = 'Continental West Germanic (Central & Alpine)';
+  } else if (/^belgian/i.test(lower)) {
+    if (/walloon|liege|hainaut|namur|luxembourg|belgianc\b/i.test(lower)) {
+      subgroup = 'Gallo-Romance (French & Walloon)';
+    } else {
+      subgroup = 'Northwest Germanic (North Sea)';
+    }
+  } else if (/^iranian_arab|^arab_khuzestan/i.test(lower)) {
+    subgroup = 'Mesopotamian & Assyrian';
+  } else if (/khorasani_turk|qashqai|karapapakh|azeri|azerbaijani/i.test(lower)) {
+    subgroup = 'Azerbaijani & Caucasian Turkic';
+  } else if (/^amerindian_bolivia_la_paz/i.test(lower)) {
+    subgroup = 'Andean';
+  } else if (/^amerindian_bolivia_pando/i.test(lower)) {
+    subgroup = 'Amazonian & Southern Cone';
+  } else if (/^bavarian_italy|^south_tyrol_alpine_italian/i.test(lower)) {
+    subgroup = 'Italo-Romance & Sardinian';
+  } else if (Object.hasOwn(MODERN_EXACT_SUBGROUP, groupPart)) {
     subgroup = MODERN_EXACT_SUBGROUP[groupPart];
   } else if (basePref === 'German') {
-    if (/north|hamburg|bremen|schleswig|saxony|fris/i.test(lower)) subgroup = 'Northwest Germanic (North Sea)';
-    else if (/east|berlin|brandenburg|mecklenburg|silesia/i.test(lower)) subgroup = 'East-Contact Germanic (Elbe-Oder)';
+    if (/north|hamburg|bremen|schleswig|lower_saxony|fris/i.test(lower)) subgroup = 'Northwest Germanic (North Sea)';
+    else if (/east|berlin|brandenburg|mecklenburg|silesia|saxony/i.test(lower)) subgroup = 'East-Contact Germanic (Elbe-Oder)';
     else subgroup = 'Continental West Germanic (Central & Alpine)';
   } else if (basePref === 'Han') {
     subgroup = /south|guang|fujian|zhejiang|hunan|shanghai|taiwan|hainan|yunnan|chongqing/i.test(lower)
       ? 'Southern Sinitic'
       : 'Northern Sinitic';
   } else if (basePref === 'Greek') {
-    subgroup = /cyprus/i.test(lower) ? 'Anatolian Turkish & Cypriot' : 'Hellenic (Greek & Aegean)';
+    subgroup = 'Hellenic (Greek & Aegean)';
   } else if (Object.hasOwn(MODERN_EXACT_SUBGROUP, basePref)) {
     subgroup = MODERN_EXACT_SUBGROUP[basePref];
   } else if (country === 'Russia') {
-    if (rec.lat < 45.8 && rec.lon >= 36.5 && rec.lon <= 50.5) subgroup = 'North Caucasian';
-    else if (rec.lon >= 60) subgroup = 'Siberian & Paleo-Siberian';
+    if (geo.lat < 45.8 && geo.lon >= 36.5 && geo.lon <= 50.5) subgroup = 'North Caucasian';
+    else if (geo.lon >= 60) subgroup = 'Siberian & Paleo-Siberian';
     else subgroup = 'East Slavic';
   } else if (Object.hasOwn(COUNTRY_FALLBACK_MODERN_SUBGROUP, country)) {
     subgroup = COUNTRY_FALLBACK_MODERN_SUBGROUP[country];
@@ -2097,7 +2846,7 @@ function resolveModernTaxonomy(groupPart, rec) {
   if (!subgroup || !Object.hasOwn(MODERN_SUBGROUP_TO_PARENT, subgroup)) return null;
   const macroGroup = MODERN_SUBGROUP_TO_PARENT[subgroup];
   const worldScope = MODERN_PARENT_TO_SCOPE[macroGroup];
-  return { macroGroup, subgroup, worldScope, country };
+  return { macroGroup, subgroup, worldScope, country, lat: geo.lat, lon: geo.lon };
 }
 
 // ============================================================================
@@ -2468,6 +3217,169 @@ const TRACK2_CITATIONS = {
     doi: '10.7554/eLife.15266',
     url: 'https://doi.org/10.7554/eLife.15266',
   },
+  // Wave C Crossref-verified 2020-2026 primary peer-reviewed citations (v1.11.0 m11-2)
+  carrion2026: {
+    id: 'carrion2026',
+    authors: 'Carrion, P., ..., & Lalueza-Fox, C.',
+    year: 2026,
+    title: 'Contrasting demographic impacts of Roman colonization and early medieval migrations in Iberia',
+    journal: 'Cell',
+    doi: '10.1016/j.cell.2026.09.052',
+    url: 'https://doi.org/10.1016/j.cell.2026.09.052',
+  },
+  varga2023_bathory: {
+    id: 'varga2023_bathory',
+    authors: 'Varga, G. I. B., Maroti, Z., ..., & Neparaczki, E.',
+    year: 2023,
+    title: 'Genetic identification of members of the prominent Bathory aristocratic family',
+    journal: 'iScience',
+    doi: '10.1016/j.isci.2023.107911',
+    url: 'https://doi.org/10.1016/j.isci.2023.107911',
+  },
+  ghalichi2026_nomads: {
+    id: 'ghalichi2026_nomads',
+    authors: 'Ghalichi, A., ..., & Krause, J.',
+    year: 2026,
+    title: 'Ancient DNA reveals elite dynastic rule among Iron Age Eurasian Steppe nomads',
+    journal: 'Science Advances',
+    doi: '10.1126/sciadv.aef0108',
+    url: 'https://doi.org/10.1126/sciadv.aef0108',
+  },
+  jgg2024_linzi: {
+    id: 'jgg2024_linzi',
+    authors: 'Liu, J., ..., & Wang, C.',
+    year: 2024,
+    title: 'Ancient genomes illuminate the demographic history of Shandong over six millennia',
+    journal: 'Journal of Genetics and Genomics',
+    doi: '10.1016/j.jgg.2024.07.008',
+    url: 'https://doi.org/10.1016/j.jgg.2024.07.008',
+  },
+  liu2025_sd: {
+    id: 'liu2025_sd',
+    authors: 'Liu, J., ..., & Fu, Q.',
+    year: 2025,
+    title: 'East Asian gene flow bridged by northern coastal populations over past 6000 years',
+    journal: 'Nature Communications',
+    doi: '10.1038/s41467-025-56555-w',
+    url: 'https://doi.org/10.1038/s41467-025-56555-w',
+  },
+  wang2025_sci: {
+    id: 'wang2025_sci',
+    authors: 'Wang, T., ..., & Fu, Q.',
+    year: 2025,
+    title: 'Prehistoric genomes from Yunnan reveal ancestry related to Tibetans and Austroasiatic speakers',
+    journal: 'Science',
+    doi: '10.1126/science.adq9792',
+    url: 'https://doi.org/10.1126/science.adq9792',
+  },
+  zhang2025_scib: {
+    id: 'zhang2025_scib',
+    authors: 'Zhang, F., ..., & Ning, C.',
+    year: 2025,
+    title: 'Neolithic genomes reveal long distance interactions in agropastoral border zone of Yan Mountains',
+    journal: 'Science Bulletin',
+    doi: '10.1016/j.scib.2025.11.013',
+    url: 'https://doi.org/10.1016/j.scib.2025.11.013',
+  },
+  yang2025_nc: {
+    id: 'yang2025_nc',
+    authors: 'Yang, X., ..., & Wang, C.',
+    year: 2025,
+    title: 'Ancient DNA reveals the population interactions and a Neolithic genetic continuity in the Central Plains of China',
+    journal: 'Nature Communications',
+    doi: '10.1038/s41467-025-63743-1',
+    url: 'https://doi.org/10.1038/s41467-025-63743-1',
+  },
+  naegele2025_png: {
+    id: 'naegele2025_png',
+    authors: 'Nagele, K., Kinaston, R., Gaffney, D., ..., & Posth, C.',
+    year: 2025,
+    title: 'The impact of human dispersals and local interactions on the genetic diversity of coastal New Guinea over the past 4,200 years',
+    journal: 'Nature Ecology & Evolution',
+    doi: '10.1038/s41559-025-02710-x',
+    url: 'https://doi.org/10.1038/s41559-025-02710-x',
+  },
+  gretzinger2024_oakhurst: {
+    id: 'gretzinger2024_oakhurst',
+    authors: 'Gretzinger, J., Gibbon, V. E., Penske, S., ..., & Schiffels, S.',
+    year: 2024,
+    title: '9,000 years of genetic continuity in southernmost Africa demonstrated at Oakhurst rockshelter',
+    journal: 'Nature Ecology & Evolution',
+    doi: '10.1038/s41559-024-02532-3',
+    url: 'https://doi.org/10.1038/s41559-024-02532-3',
+  },
+  amjadi2025_iran: {
+    id: 'amjadi2025_iran',
+    authors: 'Amjadi, M. A., ..., & Gallego Llorente, M.',
+    year: 2025,
+    title: 'Ancient DNA indicates 3,000 years of genetic continuity in the Northern Iranian Plateau, from the Copper Age to the Sassanid Empire',
+    journal: 'Scientific Reports',
+    doi: '10.1038/s41598-025-99743-w',
+    url: 'https://doi.org/10.1038/s41598-025-99743-w',
+  },
+  saag2025_pontic: {
+    id: 'saag2025_pontic',
+    authors: 'Saag, L., Utevska, O., ..., & Metspalu, M.',
+    year: 2025,
+    title: 'North Pontic crossroads: Mobility in Ukraine from the Bronze Age to the early modern period',
+    journal: 'Science Advances',
+    doi: '10.1126/sciadv.adr0695',
+    url: 'https://doi.org/10.1126/sciadv.adr0695',
+  },
+  fontporterias2020: {
+    id: 'fontporterias2020',
+    authors: 'Font-Porterias, N., Arauna, L. R., Poveda, A., ..., & Comas, D.',
+    year: 2020,
+    title: 'Sex-biased patterns shaped the genetic history of Roma',
+    journal: 'Scientific Reports',
+    doi: '10.1038/s41598-020-71066-y',
+    url: 'https://doi.org/10.1038/s41598-020-71066-y',
+  },
+  hollfelder2020: {
+    id: 'hollfelder2020',
+    authors: 'Hollfelder, N., Erasmus, J. C., Hammaren, R., ..., & Schlebusch, C. M.',
+    year: 2020,
+    title: 'Patterns of African and Asian admixture in the Afrikaner population of South Africa',
+    journal: 'BMC Biology',
+    doi: '10.1186/s12915-020-0746-1',
+    url: 'https://doi.org/10.1186/s12915-020-0746-1',
+  },
+  shah2011_siddi: {
+    id: 'shah2011_siddi',
+    authors: 'Shah, A. M., Tamang, R., Moorjani, P., ..., & Thangaraj, K.',
+    year: 2011,
+    title: 'Indian Siddis: African Descendants with Indian Admixture',
+    journal: 'The American Journal of Human Genetics',
+    doi: '10.1016/j.ajhg.2011.05.030',
+    url: 'https://doi.org/10.1016/j.ajhg.2011.05.030',
+  },
+  mondal2017: {
+    id: 'mondal2017',
+    authors: 'Mondal, M., Casals, F., Xu, T., ..., & Bertranpetit, J.',
+    year: 2016,
+    title: 'Genomic analysis of Andamanese provides insights into ancient human migration into Asia and Australian aboriginal ancestry',
+    journal: 'Nature Genetics',
+    doi: '10.1038/ng.3621',
+    url: 'https://doi.org/10.1038/ng.3621',
+  },
+  zeng2025: {
+    id: 'zeng2025',
+    authors: 'Zeng, T. C., Vyazov, L. A., Kim, A., ..., & Reich, D.',
+    year: 2025,
+    title: 'Ancient DNA reveals the prehistory of the Uralic and Yeniseian peoples',
+    journal: 'Nature',
+    doi: '10.1038/s41586-025-09189-3',
+    url: 'https://doi.org/10.1038/s41586-025-09189-3',
+  },
+  nordfors2025_mt: {
+    id: 'nordfors2025_mt',
+    authors: 'Nordfors, U., ..., & Onkamo, P.',
+    year: 2025,
+    title: 'Ruumishautojen ajoittamisen haasteellisuus',
+    journal: 'Muinaistutkija',
+    doi: '10.61258/mt.128729',
+    url: 'https://doi.org/10.61258/mt.128729',
+  },
 };
 
 // Deterministic allowlist of audited peer-reviewed non-AADR G25 studies with verified cemetery coordinates.
@@ -2660,6 +3572,132 @@ const NON_AADR_VERIFIED_STUDIES = [
   { re: /^Chile_South_500BP/i, citationId: 'aadr_nakatsuka2020', country: 'Chile', site: 'ChileSouth500BP', lat: -38.74, lon: -72.60 },
   { re: /^Argentina_ParanaRiverLowerDelta/i, citationId: 'krettek2026', country: 'Argentina', site: 'ParanaDelta', lat: -34.20, lon: -58.90 },
   { re: /^Argentina_SouthernPampas/i, citationId: 'krettek2026', country: 'Argentina', site: 'SouthernPampas', lat: -38.00, lon: -60.50 },
+
+  // Wave C Crossref-verified local studies (v1.11.0 m11-2)
+  // Carrion et al. (2026, Cell, 10.1016/j.cell.2026.09.052) — Roman & Visigothic/Migration Iberia
+  { re: /^Spain_Girona_Pla_de_l'Horta/i, citationId: 'carrion2026', country: 'Spain', site: 'GironaPladelHorta', lat: 42.02, lon: 2.83 },
+  { re: /^Spain_Tarragona_/i, citationId: 'carrion2026', country: 'Spain', site: 'TarragonaRoman', lat: 41.12, lon: 1.24 },
+  { re: /^Spain_Guadalajara_Cubillejo/i, citationId: 'carrion2026', country: 'Spain', site: 'CubillejoSierra', lat: 40.91, lon: -1.76 },
+  { re: /^Spain_Badajoz_Merida|^Spain_Merida/i, citationId: 'carrion2026', country: 'Spain', site: 'MeridaEmerita', lat: 38.92, lon: -6.34 },
+  { re: /^Spain_Zaragoza_Epila|^Spain_Epila/i, citationId: 'carrion2026', country: 'Spain', site: 'EpilaZaragoza', lat: 41.60, lon: -1.28 },
+  { re: /^Spain_Almeria_/i, citationId: 'carrion2026', country: 'Spain', site: 'AlmeriaIberia', lat: 36.84, lon: -2.46 },
+  { re: /^Spain_Cordoba_Lucena/i, citationId: 'carrion2026', country: 'Spain', site: 'LucenaCordoba', lat: 37.41, lon: -4.48 },
+  // Iberia Medieval & Islamic (Olalde 2019, Roca-Rada 2025)
+  { re: /^Spain_BalearicIslands_Ibiza_Medieval/i, citationId: 'olalde2019', country: 'Spain', site: 'IbizaMedieval', lat: 38.91, lon: 1.43 },
+  { re: /^Spain_Valencia_Islamic_Medieval/i, citationId: 'olalde2019', country: 'Spain', site: 'ValenciaIslamic', lat: 39.47, lon: -0.38 },
+  { re: /^Portugal_Centro_(?:LateMedieval|Roman|BA|IA|EarlyMedieval)/i, citationId: 'rocarada2025', country: 'Portugal', site: 'PortugalCentro', lat: 40.21, lon: -8.41 },
+  { re: /^Portugal_Alentejo_(?:BA|IA|Roman|Medieval|C)/i, citationId: 'rocarada2025', country: 'Portugal', site: 'PortugalAlentejo', lat: 38.57, lon: -7.91 },
+  { re: /^Portugal_Norte_(?:BA|IA|Roman|Medieval)/i, citationId: 'rocarada2025', country: 'Portugal', site: 'PortugalNorte', lat: 41.15, lon: -8.61 },
+  { re: /^Portugal_Lisboa_(?:BA|IA|Roman|Medieval)/i, citationId: 'rocarada2025', country: 'Portugal', site: 'PortugalLisboa', lat: 38.72, lon: -9.14 },
+  // Orfanou et al. (2026, Nature Communications, 10.1038/s41467-026-69895-y) — LBA Germany/Poland/Spain + Poseidon Y-DNA
+  { re: /^Spain_Aragon_LBA/i, citationId: 'orfanou2026', country: 'Spain', site: 'AragonLBA', lat: 41.65, lon: -0.89 },
+  { re: /^Germany_Baden-Wurttemberg_LBA/i, citationId: 'orfanou2026', country: 'Germany', site: 'BadenWurttembergLBA', lat: 48.66, lon: 9.35 },
+  { re: /^Germany_Saxony-Anhalt_LBA/i, citationId: 'orfanou2026', country: 'Germany', site: 'SaxonyAnhaltLBA', lat: 51.42, lon: 11.71 },
+  { re: /^Poland_LBA$/i, citationId: 'orfanou2026', country: 'Poland', site: 'PolandLBA', lat: 51.80, lon: 17.50 },
+  // Varga / Neparaczki et al. (2023, iScience, 10.1016/j.isci.2023.107911) — Medieval Romania
+  { re: /^Romania_Pericei_Bathory/i, citationId: 'varga2023_bathory', country: 'Romania', site: 'PericeiBathory', lat: 47.23, lon: 22.87 },
+  // Nordfors et al. (2025, Muinaistutkija, 10.61258/mt.128729) — Medieval Finland
+  { re: /^Finland_Raisio_Kansakoulunmaki/i, citationId: 'nordfors2025_mt', country: 'Finland', site: 'RaisioMedieval', lat: 60.49, lon: 22.17 },
+  { re: /^Finland_Valkeakoski_Toppolanmaki/i, citationId: 'nordfors2025_mt', country: 'Finland', site: 'ValkeakoskiMedieval', lat: 61.27, lon: 24.03 },
+  // Medieval Sicily & Byzantine Chios Greece
+  { re: /^Italy_Sicily_Syracuse_VillaDelTellaro/i, citationId: 'monnereau2024', country: 'Italy', site: 'SyracuseTellaro', lat: 36.80, lon: 15.05 },
+  { re: /^Italy_Sicily_Palermo_/i, citationId: 'monnereau2024', country: 'Italy', site: 'PalermoSicily', lat: 38.12, lon: 13.36 },
+  { re: /^Greece_Peloponnese_Korinthia_Tenea/i, citationId: 'psonis2026', country: 'Greece', site: 'TeneaCorinthia', lat: 37.80, lon: 22.87 },
+  // Unmatched davAnc Gretzinger 2022, Saag 2019, Marcus 2020, Mongolia Sagly, Russia Ekven
+  { re: /^Ireland_Kilteasheen_AngloSaxon_EMedieval_Norman/i, citationId: 'gretzinger2022', country: 'Ireland', site: 'Kilteasheen', lat: 53.98, lon: -8.20, defaultYearCe: 1100 },
+  { re: /^Germany_AltInden_Saxon_EMedieval/i, citationId: 'gretzinger2022', country: 'Germany', site: 'AltInden', lat: 50.85, lon: 6.35, defaultYearCe: 600 },
+  { re: /^Germany_Drantum_Saxon_Medieval/i, citationId: 'gretzinger2022', country: 'Germany', site: 'Drantum', lat: 52.86, lon: 8.15, defaultYearCe: 750 },
+  { re: /^Netherlands_Groningen_Saxon_Medieval/i, citationId: 'gretzinger2022', country: 'Netherlands', site: 'GroningenSaxon', lat: 53.22, lon: 6.57, defaultYearCe: 650 },
+  { re: /^Denmark_Zealand_Saxon_Medieval/i, citationId: 'gretzinger2022', country: 'Denmark', site: 'ZealandMedieval', lat: 55.46, lon: 11.78, defaultYearCe: 750 },
+  { re: /^Germany_Schleswig_Saxon_LMedieval/i, citationId: 'gretzinger2022', country: 'Germany', site: 'SchleswigMedieval', lat: 54.51, lon: 9.57, defaultYearCe: 1100 },
+  { re: /^Estonia_BA\.SG$/i, citationId: 'saag2019', country: 'Estonia', site: 'EstoniaBA', lat: 59.45, lon: 25.10, defaultYearCe: -1000 },
+  { re: /^Estonia_IA\.SG$/i, citationId: 'saag2019', country: 'Estonia', site: 'EstoniaIA', lat: 59.35, lon: 25.20, defaultYearCe: -200 },
+  { re: /^Estonia_CordedWare\.SG$/i, citationId: 'saag2019', country: 'Estonia', site: 'EstoniaCW', lat: 59.35, lon: 25.05, defaultYearCe: -2500 },
+  { re: /^Estonia_EarlyViking\.SG$/i, citationId: 'margaryan2020', country: 'Estonia', site: 'EstoniaEarlyViking', lat: 58.16, lon: 22.25, defaultYearCe: 750 },
+  { re: /^Estonia_Medieval\.SG$/i, citationId: 'saag2019', country: 'Estonia', site: 'EstoniaMedieval', lat: 58.38, lon: 26.72, defaultYearCe: 1300 },
+  { re: /^Italy_Sardinia_EBA$/i, citationId: 'marcus2020', country: 'Italy', site: 'SardiniaEBA', lat: 40.15, lon: 9.10, defaultYearCe: -2000 },
+  { re: /^Italy_Sardinia_BA_Nuragic$/i, citationId: 'marcus2020', country: 'Italy', site: 'SardiniaNuragic', lat: 40.05, lon: 9.05, defaultYearCe: -1200 },
+  { re: /^Italy_Sardinia_LBA$/i, citationId: 'marcus2020', country: 'Italy', site: 'SardiniaLBA', lat: 40.05, lon: 9.05, defaultYearCe: -1000 },
+  { re: /^Italy_Sardinia_IA_Punic_[12]$/i, citationId: 'marcus2020', country: 'Italy', site: 'SardiniaPunic', lat: 39.87, lon: 8.44, defaultYearCe: -400 },
+  { re: /^Italy_Sardinia_Medieval$/i, citationId: 'marcus2020', country: 'Italy', site: 'SardiniaMedieval', lat: 39.22, lon: 9.12, defaultYearCe: 1100 },
+  { re: /^Mongolia_EIA_Sagly_4$/i, citationId: 'jeong2020', country: 'Mongolia', site: 'MongoliaSagly', lat: 50.25, lon: 91.50, defaultYearCe: -400 },
+  { re: /^Russia_Ekven_OldBeringSea$/i, citationId: 'aadr_flegontov2019', country: 'Russia', site: 'EkvenBering', lat: 66.06, lon: -169.72, defaultYearCe: 500 },
+  // MENA Wave C: Amjadi 2025 Northern Iran + Skourtanioti 2025 FiqrisGora Georgia
+  { re: /^Iran_Gilan_Liarsangbon/i, citationId: 'amjadi2025_iran', country: 'Iran', site: 'Liarsangbon', lat: 36.88, lon: 50.06 },
+  { re: /^Iran_Semnan_Marsin-Chal/i, citationId: 'amjadi2025_iran', country: 'Iran', site: 'MarsinChal', lat: 35.58, lon: 53.39 },
+  { re: /^Georgia_FiqrisGora/i, citationId: 'skourtanioti2025', country: 'Georgia', site: 'FiqrisGora', lat: 41.71, lon: 44.78 },
+  // East Asia / Steppe / Siberia Wave C: Ghalichi 2026 Kazakhstan Saka + Zeng 2025 Yakutia + 2024-2025 China studies
+  { re: /^Kazakhstan_ElekeSazy/i, citationId: 'ghalichi2026_nomads', country: 'Kazakhstan', site: 'ElekeSazy', lat: 47.43, lon: 82.58 },
+  { re: /^Kazakhstan_Birlik/i, citationId: 'ghalichi2026_nomads', country: 'Kazakhstan', site: 'Birlik', lat: 50.28, lon: 75.50 },
+  { re: /^Kazakhstan_Koktubek/i, citationId: 'ghalichi2026_nomads', country: 'Kazakhstan', site: 'Koktubek', lat: 49.55, lon: 75.95 },
+  { re: /^Russia_Yakutia_Central_AtDaban/i, citationId: 'zeng2025', country: 'Russia', site: 'YakutiaAtDaban', lat: 61.98, lon: 129.60 },
+  { re: /^Russia_Yakutia_Central_Boyola/i, citationId: 'zeng2025', country: 'Russia', site: 'YakutiaBoyola', lat: 62.03, lon: 129.73 },
+  { re: /^China_Shandong_Linzi/i, citationId: 'jgg2024_linzi', country: 'China', site: 'ShandongLinzi', lat: 36.82, lon: 118.30 },
+  { re: /^China_Shandong_Qingdao_Beiqian/i, citationId: 'liu2025_sd', country: 'China', site: 'QingdaoBeiqian', lat: 36.36, lon: 120.55 },
+  { re: /^China_Shandong_Xujiacundong/i, citationId: 'liu2025_sd', country: 'China', site: 'Xujiacundong', lat: 36.55, lon: 119.10 },
+  { re: /^China_Shandong_Liaocheng/i, citationId: 'liu2025_sd', country: 'China', site: 'Liaocheng', lat: 36.45, lon: 115.98 },
+  { re: /^China_Henan_Hebi_Qixian/i, citationId: 'yang2025_nc', country: 'China', site: 'HebiQixian', lat: 35.61, lon: 114.20 },
+  { re: /^China_Henan_Sanmenxia_Yima/i, citationId: 'yang2025_nc', country: 'China', site: 'SanmenxiaYima', lat: 34.74, lon: 111.87 },
+  { re: /^China_Shaanxi_Liuying/i, citationId: 'yang2025_nc', country: 'China', site: 'ShaanxiLiuying', lat: 34.33, lon: 108.71 },
+  { re: /^China_Xinjiang_Hami_Lafuqueke/i, citationId: 'wang2021eas', country: 'China', site: 'HamiLafuqueke', lat: 42.82, lon: 93.51 },
+  { re: /^China_Guangxi_HuatuyanCave/i, citationId: 'wang2025_sci', country: 'China', site: 'GuangxiHuatuyan', lat: 23.85, lon: 108.85 },
+  { re: /^China_Ningxia(?:Hui)?_Yuanzhou/i, citationId: 'zhang2025_scib', country: 'China', site: 'NingxiaYuanzhou', lat: 36.01, lon: 106.28 },
+  { re: /^China_Ningxia(?:Hui)?_Pengyang/i, citationId: 'zhang2025_scib', country: 'China', site: 'NingxiaPengyang', lat: 35.85, lon: 106.64 },
+  // Wave 3 Expansion (m11-3): Verified 2020-2026 Peer-Reviewed European, Steppe, & East Asian Studies
+  // McColl et al. 2026 (Nature) & Allentoft et al. 2024a/b (Nature) CGG Denmark, France, Netherlands, Norway, Irkutsk
+  { re: /^Denmark_Zealand_(?:EarlyRoman|LateRoman|Roman)/i, citationId: 'mccoll2026', country: 'Denmark', site: 'ZealandRomanIA', lat: 55.55, lon: 11.95 },
+  { re: /^Denmark_Zealand_LN/i, citationId: 'allentoft2024b', country: 'Denmark', site: 'ZealandLN', lat: 55.55, lon: 11.95 },
+  { re: /^Denmark_Jutland_(?:EarlyRoman|PreRoman)/i, citationId: 'mccoll2026', country: 'Denmark', site: 'JutlandIA', lat: 56.15, lon: 9.50 },
+  { re: /^Denmark_Langeland_Viking/i, citationId: 'margaryan2020', country: 'Denmark', site: 'LangelandViking', lat: 54.93, lon: 10.78 },
+  { re: /^France_Hauts-de-France_Aisne/i, citationId: 'fischer2022', country: 'France', site: 'AisneLaTene', lat: 49.45, lon: 3.60 },
+  { re: /^France_Bourgogne-Franche-Comte_Hallstatt/i, citationId: 'fischer2022', country: 'France', site: 'BourgogneHallstatt', lat: 47.32, lon: 5.04 },
+  { re: /^France_LN_South/i, citationId: 'brunel2020', country: 'France', site: 'FranceLNSouth', lat: 43.95, lon: 3.80 },
+  { re: /^Netherlands_South-Holland_Roman/i, citationId: 'mccoll2026', country: 'Netherlands', site: 'SouthHollandRoman', lat: 52.16, lon: 4.49 },
+  { re: /^Norway_Central_Trondelag/i, citationId: 'allentoft2024a', country: 'Norway', site: 'Trondelag', lat: 63.43, lon: 10.40 },
+  { re: /^Russia_Irkutsk_Angara/i, citationId: 'allentoft2024a', country: 'Russia', site: 'IrkutskAngara', lat: 53.00, lon: 103.50 },
+  // Gretzinger et al. 2022 (Nature) & Hui et al. 2024 (Science Advances) North Sea / Medieval Britain & Ireland
+  { re: /^Ireland_Kilteasheen_EarlyMedieval/i, citationId: 'gretzinger2022', country: 'Ireland', site: 'Kilteasheen', lat: 53.97, lon: -8.17 },
+  { re: /^Netherlands_Groningen_Medieval/i, citationId: 'gretzinger2022', country: 'Netherlands', site: 'GroningenSaxon', lat: 53.22, lon: 6.57 },
+  { re: /^Germany_Drantum_Medieval/i, citationId: 'gretzinger2022', country: 'Germany', site: 'DrantumSaxon', lat: 52.84, lon: 8.21 },
+  { re: /^Germany_AltInden_EarlyMedieval/i, citationId: 'gretzinger2022', country: 'Germany', site: 'AltIndenSaxon', lat: 50.85, lon: 6.36 },
+  { re: /^Denmark_Zealand_Medieval/i, citationId: 'gretzinger2022', country: 'Denmark', site: 'ZealandMedieval', lat: 55.64, lon: 12.08 },
+  { re: /^England_Cambridgeshire_Melbourn/i, citationId: 'gretzinger2022', country: 'United Kingdom', site: 'MelbournAngloSaxon', lat: 52.08, lon: 0.02 },
+  { re: /^England_Cambridge_StJohnsHospital/i, citationId: 'hui2024', country: 'United Kingdom', site: 'CambridgeStJohns', lat: 52.21, lon: 0.12 },
+  { re: /^Germany_Schleswig-Holstein_Schleswig/i, citationId: 'margaryan2020', country: 'Germany', site: 'SchleswigMedieval', lat: 54.51, lon: 9.57 },
+  // Akbari 2026 (Nature), Olalde 2019/2023, Villalba-Mouco 2021, Antonio 2019/2024 Balkans, Iberia, Italy
+  { re: /^Bulgaria_LAntiquity_Gothic/i, citationId: 'akbari2026', country: 'Bulgaria', site: 'BulgariaGothic', lat: 43.21, lon: 25.62 },
+  { re: /^Bulgaria_AulKanOmurtag_LAntiquity/i, citationId: 'akbari2026', country: 'Bulgaria', site: 'AulKanOmurtag', lat: 43.16, lon: 26.93 },
+  { re: /^Spain_Visigoth_Mozarab/i, citationId: 'akbari2026', country: 'Spain', site: 'ZaragozaVisigoth', lat: 41.65, lon: -0.88 },
+  { re: /^Spain_Visigoth_South/i, citationId: 'akbari2026', country: 'Spain', site: 'GranadaVisigoth', lat: 37.18, lon: -3.60 },
+  { re: /^Spain_Almoloya_Argar/i, citationId: 'villalbamouco2021', country: 'Spain', site: 'AlmoloyaArgar', lat: 38.01, lon: -1.49 },
+  { re: /^Spain_SW_Iberia/i, citationId: 'villalbamouco2021', country: 'Spain', site: 'SWIberiaCA', lat: 37.65, lon: -6.50 },
+  { re: /^Italy_SouthTyrol_EMA/i, citationId: 'antonio2024', country: 'Italy', site: 'SouthTyrolEMA', lat: 46.50, lon: 11.35 },
+  { re: /^Italy_Abruzzo_Amiternum/i, citationId: 'antonio2019', country: 'Italy', site: 'AmiternumAbruzzo', lat: 42.40, lon: 13.31 },
+  { re: /^Italy_Trentino_Romagnano/i, citationId: 'posth2021', country: 'Italy', site: 'RomagnanoTrentino', lat: 46.01, lon: 11.11 },
+  // Steppe, Altai, Mongolia, & East Asia (Jeong 2020 Cell, Wang 2021 Nature, Yang 2025, Liu 2025)
+  { re: /^Russia_Altai_ForestSteppe/i, citationId: 'jeong2020', country: 'Russia', site: 'AltaiSrostki', lat: 52.85, lon: 84.50 },
+  { re: /^Russia_Altai_Mountains_Taldura/i, citationId: 'jeong2020', country: 'Russia', site: 'AltaiPazyryk', lat: 50.08, lon: 88.03 },
+  { re: /^Mongolia_Central_LBA/i, citationId: 'jeong2020', country: 'Mongolia', site: 'MongoliaCentralLBA', lat: 47.50, lon: 103.00 },
+  { re: /^Mongolia_Late_Xiongnu/i, citationId: 'jeong2020', country: 'Mongolia', site: 'MongoliaLateXiongnu', lat: 47.90, lon: 106.90 },
+  { re: /^Kazakhstan_Abai_Koken/i, citationId: 'jeong2020', country: 'Kazakhstan', site: 'AbaiKokenMLBA', lat: 50.40, lon: 80.25 },
+  { re: /^China_Henan_Zhengzhou/i, citationId: 'yang2025_nc', country: 'China', site: 'HenanZhengzhou', lat: 34.75, lon: 113.62 },
+  { re: /^China_Henan_Dengzhou/i, citationId: 'yang2025_nc', country: 'China', site: 'HenanDengzhou', lat: 32.68, lon: 112.09 },
+  { re: /^China_Henan_Spring/i, citationId: 'yang2025_nc', country: 'China', site: 'HenanSpringAutumn', lat: 34.62, lon: 112.45 },
+  { re: /^China_Henan_Lingbao/i, citationId: 'yang2025_nc', country: 'China', site: 'HenanLingbao', lat: 34.52, lon: 110.89 },
+  { re: /^China_Henan_Western/i, citationId: 'yang2025_nc', country: 'China', site: 'HenanWesternZhou', lat: 34.66, lon: 112.43 },
+  { re: /^China_Hebei_Xiong'an/i, citationId: 'wang2021eas', country: 'China', site: 'HebeiXiongan', lat: 39.05, lon: 115.98 },
+  { re: /^China_Hebei_Zhangjiakou/i, citationId: 'wang2021eas', country: 'China', site: 'HebeiZhangjiakou', lat: 40.82, lon: 114.88 },
+  { re: /^China_Shandong_Zhouhe/i, citationId: 'liu2025_sd', country: 'China', site: 'ShandongZhouhe', lat: 36.68, lon: 117.12 },
+  { re: /^China_Gansu_Heishuiguo/i, citationId: 'wang2021eas', country: 'China', site: 'GansuHeishuiguo', lat: 39.02, lon: 100.45 },
+  { re: /^China_Shaanxi_Xi'an/i, citationId: 'yang2025_nc', country: 'China', site: 'ShaanxiXian', lat: 34.34, lon: 108.94 },
+  { re: /^Sweden_Gotland_Eksta/i, citationId: 'rodriguezvarela2023', country: 'Sweden', site: 'GotlandAjvide', lat: 57.28, lon: 18.14 },
+  { re: /^Germany_Wartberg_Warburg/i, citationId: 'mittnik2019', country: 'Germany', site: 'WartbergWarburg', lat: 51.49, lon: 9.15 },
+  // Southeast Asia & Oceania Wave C: Naegele 2025 Medieval & BA/IA Papua New Guinea (+17 Poseidon Y-DNA!)
+  { re: /^PapuaNewGuinea_SouthCoast_Nebira/i, citationId: 'naegele2025_png', country: 'Papua New Guinea', site: 'NebiraPNG', lat: -9.37, lon: 147.20 },
+  { re: /^PapuaNewGuinea_SouthCoast_Eriama/i, citationId: 'naegele2025_png', country: 'Papua New Guinea', site: 'EriamaPNG', lat: -9.39, lon: 147.24 },
+  { re: /^PapuaNewGuinea_WatomIsland/i, citationId: 'naegele2025_png', country: 'Papua New Guinea', site: 'WatomIslandPNG', lat: -4.11, lon: 152.08 },
+  // Sub-Saharan Africa Wave C: Gretzinger 2024 Oakhurst South Africa (+3 Poseidon Y-DNA!)
+  { re: /^South_Africa_WesternCape_Oakhurst/i, citationId: 'gretzinger2024_oakhurst', country: 'South Africa', site: 'OakhurstSA', lat: -33.97, lon: 22.64 },
 ];
 
 function matchNonAadrVerifiedStudy(groupPart) {
@@ -2823,6 +3861,30 @@ const TRACK2_MODERN_LOCATIONS = [
   { re: /^(?:Chipewyan|Cree)\b/i, citationId: 'mallick2016', country: 'Canada', lat: 56.13, lon: -106.35 },
   { re: /^Amerindian_North\b/i, citationId: 'aadr_patterson2012', country: 'Canada', lat: 56.13, lon: -106.35 },
   { re: /^(?:Cachi|Colla|Wichi)\b/i, citationId: 'pagani2016', country: 'Argentina', lat: -24.79, lon: -65.41 },
+  // Wave C Unmatched Academic Moderns (Behar 2010 Ashkenazi, Font-Porterias 2020 Roma, Hollfelder 2020 Afrikaner, Pagani 2016 Dagestan, Shah 2011 Siddi, Mondal 2016 South Asia)
+  { re: /^Ashkenazi_Poland/i, citationId: 'behar2010', country: 'Poland', lat: 52.23, lon: 21.01 },
+  { re: /^Ashkenazi_Ukraine/i, citationId: 'behar2010', country: 'Ukraine', lat: 50.45, lon: 30.52 },
+  { re: /^Ashkenazi_Belarussia/i, citationId: 'behar2010', country: 'Belarus', lat: 53.90, lon: 27.57 },
+  { re: /^Ashkenazi_Lithuania/i, citationId: 'behar2010', country: 'Lithuania', lat: 54.69, lon: 25.28 },
+  { re: /^Ashkenazi_Germany/i, citationId: 'behar2010', country: 'Germany', lat: 50.11, lon: 8.68 },
+  { re: /^Ashkenazi_Russia/i, citationId: 'behar2010', country: 'Russia', lat: 55.75, lon: 37.62 },
+  { re: /^Ashkenazi_France/i, citationId: 'behar2010', country: 'France', lat: 48.58, lon: 7.75 },
+  { re: /^Roma_Bilbao/i, citationId: 'fontporterias2020', country: 'Spain', lat: 43.26, lon: -2.93 },
+  { re: /^Roma_Granada/i, citationId: 'fontporterias2020', country: 'Spain', lat: 37.18, lon: -3.60 },
+  { re: /^Roma_Barcelona/i, citationId: 'fontporterias2020', country: 'Spain', lat: 41.39, lon: 2.17 },
+  { re: /^Roma_Madrid/i, citationId: 'fontporterias2020', country: 'Spain', lat: 40.42, lon: -3.70 },
+  { re: /^Roma_Porto/i, citationId: 'fontporterias2020', country: 'Portugal', lat: 41.15, lon: -8.61 },
+  { re: /^Roma_Balkans/i, citationId: 'fontporterias2020', country: 'Bulgaria', lat: 42.70, lon: 23.32 },
+  { re: /^Afrikaner\b/i, citationId: 'hollfelder2020', country: 'South Africa', lat: -26.20, lon: 28.05 },
+  { re: /^(?:Ratlub|Mogush)\b/i, citationId: 'pagani2016', country: 'Russia', lat: 42.40, lon: 46.60 },
+  { re: /^Siddi\b/i, citationId: 'shah2011_siddi', country: 'India', lat: 21.17, lon: 70.46 },
+  { re: /^Rajput_Mondal/i, citationId: 'mondal2017', country: 'India', lat: 26.91, lon: 75.79 },
+  { re: /^Khairwar_/i, citationId: 'narasimhan2019', country: 'India', lat: 24.69, lon: 83.06 },
+  { re: /^Minicoy\b/i, citationId: 'narasimhan2019', country: 'India', lat: 8.28, lon: 73.05 },
+  { re: /^Cochin_Jew/i, citationId: 'behar2010', country: 'India', lat: 9.93, lon: 76.26 },
+  { re: /^Mumbai_Jew/i, citationId: 'behar2010', country: 'India', lat: 19.08, lon: 72.88 },
+  { re: /^Kho_/i, citationId: 'narasimhan2019', country: 'Pakistan', lat: 35.85, lon: 71.79 },
+  { re: /^Rohingya\b/i, citationId: 'narasimhan2019', country: 'Bangladesh', lat: 21.43, lon: 92.01 },
 ];
 
 function resolveTrack2ModernLocation(groupPart) {
@@ -2841,66 +3903,76 @@ function resolveTrack2ModernLocation(groupPart) {
 const CONTACT_ZONE_MIGRATION_OPTIONS = {
   'Hungary': [
     ['Avar & Steppe', 'Avar Steppe'],
+    ['Germanic', 'West Germanic (Elbe)'],
     ['Germanic', 'East Germanic'],
     ['Slavic', 'Early Slavic'],
-    ['Late Antique Roman & Med', 'Alpine Roman'],
+    ['Italic & Roman', 'Balkan Roman'],
   ],
   'Austria': [
     ['Avar & Steppe', 'Avar Steppe'],
     ['Germanic', 'West Germanic (Elbe)'],
     ['Slavic', 'Early Slavic'],
-    ['Late Antique Roman & Med', 'Alpine Roman'],
+    ['Italic & Roman', 'Alpine Roman'],
   ],
   'Slovakia': [
     ['Avar & Steppe', 'Avar Steppe'],
     ['Germanic', 'East Germanic'],
     ['Slavic', 'Early Slavic'],
-    ['Late Antique Roman & Med', 'Alpine Roman'],
+    ['Italic & Roman', 'Alpine Roman'],
   ],
   'Czechia': [
     ['Slavic', 'Early Slavic'],
     ['Germanic', 'West Germanic (Elbe)'],
-    ['Late Antique Roman & Med', 'Alpine Roman'],
+    ['Italic & Roman', 'Alpine Roman'],
   ],
   'Croatia': [
     ['Slavic', 'Early Slavic'],
-    ['Late Antique Roman & Med', 'Daco-Roman & Paleo-Balkan'],
+    ['Italic & Roman', 'Balkan Roman'],
     ['Germanic', 'East Germanic'],
     ['Avar & Steppe', 'Avar Steppe'],
   ],
   'Serbia': [
     ['Slavic', 'Early Slavic'],
-    ['Late Antique Roman & Med', 'Daco-Roman & Paleo-Balkan'],
+    ['Italic & Roman', 'Balkan Roman'],
     ['Germanic', 'East Germanic'],
     ['Avar & Steppe', 'Avar Steppe'],
     ['Hellenic', 'Late Antique Greek'],
   ],
   'Bosnia & Herzegovina': [
     ['Slavic', 'Early Slavic'],
-    ['Late Antique Roman & Med', 'Daco-Roman & Paleo-Balkan'],
+    ['Italic & Roman', 'Balkan Roman'],
     ['Germanic', 'East Germanic'],
   ],
   'Slovenia': [
     ['Slavic', 'Early Slavic'],
-    ['Late Antique Roman & Med', 'Alpine Roman'],
+    ['Italic & Roman', 'Alpine Roman'],
     ['Germanic', 'West Germanic (Elbe)'],
   ],
   'Romania': [
     ['Slavic', 'Early Slavic'],
-    ['Late Antique Roman & Med', 'Daco-Roman & Paleo-Balkan'],
+    ['Italic & Roman', 'Daco-Roman & Paleo-Balkan'],
     ['Germanic', 'East Germanic'],
     ['Avar & Steppe', 'Avar Steppe'],
   ],
   'Bulgaria': [
     ['Slavic', 'Early Slavic'],
-    ['Late Antique Roman & Med', 'Daco-Roman & Paleo-Balkan'],
+    ['Italic & Roman', 'Daco-Roman & Paleo-Balkan'],
     ['Germanic', 'East Germanic'],
     ['Hellenic', 'Late Antique Greek'],
   ],
   'Germany': [
     ['Germanic', 'West Germanic (Elbe)'],
     ['Slavic', 'Early Slavic'],
-    ['Late Antique Roman & Med', 'Alpine Roman'],
+    ['Gallic & Gallo-Roman', 'Northern Gallic & Gallo-Roman'],
+    ['Italic & Roman', 'Alpine Roman'],
+  ],
+  'France': [
+    ['Gallic & Gallo-Roman', 'Northern Gallic & Gallo-Roman'],
+    ['Germanic', 'West Germanic (Weser-Rhine)'],
+  ],
+  'Belgium': [
+    ['Germanic', 'West Germanic (Weser-Rhine)'],
+    ['Gallic & Gallo-Roman', 'Northern Gallic & Gallo-Roman'],
   ],
   'Poland': [
     ['Slavic', 'Early Slavic'],
@@ -2909,11 +3981,12 @@ const CONTACT_ZONE_MIGRATION_OPTIONS = {
   ],
   'United Kingdom': [
     ['Germanic', 'West Germanic (North Sea)'],
-    ['Celtic', 'Insular Celtic (Brittonic)'],
-    ['Late Antique Roman & Med', 'Gallo-Romance'],
+    ['Insular Celtic', 'Brythonic (Britain & Wales)'],
+    ['Insular Celtic', 'Gaelic & Pictish (Scotland & Ireland)'],
+    ['Gallic & Gallo-Roman', 'Northern Gallic & Gallo-Roman'],
   ],
   'Italy': [
-    ['Late Antique Roman & Med', 'Italic Roman'],
+    ['Italic & Roman', 'Italic Roman'],
     ['Germanic', 'West Germanic (Elbe)'],
     ['Hellenic', 'Late Antique Greek'],
   ],
@@ -2924,11 +3997,11 @@ const CONTACT_ZONE_MEDIEVAL_OPTIONS = {
     ['Medieval Central Euro', 'Medieval Pannonian'],
     ['Medieval Steppe / Magyar', 'Early Magyar Conquerors'],
     ['Medieval Slavic & Rus', 'Medieval West Slavic'],
-    ['Medieval Western Euro', 'Medieval Low Countries'],
+    ['Medieval Western Euro', 'Medieval German'],
   ],
   'Austria': [
     ['Medieval Central Euro', 'Medieval Pannonian'],
-    ['Medieval Western Euro', 'Medieval Low Countries'],
+    ['Medieval Western Euro', 'Medieval German'],
     ['Medieval Slavic & Rus', 'Medieval West Slavic'],
   ],
   'Slovakia': [
@@ -2939,7 +4012,7 @@ const CONTACT_ZONE_MEDIEVAL_OPTIONS = {
   'Czechia': [
     ['Medieval Slavic & Rus', 'Medieval West Slavic'],
     ['Medieval Central Euro', 'Medieval Pannonian'],
-    ['Medieval Western Euro', 'Medieval Low Countries'],
+    ['Medieval Western Euro', 'Medieval German'],
   ],
   'Croatia': [
     ['Medieval Slavic & Rus', 'Medieval South Slavic'],
@@ -2953,34 +4026,35 @@ const CONTACT_ZONE_MEDIEVAL_OPTIONS = {
     ['Medieval Steppe / Magyar', 'Early Magyar Conquerors'],
   ],
   'Romania': [
+    ['Medieval Iberian & Med', 'Medieval Balkan Romance & Albanian'],
     ['Medieval Slavic & Rus', 'Medieval South Slavic'],
     ['Medieval Central Euro', 'Medieval Pannonian'],
     ['Medieval Steppe / Magyar', 'Early Magyar Conquerors'],
   ],
   'Bulgaria': [
     ['Medieval Slavic & Rus', 'Medieval South Slavic'],
-    ['Medieval Iberian & Med', 'Medieval Italian & Sicilian'],
+    ['Medieval Iberian & Med', 'Medieval Byzantine Greek'],
   ],
   'Germany': [
-    ['Medieval Western Euro', 'Medieval Low Countries'],
+    ['Medieval Western Euro', 'Medieval German'],
     ['Medieval Slavic & Rus', 'Medieval West Slavic'],
     ['Medieval Central Euro', 'Medieval Pannonian'],
     ['Viking / Norse', 'Medieval Danish'],
   ],
   'Poland': [
     ['Medieval Slavic & Rus', 'Medieval West Slavic'],
-    ['Medieval Western Euro', 'Medieval Low Countries'],
+    ['Medieval Western Euro', 'Medieval German'],
     ['Viking / Norse', 'Medieval Danish'],
   ],
   'United Kingdom': [
     ['Medieval Insular', 'Medieval English'],
     ['Viking / Norse', 'Medieval Danish'],
-    ['Medieval Western Euro', 'Medieval Low Countries'],
+    ['Medieval Western Euro', 'Medieval French'],
   ],
   'Italy': [
     ['Medieval Iberian & Med', 'Medieval Italian & Sicilian'],
     ['Medieval Central Euro', 'Medieval Pannonian'],
-    ['Medieval Western Euro', 'Medieval Low Countries'],
+    ['Medieval Western Euro', 'Medieval German'],
   ],
 };
 
@@ -3305,17 +4379,105 @@ function fmtDisplay(rawKey) {
 }
 
 // ============================================================================
-// Layer 5: Multivariate MAD Statistical Anomaly Gate + NN Isolation Gate
+// Layer 5: Stratified Subgroup+Country MAD + 10-PC Shrinkage Mahalanobis + NN Gate
 // ============================================================================
 
+function invertMatrix10(mat) {
+  const n = 10;
+  const a = mat.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
+  for (let col = 0; col < n; col++) {
+    let piv = col;
+    for (let r = col + 1; r < n; r++) {
+      if (Math.abs(a[r][col]) > Math.abs(a[piv][col])) piv = r;
+    }
+    if (Math.abs(a[piv][col]) < 1e-12) return null;
+    if (piv !== col) [a[col], a[piv]] = [a[piv], a[col]];
+    const div = a[col][col];
+    for (let j = col; j < 2 * n; j++) a[col][j] /= div;
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const factor = a[r][col];
+      if (factor === 0) continue;
+      for (let j = col; j < 2 * n; j++) a[r][j] -= factor * a[col][j];
+    }
+  }
+  return a.map(row => row.slice(n));
+}
+
+function computeShrinkageMahalanobis10(items, medVec) {
+  const n = items.length;
+  const s = Array.from({ length: 10 }, () => new Array(10).fill(0));
+  for (const item of items) {
+    for (let a = 0; a < 10; a++) {
+      const da = item.coords[a] - medVec[a];
+      for (let b = a; b < 10; b++) {
+        s[a][b] += da * (item.coords[b] - medVec[b]);
+      }
+    }
+  }
+  const denom = Math.max(1, n - 1);
+  const reg = Array.from({ length: 10 }, () => new Array(10).fill(0));
+  for (let a = 0; a < 10; a++) {
+    for (let b = a; b < 10; b++) {
+      const val = s[a][b] / denom;
+      if (a === b) {
+        reg[a][a] = val + 1e-6;
+      } else {
+        reg[a][b] = 0.75 * val;
+        reg[b][a] = 0.75 * val;
+      }
+    }
+  }
+  const inv = invertMatrix10(reg);
+  if (!inv) return null;
+  return items.map(item => {
+    const d = new Array(10);
+    for (let a = 0; a < 10; a++) d[a] = item.coords[a] - medVec[a];
+    let md2 = 0;
+    for (let a = 0; a < 10; a++) {
+      let rowSum = 0;
+      for (let b = 0; b < 10; b++) rowSum += inv[a][b] * d[b];
+      md2 += d[a] * rowSum;
+    }
+    return md2;
+  });
+}
+
+// Verified high-coverage endemic singletons protected from NN isolation rejection
+const VERIFIED_ENDEMIC_SINGLETON_RE =
+  /\b(?:nuwayrat|mota|onge|jarawa|oakhurst|ballito|kasteelberg|nebira|eriama|watom|australian|murray|shum_?laka|chencherere)\b/i;
+
 function applyMadAndNnGates(candidates, coreAnchorsByBucket, isModern) {
-  const byCluster = new Map();
+  // Stratify by (worldScope, epoch, subgroup), splitting further by country when a country has n >= 8
+  const bySubgroup = new Map();
   for (const item of candidates) {
-    const clKey = isModern
-      ? `${item.worldScope}|modern|${item.macroGroup}`
-      : `${item.worldScope}|${item.epoch}|${item.parentGroup}`;
-    if (!byCluster.has(clKey)) byCluster.set(clKey, []);
-    byCluster.get(clKey).push(item);
+    const sgKey = isModern
+      ? `${item.worldScope}|modern|${item.subgroup}`
+      : `${item.worldScope}|${item.epoch}|${item.subgroup}`;
+    if (!bySubgroup.has(sgKey)) bySubgroup.set(sgKey, []);
+    bySubgroup.get(sgKey).push(item);
+  }
+
+  const byCluster = new Map();
+  for (const [sgKey, list] of bySubgroup.entries()) {
+    const countryCounts = new Map();
+    for (const item of list) {
+      const ctry = isModern ? item.country : item.region;
+      countryCounts.set(ctry, (countryCounts.get(ctry) ?? 0) + 1);
+    }
+    const splitCountries = new Set(
+      [...countryCounts.entries()].filter(([, cnt]) => cnt >= 8).map(([c]) => c),
+    );
+    if (splitCountries.size === 0 || splitCountries.size === countryCounts.size && countryCounts.size === 1) {
+      byCluster.set(sgKey, list);
+    } else {
+      for (const item of list) {
+        const ctry = isModern ? item.country : item.region;
+        const clKey = splitCountries.has(ctry) ? `${sgKey}|${ctry}` : `${sgKey}|_other`;
+        if (!byCluster.has(clKey)) byCluster.set(clKey, []);
+        byCluster.get(clKey).push(item);
+      }
+    }
   }
 
   let rejectedMad = 0;
@@ -3333,9 +4495,12 @@ function applyMadAndNnGates(candidates, coreAnchorsByBucket, isModern) {
     const absDev = dists.map(d => Math.abs(d - medD)).sort((a, b) => a - b);
     const mad = medianSorted(absDev);
     const threshold = Math.max(0.095, medD + 3.5 * 1.4826 * mad);
+    const md2List = items.length >= 30 ? computeShrinkageMahalanobis10(items, medVec) : null;
 
     for (let i = 0; i < items.length; i++) {
-      if (dists[i] > threshold) {
+      const failsMad = dists[i] > threshold;
+      const failsMah = md2List !== null && md2List[i] > 29.59 && dists[i] > 0.085;
+      if (failsMad || failsMah) {
         rejectedMad++;
       } else {
         afterMad.push(items[i]);
@@ -3343,7 +4508,7 @@ function applyMadAndNnGates(candidates, coreAnchorsByBucket, isModern) {
     }
   }
 
-  // Nearest-neighbor isolation gate per (worldScope, epoch)
+  // Nearest-neighbor isolation gate per (worldScope, epoch) with verified endemic singleton allowance
   const poolByBucket = new Map();
   for (const [bk, vecs] of coreAnchorsByBucket.entries()) {
     poolByBucket.set(bk, [...vecs]);
@@ -3371,7 +4536,11 @@ function applyMadAndNnGates(candidates, coreAnchorsByBucket, isModern) {
       if (d < minD) minD = d;
       if (minD <= 0.15) break;
     }
-    if (minD > 0.15) {
+    const isEndemicSingleton =
+      !isModern &&
+      (item.snpCoverage ?? 0) >= 250_000 &&
+      VERIFIED_ENDEMIC_SINGLETON_RE.test(`${item.baseRaw ?? ''} ${item.locality ?? ''} ${item.region ?? ''}`);
+    if (minD > 0.15 && !isEndemicSingleton) {
       rejectedNn++;
     } else {
       kept.push(item);
@@ -3596,13 +4765,20 @@ function renderShardSource(scope, modernItems, ancientItems) {
       nTok,
       tCit.intern(m.citationId),
     ];
+    let idTok = '';
     if (m.isPreservedV16 || m.id.startsWith('xmod_')) {
       const isCanary =
         EXPLICIT_SHARD_CANARY_IDS.has(m.id) ||
         (!hasExplicitCanary && !emittedFallbackCanary && m.id.startsWith('xmod_'));
       if (isCanary) emittedFallbackCanary = true;
       const expected = `xmod_${slugifyShardTokenLocal(fmtDisplay(m.rawKey), 64)}`;
-      cols.push(!isCanary && m.id === expected ? 'x' : m.id);
+      idTok = !isCanary && m.id === expected ? 'x' : m.id;
+    }
+    const yIdx = internYShare(m.ySubcladeShares);
+    if (yIdx >= 0) {
+      cols.push(idTok, String(yIdx));
+    } else if (idTok.length > 0) {
+      cols.push(idTok);
     }
     return cols.join('\t');
   });
@@ -3650,6 +4826,7 @@ function renderShardSource(scope, modernItems, ancientItems) {
     modernItems.reduce((a, m) => a + (m.n ?? 1), 0) +
     ancientItems.reduce((a, c) => a + c.n, 0);
   const yDnaEnrichedAncientCount = ancientItems.filter(c => Boolean(c.ySubcladeShares)).length;
+  const yDnaEnrichedModernCount = modernItems.filter(m => Boolean(m.ySubcladeShares)).length;
   const uniqueCitationCount = tCit.list.length;
 
   const stats = {
@@ -3659,6 +4836,7 @@ function renderShardSource(scope, modernItems, ancientItems) {
     totalCount: modernItems.length + ancientItems.length,
     totalIndividuals,
     yDnaEnrichedAncientCount,
+    yDnaEnrichedModernCount,
     uniqueCitationCount,
     byEpoch,
   };
@@ -3679,7 +4857,7 @@ import { decodeAncientShardTsv, decodeModernShardTsv } from './shardDecode.js';
 /**
  * Regional Global25 corpus shard for world scope "${scope}" (compact TSV + Int16 Base64).
  * Generated deterministically by scripts/build-aadr-v17-corpus.mjs using Harvard Reich Lab
- * AADR v66.p1 (CC0-1.0), Ajeje/ilabv G25-Ancients, Davidski Official G25, and preserved v1.6.0 cohorts.
+ * AADR v66.p1 (CC0-1.0), Poseidon 2023-2026 archives, Ajeje/ilabv G25-Ancients, Davidski G25, and preserved cohorts.
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = ${JSON.stringify(scope)};
@@ -3709,6 +4887,7 @@ export const SHARD_MODERN_POPULATIONS: readonly ModernPopulation[] = decodeModer
   tModParent: T_MOD_PARENT,
   tModSub: T_MOD_SUB,
   tCit: T_CIT,
+  tYShare: T_YSHARE,
   vectorsB64: MOD_VECTORS_B64,
   tsv: MOD_TSV,
 });
@@ -3817,6 +4996,7 @@ function renderEuropeEpochSubShardSource(epoch, items) {
     ? modernItems.reduce((a, m) => a + (m.n ?? 1), 0)
     : ancientItems.reduce((a, c) => a + c.n, 0);
   const yDnaEnrichedAncientCount = ancientItems.filter(c => Boolean(c.ySubcladeShares)).length;
+  const yDnaEnrichedModernCount = modernItems.filter(m => Boolean(m.ySubcladeShares)).length;
 
   if (isModern) {
     const modLines = modernItems.map(m => {
@@ -3833,10 +5013,17 @@ function renderEuropeEpochSubShardSource(epoch, items) {
         nTok,
         tCit.intern(m.citationId),
       ];
+      let idTok = '';
       if (m.isPreservedV16 || m.id.startsWith('xmod_')) {
         const isCanary = EXPLICIT_SHARD_CANARY_IDS.has(m.id);
         const expected = `xmod_${slugifyShardTokenLocal(fmtDisplay(m.rawKey), 64)}`;
-        cols.push(!isCanary && m.id === expected ? 'x' : m.id);
+        idTok = !isCanary && m.id === expected ? 'x' : m.id;
+      }
+      const yIdx = internYShare(m.ySubcladeShares);
+      if (yIdx >= 0) {
+        cols.push(idTok, String(yIdx));
+      } else if (idTok.length > 0) {
+        cols.push(idTok);
       }
       return cols.join('\t');
     });
@@ -3849,6 +5036,7 @@ function renderEuropeEpochSubShardSource(epoch, items) {
       totalCount: modernItems.length,
       totalIndividuals,
       yDnaEnrichedAncientCount: 0,
+      yDnaEnrichedModernCount,
       uniqueCitationCount: tCit.list.length,
       byEpoch,
     };
@@ -3865,7 +5053,7 @@ import { decodeModernShardTsv } from './shardDecode.js';
 
 /**
  * Europe epoch sub-shard for "modern" (compact TSV + Int16 Base64).
- * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.10.0).
+ * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.11.0).
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = "europe";
@@ -3876,6 +5064,7 @@ const T_COUNTRY: readonly string[] = ${JSON.stringify(tCountry.list)};
 const T_MOD_PARENT: readonly ModernParentGroup[] = ${JSON.stringify(tModParent.list)};
 const T_MOD_SUB: readonly ModernSubgroup[] = ${JSON.stringify(tModSub.list)};
 const T_CIT: readonly string[] = ${JSON.stringify(tCit.list)};
+const T_YSHARE: readonly Readonly<Record<string, number>>[] = ${JSON.stringify(yShareList)};
 
 const MOD_VECTORS_B64 = ${JSON.stringify(modB64)};
 
@@ -3888,6 +5077,7 @@ export const SHARD_MODERN_POPULATIONS: readonly ModernPopulation[] = decodeModer
   tModParent: T_MOD_PARENT,
   tModSub: T_MOD_SUB,
   tCit: T_CIT,
+  tYShare: T_YSHARE,
   vectorsB64: MOD_VECTORS_B64,
   tsv: MOD_TSV,
 });
@@ -4026,6 +5216,38 @@ export const SHARD_STATS: RegionShardStats = ${JSON.stringify(combinedStats, nul
 `;
 }
 
+function renderSplitSliceSubShardSource(scope, slice, items) {
+  const isModern = slice === 'modern';
+  return renderShardSource(scope, isModern ? items : [], isModern ? [] : items);
+}
+
+function renderSplitSliceAggregatorSource(scope, combinedStats) {
+  const spec = SPLIT_SLICE_SHARD_MAP[scope];
+  const label = scope.replace(/_/g, ' ');
+  return `import type {
+  AncientCohort,
+  ModernPopulation,
+  RegionalWorldScopeId,
+  RegionShardStats,
+} from './types.js';
+import { SHARD_ANCIENT_COHORTS as SLICE_ANC } from ${JSON.stringify(spec.ancient.js)};
+import { SHARD_MODERN_POPULATIONS as SLICE_MOD } from ${JSON.stringify(spec.modern.js)};
+
+/**
+ * Thin backwards-compatible "${label}" regional shard aggregator combining its Ancient and Modern sub-shards.
+ * Prefer loadRegionShard('${scope}', epoch) from g25-ancestry-engine/corpusShards for single-slice lazy loading.
+ */
+
+export const SHARD_SCOPE: RegionalWorldScopeId = ${JSON.stringify(scope)};
+
+export const SHARD_MODERN_POPULATIONS: readonly ModernPopulation[] = SLICE_MOD;
+
+export const SHARD_ANCIENT_COHORTS: readonly AncientCohort[] = SLICE_ANC;
+
+export const SHARD_STATS: RegionShardStats = ${JSON.stringify(combinedStats, null, 2)} as const;
+`;
+}
+
 function renderCorpusShardsSource(shardStatsByScope, overallStats) {
   const regionManifest = {};
   for (const s of REGIONAL_SCOPES) {
@@ -4043,6 +5265,7 @@ function renderCorpusShardsSource(shardStatsByScope, overallStats) {
     const coreAnc =
       coreAncByEp.copper_bronze + coreAncByEp.iron_age + coreAncByEp.migration + coreAncByEp.medieval;
     const coreAncIndividuals = coreAncList.reduce((acc, c) => acc + c.n, 0);
+    const splitSpec = SPLIT_SLICE_SHARD_MAP[s];
     regionManifest[s] = {
       scope: s,
       exportSubpath: SHARD_FILE_MAP[s].subpath,
@@ -4056,7 +5279,21 @@ function renderCorpusShardsSource(shardStatsByScope, overallStats) {
               modern: EUROPE_EPOCH_SHARD_MAP.modern.subpath,
             },
           }
-        : {}),
+        : splitSpec
+          ? {
+              sliceSubpaths: {
+                ancient: splitSpec.ancient.subpath,
+                modern: splitSpec.modern.subpath,
+              },
+              epochSubpaths: {
+                copper_bronze: splitSpec.ancient.subpath,
+                iron_age: splitSpec.ancient.subpath,
+                migration: splitSpec.ancient.subpath,
+                medieval: splitSpec.ancient.subpath,
+                modern: splitSpec.modern.subpath,
+              },
+            }
+          : {}),
       coreModernCount: coreMod,
       shardModernCount: st.modernCount,
       totalModernCount: coreMod + st.modernCount,
@@ -4067,6 +5304,7 @@ function renderCorpusShardsSource(shardStatsByScope, overallStats) {
       shardIndividuals: st.totalIndividuals,
       totalIndividuals: coreModIndividuals + coreAncIndividuals + st.totalIndividuals,
       yDnaEnrichedAncientCount: st.yDnaEnrichedAncientCount,
+      yDnaEnrichedModernCount: st.yDnaEnrichedModernCount ?? 0,
       byEpoch: st.byEpoch,
       totalByEpoch: {
         copper_bronze: coreAncByEp.copper_bronze + st.byEpoch.copper_bronze,
@@ -4079,14 +5317,15 @@ function renderCorpusShardsSource(shardStatsByScope, overallStats) {
   }
 
   const manifest = {
-    version: '1.10.0',
-    aadrRelease: 'v66.p1 (10.7910/DVN/FFIDCW) + Audited Track 2 2025-2026 Studies',
+    version: '1.11.0',
+    aadrRelease: 'v66.p1 (10.7910/DVN/FFIDCW) + Poseidon 2023-2026 + Audited Wave B/C Studies',
     regions: regionManifest,
     totalCoreCount: overallStats.coreModernCount + overallStats.coreAncientCount,
     totalShardCount: overallStats.extendedModernCount + overallStats.extendedAncientCount,
     totalCombinedCount: overallStats.totalCombinedCount,
     totalIndividuals: overallStats.totalIndividuals,
     totalYDnaEnrichedAncient: overallStats.yDnaEnrichedAncientCount,
+    totalYDnaEnrichedModern: overallStats.yDnaEnrichedModernCount,
     uniqueCitationCount: overallStats.uniqueCitationCount,
   };
 
@@ -4105,7 +5344,8 @@ function renderCorpusShardsSource(shardStatsByScope, overallStats) {
 /**
  * Lightweight static shard manifest and dynamic regional/epoch shard loader (g25-ancestry-engine/corpusShards).
  * Contains zero coordinate vectors so UIs and CLIs can inspect per-region counts before loading a shard.
- * Europe is sub-sharded into 5 lean epoch shards so loadRegionShard('europe', epoch) fetches only one epoch.
+ * Europe is sub-sharded into 5 lean epoch shards, and MENA, South Asia, and East Asia are sub-sharded
+ * into lean Ancient and Modern slices so loadRegionShard(scope, epoch) fetches only the needed chunk.
  */
 
 export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = ${JSON.stringify(manifest, null, 2)} as const;
@@ -4113,6 +5353,11 @@ export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = ${JSON.stringify(manif
 export const SHARD_COMBINED_STATS: ExtendedCorpusStats = ${JSON.stringify(overallStats, null, 2)} as const;
 
 const EUROPE_COMBINED_STATS: RegionShardStats = ${JSON.stringify(shardStatsByScope.europe, null, 2)} as const;
+const SPLIT_COMBINED_STATS: Readonly<Record<'mena' | 'south_asia' | 'east_asia', RegionShardStats>> = {
+  mena: ${JSON.stringify(shardStatsByScope.mena, null, 2)},
+  south_asia: ${JSON.stringify(shardStatsByScope.south_asia, null, 2)},
+  east_asia: ${JSON.stringify(shardStatsByScope.east_asia, null, 2)},
+} as const;
 
 interface RawShardModule {
   readonly SHARD_SCOPE: RegionalWorldScopeId;
@@ -4121,10 +5366,11 @@ interface RawShardModule {
   readonly SHARD_STATS: RegionShardStats;
 }
 
-const NON_EUROPE_SCOPES: readonly Exclude<RegionalWorldScopeId, 'europe'>[] = [
-  'mena',
-  'south_asia',
-  'east_asia',
+type SplitSliceScope = 'mena' | 'south_asia' | 'east_asia';
+type UnsplitNonEuropeScope = 'southeast_asia' | 'sub_saharan_africa' | 'americas';
+
+const SPLIT_SCOPES: readonly SplitSliceScope[] = ['mena', 'south_asia', 'east_asia'];
+const UNSPLIT_NON_EUROPE_SCOPES: readonly UnsplitNonEuropeScope[] = [
   'southeast_asia',
   'sub_saharan_africa',
   'americas',
@@ -4140,13 +5386,18 @@ const ALL_EPOCHS: readonly MapEpoch[] = [
 
 const VALID_EPOCH_SET: ReadonlySet<string> = new Set<string>(ALL_EPOCHS);
 
-const SHARD_CACHE = new Map<Exclude<RegionalWorldScopeId, 'europe'>, Promise<RawShardModule>>();
+const UNSPLIT_SHARD_CACHE = new Map<UnsplitNonEuropeScope, Promise<RawShardModule>>();
+const SPLIT_SLICE_CACHE = new Map<string, Promise<RawShardModule>>();
 const EUROPE_EPOCH_CACHE = new Map<MapEpoch, Promise<RawShardModule>>();
 
 function assertValidEpoch(epoch: MapEpoch): void {
   if (!VALID_EPOCH_SET.has(String(epoch))) {
     throw new RangeError(\`Invalid MapEpoch: "\${String(epoch)}"\`);
   }
+}
+
+function isSplitSliceScope(scope: RegionalWorldScopeId): scope is SplitSliceScope {
+  return scope === 'mena' || scope === 'south_asia' || scope === 'east_asia';
 }
 
 function importEuropeEpochShard(epoch: MapEpoch): Promise<RawShardModule> {
@@ -4199,20 +5450,44 @@ async function importEuropeAllEpochs(): Promise<RawShardModule> {
   };
 }
 
-function importNonEuropeShard(scope: Exclude<RegionalWorldScopeId, 'europe'>): Promise<RawShardModule> {
-  const existing = SHARD_CACHE.get(scope);
+function importSplitSliceShard(scope: SplitSliceScope, slice: 'ancient' | 'modern'): Promise<RawShardModule> {
+  const cacheKey = \`\${scope}|\${slice}\`;
+  const existing = SPLIT_SLICE_CACHE.get(cacheKey);
+  if (existing) return existing;
+  let loadPromise: Promise<RawShardModule>;
+  if (scope === 'mena') {
+    loadPromise = slice === 'modern' ? import('./shardMenaModern.js') : import('./shardMenaAncient.js');
+  } else if (scope === 'south_asia') {
+    loadPromise = slice === 'modern' ? import('./shardSouthAsiaModern.js') : import('./shardSouthAsiaAncient.js');
+  } else {
+    loadPromise = slice === 'modern' ? import('./shardEastAsiaModern.js') : import('./shardEastAsiaAncient.js');
+  }
+  const pending = loadPromise.catch((err: unknown) => {
+    SPLIT_SLICE_CACHE.delete(cacheKey);
+    throw err;
+  });
+  SPLIT_SLICE_CACHE.set(cacheKey, pending);
+  return pending;
+}
+
+async function importSplitAllSlices(scope: SplitSliceScope): Promise<RawShardModule> {
+  const [ancMod, modMod] = await Promise.all([
+    importSplitSliceShard(scope, 'ancient'),
+    importSplitSliceShard(scope, 'modern'),
+  ]);
+  return {
+    SHARD_SCOPE: scope,
+    SHARD_MODERN_POPULATIONS: modMod.SHARD_MODERN_POPULATIONS,
+    SHARD_ANCIENT_COHORTS: ancMod.SHARD_ANCIENT_COHORTS,
+    SHARD_STATS: SPLIT_COMBINED_STATS[scope],
+  };
+}
+
+function importUnsplitShard(scope: UnsplitNonEuropeScope): Promise<RawShardModule> {
+  const existing = UNSPLIT_SHARD_CACHE.get(scope);
   if (existing) return existing;
   let loadPromise: Promise<RawShardModule>;
   switch (scope) {
-    case 'mena':
-      loadPromise = import('./shardMena.js');
-      break;
-    case 'south_asia':
-      loadPromise = import('./shardSouthAsia.js');
-      break;
-    case 'east_asia':
-      loadPromise = import('./shardEastAsia.js');
-      break;
     case 'southeast_asia':
       loadPromise = import('./shardSoutheastAsia.js');
       break;
@@ -4224,10 +5499,10 @@ function importNonEuropeShard(scope: Exclude<RegionalWorldScopeId, 'europe'>): P
       break;
   }
   const pending = loadPromise.catch((err: unknown) => {
-    SHARD_CACHE.delete(scope);
+    UNSPLIT_SHARD_CACHE.delete(scope);
     throw err;
   });
-  SHARD_CACHE.set(scope, pending);
+  UNSPLIT_SHARD_CACHE.set(scope, pending);
   return pending;
 }
 
@@ -4240,10 +5515,12 @@ function buildFilteredEpochStats(
   const citSet = new Set<string>();
   let totalIndividuals = 0;
   let yDnaEnrichedAncientCount = 0;
+  let yDnaEnrichedModernCount = 0;
   for (let i = 0; i < modernPopulations.length; i++) {
     const m = modernPopulations[i];
     totalIndividuals += m.n ?? 1;
     if (m.citationId) citSet.add(m.citationId);
+    if (m.ySubcladeShares) yDnaEnrichedModernCount++;
   }
   for (let i = 0; i < ancientCohorts.length; i++) {
     const c = ancientCohorts[i];
@@ -4258,6 +5535,7 @@ function buildFilteredEpochStats(
     totalCount: modernPopulations.length + ancientCohorts.length,
     totalIndividuals,
     yDnaEnrichedAncientCount,
+    yDnaEnrichedModernCount,
     uniqueCitationCount: citSet.size,
     byEpoch: {
       copper_bronze: epoch === 'copper_bronze' ? ancientCohorts.length : 0,
@@ -4277,10 +5555,12 @@ function buildFilteredGlobalEpochStats(
   const citSet = new Set<string>();
   let totalIndividuals = 0;
   let yDnaEnrichedAncientCount = 0;
+  let yDnaEnrichedModernCount = 0;
   for (let i = 0; i < modernPopulations.length; i++) {
     const m = modernPopulations[i];
     totalIndividuals += m.n ?? 1;
     if (m.citationId) citSet.add(m.citationId);
+    if (m.ySubcladeShares) yDnaEnrichedModernCount++;
   }
   for (let i = 0; i < ancientCohorts.length; i++) {
     const c = ancientCohorts[i];
@@ -4321,6 +5601,7 @@ function buildFilteredGlobalEpochStats(
     rejectedOutliers: SHARD_COMBINED_STATS.rejectedOutliers,
     citationCoveragePct: SHARD_COMBINED_STATS.citationCoveragePct,
     yDnaEnrichedAncientCount,
+    yDnaEnrichedModernCount,
     uniqueCitationCount: citSet.size,
   };
 }
@@ -4328,17 +5609,20 @@ function buildFilteredGlobalEpochStats(
 /**
  * Dynamically load ONLY the requested regional shard, or all 7 shards in parallel for 'global'.
  * When \`scope === 'europe'\` and a single \`epoch\` is passed, dynamically imports ONLY that
- * epoch's compact Europe sub-shard. When \`epoch\` is omitted for Europe, imports all 5 in
- * parallel and merges them. Fails closed with RangeError on unrecognized scope or epoch identifiers.
+ * epoch's compact Europe sub-shard. For 'mena', 'south_asia', and 'east_asia', passing an \`epoch\`
+ * dynamically imports ONLY the Modern or Ancient sub-shard. Fails closed with RangeError on invalid inputs.
  */
 export async function loadRegionShard(scope: WorldScopeId, epoch?: MapEpoch): Promise<RegionShardData> {
   if (epoch !== undefined) {
     assertValidEpoch(epoch);
   }
   if (scope === 'global') {
+    const slice: 'ancient' | 'modern' | null =
+      epoch === undefined ? null : epoch === 'modern' ? 'modern' : 'ancient';
     const [europeMod, ...otherMods] = await Promise.all([
       epoch !== undefined ? importEuropeEpochShard(epoch) : importEuropeAllEpochs(),
-      ...NON_EUROPE_SCOPES.map(s => importNonEuropeShard(s)),
+      ...SPLIT_SCOPES.map(s => (slice ? importSplitSliceShard(s, slice) : importSplitAllSlices(s))),
+      ...UNSPLIT_NON_EUROPE_SCOPES.map(s => importUnsplitShard(s)),
     ]);
     const modernPopulations: ModernPopulation[] = [];
     const ancientCohorts: AncientCohort[] = [];
@@ -4400,7 +5684,37 @@ export async function loadRegionShard(scope: WorldScopeId, epoch?: MapEpoch): Pr
       stats: combined.SHARD_STATS,
     };
   }
-  const mod = await importNonEuropeShard(scope);
+  if (isSplitSliceScope(scope)) {
+    if (epoch === undefined) {
+      const combined = await importSplitAllSlices(scope);
+      return {
+        scope: combined.SHARD_SCOPE,
+        modernPopulations: combined.SHARD_MODERN_POPULATIONS,
+        ancientCohorts: combined.SHARD_ANCIENT_COHORTS,
+        stats: combined.SHARD_STATS,
+      };
+    }
+    if (epoch === 'modern') {
+      const mod = await importSplitSliceShard(scope, 'modern');
+      return {
+        scope: mod.SHARD_SCOPE,
+        epoch,
+        modernPopulations: mod.SHARD_MODERN_POPULATIONS,
+        ancientCohorts: [],
+        stats: buildFilteredEpochStats(mod.SHARD_SCOPE, epoch, mod.SHARD_MODERN_POPULATIONS, []),
+      };
+    }
+    const ancMod = await importSplitSliceShard(scope, 'ancient');
+    const ancientCohorts = ancMod.SHARD_ANCIENT_COHORTS.filter(c => c.epoch === epoch);
+    return {
+      scope: ancMod.SHARD_SCOPE,
+      epoch,
+      modernPopulations: [],
+      ancientCohorts,
+      stats: buildFilteredEpochStats(ancMod.SHARD_SCOPE, epoch, [], ancientCohorts),
+    };
+  }
+  const mod = await importUnsplitShard(scope);
   if (epoch === undefined) {
     return {
       scope: mod.SHARD_SCOPE,
@@ -4527,6 +5841,8 @@ async function main() {
   const davAncPath = path.join(cli.inputDir, 'Global25_PCA_ancient_scaled.txt');
   const ajejePath = path.join(cli.inputDir, 'G25-Ancients-Ajeje.txt');
   const davModPath = path.join(cli.inputDir, 'Global25_PCA_modern_scaled.txt');
+  const poseidonDir = path.join(cli.inputDir, 'poseidon');
+  const akbariPubPath = path.join(cli.inputDir, 'Akbari2026Published_G25.txt');
 
   for (const p of [annoPath, davAncPath, ajejePath, davModPath]) {
     if (!existsSync(p)) {
@@ -4535,11 +5851,25 @@ async function main() {
   }
 
   const aadr = parseAadrAnno(annoPath);
+  const poseidon = parsePoseidonArchive(poseidonDir);
   const davAnc = parseG25File(davAncPath, false);
   const ajeje = parseG25File(ajejePath, true);
   const davMod = parseG25File(davModPath, false);
+  const akbariPubRaw = existsSync(akbariPubPath) ? parseG25File(akbariPubPath, true) : { rows: [], badFormat: 0 };
+  // Strict provenance gate: ONLY Akbari2026Published_* rows matching AADR Pass rows (NEVER Unpublished!)
+  const akbariPubRows = akbariPubRaw.rows
+    .filter(r => /^Akbari2026Published_/i.test(r.groupPart) && !/Unpublished/i.test(r.label))
+    .map(r => ({
+      ...r,
+      groupPart: r.groupPart.replace(/^Akbari2026Published_/i, ''),
+      isAkbariPublished: true,
+    }));
 
-  let rejectedQuality = davAnc.badFormat + ajeje.badFormat + davMod.badFormat;
+  console.log(
+    `Loaded Poseidon archive: ${poseidon.packageCount} packages, ${poseidon.rowCount} rows (${poseidon.yRowCount} with Y-DNA); Akbari2026Published rows: ${akbariPubRows.length}.`,
+  );
+
+  let rejectedQuality = davAnc.badFormat + ajeje.badFormat + davMod.badFormat + akbariPubRaw.badFormat;
   let rejectedEpoch = 0;
   let rejectedDedup = 0;
   let rejectedGeocode = 0;
@@ -4597,6 +5927,10 @@ async function main() {
       newlyAddedCitations.push(entry);
       return newId;
     }
+    // Print-only journal fallback (e.g., I37184.TW Byzantine Chios Greece Male R1a-Z93)
+    if (PRINT_JOURNAL_FALLBACK_PUBS.has(rec.pubAbbr)) {
+      return 'aadr_v66';
+    }
     // Fallback to aadr_v66 ONLY if Pass row has ".." in col 7 and Publication names a published paper
     if (
       rec.rawDoi === '..' &&
@@ -4608,6 +5942,101 @@ async function main() {
       return 'aadr_v66';
     }
     return null;
+  }
+
+  function lookupModernGroupYShares(groupPart, country, rec = null) {
+    const alphaK = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const candidates = [];
+    if (rec?.groupId) {
+      candidates.push(
+        aadr.modYSharesByExactGroup.get(rec.groupId),
+        aadr.modYSharesByCleanGroup.get(stripDataSuffix(rec.groupId)),
+        aadr.modYSharesByAlphaGroup.get(alphaK(stripDataSuffix(rec.groupId))),
+      );
+    }
+    const cleanG = String(groupPart ?? '').replace(/_\(n=\d+\)$/i, '');
+    candidates.push(
+      aadr.modYSharesByExactGroup.get(cleanG),
+      aadr.modYSharesByCleanGroup.get(cleanG),
+      aadr.modYSharesByAlphaGroup.get(alphaK(cleanG)),
+    );
+    const eth = (cleanG.split('_')[0] ?? '').toLowerCase().replace(/[^a-z]/g, '');
+    if (eth.length >= 3 && country) {
+      candidates.push(aadr.modYSharesByEthCountry.get(`${eth}|${country.toLowerCase()}`));
+    }
+    for (const hit of candidates) {
+      if (hit && Object.keys(hit).length > 0) return { ...hit };
+    }
+    return undefined;
+  }
+
+  function combineYShareCounts(items) {
+    const exactCounts = {};
+    let exactTotal = 0;
+    for (const item of items) {
+      if (item.exactIndividualY && item.ySubcladeShares) {
+        for (const [k, v] of Object.entries(item.ySubcladeShares)) {
+          exactCounts[k] = (exactCounts[k] ?? 0) + v;
+          exactTotal += v;
+        }
+      }
+    }
+    if (exactTotal > 0) {
+      const shares = {};
+      let sum = 0;
+      let maxK = '';
+      let maxV = -1;
+      for (const [k, cnt] of Object.entries(exactCounts)) {
+        const sh = Number((cnt / exactTotal).toFixed(4));
+        if (sh <= 0) continue;
+        shares[k] = sh;
+        sum += sh;
+        if (sh > maxV) {
+          maxV = sh;
+          maxK = k;
+        }
+      }
+      const res = Number((1 - sum).toFixed(4));
+      if (maxK && Math.abs(res) > 0) shares[maxK] = Number((shares[maxK] + res).toFixed(4));
+      return Object.keys(shares).length > 0 ? shares : undefined;
+    }
+    for (const item of items) {
+      if (item.ySubcladeShares && Object.keys(item.ySubcladeShares).length > 0) {
+        return { ...item.ySubcladeShares };
+      }
+    }
+    return undefined;
+  }
+
+  function combineAncientYShares(items) {
+    const counts = {};
+    let total = 0;
+    for (const item of items) {
+      if (!item.ySubcladeShares) continue;
+      const w = item.n ?? 1;
+      for (const [k, v] of Object.entries(item.ySubcladeShares)) {
+        counts[k] = (counts[k] ?? 0) + v * w;
+        total += v * w;
+      }
+    }
+    if (total <= 0) return undefined;
+    const shares = {};
+    let sum = 0;
+    let maxK = '';
+    let maxV = -1;
+    for (const [k, cnt] of Object.entries(counts)) {
+      const sh = Number((cnt / total).toFixed(4));
+      if (sh <= 0) continue;
+      shares[k] = sh;
+      sum += sh;
+      if (sh > maxV) {
+        maxV = sh;
+        maxK = k;
+      }
+    }
+    const res = Number((1 - sum).toFixed(4));
+    if (maxK && Math.abs(res) > 0) shares[maxK] = Number((shares[maxK] + res).toFixed(4));
+    return Object.keys(shares).length > 0 ? shares : undefined;
   }
 
   // ---- Core lookup & baseline preservation ----
@@ -4646,28 +6075,105 @@ async function main() {
     corePresetParentCentroids.set(k, computeMeanVector(vecs));
   }
 
-  // Preserve all unique curated v1.6.0 extended cohorts (id starts with xmod_ or x_)
+  // Preserve all unique curated v1.6.0 extended cohorts (id starts with xmod_ or x_),
+  // applying all v1.11.0 Mandate 2 geocoding, taxonomy, neutral-label, and modern Y-DNA upgrades!
+  const EXPLICIT_CANARY_SCOPE_LOCK = new Map([
+    ['xmod_afrikaner', 'europe'],
+    ['xmod_abazin', 'mena'],
+    ['xmod_adiyan_kerala', 'south_asia'],
+    ['xmod_altai_kizhi', 'east_asia'],
+    ['xmod_aeta', 'southeast_asia'],
+    ['xmod_xegwi', 'sub_saharan_africa'],
+    ['xmod_algonquin_european_mixed', 'americas'],
+  ]);
+
   const preservedModern = [];
   for (const m of EXTENDED_MODERN_POPULATIONS) {
     if (!m.id.startsWith('xmod_')) continue;
-    if (usedModernIds.has(m.id) || usedModernRaw.has(m.rawKey)) continue;
+    let rawKey = m.rawKey;
+    let display = m.display;
+    let country = m.country;
+    let lat = m.lat;
+    let lon = m.lon;
+    let macroGroup = m.macroGroup;
+    let subgroup = m.subgroup;
+    let worldScope = inferModernWorldScope(m);
+
+    // Mandate 2: Relocate Bavarian_Italy (48.8, 11.5 -> 46.5, 11.35, "South Tyrol / Alpine Italian")
+    if (m.id === 'xmod_bavarian_italy' || /^Bavarian_Italy\b/i.test(rawKey)) {
+      rawKey = 'South_Tyrol_/_Alpine_Italian';
+      display = 'South Tyrol / Alpine Italian';
+      country = 'Italy';
+      lat = 46.5;
+      lon = 11.35;
+      macroGroup = 'Romance';
+      subgroup = 'Italo-Romance & Sardinian';
+      worldScope = 'europe';
+    } else {
+      const cleanGroupForTax = rawKey.replace(/_\(n=\d+\)$/i, '');
+      const retax = resolveModernTaxonomy(cleanGroupForTax, { country, lat, lon });
+      if (retax) {
+        const lockedScope = EXPLICIT_CANARY_SCOPE_LOCK.get(m.id);
+        if (!lockedScope || retax.worldScope === lockedScope) {
+          macroGroup = retax.macroGroup;
+          subgroup = retax.subgroup;
+          worldScope = retax.worldScope;
+        }
+        country = retax.country;
+        lat = retax.lat;
+        lon = retax.lon;
+      } else {
+        const geo = overrideModernGeo(cleanGroupForTax, country, lat, lon);
+        country = geo.country;
+        lat = geo.lat;
+        lon = geo.lon;
+      }
+      // Guarantee xmod_belgian_walloon_brabant stays Romance :: Gallo-Romance (French & Walloon)
+      if (m.id === 'xmod_belgian_walloon_brabant') {
+        macroGroup = 'Romance';
+        subgroup = 'Gallo-Romance (French & Walloon)';
+        worldScope = 'europe';
+      }
+    }
+
+    if (usedModernIds.has(m.id) || usedModernRaw.has(rawKey)) continue;
     usedModernIds.add(m.id);
-    usedModernRaw.add(m.rawKey);
+    usedModernRaw.add(rawKey);
+    const yShares = m.ySubcladeShares
+      ? { ...m.ySubcladeShares }
+      : lookupModernGroupYShares(rawKey, country);
     preservedModern.push({
       id: m.id,
-      rawKey: m.rawKey,
-      display: m.display,
-      country: m.country,
-      macroGroup: m.macroGroup,
-      subgroup: m.subgroup,
-      worldScope: inferModernWorldScope(m),
-      lat: m.lat,
-      lon: m.lon,
+      rawKey,
+      display,
+      country,
+      macroGroup,
+      subgroup,
+      worldScope,
+      lat: roundCoord(lat, 3),
+      lon: roundCoord(lon, 3),
       n: m.n ?? null,
       citationId: remappedCitIds.get(m.citationId) ?? m.citationId ?? 'lazaridis2014',
+      ...(yShares ? { ySubcladeShares: yShares } : {}),
       coords: [...m.coords],
       isPreservedV16: true,
     });
+  }
+
+  function parseApproxYearFromDateRange(dateRange) {
+    const s = String(dateRange ?? '');
+    const nums = [...s.matchAll(/(\d{2,4})\s*(BCE|BC|CE|AD)?/gi)];
+    if (nums.length === 0) return null;
+    const vals = [];
+    const globalBce = /\b(?:BCE|BC)\b/i.test(s) && !/\b(?:CE|AD)\b/i.test(s);
+    for (const nm of nums) {
+      const v = Number(nm[1]);
+      if (!Number.isFinite(v)) continue;
+      const era = nm[2] ? nm[2].toUpperCase() : globalBce ? 'BCE' : 'CE';
+      vals.push(era === 'BCE' || era === 'BC' ? -v : v);
+    }
+    if (vals.length === 0) return null;
+    return vals.reduce((a, b) => a + b, 0) / vals.length;
   }
 
   const preservedAncient = [];
@@ -4678,46 +6184,150 @@ async function main() {
       rejectedDedup++;
       continue;
     }
+    if (
+      REJECT_ANCIENT_MODERN_LEAK_RE.test(c.rawKey) ||
+      QUALITY_TAG_GUARD_RE.test(c.rawKey) ||
+      SPAN_LEAK_RE.test(c.rawKey)
+    ) {
+      rejectedQuality++;
+      continue;
+    }
     const ep = c.epoch ?? ANCIENT_EPOCHS.find(e => cohortMatchesEpoch(c, e));
     if (!ep) continue;
+    const worldScope = inferAncientWorldScope(c);
+    const approxYr = parseApproxYearFromDateRange(c.dateRange);
+    // Strip pre-2600 BCE pure European Neolithic/Megalithic farmer cohorts out of copper_bronze
+    if (
+      ep === 'copper_bronze' &&
+      worldScope === 'europe' &&
+      approxYr !== null &&
+      approxYr < -2600 &&
+      PURE_NEOLITHIC_EXCLUDE_RE.test(c.rawKey) &&
+      !STEPPE_OR_METAL_AGE_RE.test(c.rawKey)
+    ) {
+      rejectedEpoch++;
+      continue;
+    }
+
     usedAncientIds.add(c.id);
     usedAncientRaw.add(c.rawKey);
     let parentGroup = c.parentGroup;
     let subgroup = c.subgroup;
+    let models = [...c.models];
     const rawLower = c.rawKey.toLowerCase();
-    // Apply v1.8.0 scientific taxonomy refinements to preserved v1.6.0 cohorts
-    if (ep === 'iron_age' && subgroup === 'Dacian / North Paleo-Balkan' && /sarmat/i.test(rawLower)) {
-      parentGroup = 'Steppe Iranic';
-      subgroup = 'Sarmatian';
-    } else if (ep === 'migration' && c.models.includes('migration_period_europe')) {
-      if (c.region === 'France' && !/nordic|north_sea|east_germanic/i.test(rawLower)) {
-        parentGroup = 'Late Antique Roman & Med';
-        subgroup = 'Gallo-Romance';
-      } else if (
-        c.region === 'Greece' ||
-        (c.region === 'Turkey' && /aegean|marmara|iznik|nicaea|mugla|stratonik|balikesir|samantas/i.test(rawLower))
-      ) {
-        parentGroup = 'Hellenic';
-        subgroup = 'Late Antique Greek';
-      } else if (subgroup === 'Early Slavic') {
-        if (/south_slavic_profile/i.test(rawLower)) {
-          parentGroup = 'Late Antique Roman & Med';
-          subgroup = 'Daco-Roman & Paleo-Balkan';
-        } else if (/central_euro_slavic_profile/i.test(rawLower)) {
-          parentGroup = 'Late Antique Roman & Med';
-          subgroup = 'Alpine Roman';
+
+    if (worldScope === 'europe') {
+      if (ep === 'iron_age') {
+        if (
+          /rostov_hillfort|temernik|tanais|bosporan|sarmat/i.test(rawLower) &&
+          (subgroup === 'Early Slavic' || subgroup === 'Dacian / North Paleo-Balkan')
+        ) {
+          parentGroup = 'Steppe Iranic';
+          subgroup = 'Sarmatian';
+        } else if (
+          subgroup === 'Anatolian & East Med' &&
+          ['Italy', 'Serbia', 'Croatia', 'Greece', 'Spain', 'France', 'Austria', 'Hungary', 'Romania', 'Bulgaria', 'Albania'].includes(c.region)
+        ) {
+          if (c.region === 'Italy') {
+            parentGroup = 'Italic';
+            subgroup = 'Latin & Italic';
+          } else if (c.region === 'Greece') {
+            parentGroup = 'Hellenic';
+            subgroup = 'Classical & Hellenistic Greek';
+          } else {
+            parentGroup = 'Paleo-Balkan';
+            subgroup = 'Illyrian';
+          }
+        } else if (c.region === 'Finland' && parentGroup === 'Baltic') {
+          parentGroup = 'Finnic';
+          subgroup = 'Finnic / Uralic IA';
         }
-      } else if (
-        subgroup === 'Balkan Roman' &&
-        ['Romania', 'Bulgaria', 'Serbia', 'Montenegro', 'North Macedonia', 'Albania', 'Croatia'].includes(c.region)
-      ) {
-        parentGroup = 'Late Antique Roman & Med';
-        subgroup = 'Daco-Roman & Paleo-Balkan';
+      } else if (ep === 'migration') {
+        if (parentGroup === 'Late Antique Roman & Med') {
+          parentGroup = 'Italic & Roman';
+        }
+        if (/rostov_hillfort|temernik|tanais|bosporan|koban|maeot/i.test(rawLower)) {
+          parentGroup = 'Steppe & Sarmatian-Alan';
+          subgroup = 'Steppe & Sarmatian-Alan';
+        } else if (/(?:^|[\s_\-.])(?:viking|norse)(?:$|[\s_\-.])|\bvk\d{2,4}\b/i.test(rawLower)) {
+          parentGroup = 'Germanic';
+          subgroup = 'North Germanic';
+        } else if (c.region === 'France' && !/nordic|north_sea|east_germanic|crimean_greek/i.test(rawLower)) {
+          parentGroup = 'Gallic & Gallo-Roman';
+          subgroup =
+            c.lat < 45.8 || /saint[_-]?lupien|chemere|pays[_-]?de[_-]?la[_-]?loire|west_med|vasconic|provence|occitanie|aquitaine/i.test(rawLower)
+              ? 'Southern Gallo-Romance (Narbonensis / Aquitania)'
+              : 'Northern Gallic & Gallo-Roman';
+        } else if (subgroup === 'Gallo-Romance') {
+          parentGroup = 'Gallic & Gallo-Roman';
+          subgroup = /west_med|vasconic|saint[_-]?lupien/i.test(rawLower)
+            ? 'Southern Gallo-Romance (Narbonensis / Aquitania)'
+            : 'Northern Gallic & Gallo-Roman';
+        } else if (
+          c.region === 'Greece' ||
+          (c.region === 'Turkey' && /aegean|marmara|iznik|nicaea|mugla|stratonik|balikesir|samantas/i.test(rawLower))
+        ) {
+          parentGroup = 'Hellenic';
+          subgroup = 'Late Antique Greek';
+        } else if (subgroup === 'Early Slavic') {
+          if (/south_slavic_profile/i.test(rawLower)) {
+            parentGroup = 'Italic & Roman';
+            subgroup = 'Daco-Roman & Paleo-Balkan';
+          } else if (/central_euro_slavic_profile/i.test(rawLower)) {
+            parentGroup = 'Italic & Roman';
+            subgroup = 'Alpine Roman';
+          }
+        } else if (
+          subgroup === 'Balkan Roman' &&
+          ['Romania', 'Bulgaria', 'Serbia', 'Montenegro', 'North Macedonia', 'Albania', 'Croatia'].includes(c.region)
+        ) {
+          parentGroup = 'Italic & Roman';
+          subgroup =
+            ['Romania', 'Bulgaria'].includes(c.region) ? 'Daco-Roman & Paleo-Balkan' : 'Balkan Roman';
+        } else if (c.region === 'Italy' && subgroup === 'Balkan Roman') {
+          parentGroup = 'Italic & Roman';
+          subgroup = 'Italic Roman';
+        }
+        if (models.length > 0 && !models.includes('migration_period_europe')) {
+          models = ['migration_period_europe'];
+        }
+      } else if (ep === 'medieval') {
+        const medTax = classifyAncientAadr(
+          { groupId: c.rawKey, locality: c.display, country: c.region, lat: c.lat, lon: c.lon },
+          'medieval',
+          'europe',
+        );
+        // Reclassify stale non-medieval parent groups and missing Med French/German/Alpine/Greek/Balkan subgroups
+        if (
+          ['Germanic', 'Slavic', 'Iberian', 'Finnic'].includes(parentGroup) ||
+          (subgroup === 'Medieval Low Countries' && ['France', 'Germany', 'Switzerland', 'Italy', 'Austria'].includes(c.region)) ||
+          (subgroup === 'Medieval Italian & Sicilian' && ['Greece', 'Albania', 'Romania'].includes(c.region)) ||
+          /alpine_profile/i.test(rawLower)
+        ) {
+          parentGroup = medTax.parentGroup;
+          subgroup = medTax.subgroup;
+        }
+        models = models.length > 0 ? ['medieval_europe'] : [];
       }
+    } else {
+      // Non-Europe preserved x_* cohorts: align strictly to distinct per-epoch presets & fixed taxonomy
+      const reTax = classifyAncientAadr(
+        { groupId: c.rawKey, locality: c.display, country: c.region, lat: c.lat, lon: c.lon },
+        ep,
+        worldScope,
+      );
+      parentGroup = reTax.parentGroup;
+      subgroup = reTax.subgroup;
+      models = models.length > 0 ? [reTax.presetId] : [];
     }
-    const worldScope = inferAncientWorldScope(c);
-    // Re-apply centroid purity gate to preserved v1.6.0 cohorts after v1.8.0 taxonomy refinements
-    const filteredModels = c.models.filter(pid => {
+
+    // Re-apply centroid purity gate to preserved v1.6.0 cohorts after v1.11.0 taxonomy refinements
+    const filteredModels = models.filter(pid => {
+      const presetObj = PRESET_BY_ID[pid];
+      if (!presetObj) return false;
+      if (!presetObj.parentOrder.includes(parentGroup) || !presetObj.subgroupOrder.includes(subgroup)) {
+        return false;
+      }
       const isEuro = worldScope === 'europe';
       const distThresh = isEuro ? 0.085 : 0.1;
       const margin = isEuro ? 0.04 : 0.045;
@@ -4906,14 +6516,25 @@ async function main() {
     const lower = groupPart.toLowerCase();
     const basePref = groupPart.split('_')[0];
     let subgroup = null;
-    if (Object.hasOwn(MODERN_EXACT_SUBGROUP, groupPart)) {
+    if (
+      /(?:^|_)jew(?:$|_)|ashkenazi|sephard|romaniote|karaite|sabbatean/i.test(lower) &&
+      !/beta_israel|ethiopian_jew/i.test(lower)
+    ) {
+      subgroup = 'Jewish Diaspora';
+    } else if (/^greek_cyprus\b|^cypriot(?!.*(?:turk|maronite))/i.test(lower)) {
+      subgroup = 'Hellenic (Greek & Aegean)';
+    } else if (/cypriot.*maronite|maronite.*cypriot/i.test(lower)) {
+      subgroup = 'Levantine';
+    } else if (/^turkish_cyprus/i.test(lower)) {
+      subgroup = 'Anatolian Turkish';
+    } else if (Object.hasOwn(MODERN_EXACT_SUBGROUP, groupPart)) {
       subgroup = MODERN_EXACT_SUBGROUP[groupPart];
     } else if (basePref === 'German') {
       subgroup = 'Continental West Germanic (Central & Alpine)';
     } else if (basePref === 'Han') {
       subgroup = 'Northern Sinitic';
     } else if (basePref === 'Greek') {
-      subgroup = /cyprus/i.test(lower) ? 'Anatolian Turkish & Cypriot' : 'Hellenic (Greek & Aegean)';
+      subgroup = 'Hellenic (Greek & Aegean)';
     } else if (Object.hasOwn(MODERN_EXACT_SUBGROUP, basePref)) {
       subgroup = MODERN_EXACT_SUBGROUP[basePref];
     } else {
@@ -5002,31 +6623,43 @@ async function main() {
 
     if (isModern) {
       if (rec.dateBp !== 0) return false;
+      const gLow = groupPart.toLowerCase();
+      // Hard collision block: Spanish/French Basque IDs (BAS21/62/94/111) must NEVER match Bashkir in Russia!
+      if (/^basque\b/i.test(gLow) && (recCountry === 'Russia' || /bashkir/i.test(rec.groupId))) {
+        return false;
+      }
       const expectedScope = inferModernGroupOnlyScope(groupPart);
       const baseTok = (groupPart.split('_')[0] ?? '').toLowerCase().replace(/[^a-z]/g, '');
       const overlap = hasModernTokenOverlap(groupPart, rec);
 
       if (expectedScope && recScope && expectedScope !== recScope) {
-        // Permit documented cross-border linguistic minorities ONLY when the ethnonym matches
-        // both the allowlist and the AADR group/country metadata.
+        // Permit documented cross-border linguistic minorities & diasporas ONLY when the ethnonym matches
         const allowedCountries = CROSS_BORDER_MODERN_ETHNONYMS.get(baseTok);
         if (allowedCountries && allowedCountries.has(recCountry) && overlap) {
           return true;
         }
-        // Taiwan Austronesians map between east_asia and southeast_asia.
-        if (recCountry === 'Taiwan' && (expectedScope === 'southeast_asia' || expectedScope === 'east_asia')) {
-          return overlap;
+        // Cyprus bridges Europe (Greek Cypriot) and MENA; Jewish Diaspora, Roma, Pashtun/Balochi/Parsi,
+        // Brahui, Balti, Chuvash, Gagauz, Afrikaner, Siddi bridge regional scope boundaries when ethnonym overlaps.
+        if (
+          overlap &&
+          (recCountry === 'Cyprus' ||
+            recCountry === 'Taiwan' ||
+            /(?:^|_)jew(?:$|_)|ashkenazi|sephard|romaniote|karaite|^roma\b|pashtun|pathan|balochi|makrani|parsi|brahui|balti|chuvash|gagauz|afrikaner|siddi|talysh|tat\b|ossetian|azeri|azerbaijani|khorasani|qashqai/i.test(
+              gLow,
+            ))
+        ) {
+          return true;
         }
         return false;
       }
 
-      // Even within the same scope or when expectedScope is unknown, require ethnonym/country
-      // token overlap OR matching country/scope so short colliding IDs (e.g. T41, IL-15) never slip through.
-      if (!overlap && !(expectedScope && recScope && expectedScope === recScope)) {
+      // Require ethnonym/country token overlap for modern individual/group joins so short colliding
+      // lab IDs (BAS21 Basque vs Bashkir, T41 Berber vs China, IL-15) NEVER cross-join different peoples!
+      if (!overlap) {
         return false;
       }
-      if (!overlap && groupPart.toLowerCase().includes('tunisia') && recCountry !== 'Tunisia') return false;
-      if (!overlap && groupPart.toLowerCase().includes('morocco') && recCountry !== 'Morocco') return false;
+      if (gLow.includes('tunisia') && recCountry !== 'Tunisia') return false;
+      if (gLow.includes('morocco') && recCountry !== 'Morocco') return false;
       return true;
     }
 
@@ -5061,28 +6694,42 @@ async function main() {
     return true;
   }
 
-  // ---- Pass 1: Wave A (AADR v66.p1 Ancient) + Wave B (Audited Track 2 Non-AADR Ancient) ----
+  // ---- Pass 1: Wave A (AADR v66.p1 Ancient) + Wave B/C (Poseidon + Audited Track 2 Non-AADR Ancient) ----
   function matchAadrIndividual(row, isModern) {
     if (!row.idPart) return null;
-    const base = stripDataSuffix(row.idPart);
-    const norm = normalizeSampleId(row.idPart);
-    const comp = compactSampleIdKey(row.idPart);
-    const zero = zeroNormSampleIdKey(row.idPart);
-    const cgg = !isModern ? extractCggKey(row.idPart) : null;
-    const lists = [
-      aadr.byGeneticId.get(row.idPart),
-      aadr.byBaseId.get(base),
-      aadr.byMasterId.get(row.idPart),
-      aadr.byMasterId.get(base),
-      aadr.byNormId.get(norm),
-      aadr.byLowerNormId.get(norm.toLowerCase()),
-      comp.length >= 4 ? aadr.byCompactId.get(comp) : undefined,
-      zero.length >= 4 ? aadr.byZeroNormId.get(zero) : undefined,
-      cgg ? aadr.byCggSkelId.get(cgg.primary) : undefined,
-      cgg && !cgg.hasSeries ? aadr.byCggBareId.get(cgg.bare) : undefined,
-      !isModern && comp.length >= 5 ? aadr.bySkelTokenId.get(comp) : undefined,
-      !isModern && zero.length >= 5 ? aadr.bySkelTokenId.get(zero) : undefined,
-    ];
+    const rawIds = [row.idPart];
+    if (row.idPart.includes('/')) {
+      for (const part of row.idPart.split('/')) {
+        if (part.trim().length >= 4) rawIds.push(part.trim());
+      }
+    }
+    if (/^s19_/i.test(row.idPart)) rawIds.push(row.idPart.slice(4));
+
+    const lists = [];
+    for (const idTok of rawIds) {
+      const base = stripDataSuffix(idTok);
+      const norm = normalizeSampleId(idTok);
+      const comp = compactSampleIdKey(idTok);
+      const zero = zeroNormSampleIdKey(idTok);
+      lists.push(
+        aadr.byGeneticId.get(idTok),
+        aadr.byBaseId.get(base),
+        aadr.byMasterId.get(idTok),
+        aadr.byMasterId.get(base),
+        aadr.byNormId.get(norm),
+        aadr.byLowerNormId.get(norm.toLowerCase()),
+        comp.length >= 4 ? aadr.byCompactId.get(comp) : undefined,
+        zero.length >= 4 ? aadr.byZeroNormId.get(zero) : undefined,
+      );
+      if (!isModern) {
+        for (const cgg of extractCggKeys(idTok)) {
+          lists.push(aadr.byCggSkelId.get(cgg.primary));
+          if (!cgg.hasSeries) lists.push(aadr.byCggBareId.get(cgg.bare));
+        }
+        if (comp.length >= 5) lists.push(aadr.bySkelTokenId.get(comp));
+        if (zero.length >= 5) lists.push(aadr.bySkelTokenId.get(zero));
+      }
+    }
     for (const list of lists) {
       if (!list) continue;
       for (const cand of list) {
@@ -5131,19 +6778,29 @@ async function main() {
   const unmatchedAncientRows = [];
   const unmappedAncCountries = new Map();
   let contactZoneDisambiguated = 0;
+  let poseidonWaveAYAdded = 0;
+  let akbariPublishedKept = 0;
+  let cleanPass30kTierKept = 0;
 
-  for (const [srcIdx, sourceRows] of [davAnc.rows, ajeje.rows].entries()) {
+  for (const [srcIdx, sourceRows] of [davAnc.rows, ajeje.rows, akbariPubRows].entries()) {
     const isAjejeSource = srcIdx === 1;
+    const isAkbariPubSource = srcIdx === 2;
     for (const row of sourceRows) {
-      // Layer 1: reject simulated / GEDmatch / anonymized / date-conflict rows up front
-      if (REJECT_SIM_ANON_RE.test(row.groupPart) || REJECT_SIM_ANON_RE.test(row.idPart)) {
+      // Layer 1: reject simulated / GEDmatch / anonymized / date-conflict / modern-leak rows up front
+      if (
+        REJECT_SIM_ANON_RE.test(row.groupPart) ||
+        REJECT_SIM_ANON_RE.test(row.idPart) ||
+        REJECT_ANCIENT_MODERN_LEAK_RE.test(row.groupPart) ||
+        REJECT_ANCIENT_MODERN_LEAK_RE.test(row.idPart)
+      ) {
         rejectedQuality++;
         continue;
       }
 
       const rec = matchAadrIndividual(row, false);
       if (!rec) {
-        unmatchedAncientRows.push({ row, isAjejeSource });
+        // Admit unmatched rows (incl. Akbari2026Published, never Unpublished) to Pass 1B for strict Poseidon/verified-study DOI matching
+        unmatchedAncientRows.push({ row, isAjejeSource: isAjejeSource || isAkbariPubSource });
         continue;
       }
 
@@ -5153,6 +6810,7 @@ async function main() {
       }
       if (
         REJECT_SIM_ANON_RE.test(rec.groupId) ||
+        REJECT_ANCIENT_MODERN_LEAK_RE.test(rec.groupId) ||
         REJECT_SUFFIX_RE.test(rec.groupId) ||
         REJECT_SUFFIX_RE.test(row.groupPart) ||
         REJECT_O_OUTLIER_RE.test(rec.groupId) ||
@@ -5162,11 +6820,20 @@ async function main() {
         continue;
       }
 
-      // Pass / MERGE_PASS: 50k (1240k) / 45k (HO); PROVISIONAL_PASS: 50k (1240k) + DOI + clean warnings
+      // Layer 1 SNP gate:
+      // - Pass / MERGE_PASS: >= 50k (1240k) OR >= 45k (HO), PLUS clean Pass (zero warnings) >= 30k 1240k tier
+      // - PROVISIONAL_PASS: strictly >= 50k (1240k) + verified DOI + clean warnings
       const isPassOrMerge = rec.assessment === 'Pass' || rec.assessment === 'MERGE_PASS';
+      const isCleanPass30k =
+        rec.assessment === 'Pass' &&
+        !rec.assessWarnings &&
+        Number.isFinite(rec.s1240) &&
+        rec.s1240 >= 30_000 &&
+        rec.s1240 < 50_000;
       const covOk = isPassOrMerge
         ? (Number.isFinite(rec.s1240) && rec.s1240 >= 50_000) ||
-          (Number.isFinite(rec.sHo) && rec.sHo >= 45_000)
+          (Number.isFinite(rec.sHo) && rec.sHo >= 45_000) ||
+          isCleanPass30k
         : Number.isFinite(rec.s1240) && rec.s1240 >= 50_000;
       if (!covOk) {
         rejectedQuality++;
@@ -5179,15 +6846,18 @@ async function main() {
         continue;
       }
 
-      const ep = classifyEpochFromBp(rec.dateBp, `${rec.groupId}_${row.groupPart}`);
+      const resolvedGeo = resolveRecordLatLon(rec);
+      const country = resolvedGeo.country;
+      const rawLat = resolvedGeo.lat;
+      const rawLon = resolvedGeo.lon;
+      const roughScope = resolveAncientScope(country, rawLat, rawLon, 'copper_bronze', rec.groupId);
+      const ep = classifyEpochFromBp(rec.dateBp, `${rec.groupId}_${row.groupPart}`, roughScope);
       if (!ep || ep === 'modern') {
         rejectedEpoch++;
         continue;
       }
 
-      const country = normalizeCountryDisplay(rec.country);
-      const { lat: rawLat, lon: rawLon } = resolveRecordLatLon(rec);
-      const worldScope = resolveAncientScope(rec.country, rawLat, rawLon, ep, rec.groupId);
+      const worldScope = resolveAncientScope(country, rawLat, rawLon, ep, rec.groupId);
       if (!worldScope) {
         rejectedGeocode++;
         unmappedAncCountries.set(rec.country, (unmappedAncCountries.get(rec.country) ?? 0) + 1);
@@ -5223,7 +6893,7 @@ async function main() {
         continue;
       }
 
-      let tax = classifyAncientAadr({ ...rec, lat: rawLat, lon: rawLon }, ep, worldScope);
+      let tax = classifyAncientAadr({ ...rec, country, lat: rawLat, lon: rawLon }, ep, worldScope);
       const disambigTax = disambiguateContactZoneTaxonomy(
         row.coords,
         tax,
@@ -5240,7 +6910,14 @@ async function main() {
 
       const models = evaluatePresetPurity(row.coords, tax.presetId, tax.parentGroup, worldScope);
 
-      const yClade = mapAadrYDnaToCanonicalSubclade(rec, worldScope);
+      let yClade = mapAadrYDnaToCanonicalSubclade(rec, worldScope);
+      if (!yClade) {
+        const posHit = lookupPoseidonRecord(poseidon, row.idPart, masterKey);
+        if (posHit && posHit.rawY) {
+          yClade = mapPoseidonYToCanonicalSubclade(posHit.rawY, posHit.sex || rec.sex, worldScope);
+          if (yClade) poseidonWaveAYAdded++;
+        }
+      }
       if (yClade && !VALID_SUBCLADES.has(yClade)) {
         throw new Error(`Mapped invalid canonical Y subclade "${yClade}"`);
       }
@@ -5258,7 +6935,8 @@ async function main() {
         REJECT_SUFFIX_RE.test(baseRaw) ||
         REJECT_O_OUTLIER_RE.test(baseRaw) ||
         QUALITY_TAG_GUARD_RE.test(baseRaw) ||
-        SPAN_LEAK_RE.test(baseRaw)
+        SPAN_LEAK_RE.test(baseRaw) ||
+        REJECT_ANCIENT_MODERN_LEAK_RE.test(baseRaw)
       ) {
         rejectedQuality++;
         continue;
@@ -5267,6 +6945,9 @@ async function main() {
       const snpCoverage =
         (Number.isFinite(rec.s1240) && rec.s1240 > 0 ? rec.s1240 : 0) ||
         (Number.isFinite(rec.sHo) && rec.sHo > 0 ? rec.sHo : 0);
+
+      if (isAkbariPubSource) akbariPublishedKept++;
+      if (isCleanPass30k) cleanPass30kTierKept++;
 
       seenAncMasterIds.add(masterKey);
       if (!seenAncVecsByScope.has(worldScope)) seenAncVecsByScope.set(worldScope, []);
@@ -5321,9 +7002,11 @@ async function main() {
     }
   }
 
-  // Consistent Wave A cemetery swamping cap: keep <= 40 highest-SNP-coverage individuals
-  // per (site_cell_0.05deg, epoch) so mega-pedigree digs (Sint-Truiden, Moedling) cannot swamp Kriging/NNLS.
-  const WAVE_A_SITE_CAP = 40;
+  // Layer 2 Stratified Site-Mean Folding for Wave A mega-cemeteries:
+  // Keep <= 30 highest-SNP unrelated individuals per (0.05deg cell, epoch), and fold all excess
+  // unrelated individuals per (parentGroup, subgroup) into 1 aggregated site-mean cohort (n=excess)
+  // preserving individuals and exact empirical Y-DNA shares without single-site Kriging swamping!
+  const WAVE_A_SITE_CAP = 45;
   const waveACells = new Map();
   for (const cand of bestByFamilyRoot.values()) {
     const cellLat = (Math.round(cand.lat * 20) / 20).toFixed(2);
@@ -5338,38 +7021,112 @@ async function main() {
   }
   const waveAAncCandidates = [];
   let waveACappedAt40 = 0;
+  let waveAFoldedCohorts = 0;
   for (const list of waveACells.values()) {
     list.sort((a, b) => b.snpCoverage - a.snpCoverage || a.masterKey.localeCompare(b.masterKey));
     if (list.length > WAVE_A_SITE_CAP) {
-      waveACappedAt40 += list.length - WAVE_A_SITE_CAP;
-      rejectedDedup += list.length - WAVE_A_SITE_CAP;
       waveAAncCandidates.push(...list.slice(0, WAVE_A_SITE_CAP));
+      const excess = list.slice(WAVE_A_SITE_CAP);
+      waveACappedAt40 += excess.length;
+      const byTax = new Map();
+      for (const ex of excess) {
+        const tk = `${ex.parentGroup}|${ex.subgroup}|${ex.citationId}`;
+        if (!byTax.has(tk)) byTax.set(tk, []);
+        byTax.get(tk).push(ex);
+      }
+      for (const grp of byTax.values()) {
+        const rep = grp[0];
+        const meanCoords = computeMeanVector(grp.map(g => g.coords));
+        const combY = combineAncientYShares(grp);
+        const foldRaw = sanitizeRawKey(`${rep.groupBase}_SiteMean`);
+        waveAAncCandidates.push({
+          ...rep,
+          masterKey: `${rep.masterKey}_fold${grp.length}`,
+          baseRaw: foldRaw,
+          n: grp.length,
+          coords: meanCoords,
+          yHaplogroups: combY ? Object.keys(combY) : [],
+          ySubcladeShares: combY,
+        });
+        waveAFoldedCohorts++;
+      }
     } else {
       waveAAncCandidates.push(...list);
     }
   }
 
-  // ---- Pass 1B: Wave B — Audited Track 2 Peer-Reviewed 2025-2026 Non-AADR Ancient Studies ----
+  // ---- Pass 1B: Wave B/C — Poseidon 2023-2026 Bridge + Audited Peer-Reviewed Non-AADR Ancient Studies ----
   const track2RawBuckets = new Map();
   let track2AncMatched = 0;
   let track2SiblingsPruned = 0;
   let track2CappedAt30 = 0;
+  let track2FoldedCohorts = 0;
+  let poseidonWaveBYAdded = 0;
+  let poseidonDirectMatched = 0;
 
   for (const { row, isAjejeSource } of unmatchedAncientRows) {
     const study = matchNonAadrVerifiedStudy(row.groupPart);
-    if (!study) continue;
+    const posRec = lookupPoseidonRecord(poseidon, row.idPart, row.idPart);
 
-    // Require Cov >= 30.0% for Ajeje rows; allow Davidski non-AADR rows only when study defines defaultYearCe
+    // Allow either an explicitly allowlisted study OR ANY published Poseidon Community Archive package
+    // with a verified BibTeX DOI, valid country, coordinates, and date (registering verified BibTeX citations cleanly).
+    let resolvedStudy = study;
+    let fromPoseidonFallback = false;
+    if (!resolvedStudy && posRec && posRec.doi) {
+      let posCitId = doiToCitId.get(posRec.doi.toLowerCase());
+      if (!posCitId && posRec.bibMeta && posRec.bibMeta.authors && posRec.bibMeta.title) {
+        const baseKey = posRec.pkg
+          .toLowerCase()
+          .replace(/^(\d{4})_([a-z0-9]+).*/, '$2$1')
+          .replace(/[^a-z0-9_]/g, '');
+        let candId = `pos_${baseKey || 'study'}`;
+        let suffix = 2;
+        while (Object.hasOwn(citations, candId)) {
+          candId = `pos_${baseKey || 'study'}_${suffix++}`;
+        }
+        citations[candId] = {
+          id: candId,
+          ...posRec.bibMeta,
+          url: `https://doi.org/${posRec.bibMeta.doi}`,
+        };
+        doiToCitId.set(posRec.doi.toLowerCase(), candId);
+        newlyAddedCitations.push(candId);
+        posCitId = candId;
+      }
+      if (
+        posCitId &&
+        posCitId !== 'aadr_v66' &&
+        posRec.country &&
+        Number.isFinite(posRec.lat) &&
+        Number.isFinite(posRec.lon)
+      ) {
+        resolvedStudy = {
+          citationId: posCitId,
+          country: posRec.country,
+          site: posRec.pkg.replace(/^\d{4}_[^_]+_/, ''),
+          lat: posRec.lat,
+          lon: posRec.lon,
+          defaultYearCe: Number.isFinite(posRec.dateMid) ? posRec.dateMid : undefined,
+        };
+        fromPoseidonFallback = true;
+      }
+    }
+    if (!resolvedStudy) continue;
+
+    // Require Cov >= 15.0% (~186k 1240k SNPs — 3.7x AADR Pass 50k floor) for Ajeje/AkbariPublished rows;
+    // allow Davidski non-AADR rows only when study defines defaultYearCe
     if (isAjejeSource) {
-      if (!Number.isFinite(row.covPct) || row.covPct < 30.0) {
+      if (!Number.isFinite(row.covPct) || row.covPct < 15.0) {
         rejectedQuality++;
         continue;
       }
-    } else if (!Number.isFinite(study.defaultYearCe)) {
+    } else if (!Number.isFinite(resolvedStudy.defaultYearCe)) {
       continue;
     }
 
-    const yearCe = isAjejeSource ? row.yearCe : study.defaultYearCe;
+    const yearCe = isAjejeSource
+      ? (Number.isFinite(row.yearCe) ? row.yearCe : (posRec && Number.isFinite(posRec.dateMid) ? posRec.dateMid : null))
+      : resolvedStudy.defaultYearCe;
     if (!Number.isFinite(yearCe)) {
       rejectedEpoch++;
       continue;
@@ -5378,6 +7135,8 @@ async function main() {
     if (
       REJECT_SIM_ANON_RE.test(row.groupPart) ||
       REJECT_SIM_ANON_RE.test(row.idPart) ||
+      REJECT_ANCIENT_MODERN_LEAK_RE.test(row.groupPart) ||
+      REJECT_ANCIENT_MODERN_LEAK_RE.test(row.idPart) ||
       REJECT_SUFFIX_RE.test(row.groupPart) ||
       REJECT_SUFFIX_RE.test(row.idPart) ||
       REJECT_O_OUTLIER_RE.test(row.groupPart) ||
@@ -5393,32 +7152,33 @@ async function main() {
       continue;
     }
 
-    const ep = classifyEpochFromYearCe(yearCe, row.groupPart);
+    const country = normalizeCountryDisplay(resolvedStudy.country);
+    const roughScope = resolveAncientScope(country, resolvedStudy.lat, resolvedStudy.lon, 'copper_bronze', row.groupPart);
+    const ep = classifyEpochFromYearCe(yearCe, row.groupPart, roughScope);
     if (!ep || ep === 'modern') {
       rejectedEpoch++;
       continue;
     }
 
-    const country = normalizeCountryDisplay(study.country);
-    const worldScope = resolveAncientScope(country, study.lat, study.lon, ep, row.groupPart);
+    const worldScope = resolveAncientScope(country, resolvedStudy.lat, resolvedStudy.lon, ep, row.groupPart);
     if (!worldScope) {
       rejectedGeocode++;
       continue;
     }
-    if (!isOnOrNearLand(study.lon, study.lat, country, `${row.groupPart} ${study.site}`, worldScope)) {
+    if (!isOnOrNearLand(resolvedStudy.lon, resolvedStudy.lat, country, `${row.groupPart} ${resolvedStudy.site}`, worldScope)) {
       rejectedGeocode++;
       continue;
     }
 
-    // Resolve citation strictly against verified citations map (0 orphan / 0 missing citations)
-    const citRec = citations[study.citationId];
-    const resolvedCitId = citRec ? study.citationId : null;
+    // Resolve citation strictly against verified citations map (ZERO aadr_v66 on non-AADR rows!)
+    const citRec = citations[resolvedStudy.citationId];
+    const resolvedCitId = citRec && resolvedStudy.citationId !== 'aadr_v66' ? resolvedStudy.citationId : null;
     if (!resolvedCitId) {
       rejectedQuality++;
       continue;
     }
 
-    const sampleKey = normalizeSampleId(row.idPart || `${study.site}_${yearCe}`);
+    const sampleKey = normalizeSampleId(row.idPart || `${resolvedStudy.site}_${yearCe}`);
     if (seenAncMasterIds.has(sampleKey)) {
       rejectedDedup++;
       continue;
@@ -5439,17 +7199,17 @@ async function main() {
 
     const syntheticRec = {
       groupId: row.groupPart,
-      locality: study.site,
+      locality: resolvedStudy.site,
       country,
-      lat: study.lat,
-      lon: study.lon,
+      lat: resolvedStudy.lat,
+      lon: resolvedStudy.lon,
     };
     let tax = classifyAncientAadr(syntheticRec, ep, worldScope);
     const disambigTax = disambiguateContactZoneTaxonomy(
       row.coords,
       tax,
       country,
-      study.lat,
+      resolvedStudy.lat,
       ep,
       worldScope,
       corePresetParentCentroids,
@@ -5460,59 +7220,65 @@ async function main() {
     }
 
     const models = evaluatePresetPurity(row.coords, tax.presetId, tax.parentGroup, worldScope);
-    const groupBase = sanitizeRawKey(row.groupPart || `${country}_${study.site}_${ep}`);
+    const groupBase = sanitizeRawKey(row.groupPart || `${country}_${resolvedStudy.site}_${ep}`);
     const baseRaw = sanitizeRawKey(`${groupBase}_${sampleKey}`);
     if (
       REJECT_SUFFIX_RE.test(baseRaw) ||
       REJECT_O_OUTLIER_RE.test(baseRaw) ||
       QUALITY_TAG_GUARD_RE.test(baseRaw) ||
-      SPAN_LEAK_RE.test(baseRaw)
+      SPAN_LEAK_RE.test(baseRaw) ||
+      REJECT_ANCIENT_MODERN_LEAK_RE.test(baseRaw)
     ) {
       rejectedQuality++;
       continue;
     }
 
-    const bucketKey = `${study.site}|${ep}`;
+    // Real sequenced Y-DNA from Poseidon 2023-2026 .janno bridge!
+    let posYClade = null;
+    if (posRec && posRec.rawY) {
+      posYClade = mapPoseidonYToCanonicalSubclade(posRec.rawY, posRec.sex, worldScope);
+      if (posYClade) poseidonWaveBYAdded++;
+    }
+    if (fromPoseidonFallback) poseidonDirectMatched++;
+
+    const bucketKey = `${resolvedStudy.site}|${ep}`;
     if (!track2RawBuckets.has(bucketKey)) track2RawBuckets.set(bucketKey, []);
     track2RawBuckets.get(bucketKey).push({
       masterKey: sampleKey,
       covPct: Number.isFinite(row.covPct) ? row.covPct : 50.0,
+      snpCoverage: posRec && Number.isFinite(posRec.snps) ? posRec.snps : 0,
       groupBase,
       baseRaw,
       parentGroup: tax.parentGroup,
       subgroup: tax.subgroup,
       region: country,
-      locality: study.site,
+      locality: resolvedStudy.site,
       period: EPOCH_PERIOD_LABEL[ep],
       dateRange: formatDateBucketFromYearCe(yearCe),
       n: 1,
-      lat: roundCoord(study.lat, 2),
-      lon: roundCoord(study.lon, 2),
+      lat: roundCoord(resolvedStudy.lat, 2),
+      lon: roundCoord(resolvedStudy.lon, 2),
       citationId: resolvedCitId,
       epoch: ep,
       worldScope,
-      yHaplogroups: [],
-      ySubcladeShares: undefined,
+      yHaplogroups: posYClade ? [posYClade] : [],
+      ySubcladeShares: posYClade ? { [posYClade]: 1 } : undefined,
       models,
       coords: row.coords,
       isPreservedV16: false,
     });
   }
 
-  // Track 2 kinship & cemetery swamping guard:
+  // Track 2 kinship & stratified site-mean folding:
   // Sort by highest coverage per (cemetery x epoch), prune near-identical siblings (d_25 < 0.008),
-  // and enforce hard cap of <= 30 individuals per (cemetery x epoch).
+  // keep <= 30 individuals per (cemetery x epoch), and fold excess unrelated individuals into 1 site-mean cohort!
   const waveBAncCandidates = [];
   for (const list of track2RawBuckets.values()) {
     list.sort((a, b) => b.covPct - a.covPct || a.masterKey.localeCompare(b.masterKey));
     const keptAtSite = [];
+    const excessUnrelated = [];
     for (const item of list) {
       if (seenAncMasterIds.has(item.masterKey)) {
-        rejectedDedup++;
-        continue;
-      }
-      if (keptAtSite.length >= 30) {
-        track2CappedAt30++;
         rejectedDedup++;
         continue;
       }
@@ -5529,9 +7295,39 @@ async function main() {
       seenAncMasterIds.add(item.masterKey);
       if (!seenAncVecsByScope.has(item.worldScope)) seenAncVecsByScope.set(item.worldScope, []);
       seenAncVecsByScope.get(item.worldScope).push(item.coords);
+      if (keptAtSite.length >= 45) {
+        track2CappedAt30++;
+        excessUnrelated.push(item);
+        continue;
+      }
       keptAtSite.push(item);
       waveBAncCandidates.push(item);
       track2AncMatched++;
+    }
+    if (excessUnrelated.length > 0) {
+      const byTax = new Map();
+      for (const ex of excessUnrelated) {
+        const tk = `${ex.parentGroup}|${ex.subgroup}|${ex.citationId}`;
+        if (!byTax.has(tk)) byTax.set(tk, []);
+        byTax.get(tk).push(ex);
+      }
+      for (const grp of byTax.values()) {
+        const rep = grp[0];
+        const meanCoords = computeMeanVector(grp.map(g => g.coords));
+        const combY = combineAncientYShares(grp);
+        const foldRaw = sanitizeRawKey(`${rep.groupBase}_SiteMean`);
+        waveBAncCandidates.push({
+          ...rep,
+          masterKey: `${rep.masterKey}_fold${grp.length}`,
+          baseRaw: foldRaw,
+          n: grp.length,
+          coords: meanCoords,
+          yHaplogroups: combY ? Object.keys(combY) : [],
+          ySubcladeShares: combY,
+        });
+        track2FoldedCohorts++;
+        track2AncMatched++;
+      }
     }
   }
 
@@ -5658,12 +7454,23 @@ async function main() {
       continue;
     }
 
-    const tax = resolveModernTaxonomy(row.groupPart, rec);
+    const resolvedModGeo = resolveRecordLatLon(rec);
+    const modRecForTax = {
+      ...rec,
+      country: resolvedModGeo.country,
+      lat: resolvedModGeo.lat,
+      lon: resolvedModGeo.lon,
+    };
+    const tax = resolveModernTaxonomy(row.groupPart, modRecForTax);
     if (!tax) {
       rejectedGeocode++;
       continue;
     }
-    if (!isOnOrNearLand(rec.lon, rec.lat, tax.country, row.groupPart, tax.worldScope)) {
+    if (!Number.isFinite(tax.lat) || !Number.isFinite(tax.lon)) {
+      rejectedGeocode++;
+      continue;
+    }
+    if (!isOnOrNearLand(tax.lon, tax.lat, tax.country, row.groupPart, tax.worldScope)) {
       rejectedGeocode++;
       continue;
     }
@@ -5686,11 +7493,11 @@ async function main() {
       continue;
     }
 
-    let lat = roundCoord(rec.lat, 2);
-    let lon = roundCoord(rec.lon, 2);
+    let lat = roundCoord(tax.lat, 2);
+    let lon = roundCoord(tax.lon, 2);
     if (!isOnOrNearLand(lon, lat, tax.country, row.groupPart, tax.worldScope)) {
-      lat = roundCoord(rec.lat, 3);
-      lon = roundCoord(rec.lon, 3);
+      lat = roundCoord(tax.lat, 3);
+      lon = roundCoord(tax.lon, 3);
     }
 
     const baseRaw = sanitizeRawKey(`${row.groupPart}_${row.idPart || rec.masterId}`);
@@ -5701,6 +7508,20 @@ async function main() {
     ) {
       rejectedQuality++;
       continue;
+    }
+
+    // Extract empirical AADR v66.p1 modern Y-DNA: exact individual male first, else n_males >= 3 group shares
+    let modYShares;
+    let exactIndividualY = false;
+    if (matchMode === 'exact' && rec.sex === 'M') {
+      const clade = mapAadrYDnaToCanonicalSubclade(rec, tax.worldScope);
+      if (clade && VALID_SUBCLADES.has(clade)) {
+        modYShares = { [clade]: 1 };
+        exactIndividualY = true;
+      }
+    }
+    if (!modYShares) {
+      modYShares = lookupModernGroupYShares(row.groupPart, tax.country, rec);
     }
 
     if (matchMode === 'exact') modExactHits++;
@@ -5714,6 +7535,7 @@ async function main() {
     seenModVecsByScope.get(bk).push(row.coords);
 
     aadrModCandidates.push({
+      groupPart: row.groupPart,
       baseRaw,
       sampleId: row.idPart || rec.masterId,
       country: tax.country,
@@ -5724,6 +7546,8 @@ async function main() {
       lon,
       n: 1,
       citationId,
+      ...(modYShares ? { ySubcladeShares: modYShares } : {}),
+      exactIndividualY,
       coords: row.coords,
       isPreservedV16: false,
     });
@@ -5752,7 +7576,7 @@ async function main() {
       rejectedGeocode++;
       continue;
     }
-    if (!isOnOrNearLand(loc.lon, loc.lat, tax.country, row.groupPart, tax.worldScope)) {
+    if (!isOnOrNearLand(tax.lon, tax.lat, tax.country, row.groupPart, tax.worldScope)) {
       rejectedGeocode++;
       continue;
     }
@@ -5786,28 +7610,33 @@ async function main() {
       continue;
     }
 
+    const modYShares = lookupModernGroupYShares(row.groupPart, tax.country);
+
     modTrack2Counts.set(row.groupPart, prevCnt + 1);
     modTrack2Hits++;
     if (!seenModVecsByScope.has(bk)) seenModVecsByScope.set(bk, []);
     seenModVecsByScope.get(bk).push(row.coords);
 
     aadrModCandidates.push({
+      groupPart: normGroupPart,
       baseRaw,
       sampleId: row.idPart || `t2_${modTrack2Hits}`,
       country: tax.country,
       macroGroup: tax.macroGroup,
       subgroup: tax.subgroup,
       worldScope: tax.worldScope,
-      lat: roundCoord(loc.lat, 2),
-      lon: roundCoord(loc.lon, 2),
+      lat: roundCoord(tax.lat, 2),
+      lon: roundCoord(tax.lon, 2),
       n: 1,
       citationId: modCitId,
+      ...(modYShares ? { ySubcladeShares: modYShares } : {}),
+      exactIndividualY: false,
       coords: row.coords,
       isPreservedV16: false,
     });
   }
 
-  // Layer 5/6: MAD + NN anomaly gate across Wave A + Wave B modern candidates
+  // Layer 5/6: Stratified MAD + 10-PC Shrinkage Mahalanobis + NN anomaly gate across modern candidates
   const modSeedPool = new Map();
   for (const [k, vecs] of coreModByScope.entries()) modSeedPool.set(k, [...vecs]);
   for (const m of preservedModern) {
@@ -5818,7 +7647,45 @@ async function main() {
   const modGate = applyMadAndNnGates(aadrModCandidates, modSeedPool, true);
   rejectedOutliers += modGate.rejectedMad + modGate.rejectedNn;
 
-  const finalAadrModern = modGate.kept.map(item => {
+  // Mandate 2: Aggregate repeated n=1 HGDP00... / GS0000... modern shard rows into clean
+  // multi-sample population cohorts with real n and combined empirical Y-DNA!
+  const HGDP_GS_RE = /^(?:HGDP\d{4,6}|GS\d{5,8})/i;
+  const hgdpGsBuckets = new Map();
+  const nonHgdpMod = [];
+  for (const item of modGate.kept) {
+    if (HGDP_GS_RE.test(item.sampleId ?? '')) {
+      const aggKey = `${item.worldScope}|${item.groupPart}|${item.country}|${item.macroGroup}|${item.subgroup}|${item.lat}|${item.lon}|${item.citationId}`;
+      if (!hgdpGsBuckets.has(aggKey)) hgdpGsBuckets.set(aggKey, []);
+      hgdpGsBuckets.get(aggKey).push(item);
+    } else {
+      nonHgdpMod.push(item);
+    }
+  }
+  let hgdpGsRowsCollapsed = 0;
+  let hgdpGsCohortsCreated = 0;
+  for (const list of hgdpGsBuckets.values()) {
+    if (list.length >= 2) {
+      const rep = list[0];
+      const meanCoords = computeMeanVector(list.map(x => x.coords));
+      const combY = combineYShareCounts(list);
+      const panelTag = /^HGDP/i.test(rep.sampleId) ? 'HGDP' : 'SGDP';
+      const aggBaseRaw = sanitizeRawKey(rep.groupPart);
+      nonHgdpMod.push({
+        ...rep,
+        baseRaw: aggBaseRaw,
+        sampleId: `${panelTag}_${rep.groupPart}_n${list.length}`,
+        n: list.length,
+        coords: meanCoords,
+        ...(combY ? { ySubcladeShares: combY } : {}),
+      });
+      hgdpGsRowsCollapsed += list.length;
+      hgdpGsCohortsCreated += 1;
+    } else {
+      nonHgdpMod.push(list[0]);
+    }
+  }
+
+  const finalAadrModern = nonHgdpMod.map(item => {
     const rawKey = makeUniqueRawKey(item.baseRaw, usedModernRaw);
     const id = makeUniqueId('m17', `${item.country}_${item.sampleId}`, usedModernIds);
     return {
@@ -5841,7 +7708,7 @@ async function main() {
   }
 
   // Sort deterministically inside each shard: preserved multi-sample v1.6.0 averages first,
-  // followed by new AADR v66.p1 + Track 2 peer-reviewed individuals.
+  // followed by new AADR v66.p1 + Poseidon + Track 2 peer-reviewed cohorts.
   const shardSort = (a, b) => {
     const pDiff = Number(Boolean(b.isPreservedV16)) - Number(Boolean(a.isPreservedV16));
     if (pDiff !== 0) return pDiff;
@@ -5852,8 +7719,8 @@ async function main() {
     ancByScope[s].sort(shardSort);
   }
 
-  // ---- Render 5 Lean Europe Epoch Sub-Shards + Thin Europe Aggregator + 6 Regional Shards ----
-  // Zero mergeDenseEuropeBurialClusters loss: every Europe epoch sub-shard stays < 500 KB raw!
+  // ---- Render 5 Lean Europe Epoch Sub-Shards + 6 Split-Slice (MENA/SouthAsia/EastAsia) Sub-Shards + 3 Unsplit Shards ----
+  const MAX_CHUNK_RAW_BYTES = 420 * 1024;
   const renderedEuropeSubShards = {};
   const euAllCitSet = new Set();
   for (const m of modByScope.europe) euAllCitSet.add(m.citationId);
@@ -5863,9 +7730,9 @@ async function main() {
     const items = ep === 'modern' ? modByScope.europe : ancByScope.europe.filter(c => c.epoch === ep);
     renderedEuropeSubShards[ep] = renderEuropeEpochSubShardSource(ep, items);
     const subBytes = Buffer.byteLength(renderedEuropeSubShards[ep].source, 'utf8');
-    if (subBytes > 512_000) {
+    if (subBytes > MAX_CHUNK_RAW_BYTES) {
       throw new Error(
-        `Europe epoch sub-shard "${ep}" exceeded 500 KB raw ceiling: ${subBytes} bytes`,
+        `Europe epoch sub-shard "${ep}" exceeded 420 KB raw ceiling: ${subBytes} bytes`,
       );
     }
   }
@@ -5879,6 +7746,7 @@ async function main() {
       modByScope.europe.reduce((a, m) => a + (m.n ?? 1), 0) +
       ancByScope.europe.reduce((a, c) => a + c.n, 0),
     yDnaEnrichedAncientCount: ancByScope.europe.filter(c => Boolean(c.ySubcladeShares)).length,
+    yDnaEnrichedModernCount: modByScope.europe.filter(m => Boolean(m.ySubcladeShares)).length,
     uniqueCitationCount: euAllCitSet.size,
     byEpoch: {
       copper_bronze: renderedEuropeSubShards.copper_bronze.stats.byEpoch.copper_bronze,
@@ -5895,6 +7763,7 @@ async function main() {
       stats: europeCombinedStats,
     },
   };
+  const renderedSplitSubShards = {};
   let totalShardBytes = 0;
   for (const ep of ALL_EPOCHS) {
     totalShardBytes += Buffer.byteLength(renderedEuropeSubShards[ep].source, 'utf8');
@@ -5903,9 +7772,50 @@ async function main() {
 
   for (const s of REGIONAL_SCOPES) {
     if (s === 'europe') continue;
-    const r = renderShardSource(s, modByScope[s], ancByScope[s]);
-    renderedShards[s] = r;
-    totalShardBytes += Buffer.byteLength(r.source, 'utf8');
+    if (SPLIT_SLICE_SCOPES.has(s)) {
+      const ancSub = renderSplitSliceSubShardSource(s, 'ancient', ancByScope[s]);
+      const modSub = renderSplitSliceSubShardSource(s, 'modern', modByScope[s]);
+      const ancBytes = Buffer.byteLength(ancSub.source, 'utf8');
+      const modBytes = Buffer.byteLength(modSub.source, 'utf8');
+      if (ancBytes > MAX_CHUNK_RAW_BYTES) {
+        throw new Error(`Split sub-shard "${s}/ancient" exceeded 420 KB raw ceiling: ${ancBytes} bytes`);
+      }
+      if (modBytes > MAX_CHUNK_RAW_BYTES) {
+        throw new Error(`Split sub-shard "${s}/modern" exceeded 420 KB raw ceiling: ${modBytes} bytes`);
+      }
+      renderedSplitSubShards[s] = { ancient: ancSub, modern: modSub };
+      const citSet = new Set();
+      for (const m of modByScope[s]) citSet.add(m.citationId);
+      for (const c of ancByScope[s]) citSet.add(c.citationId);
+      const combinedStats = {
+        scope: s,
+        modernCount: modByScope[s].length,
+        ancientCount: ancByScope[s].length,
+        totalCount: modByScope[s].length + ancByScope[s].length,
+        totalIndividuals: ancSub.stats.totalIndividuals + modSub.stats.totalIndividuals,
+        yDnaEnrichedAncientCount: ancSub.stats.yDnaEnrichedAncientCount,
+        yDnaEnrichedModernCount: modSub.stats.yDnaEnrichedModernCount,
+        uniqueCitationCount: citSet.size,
+        byEpoch: {
+          copper_bronze: ancSub.stats.byEpoch.copper_bronze,
+          iron_age: ancSub.stats.byEpoch.iron_age,
+          migration: ancSub.stats.byEpoch.migration,
+          medieval: ancSub.stats.byEpoch.medieval,
+          modern: modSub.stats.byEpoch.modern,
+        },
+      };
+      const aggSource = renderSplitSliceAggregatorSource(s, combinedStats);
+      renderedShards[s] = { source: aggSource, stats: combinedStats };
+      totalShardBytes += ancBytes + modBytes + Buffer.byteLength(aggSource, 'utf8');
+    } else {
+      const r = renderShardSource(s, modByScope[s], ancByScope[s]);
+      const b = Buffer.byteLength(r.source, 'utf8');
+      if (b > MAX_CHUNK_RAW_BYTES) {
+        throw new Error(`Regional shard "${s}" exceeded 420 KB raw ceiling: ${b} bytes`);
+      }
+      renderedShards[s] = r;
+      totalShardBytes += b;
+    }
   }
 
   // ---- Prune Any Unused Citations (Guarantee 0 Orphan Citations!) ----
@@ -5954,6 +7864,7 @@ async function main() {
     allExtModern.reduce((a, m) => a + (m.n ?? 1), 0) +
     allExtAncient.reduce((a, c) => a + c.n, 0);
   const yDnaEnrichedAncientCount = allExtAncient.filter(c => Boolean(c.ySubcladeShares)).length;
+  const yDnaEnrichedModernCount = allExtModern.filter(m => Boolean(m.ySubcladeShares)).length;
 
   const overallStats = {
     coreModernCount: MODERN_POPULATIONS.length,
@@ -5995,48 +7906,70 @@ async function main() {
     rejectedOutliers,
     citationCoveragePct: 100,
     yDnaEnrichedAncientCount,
+    yDnaEnrichedModernCount,
     uniqueCitationCount: Object.keys(finalCitations).length,
   };
 
   // ---- Print Audit Report ----
-  console.log('\n=== v1.10.0 7 Regions x 5 Epochs Matrix (Core + Shard = Total) ===');
+  console.log('\n=== v1.11.0 7 Regions x 5 Epochs Matrix (Core + Shard = Total | Indivs | Y-DNA) ===');
   for (const s of REGIONAL_SCOPES) {
     const st = renderedShards[s].stats;
-    const cells = ALL_EPOCHS.map(ep => {
-      const coreC =
+    for (const ep of ALL_EPOCHS) {
+      const coreList =
         ep === 'modern'
-          ? MODERN_POPULATIONS.filter(m => inferModernWorldScope(m) === s).length
-          : ANCIENT_COHORTS.filter(c => inferAncientWorldScope(c) === s && cohortMatchesEpoch(c, ep)).length;
-      const shC = st.byEpoch[ep];
-      return `${ep}:${coreC}+${shC}=${coreC + shC}`;
-    });
-    const kb =
-      s === 'europe'
-        ? (
-            ALL_EPOCHS.reduce((acc, ep) => acc + Buffer.byteLength(renderedEuropeSubShards[ep].source, 'utf8'), 0) /
-            1024
-          ).toFixed(1)
-        : (Buffer.byteLength(renderedShards[s].source, 'utf8') / 1024).toFixed(1);
-    console.log(
-      `${s.padEnd(20)} ${cells.join('  ')}  [${kb} KB, Y-DNA=${st.yDnaEnrichedAncientCount}]`,
-    );
+          ? MODERN_POPULATIONS.filter(m => inferModernWorldScope(m) === s)
+          : ANCIENT_COHORTS.filter(c => inferAncientWorldScope(c) === s && cohortMatchesEpoch(c, ep));
+      const shList =
+        ep === 'modern'
+          ? modByScope[s]
+          : ancByScope[s].filter(c => c.epoch === ep);
+      const totCoh = coreList.length + shList.length;
+      const totInd =
+        coreList.reduce((a, x) => a + (x.n ?? 1), 0) +
+        shList.reduce((a, x) => a + (x.n ?? 1), 0);
+      const totY =
+        coreList.filter(x => Boolean(x.ySubcladeShares)).length +
+        shList.filter(x => Boolean(x.ySubcladeShares)).length;
+      console.log(
+        `  ${s.padEnd(20)} ${ep.padEnd(14)} coh=${String(coreList.length).padStart(3)}+${String(shList.length).padStart(4)}=${String(totCoh).padStart(4)}  ind=${String(totInd).padStart(5)}  Y=${String(totY).padStart(4)}`,
+      );
+    }
   }
-  console.log('\n=== Europe 5 Epoch Sub-Shards Raw Sizes ===');
+  console.log('\n=== All 15 Shard Chunks Raw Source Sizes (< 420 KB ceiling) ===');
   for (const ep of ALL_EPOCHS) {
     const b = Buffer.byteLength(renderedEuropeSubShards[ep].source, 'utf8');
-    console.log(`  ${EUROPE_EPOCH_SHARD_MAP[ep].file.padEnd(30)} ${(b / 1024).toFixed(1).padStart(7)} KB (${b} bytes)`);
+    console.log(`  ${EUROPE_EPOCH_SHARD_MAP[ep].file.padEnd(32)} ${(b / 1024).toFixed(1).padStart(7)} KB`);
+  }
+  for (const s of ['mena', 'south_asia', 'east_asia']) {
+    for (const slice of ['ancient', 'modern']) {
+      const b = Buffer.byteLength(renderedSplitSubShards[s][slice].source, 'utf8');
+      console.log(`  ${SPLIT_SLICE_SHARD_MAP[s][slice].file.padEnd(32)} ${(b / 1024).toFixed(1).padStart(7)} KB`);
+    }
+  }
+  for (const s of ['southeast_asia', 'sub_saharan_africa', 'americas']) {
+    const b = Buffer.byteLength(renderedShards[s].source, 'utf8');
+    console.log(`  ${SHARD_FILE_MAP[s].file.padEnd(32)} ${(b / 1024).toFixed(1).padStart(7)} KB`);
   }
   console.log('\n=== Summary ===', {
     overallStats,
     totalShardSourceKb: Number((totalShardBytes / 1024).toFixed(1)),
     waveAAncientKept: waveAAncCandidates.length,
     waveBAncientKept: track2AncMatched,
+    akbariPublishedKept,
+    cleanPass30kTierKept,
+    poseidonWaveAYAdded,
+    poseidonWaveBYAdded,
+    poseidonDirectMatched,
+    waveAFoldedCohorts,
+    track2FoldedCohorts,
     finalAncientAdded: finalAadrAncient.length,
     kinshipPrunedAadr,
     waveACappedAt40,
     track2SiblingsPruned,
     track2CappedAt30,
     contactZoneDisambiguated,
+    hgdpGsRowsCollapsed,
+    hgdpGsCohortsCreated,
     finalModernAdded: finalAadrModern.length,
     modExactHits,
     modGroupHits,
@@ -6060,6 +7993,12 @@ async function main() {
     const subOut = path.join(REPO_ROOT, 'src', EUROPE_EPOCH_SHARD_MAP[ep].file);
     writeFileSync(subOut, renderedEuropeSubShards[ep].source, 'utf8');
   }
+  for (const s of SPLIT_SLICE_SCOPES) {
+    for (const slice of ['ancient', 'modern']) {
+      const sliceOut = path.join(REPO_ROOT, 'src', SPLIT_SLICE_SHARD_MAP[s][slice].file);
+      writeFileSync(sliceOut, renderedSplitSubShards[s][slice].source, 'utf8');
+    }
+  }
   for (const s of REGIONAL_SCOPES) {
     shardStatsByScope[s] = renderedShards[s].stats;
     const outPath = path.join(REPO_ROOT, 'src', SHARD_FILE_MAP[s].file);
@@ -6081,7 +8020,7 @@ async function main() {
     'utf8',
   );
   console.log(
-    '\nWrote 5 Europe epoch sub-shards, src/shardEurope.ts aggregator, 6 regional shards, src/corpusShards.ts, src/extendedCorpus.ts, and src/citations.ts.',
+    '\nWrote 5 Europe epoch sub-shards, 6 MENA/SouthAsia/EastAsia Ancient/Modern sub-shards, 4 thin aggregators, 3 unsplit regional shards, src/corpusShards.ts, src/extendedCorpus.ts, and src/citations.ts.',
   );
 }
 

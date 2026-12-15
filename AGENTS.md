@@ -2,11 +2,15 @@
 
 ## Repository Overview
 
-Standalone, zero-runtime-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics engine (`g25-ancestry-engine` `v1.10.1`, `41` `src/` modules, `25,272` verified cited populations across `57,067` individuals, `5` Europe epoch sub-shards plus `6` non-European regional shards and thin `shardEurope` aggregator, `MAX_INBOUNDS_NNLS_SITES = 720`, `MAX_SOLVER_SOURCES = 1000`, precomputed-Gram exact simplex QP and shared-LU multi-channel dual Ordinary Kriging) powering [immesoete.cam/tools/g25/](https://immesoete.cam/tools/g25/). See [README.md](README.md) for API overview, [docs/QUALITY_CONTRACT.md](docs/QUALITY_CONTRACT.md) for authoritative quality, security, coverage, and performance minimums, and [docs/STATE.md](docs/STATE.md) for shipped architecture and local verification gates.
+Standalone, zero-runtime-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics engine (`g25-ancestry-engine` `v1.11.0`, `52` `src/` modules, `26,368` verified cited cohorts across `62,644` individuals and `6,001` real Y-DNA calls, `14` leaf sub-shards each `<= 330.8 KB` raw, `56/56` global Known Group Pinning default ON, Migration Period default, `Gallic & Gallo-Roman` and `Continental`/`Insular Celtic` taxonomy, Y-DNA `Ancestral Groups`, 1-to-4-channel RGB Blend with `Affinity` default and `%` alt mode, HYDE 3.3 + Natural Earth overlays, `modern_1900`/`modern_2026` eras, and lazy `367` Famous Historical Figures) powering [immesoete.cam/tools/g25/](https://immesoete.cam/tools/g25/). See [README.md](README.md) for API overview, [docs/QUALITY_CONTRACT.md](docs/QUALITY_CONTRACT.md) for authoritative quality, security, coverage, and performance minimums, and [docs/STATE.md](docs/STATE.md) for shipped architecture and local verification gates.
 
-## Copyright and Anti-License Posture
+## Open-Source License and Mandatory Attribution
 
-All rights reserved; not open source; no license granted; no `LICENSE` file is included by design. Do not add a `LICENSE`, `LICENSE.md`, `LICENSE.txt`, `LICENCE`, or `COPYING` file, and do not claim any open-source license in any file or comment.
+`g25-ancestry-engine` is licensed under **Apache-2.0** (`LICENSE`) with mandatory Section 4(d) attribution in `NOTICE` crediting Cam Immesoete (`https://immesoete.cam`) and `CITATION.cff` software citation metadata. `scripts/check-repo-policy.mjs` enforces `LICENSE` (`Apache-2.0`), `NOTICE`, `CITATION.cff`, and `package.json` `"license": "Apache-2.0"` parity while forbidding duplicate license files (`LICENSE.md`, `LICENSE.txt`, `LICENCE`, `COPYING`). Downstream websites (such as `campersonalwebsite`) maintain their own separate copyright posture.
+
+## Monthly Batched Dependency Maintenance
+
+`.github/dependabot.yml` runs strictly on a monthly schedule (`interval: monthly`, `open-pull-requests-limit: 1`) with single catch-all groups for `minor`/`patch` dev-dependency updates and `security-updates`, ignoring `semver-major` bumps so security and build tooling stay current without PR notification spam.
 
 ## Four-Way Checks-and-Balances Contract
 
