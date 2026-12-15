@@ -1304,7 +1304,7 @@ export function computeRgbBlendMap(
   const { cols, rows } = gridSize;
   const totalCells = cols * rows;
   const channelGrids: Float32Array[] = [];
-  let landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds).slice();
+  let landMask: Uint8Array = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds).slice();
 
   for (let k = 0; k < activeKeys.length; k++) {
     const ch = interpolateSingleChannelKriging(
