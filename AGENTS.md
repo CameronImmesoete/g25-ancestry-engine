@@ -2,7 +2,7 @@
 
 ## Repository Overview
 
-Standalone, zero-runtime-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics engine (`g25-ancestry-engine` `v1.10.0`, `41` `src/` modules, `25,272` verified cited populations across `57,067` individuals, `5` Europe epoch sub-shards plus `6` non-European regional shards and thin `shardEurope` aggregator, `MAX_INBOUNDS_NNLS_SITES = 720`, `MAX_SOLVER_SOURCES = 1000`) powering [immesoete.cam/tools/g25/](https://immesoete.cam/tools/g25/). See [README.md](README.md) for API overview, [docs/QUALITY_CONTRACT.md](docs/QUALITY_CONTRACT.md) for authoritative quality, security, coverage, and performance minimums, and [docs/STATE.md](docs/STATE.md) for shipped architecture and local verification gates.
+Standalone, zero-runtime-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics engine (`g25-ancestry-engine` `v1.10.1`, `41` `src/` modules, `25,272` verified cited populations across `57,067` individuals, `5` Europe epoch sub-shards plus `6` non-European regional shards and thin `shardEurope` aggregator, `MAX_INBOUNDS_NNLS_SITES = 720`, `MAX_SOLVER_SOURCES = 1000`, precomputed-Gram exact simplex QP and shared-LU multi-channel dual Ordinary Kriging) powering [immesoete.cam/tools/g25/](https://immesoete.cam/tools/g25/). See [README.md](README.md) for API overview, [docs/QUALITY_CONTRACT.md](docs/QUALITY_CONTRACT.md) for authoritative quality, security, coverage, and performance minimums, and [docs/STATE.md](docs/STATE.md) for shipped architecture and local verification gates.
 
 ## Copyright and Anti-License Posture
 

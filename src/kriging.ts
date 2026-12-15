@@ -103,19 +103,33 @@ function estimateVariogram(
   return { nugget, sill, range };
 }
 
+interface LuFactorization {
+  readonly lu: Float64Array;
+  readonly piv: Int32Array;
+  readonly m: number;
+  readonly singular: boolean;
+}
+
 /**
- * Solve linear system A * x = b via Gaussian elimination with partial pivoting.
- * Operates on dense row-major Float64Array of size m x m.
+ * Dense Doolittle LU factorization with partial pivoting on row-major m x m Float64Array.
+ * When `regularizeSingular` is true (default for scalar Kriging), near-zero pivots receive
+ * a 1e-10 diagonal ridge; `singular` records whether any pivot fell below 1e-14.
  */
-function solveLinearSystem(a: Float64Array, b: Float64Array, m: number): Float64Array {
-  const mat = new Float64Array(a);
-  const rhs = new Float64Array(b);
+function luFactorize(
+  a: Float64Array,
+  m: number,
+  regularizeSingular = true,
+): LuFactorization {
+  const lu = new Float64Array(a);
+  const piv = new Int32Array(m);
+  for (let i = 0; i < m; i++) piv[i] = i;
+  let singular = false;
 
   for (let col = 0; col < m; col++) {
     let pivotRow = col;
-    let pivotAbs = Math.abs(mat[col * m + col]);
+    let pivotAbs = Math.abs(lu[col * m + col]);
     for (let r = col + 1; r < m; r++) {
-      const val = Math.abs(mat[r * m + col]);
+      const val = Math.abs(lu[r * m + col]);
       if (val > pivotAbs) {
         pivotAbs = val;
         pivotRow = r;
@@ -123,37 +137,69 @@ function solveLinearSystem(a: Float64Array, b: Float64Array, m: number): Float64
     }
 
     if (pivotAbs < 1e-14) {
-      mat[col * m + col] += 1e-10;
-    } else if (pivotRow !== col) {
-      for (let c = col; c < m; c++) {
-        const tmp = mat[col * m + c];
-        mat[col * m + c] = mat[pivotRow * m + c];
-        mat[pivotRow * m + c] = tmp;
+      singular = true;
+      if (regularizeSingular) {
+        lu[col * m + col] += 1e-10;
+      } else {
+        return { lu, piv, m, singular: true };
       }
-      const tmpB = rhs[col];
-      rhs[col] = rhs[pivotRow];
-      rhs[pivotRow] = tmpB;
+    } else if (pivotRow !== col) {
+      const rowA = col * m;
+      const rowB = pivotRow * m;
+      for (let c = 0; c < m; c++) {
+        const tmp = lu[rowA + c];
+        lu[rowA + c] = lu[rowB + c];
+        lu[rowB + c] = tmp;
+      }
+      const tmpP = piv[col];
+      piv[col] = piv[pivotRow];
+      piv[pivotRow] = tmpP;
     }
 
-    const diag = mat[col * m + col];
+    const colOff = col * m;
+    const invDiag = 1 / lu[colOff + col];
     for (let r = col + 1; r < m; r++) {
-      const factor = mat[r * m + col] / diag;
+      const rOff = r * m;
+      const factor = lu[rOff + col] * invDiag;
+      lu[rOff + col] = factor;
       if (factor === 0) continue;
-      mat[r * m + col] = 0;
       for (let c = col + 1; c < m; c++) {
-        mat[r * m + c] -= factor * mat[col * m + c];
+        lu[rOff + c] -= factor * lu[colOff + c];
       }
-      rhs[r] -= factor * rhs[col];
     }
   }
 
-  const x = new Float64Array(m);
+  return { lu, piv, m, singular };
+}
+
+/** Solve A * x = b using a precomputed LU factorization in O(m^2) time. */
+function luSolve(fac: LuFactorization, rhs: Float64Array, out?: Float64Array): Float64Array {
+  const { lu, piv, m } = fac;
+  const x = out ?? new Float64Array(m);
+  for (let r = 0; r < m; r++) x[r] = rhs[piv[r]];
+
+  for (let r = 1; r < m; r++) {
+    const rOff = r * m;
+    let sum = x[r];
+    for (let c = 0; c < r; c++) sum -= lu[rOff + c] * x[c];
+    x[r] = sum;
+  }
+
   for (let r = m - 1; r >= 0; r--) {
-    let sum = rhs[r];
-    for (let c = r + 1; c < m; c++) sum -= mat[r * m + c] * x[c];
-    x[r] = sum / mat[r * m + r];
+    const rOff = r * m;
+    let sum = x[r];
+    for (let c = r + 1; c < m; c++) sum -= lu[rOff + c] * x[c];
+    x[r] = sum / lu[rOff + r];
   }
   return x;
+}
+
+/**
+ * Solve linear system A * x = b via LU factorization with partial pivoting.
+ * Operates on dense row-major Float64Array of size m x m.
+ */
+function solveLinearSystem(a: Float64Array, b: Float64Array, m: number): Float64Array {
+  return luSolve(luFactorize(a, m, true), b);
 }
 
 /** Extract clean Marching Squares contour line segments over land cells at step intervals. */
@@ -453,11 +499,47 @@ const SCALAR_KRIGING_LRU = new Map<
   }
 >();
 const MAX_KRIGING_LRU = 32;
+const MAX_MULTI_KRIGING_LRU = 16;
+
+export interface MultiChannelAnchor {
+  readonly lon: number;
+  readonly lat: number;
+  readonly values: readonly number[] | Float32Array | Float64Array;
+  readonly weight?: number;
+}
+
+export interface MultiChannelKrigingOptions {
+  readonly gridSize?: { readonly cols: number; readonly rows: number };
+  readonly clampMin?: number;
+  readonly clampMax?: number;
+  readonly oceanValue?: number;
+  readonly worldScope?: WorldScopeId;
+  readonly aggregation?: 'mean' | 'max';
+  readonly clusterRadiusDeg?: number;
+}
+
+export interface MultiChannelKrigingGridResult {
+  readonly region: MapRegionId;
+  readonly bounds: GeoBounds;
+  readonly cols: number;
+  readonly rows: number;
+  readonly channelCount: number;
+  readonly channelGrids: readonly Float32Array[];
+  readonly landMask: Uint8Array;
+  readonly minVals: readonly number[];
+  readonly maxVals: readonly number[];
+  readonly anchorCount: number;
+  readonly solverUsed: 'dual_kriging' | 'idw_fallback' | 'empty';
+  readonly luFactorizations: number;
+}
+
+const MULTI_KRIGING_LRU = new Map<string, MultiChannelKrigingGridResult>();
 
 /** Clear runtime Kriging & land-mask caches (useful in tests or memory-constrained runs). */
 export function clearKrigingCache(): void {
   LAND_MASK_CACHE.clear();
   SCALAR_KRIGING_LRU.clear();
+  MULTI_KRIGING_LRU.clear();
 }
 
 function getCachedLandMask(region: MapRegionId, cols: number, rows: number, bounds: GeoBounds): Uint8Array {
@@ -494,9 +576,10 @@ function buildExactScalarKrigingKey(
   maxScale: number,
   clampMax: number,
   stepOverride: number | undefined,
+  skipContours: boolean,
 ): string {
   const parts: string[] = [
-    `${worldScope ?? 'default'}|${region}|${cols}x${rows}|${maxScale}|${clampMax}|${stepOverride ?? 'auto'}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
+    `${worldScope ?? 'default'}|${region}|${cols}x${rows}|${maxScale}|${clampMax}|${stepOverride ?? 'auto'}|skip=${skipContours ? 1 : 0}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
   ];
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
@@ -544,6 +627,7 @@ export function solveScalarKrigingGrid(
     readonly gridSize?: { readonly cols: number; readonly rows: number };
     readonly contourStepOverride?: number;
     readonly worldScope?: WorldScopeId;
+    readonly skipContours?: boolean;
   } = {},
 ): {
   readonly region: MapRegionId;
@@ -562,6 +646,7 @@ export function solveScalarKrigingGrid(
   const { cols, rows } = options.gridSize ?? DEFAULT_KRIGING_GRID_SIZE;
   const maxScale = options.maxScale ?? 0.1;
   const clampMax = options.clampMax ?? Number.POSITIVE_INFINITY;
+  const skipContours = Boolean(options.skipContours);
 
   const { anchors, cellDeg } = deduplicateScalarAnchors(scalarAnchors, bounds);
   const n = anchors.length;
@@ -601,6 +686,7 @@ export function solveScalarKrigingGrid(
     maxScale,
     clampMax,
     options.contourStepOverride,
+    skipContours,
   );
   const cached = SCALAR_KRIGING_LRU.get(lruKey);
   if (cached) {
@@ -704,14 +790,25 @@ export function solveScalarKrigingGrid(
 
   if (!Number.isFinite(minVal)) minVal = lowerClamp;
   if (!Number.isFinite(maxVal)) maxVal = upperClamp;
-  const { segments: contours, step: contourStep } = extractContours(
-    values,
-    landMask,
-    cols,
-    rows,
-    maxScale,
-    options.contourStepOverride,
-  );
+  let contours: readonly ContourSegment[] = [];
+  let contourStep =
+    typeof options.contourStepOverride === 'number' &&
+    Number.isFinite(options.contourStepOverride) &&
+    options.contourStepOverride > 0
+      ? Math.max(maxScale / 100, options.contourStepOverride)
+      : maxScale / 10;
+  if (!skipContours) {
+    const extracted = extractContours(
+      values,
+      landMask,
+      cols,
+      rows,
+      maxScale,
+      options.contourStepOverride,
+    );
+    contours = extracted.segments;
+    contourStep = extracted.step;
+  }
 
   const result = {
     region: safeRegion,
@@ -731,6 +828,690 @@ export function solveScalarKrigingGrid(
   }
   SCALAR_KRIGING_LRU.set(lruKey, result);
   return cloneKrigingGridResult(result);
+}
+
+interface DeclusteredMultiAnchor {
+  readonly lon: number;
+  readonly lat: number;
+  readonly weight: number;
+  readonly values: Float64Array;
+}
+
+function deduplicateMultiChannelAnchors(
+  points: readonly MultiChannelAnchor[],
+  channelCount: number,
+  bounds: GeoBounds,
+  aggregation: 'mean' | 'max',
+  clusterRadiusDeg: number,
+): { readonly anchors: readonly DeclusteredMultiAnchor[]; readonly cellDeg: number } {
+  const valid: DeclusteredMultiAnchor[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (!Number.isFinite(p.lon) || !Number.isFinite(p.lat)) continue;
+    const w =
+      typeof p.weight === 'number' && Number.isFinite(p.weight) && p.weight > 0 ? p.weight : 1;
+    const vals = new Float64Array(channelCount);
+    const srcLen = Math.min(channelCount, p.values.length);
+    for (let k = 0; k < srcLen; k++) {
+      const v = p.values[k];
+      vals[k] = Number.isFinite(v) ? v : 0;
+    }
+    valid.push({ lon: p.lon, lat: p.lat, weight: w, values: vals });
+  }
+  if (valid.length === 0) return { anchors: [], cellDeg: 0.04 };
+
+  // Canonical sort makes bucket centroids and sums 100% input-order invariant.
+  valid.sort((a, b) => {
+    if (a.lon !== b.lon) return a.lon - b.lon;
+    if (a.lat !== b.lat) return a.lat - b.lat;
+    if (a.weight !== b.weight) return b.weight - a.weight;
+    for (let k = 0; k < channelCount; k++) {
+      if (a.values[k] !== b.values[k]) return b.values[k] - a.values[k];
+    }
+    return 0;
+  });
+
+  let stageItems: DeclusteredMultiAnchor[] = valid;
+  let chosenCellDeg = 0.04;
+
+  // Optional Stage 1: Net Greater (max) spatial co-location envelope across all channels.
+  if (aggregation === 'max' && clusterRadiusDeg > 0) {
+    const buckets = new Map<
+      string,
+      { lonSum: number; latSum: number; wSum: number; vals: Float64Array }
+    >();
+    for (let i = 0; i < valid.length; i++) {
+      const it = valid[i];
+      const key = `${Math.round(it.lon / clusterRadiusDeg)},${Math.round(it.lat / clusterRadiusDeg)}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = {
+          lonSum: it.lon * it.weight,
+          latSum: it.lat * it.weight,
+          wSum: it.weight,
+          vals: new Float64Array(it.values),
+        };
+        buckets.set(key, b);
+      } else {
+        b.lonSum += it.lon * it.weight;
+        b.latSum += it.lat * it.weight;
+        b.wSum += it.weight;
+        for (let k = 0; k < channelCount; k++) {
+          if (it.values[k] > b.vals[k]) b.vals[k] = it.values[k];
+        }
+      }
+    }
+    const keys = Array.from(buckets.keys()).sort();
+    stageItems = keys.map(k => {
+      const b = buckets.get(k)!;
+      return {
+        lon: b.lonSum / b.wSum,
+        lat: b.latSum / b.wSum,
+        weight: b.wSum,
+        values: b.vals,
+      };
+    });
+    chosenCellDeg = clusterRadiusDeg;
+    if (stageItems.length <= MAX_KRIGING_ANCHORS) {
+      return { anchors: stageItems, cellDeg: chosenCellDeg };
+    }
+  }
+
+  // Stage 2: Region-adaptive progressive declustering to <= MAX_KRIGING_ANCHORS (180).
+  let candidateCellDegs: readonly number[];
+  if (
+    stageItems.length <= DECLUSTER_POINT_THRESHOLD &&
+    (aggregation === 'mean' || clusterRadiusDeg === 0)
+  ) {
+    candidateCellDegs = [0.04];
+  } else {
+    const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
+    const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
+    const baseCellDeg = Math.max(
+      0.55,
+      Math.min(
+        2.6,
+        Math.hypot((bounds.maxLon - bounds.minLon) * cosMidLat, bounds.maxLat - bounds.minLat) / 48,
+      ),
+    );
+    const steps = [baseCellDeg];
+    for (let i = 0; i < PROGRESSIVE_COARSENING_DEGS.length; i++) {
+      if (PROGRESSIVE_COARSENING_DEGS[i] > baseCellDeg + 1e-6) {
+        steps.push(PROGRESSIVE_COARSENING_DEGS[i]);
+      }
+    }
+    candidateCellDegs = steps;
+  }
+
+  let chosenBuckets = new Map<
+    string,
+    { lonSum: number; latSum: number; wSum: number; valSums: Float64Array }
+  >();
+  for (let s = 0; s < candidateCellDegs.length; s++) {
+    const cellDeg = candidateCellDegs[s];
+    const useExactQuarterTenth = cellDeg === 0.04;
+    const buckets = new Map<
+      string,
+      { lonSum: number; latSum: number; wSum: number; valSums: Float64Array }
+    >();
+    for (let i = 0; i < stageItems.length; i++) {
+      const it = stageItems[i];
+      const key = useExactQuarterTenth
+        ? `${Math.round(it.lon * 25)},${Math.round(it.lat * 25)}`
+        : `${Math.round(it.lon / cellDeg)},${Math.round(it.lat / cellDeg)}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = { lonSum: 0, latSum: 0, wSum: 0, valSums: new Float64Array(channelCount) };
+        buckets.set(key, b);
+      }
+      b.lonSum += it.lon * it.weight;
+      b.latSum += it.lat * it.weight;
+      b.wSum += it.weight;
+      for (let k = 0; k < channelCount; k++) {
+        b.valSums[k] += it.values[k] * it.weight;
+      }
+    }
+    chosenBuckets = buckets;
+    chosenCellDeg = cellDeg;
+    if (buckets.size <= MAX_KRIGING_ANCHORS) break;
+  }
+
+  const keys = Array.from(chosenBuckets.keys()).sort();
+  const out: DeclusteredMultiAnchor[] = keys.map(key => {
+    const b = chosenBuckets.get(key)!;
+    const invW = 1 / b.wSum;
+    const vals = new Float64Array(channelCount);
+    for (let k = 0; k < channelCount; k++) vals[k] = b.valSums[k] * invW;
+    return {
+      lon: b.lonSum * invW,
+      lat: b.latSum * invW,
+      weight: b.wSum,
+      values: vals,
+    };
+  });
+
+  if (out.length > MAX_KRIGING_ANCHORS) {
+    const stride = out.length / MAX_KRIGING_ANCHORS;
+    const capped: DeclusteredMultiAnchor[] = [];
+    for (let i = 0; i < MAX_KRIGING_ANCHORS; i++) {
+      capped.push(out[Math.floor(i * stride)]);
+    }
+    return { anchors: capped, cellDeg: chosenCellDeg };
+  }
+  return { anchors: out, cellDeg: chosenCellDeg };
+}
+
+function buildMultiChannelKrigingKey(
+  anchors: readonly DeclusteredMultiAnchor[],
+  channelCount: number,
+  rawAnchorCount: number,
+  cellDeg: number,
+  region: MapRegionId,
+  worldScope: WorldScopeId | undefined,
+  cols: number,
+  rows: number,
+  clampMin: number,
+  clampMax: number,
+  oceanValue: number,
+  aggregation: 'mean' | 'max',
+): string {
+  const parts: string[] = [
+    `${worldScope ?? 'default'}|${region}|${cols}x${rows}|K=${channelCount}|${clampMin}|${clampMax}|${Number.isNaN(oceanValue) ? 'NaN' : oceanValue}|${aggregation}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
+  ];
+  for (let i = 0; i < anchors.length; i++) {
+    const a = anchors[i];
+    let valSig = '';
+    for (let k = 0; k < channelCount; k++) {
+      if (k > 0) valSig += ',';
+      valSig += a.values[k];
+    }
+    parts.push(`${a.lon},${a.lat},${a.weight}:${valSig}`);
+  }
+  return parts.join(';');
+}
+
+function cloneMultiChannelKrigingResult(
+  entry: MultiChannelKrigingGridResult,
+): MultiChannelKrigingGridResult {
+  return {
+    region: entry.region,
+    bounds: entry.bounds,
+    cols: entry.cols,
+    rows: entry.rows,
+    channelCount: entry.channelCount,
+    channelGrids: entry.channelGrids.map(g => g.slice()),
+    landMask: entry.landMask.slice(),
+    minVals: entry.minVals.slice(),
+    maxVals: entry.maxVals.slice(),
+    anchorCount: entry.anchorCount,
+    solverUsed: entry.solverUsed,
+    luFactorizations: entry.luFactorizations,
+  };
+}
+
+function evaluateMultiChannelIdw(params: {
+  readonly anchors: readonly DeclusteredMultiAnchor[];
+  readonly channelCount: number;
+  readonly landMask: Uint8Array;
+  readonly cols: number;
+  readonly rows: number;
+  readonly bounds: GeoBounds;
+  readonly cosMidLat: number;
+  readonly lowerClamp: Float64Array;
+  readonly upperClamp: Float64Array;
+  readonly oceanValue: number;
+}): {
+  readonly channelGrids: Float32Array[];
+  readonly minVals: number[];
+  readonly maxVals: number[];
+} {
+  const {
+    anchors,
+    channelCount,
+    landMask,
+    cols,
+    rows,
+    bounds,
+    cosMidLat,
+    lowerClamp,
+    upperClamp,
+    oceanValue,
+  } = params;
+  const n = anchors.length;
+  const totalCells = cols * rows;
+  const channelGrids: Float32Array[] = Array.from(
+    { length: channelCount },
+    () => new Float32Array(totalCells),
+  );
+  const minVals = new Array<number>(channelCount).fill(Infinity);
+  const maxVals = new Array<number>(channelCount).fill(-Infinity);
+
+  const anchorLons = new Float64Array(n);
+  const anchorLats = new Float64Array(n);
+  const anchorWeights = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    anchorLons[i] = anchors[i].lon;
+    anchorLats[i] = anchors[i].lat;
+    anchorWeights[i] = Math.min(4, Math.sqrt(Math.max(1, anchors[i].weight)));
+  }
+
+  const colLons = new Float64Array(cols);
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
+  const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
+  for (let c = 0; c < cols; c++) colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
+
+  const dySqRow = new Float64Array(n);
+  const acc = new Float64Array(channelCount);
+
+  for (let r = 0; r < rows; r++) {
+    const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+    for (let i = 0; i < n; i++) {
+      const dy = lat - anchorLats[i];
+      dySqRow[i] = dy * dy;
+    }
+    const rowOffset = r * cols;
+    for (let c = 0; c < cols; c++) {
+      const cellIdx = rowOffset + c;
+      if (!landMask[cellIdx]) {
+        for (let k = 0; k < channelCount; k++) channelGrids[k][cellIdx] = oceanValue;
+        continue;
+      }
+      const lon = colLons[c];
+      let exactIdx = -1;
+      let wSum = 0;
+      acc.fill(0);
+      for (let i = 0; i < n; i++) {
+        const dx = (lon - anchorLons[i]) * cosMidLat;
+        const distSq = dx * dx + dySqRow[i];
+        if (distSq <= 1e-18) {
+          exactIdx = i;
+          break;
+        }
+        const wi = anchorWeights[i] / (distSq + 1e-8);
+        wSum += wi;
+        const vals = anchors[i].values;
+        for (let k = 0; k < channelCount; k++) acc[k] += wi * vals[k];
+      }
+      if (exactIdx >= 0) {
+        const vals = anchors[exactIdx].values;
+        for (let k = 0; k < channelCount; k++) {
+          const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], vals[k]));
+          channelGrids[k][cellIdx] = clamped;
+          if (clamped < minVals[k]) minVals[k] = clamped;
+          if (clamped > maxVals[k]) maxVals[k] = clamped;
+        }
+      } else {
+        const invW = wSum > 0 ? 1 / wSum : 0;
+        for (let k = 0; k < channelCount; k++) {
+          const est = acc[k] * invW;
+          const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], est));
+          channelGrids[k][cellIdx] = clamped;
+          if (clamped < minVals[k]) minVals[k] = clamped;
+          if (clamped > maxVals[k]) maxVals[k] = clamped;
+        }
+      }
+    }
+  }
+
+  for (let k = 0; k < channelCount; k++) {
+    if (!Number.isFinite(minVals[k])) minVals[k] = lowerClamp[k];
+    if (!Number.isFinite(maxVals[k])) maxVals[k] = upperClamp[k];
+  }
+  return { channelGrids, minVals, maxVals };
+}
+
+/**
+ * Shared-LU Multi-Channel Dual Ordinary Kriging solver.
+ *
+ * Because Ordinary Kriging weights are strictly invariant to positive sill scaling
+ * (scaling both C and c(x) by alpha_k leaves w(x) unchanged under sum(w) = 1), all K
+ * channels on shared geographic anchors share ONE normalized (N+1)x(N+1) LU factorization
+ * (O(N^3 / 3)), K triangular back-substitutions (O(K * N^2)), and ONE single geometric
+ * covariance pass over the land grid (computing cov(cell, anchor_i) once per cell and
+ * dotting against all K dual weight vectors).
+ *
+ * Falls back cleanly to single-pass multi-channel IDW only when declustered anchor count
+ * N < 4 or the covariance system is singular.
+ */
+export function solveMultiChannelKrigingGrids(
+  anchors: readonly MultiChannelAnchor[],
+  channelCount: number,
+  region: MapRegionId,
+  options: MultiChannelKrigingOptions = {},
+): MultiChannelKrigingGridResult {
+  const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
+  const bounds = MAP_REGION_BOUNDS[safeRegion];
+  const { cols, rows } = options.gridSize ?? DEFAULT_KRIGING_GRID_SIZE;
+  const kCount = Math.max(0, Math.floor(channelCount));
+  const clampMin =
+    typeof options.clampMin === 'number' && Number.isFinite(options.clampMin)
+      ? options.clampMin
+      : 0;
+  const clampMax =
+    typeof options.clampMax === 'number' && Number.isFinite(options.clampMax)
+      ? options.clampMax
+      : Number.POSITIVE_INFINITY;
+  const oceanValue = options.oceanValue !== undefined ? options.oceanValue : Number.NaN;
+  const aggregation: 'mean' | 'max' = options.aggregation === 'max' ? 'max' : 'mean';
+  const clusterRadiusDeg =
+    typeof options.clusterRadiusDeg === 'number' &&
+    Number.isFinite(options.clusterRadiusDeg) &&
+    options.clusterRadiusDeg > 0
+      ? options.clusterRadiusDeg
+      : 0;
+
+  const landMask = getCachedLandMask(safeRegion, cols, rows, bounds);
+  const totalCells = cols * rows;
+
+  if (kCount === 0) {
+    return {
+      region: safeRegion,
+      bounds,
+      cols,
+      rows,
+      channelCount: 0,
+      channelGrids: [],
+      landMask: landMask.slice(),
+      minVals: [],
+      maxVals: [],
+      anchorCount: 0,
+      solverUsed: 'empty',
+      luFactorizations: 0,
+    };
+  }
+
+  const { anchors: declustered, cellDeg } = deduplicateMultiChannelAnchors(
+    anchors,
+    kCount,
+    bounds,
+    aggregation,
+    clusterRadiusDeg,
+  );
+  const n = declustered.length;
+
+  if (n === 0) {
+    const channelGrids: Float32Array[] = Array.from({ length: kCount }, () => {
+      const g = new Float32Array(totalCells);
+      g.fill(oceanValue);
+      return g;
+    });
+    return {
+      region: safeRegion,
+      bounds,
+      cols,
+      rows,
+      channelCount: kCount,
+      channelGrids,
+      landMask: landMask.slice(),
+      minVals: new Array<number>(kCount).fill(0),
+      maxVals: new Array<number>(kCount).fill(0),
+      anchorCount: 0,
+      solverUsed: 'empty',
+      luFactorizations: 0,
+    };
+  }
+
+  const lruKey = buildMultiChannelKrigingKey(
+    declustered,
+    kCount,
+    anchors.length,
+    cellDeg,
+    safeRegion,
+    options.worldScope,
+    cols,
+    rows,
+    clampMin,
+    clampMax,
+    oceanValue,
+    aggregation,
+  );
+  const cached = MULTI_KRIGING_LRU.get(lruKey);
+  if (cached) {
+    MULTI_KRIGING_LRU.delete(lruKey);
+    MULTI_KRIGING_LRU.set(lruKey, cached);
+    return cloneMultiChannelKrigingResult(cached);
+  }
+
+  const lowerClamp = new Float64Array(kCount);
+  const upperClamp = new Float64Array(kCount);
+  for (let k = 0; k < kCount; k++) {
+    let mn = Infinity;
+    let mx = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const v = declustered[i].values[k];
+      if (v < mn) mn = v;
+      if (v > mx) mx = v;
+    }
+    lowerClamp[k] = Math.max(clampMin, mn);
+    upperClamp[k] = Math.min(clampMax, Math.max(lowerClamp[k], mx));
+  }
+
+  const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
+  const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
+
+  if (n < 4) {
+    const idw = evaluateMultiChannelIdw({
+      anchors: declustered,
+      channelCount: kCount,
+      landMask,
+      cols,
+      rows,
+      bounds,
+      cosMidLat,
+      lowerClamp,
+      upperClamp,
+      oceanValue,
+    });
+    const res: MultiChannelKrigingGridResult = {
+      region: safeRegion,
+      bounds,
+      cols,
+      rows,
+      channelCount: kCount,
+      channelGrids: idw.channelGrids,
+      landMask,
+      minVals: idw.minVals,
+      maxVals: idw.maxVals,
+      anchorCount: n,
+      solverUsed: 'idw_fallback',
+      luFactorizations: 0,
+    };
+    if (MULTI_KRIGING_LRU.size >= MAX_MULTI_KRIGING_LRU) {
+      const oldest = MULTI_KRIGING_LRU.keys().next().value;
+      if (oldest !== undefined) MULTI_KRIGING_LRU.delete(oldest);
+    }
+    MULTI_KRIGING_LRU.set(lruKey, res);
+    return cloneMultiChannelKrigingResult(res);
+  }
+
+  // Normalized scale-invariant spherical variogram (sill = 1).
+  const spanLon = (bounds.maxLon - bounds.minLon) * cosMidLat;
+  const spanLat = bounds.maxLat - bounds.minLat;
+  const diag = Math.sqrt(spanLon * spanLon + spanLat * spanLat);
+  const nugget = n >= 16 ? 0.1 : 0.04;
+  const totalSill = 1 + nugget;
+  const range = Math.max(6, diag * 0.52);
+  const rangeSq = range * range;
+  const invRange = 1 / range;
+
+  const anchorLons = new Float64Array(n);
+  const anchorLats = new Float64Array(n);
+  const m = n + 1;
+  const mat = new Float64Array(m * m);
+
+  for (let i = 0; i < n; i++) {
+    const ai = declustered[i];
+    anchorLons[i] = ai.lon;
+    anchorLats[i] = ai.lat;
+    mat[i * m + n] = 1;
+    mat[n * m + i] = 1;
+    mat[i * m + i] = totalSill + nugget * 0.25;
+    for (let j = i + 1; j < n; j++) {
+      const h = geoDistance(ai.lon, ai.lat, declustered[j].lon, declustered[j].lat, cosMidLat);
+      let cov: number;
+      if (h >= range) {
+        cov = 0;
+      } else if (h <= 0) {
+        cov = totalSill;
+      } else {
+        const u = h * invRange;
+        cov = 1 - 1.5 * u + 0.5 * u * u * u;
+      }
+      mat[i * m + j] = cov;
+      mat[j * m + i] = cov;
+    }
+  }
+
+  const fac = luFactorize(mat, m, false);
+  let solveFailed = fac.singular;
+  const alphaByAnchor = new Float64Array(n * kCount);
+  const muByChannel = new Float64Array(kCount);
+
+  if (!solveFailed) {
+    const rhs = new Float64Array(m);
+    const sol = new Float64Array(m);
+    for (let k = 0; k < kCount; k++) {
+      for (let i = 0; i < n; i++) rhs[i] = declustered[i].values[k];
+      rhs[n] = 0;
+      luSolve(fac, rhs, sol);
+      const mu = sol[n];
+      if (!Number.isFinite(mu)) {
+        solveFailed = true;
+        break;
+      }
+      muByChannel[k] = mu;
+      for (let i = 0; i < n; i++) {
+        const ai = sol[i];
+        if (!Number.isFinite(ai)) {
+          solveFailed = true;
+          break;
+        }
+        alphaByAnchor[i * kCount + k] = ai;
+      }
+      if (solveFailed) break;
+    }
+  }
+
+  if (solveFailed) {
+    const idw = evaluateMultiChannelIdw({
+      anchors: declustered,
+      channelCount: kCount,
+      landMask,
+      cols,
+      rows,
+      bounds,
+      cosMidLat,
+      lowerClamp,
+      upperClamp,
+      oceanValue,
+    });
+    const res: MultiChannelKrigingGridResult = {
+      region: safeRegion,
+      bounds,
+      cols,
+      rows,
+      channelCount: kCount,
+      channelGrids: idw.channelGrids,
+      landMask,
+      minVals: idw.minVals,
+      maxVals: idw.maxVals,
+      anchorCount: n,
+      solverUsed: 'idw_fallback',
+      luFactorizations: 1,
+    };
+    if (MULTI_KRIGING_LRU.size >= MAX_MULTI_KRIGING_LRU) {
+      const oldest = MULTI_KRIGING_LRU.keys().next().value;
+      if (oldest !== undefined) MULTI_KRIGING_LRU.delete(oldest);
+    }
+    MULTI_KRIGING_LRU.set(lruKey, res);
+    return cloneMultiChannelKrigingResult(res);
+  }
+
+  // Single geometric pass evaluating cov(cell, anchor_i) once per cell across all K channels.
+  const channelGrids: Float32Array[] = Array.from(
+    { length: kCount },
+    () => new Float32Array(totalCells),
+  );
+  const minVals = new Array<number>(kCount).fill(Infinity);
+  const maxVals = new Array<number>(kCount).fill(-Infinity);
+  const dySqRow = new Float64Array(n);
+  const colLons = new Float64Array(cols);
+  const acc = new Float64Array(kCount);
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
+  const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
+  for (let c = 0; c < cols; c++) colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
+
+  for (let r = 0; r < rows; r++) {
+    const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+    for (let i = 0; i < n; i++) {
+      const dy = lat - anchorLats[i];
+      dySqRow[i] = dy * dy;
+    }
+    const rowOffset = r * cols;
+    for (let c = 0; c < cols; c++) {
+      const cellIdx = rowOffset + c;
+      if (!landMask[cellIdx]) {
+        for (let k = 0; k < kCount; k++) channelGrids[k][cellIdx] = oceanValue;
+        continue;
+      }
+      const lon = colLons[c];
+      for (let k = 0; k < kCount; k++) acc[k] = muByChannel[k];
+
+      for (let i = 0; i < n; i++) {
+        const dx = (lon - anchorLons[i]) * cosMidLat;
+        const distSq = dx * dx + dySqRow[i];
+        if (distSq >= rangeSq) continue;
+        let cov: number;
+        if (distSq <= 1e-18) {
+          cov = totalSill;
+        } else {
+          const u = Math.sqrt(distSq) * invRange;
+          cov = 1 - 1.5 * u + 0.5 * u * u * u;
+        }
+        const base = i * kCount;
+        for (let k = 0; k < kCount; k++) {
+          acc[k] += cov * alphaByAnchor[base + k];
+        }
+      }
+
+      for (let k = 0; k < kCount; k++) {
+        const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], acc[k]));
+        channelGrids[k][cellIdx] = clamped;
+        if (clamped < minVals[k]) minVals[k] = clamped;
+        if (clamped > maxVals[k]) maxVals[k] = clamped;
+      }
+    }
+  }
+
+  for (let k = 0; k < kCount; k++) {
+    if (!Number.isFinite(minVals[k])) minVals[k] = lowerClamp[k];
+    if (!Number.isFinite(maxVals[k])) maxVals[k] = upperClamp[k];
+  }
+
+  const result: MultiChannelKrigingGridResult = {
+    region: safeRegion,
+    bounds,
+    cols,
+    rows,
+    channelCount: kCount,
+    channelGrids,
+    landMask,
+    minVals,
+    maxVals,
+    anchorCount: n,
+    solverUsed: 'dual_kriging',
+    luFactorizations: 1,
+  };
+  if (MULTI_KRIGING_LRU.size >= MAX_MULTI_KRIGING_LRU) {
+    const oldest = MULTI_KRIGING_LRU.keys().next().value;
+    if (oldest !== undefined) MULTI_KRIGING_LRU.delete(oldest);
+  }
+  MULTI_KRIGING_LRU.set(lruKey, result);
+  return cloneMultiChannelKrigingResult(result);
 }
 
 export interface CoLocatedAnchorAnnotation {

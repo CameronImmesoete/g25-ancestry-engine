@@ -38,8 +38,8 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     );
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.10.0');
-    assert.equal(pkg.version, '1.10.0');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.10.1');
+    assert.equal(pkg.version, '1.10.1');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.doi, '10.7910/DVN/FFIDCW');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.md5, '548b011b4adbcd46f0ff66b957c59c3f');
     assert.equal(pkg.bin['g25-engine'], './bin/g25-cli.mjs');
@@ -1210,7 +1210,7 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     // MCP JSON-RPC 2.0 protocol + all 17 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'g25-ancestry-engine');
-    assert.equal(initResp.result.serverInfo.version, '1.10.0');
+    assert.equal(initResp.result.serverInfo.version, '1.10.1');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
@@ -5436,4 +5436,806 @@ describe('v1.10.0 Europe Epoch Sub-Shards, Epoch-Filtered Viewport Bucketing, St
     }
   });
 });
+
+describe('v1.10.1 P0 Zero-Freeze Performance Hotfix: Precomputed-Gram Simplex QP & Shared-LU Multi-Channel Dual Kriging', () => {
+  it('verifies prepareCentroidSimplex, solveCentroidSimplex, and fastFitCentroidSimplex exact ADC objective, duality gap, edge cases, and fitAdmixture parity', () => {
+    const target = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_de_ni').coords;
+
+    const exactObjective = (sources, weightByGroup, tgt, adc) => {
+      const fitted = new Array(g25.G25_DIMENSIONS).fill(0);
+      let pen = 0;
+      for (const s of sources) {
+        const w = weightByGroup.get(s.group) ?? 0;
+        if (w <= 0) continue;
+        for (let d = 0; d < g25.G25_DIMENSIONS; d++) fitted[d] += w * s.coords[d];
+        if (adc > 0) pen += w * 0.5 * adc * g25.euclideanDistance(s.coords, tgt);
+      }
+      const dist = g25.euclideanDistance(fitted, tgt);
+      return dist * dist + pen * pen;
+    };
+
+    for (const granularity of ['parent', 'subgroup']) {
+      const centroids = g25.buildGroupCentroids('iron_age', granularity);
+      const prepared = g25.prepareCentroidSimplex(centroids);
+      assert.equal(prepared.k, centroids.length);
+      assert.equal(prepared.gram.length, centroids.length * centroids.length);
+      assert.ok(prepared.lipschitzBase > 0 && Number.isFinite(prepared.lipschitzBase));
+
+      const ordered = centroids.map(c => c.group);
+      for (const adc of [0, 0.25, 0.5, 1, 2]) {
+        const ref = g25.fitAdmixture(centroids, target, 'DE_NI', adc, ordered);
+        const sol = g25.solveCentroidSimplex(prepared, target, adc);
+        const fast = g25.fastFitCentroidSimplex(centroids, target, 'DE_NI', adc, ordered);
+
+        assert.ok(
+          sol.dualityGap < 1e-10,
+          `${granularity} adc=${adc}: expected dualityGap < 1e-10, got ${sol.dualityGap}`,
+        );
+        assert.ok(Math.abs(sol.distance - fast.distance) < 1e-12);
+        const wSum = sol.weights.reduce((acc, w) => acc + w, 0);
+        assert.ok(Math.abs(wSum - 1) < 1e-12, `weights must sum to 1 (got ${wSum})`);
+        for (let i = 0; i < sol.weights.length; i++) {
+          assert.ok(sol.weights[i] === 0 || sol.weights[i] >= 1e-5, `dust weight ${sol.weights[i]} found`);
+        }
+
+        const refMap = new Map(ref.shares.map(s => [s.group, s.share]));
+        const fastMap = new Map(fast.shares.map(s => [s.group, s.share]));
+        const refObj = exactObjective(centroids, refMap, target, adc);
+        const fastObj = exactObjective(centroids, fastMap, target, adc);
+        assert.ok(
+          fastObj <= refObj + 1e-9,
+          `${granularity} adc=${adc}: QP objective ${fastObj} exceeded fitAdmixture objective ${refObj}`,
+        );
+        assert.ok(
+          Math.abs(fastObj - sol.objective) < 1e-12,
+          `${granularity} adc=${adc}: Gram objective ${sol.objective} drifted from direct ${fastObj}`,
+        );
+        // Tight distance parity with 16-run 500-slot fitAdmixture
+        assert.ok(
+          Math.abs(fast.distance - ref.distance) < 2e-4,
+          `${granularity} adc=${adc}: distance drift ${Math.abs(fast.distance - ref.distance)}`,
+        );
+        assert.deepEqual(fast.shares.map(s => s.group), ordered);
+      }
+    }
+
+    // Exact weight recovery on simplex corners and interior convex combinations (< 1e-4 L1)
+    const parentCentroids = g25.buildGroupCentroids('iron_age', 'parent');
+    const prepParent = g25.prepareCentroidSimplex(parentCentroids);
+    const cornerSol = g25.solveCentroidSimplex(prepParent, parentCentroids[0].coords, 0);
+    assert.ok(Math.abs(cornerSol.weights[0] - 1) < 1e-9);
+    assert.ok(cornerSol.distance < 1e-7);
+
+    const mixCoords = new Array(g25.G25_DIMENSIONS).fill(0);
+    for (let d = 0; d < g25.G25_DIMENSIONS; d++) {
+      mixCoords[d] =
+        0.55 * parentCentroids[0].coords[d] +
+        0.30 * parentCentroids[1].coords[d] +
+        0.15 * parentCentroids[2].coords[d];
+    }
+    const mixSol = g25.solveCentroidSimplex(prepParent, mixCoords, 0);
+    const mixRef = g25.fitAdmixture(parentCentroids, mixCoords, 'Mix', 0);
+    assert.ok(mixSol.distance < 1e-7, `expected ~0 distance on exact mixture, got ${mixSol.distance}`);
+    assert.ok(Math.abs(mixSol.weights[0] - 0.55) < 1e-6);
+    assert.ok(Math.abs(mixSol.weights[1] - 0.30) < 1e-6);
+    assert.ok(Math.abs(mixSol.weights[2] - 0.15) < 1e-6);
+    assert.ok(
+      mixSol.distance <= mixRef.distance + 1e-9,
+      `QP distance ${mixSol.distance} must beat or tie 500-slot fitAdmixture ${mixRef.distance}`,
+    );
+
+    // Exact < 1e-4 L1 agreement vs fitAdmixture on well-conditioned exact-slot simplex mixture
+    const wellSepSources = [0, 1, 2].map(idx => {
+      const vec = new Array(g25.G25_DIMENSIONS).fill(0);
+      vec[idx] = 0.25;
+      return { id: `ws_${idx}`, label: `WS_${idx}`, group: `WS_${idx}`, coords: vec };
+    });
+    const wellSepTarget = new Array(g25.G25_DIMENSIONS).fill(0);
+    wellSepTarget[0] = 0.25 * 0.5;
+    wellSepTarget[1] = 0.25 * 0.3;
+    wellSepTarget[2] = 0.25 * 0.2;
+    const wsRef = g25.fitAdmixture(wellSepSources, wellSepTarget, 'WS', 0);
+    const wsQp = g25.fastFitCentroidSimplex(wellSepSources, wellSepTarget, 'WS', 0);
+    let wsL1 = 0;
+    for (let i = 0; i < 3; i++) {
+      wsL1 += Math.abs(wsQp.shares[i].share - wsRef.shares[i].share);
+    }
+    assert.ok(wsL1 < 1e-4, `expected < 1e-4 L1 agreement vs fitAdmixture on well-conditioned panel, got ${wsL1}`);
+
+    // Edge cases: empty sources (K = 0), single source (K = 1), duplicate/collinear sources (FW fallback), and K > 48
+    const emptyPrep = g25.prepareCentroidSimplex([]);
+    const emptySol = g25.solveCentroidSimplex(emptyPrep, target, 0);
+    assert.equal(emptySol.weights.length, 0);
+    assert.ok(emptySol.distance > 0);
+    assert.throws(() => g25.fastFitCentroidSimplex([], target), Error);
+
+    const oneSource = [parentCentroids[0]];
+    const oneFit = g25.fastFitCentroidSimplex(oneSource, target, 'One', 0.25);
+    assert.equal(oneFit.shares.length, 1);
+    assert.equal(oneFit.shares[0].share, 1);
+    assert.ok(Math.abs(oneFit.distance - g25.euclideanDistance(oneSource[0].coords, target)) < 1e-12);
+
+    const dupSources = [
+      parentCentroids[0],
+      { ...parentCentroids[0], id: 'dup_0', group: 'DupGroup' },
+      parentCentroids[1],
+    ];
+    const dupSol = g25.solveCentroidSimplex(g25.prepareCentroidSimplex(dupSources), mixCoords, 0.25);
+    assert.ok(dupSol.dualityGap < 1e-10, `collinear FW fallback gap ${dupSol.dualityGap}`);
+    assert.ok(Math.abs(dupSol.weights.reduce((a, b) => a + b, 0) - 1) < 1e-12);
+
+    // K > 48 (49 global modern subgroups) exact active-set QP convergence
+    const mod54 = g25.buildGroupCentroids('modern', 'subgroup', { worldScope: 'global' });
+    assert.ok(mod54.length > 48, `expected > 48 global modern subgroups, got ${mod54.length}`);
+    const sol54 = g25.solveCentroidSimplex(g25.prepareCentroidSimplex(mod54), target, 0.25);
+    assert.ok(sol54.dualityGap < 1e-10, `K=${mod54.length} gap ${sol54.dualityGap}`);
+    assert.ok(Math.abs(sol54.weights.reduce((a, b) => a + b, 0) - 1) < 1e-12);
+  });
+
+  it('enforces all 6 v1.10.1 code-review regressions (exact QP convergence for K=30..500, full-array FNV-1a deep-cloned Pies LRU, IDW weight cache key, negative max aggregation, clusterRadiusDeg=0 small-N preservation, and non-periodic spectral Lipschitz bound)', async () => {
+    const eu = await corpusShards.loadRegionShard('europe');
+
+    // #1a: 49/49 global modern subgroup centroids exact self-recovery
+    const modGlobal = g25.buildGroupCentroids('modern', 'subgroup', { worldScope: 'global' });
+    assert.equal(modGlobal.length, 49);
+    const prepModGlobal = g25.prepareCentroidSimplex(modGlobal);
+    let selfRecovered = 0;
+    for (let i = 0; i < modGlobal.length; i++) {
+      const sol = g25.solveCentroidSimplex(prepModGlobal, modGlobal[i].coords, 0);
+      assert.ok(
+        sol.weights[i] >= 0.9999 && sol.distance < 1e-6 && sol.dualityGap < 1e-10,
+        `global modern corner ${i} (${modGlobal[i].group}) failed: wSelf=${sol.weights[i]}, dist=${sol.distance}, gap=${sol.dualityGap}`,
+      );
+      selfRecovered += 1;
+    }
+    assert.equal(selfRecovered, 49);
+
+    // #1b: mod_uzbek on modern/subgroup/global adc=0 matches independent exact FW optimum (< 1e-3 L1)
+    const uzbek = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_uzbek');
+    assert.ok(uzbek);
+    const solUzbek = g25.solveCentroidSimplex(prepModGlobal, uzbek.coords, 0);
+    assert.ok(solUzbek.dualityGap < 1e-10, `mod_uzbek gap ${solUzbek.dualityGap}`);
+    const catIdx = modGlobal.findIndex(c => c.group === 'Central Asian Turkic');
+    assert.ok(catIdx >= 0);
+    assert.ok(
+      solUzbek.weights[catIdx] > 0.50,
+      `expected Central Asian Turkic predominant (> 0.50) for mod_uzbek, got ${solUzbek.weights[catIdx]}`,
+    );
+    // Independent 5000-step exact Pairwise FW reference to confirm < 1e-3 L1 vs global optimum
+    const kMod = prepModGlobal.k;
+    const ycUz = uzbek.coords.map((v, d) => v - prepModGlobal.meanCoords[d]);
+    const bUz = new Float64Array(kMod);
+    for (let i = 0; i < kMod; i++) {
+      let dot = 0;
+      for (let d = 0; d < g25.G25_DIMENSIONS; d++) dot += prepModGlobal.centeredFlat[i * 25 + d] * ycUz[d];
+      bUz[i] = dot;
+    }
+    const wRef = new Float64Array(kMod);
+    wRef[catIdx] = 1;
+    const gwRef = new Float64Array(kMod);
+    for (let i = 0; i < kMod; i++) gwRef[i] = prepModGlobal.centeredGram[i * kMod + catIdx];
+    for (let step = 0; step < 5000; step++) {
+      let gDotW = 0;
+      let minG = Infinity;
+      let minI = 0;
+      let maxG = -Infinity;
+      let maxI = -1;
+      for (let i = 0; i < kMod; i++) {
+        const gi = 2 * (gwRef[i] - bUz[i]);
+        gDotW += gi * wRef[i];
+        if (gi < minG) { minG = gi; minI = i; }
+        if (wRef[i] > 1e-15 && gi > maxG) { maxG = gi; maxI = i; }
+      }
+      if (gDotW - minG <= 1e-13 || maxI < 0 || minI === maxI) break;
+      const hess = 2 * (
+        prepModGlobal.centeredGram[minI * kMod + minI] +
+        prepModGlobal.centeredGram[maxI * kMod + maxI] -
+        2 * prepModGlobal.centeredGram[maxI * kMod + minI]
+      );
+      const delta = hess > 1e-18 ? Math.min(wRef[maxI], (maxG - minG) / hess) : wRef[maxI];
+      wRef[maxI] = Math.max(0, wRef[maxI] - delta);
+      wRef[minI] += delta;
+      for (let m = 0; m < kMod; m++) {
+        gwRef[m] += delta * (prepModGlobal.centeredGram[m * kMod + minI] - prepModGlobal.centeredGram[m * kMod + maxI]);
+      }
+    }
+    let uzbekL1 = 0;
+    for (let i = 0; i < kMod; i++) uzbekL1 += Math.abs(solUzbek.weights[i] - wRef[i]);
+    assert.ok(uzbekL1 < 1e-3, `mod_uzbek L1 drift vs exact optimum was ${uzbekL1}`);
+
+    // #1c: europe + includePeriphery: true across iron_age (K=33), copper_bronze (K=30), medieval (K=32) -> 0 failures
+    const euTargets = g25.filterModernByScope(g25.MODERN_POPULATIONS, 'europe', false);
+    assert.ok(euTargets.length >= 108);
+    let periphFails = 0;
+    let periphTotal = 0;
+    for (const [ep, expectedMinK] of [['iron_age', 33], ['copper_bronze', 30], ['medieval', 32]]) {
+      const cents = g25.buildGroupCentroids(ep, 'subgroup', { worldScope: 'europe', includePeriphery: true });
+      assert.ok(cents.length >= expectedMinK, `expected ${ep} periphery K >= ${expectedMinK}, got ${cents.length}`);
+      const pr = g25.prepareCentroidSimplex(cents);
+      for (const t of euTargets) {
+        periphTotal += 1;
+        const s = g25.solveCentroidSimplex(pr, t.coords, 0);
+        if (s.dualityGap >= 1e-10) periphFails += 1;
+      }
+    }
+    assert.equal(periphFails, 0, `expected 0/${periphTotal} periphery convergence failures, got ${periphFails}`);
+
+    // #1d: Multi-cohort panels K = 100, 300, 500 on mod_serb across all 5 ADCs (15/15) + near-duplicate K=120
+    const serb = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_serb');
+    assert.ok(serb);
+    const allSources = [...g25.ANCIENT_COHORTS, ...eu.ancientCohorts].map(c => ({
+      id: c.id,
+      label: c.display,
+      group: c.parentGroup,
+      coords: c.coords,
+    }));
+    let multiCohortPasses = 0;
+    for (const K of [100, 300, 500]) {
+      const panel = allSources.slice(0, K);
+      const prK = g25.prepareCentroidSimplex(panel);
+      for (const adc of [0, 0.25, 0.5, 1, 2]) {
+        const s = g25.solveCentroidSimplex(prK, serb.coords, adc);
+        const ref = g25.fitAdmixture(panel, serb.coords, 'Serb', adc);
+        let pen = 0;
+        if (adc > 0) {
+          for (const sw of ref.sampleWeights) {
+            pen += sw.weight * 0.5 * adc * g25.euclideanDistance(sw.sample.coords, serb.coords);
+          }
+        }
+        const refObj = ref.distance * ref.distance + pen * pen;
+        assert.ok(
+          s.dualityGap < 1e-10,
+          `K=${K} adc=${adc}: expected dualityGap < 1e-10, got ${s.dualityGap}`,
+        );
+        assert.ok(
+          s.objective <= refObj + 1e-9,
+          `K=${K} adc=${adc}: QP objective ${s.objective} exceeded fitAdmixture ${refObj}`,
+        );
+        multiCohortPasses += 1;
+      }
+    }
+    assert.equal(multiCohortPasses, 15);
+
+    // Near-collinear singular active face exercises Phase 2 -> Phase 2b Pairwise FW -> Phase 2 KKT re-entry
+    const colVec0 = new Array(g25.G25_DIMENSIONS).fill(0);
+    const colVec1 = new Array(g25.G25_DIMENSIONS).fill(0);
+    const colVec2 = new Array(g25.G25_DIMENSIONS).fill(0);
+    const colTarget = new Array(g25.G25_DIMENSIONS).fill(0);
+    colVec1[0] = 1;
+    colVec2[0] = 0.5;
+    colVec2[1] = -1e-7;
+    colTarget[0] = 0.4;
+    colTarget[1] = 0.2;
+    const colPanel = [
+      { id: 'c0', label: 'C0', group: 'C0', coords: colVec0 },
+      { id: 'c1', label: 'C1', group: 'C1', coords: colVec1 },
+      { id: 'c2', label: 'C2', group: 'C2', coords: colVec2 },
+    ];
+    const colSol = g25.solveCentroidSimplex(g25.prepareCentroidSimplex(colPanel), colTarget, 0);
+    assert.ok(colSol.dualityGap < 1e-10, `near-collinear outer-loop re-entry gap ${colSol.dualityGap}`);
+    assert.ok(Math.abs(colSol.weights[0] - 0.6) < 1e-6, `expected w0=0.6, got ${colSol.weights[0]}`);
+    assert.ok(Math.abs(colSol.weights[1] - 0.4) < 1e-6, `expected w1=0.4, got ${colSol.weights[1]}`);
+    assert.equal(colSol.weights[2], 0, `expected singular midpoint dropped, got ${colSol.weights[2]}`);
+
+    const nearDupPanel = allSources.slice(0, 30).flatMap((src, idx) => [
+      src,
+      {
+        ...src,
+        id: `${src.id}_nd`,
+        coords: src.coords.map((v, d) => v + (d === idx % g25.G25_DIMENSIONS ? 1e-8 : 0)),
+      },
+    ]);
+    const nearDupSol = g25.solveCentroidSimplex(g25.prepareCentroidSimplex(nearDupPanel), serb.coords, 0);
+    assert.ok(nearDupSol.dualityGap < 1e-10, `near-duplicate singular face gap ${nearDupSol.dualityGap}`);
+
+    // #2: computeMapAncestryPies full-array dual FNV-1a content hash + deep-cloned cache safety
+    g25.clearMapPiesCache();
+    const mutableModern = g25.MODERN_POPULATIONS.slice(0, 20).map(m => ({
+      ...m,
+      coords: m.coords.slice(),
+    }));
+    const mutableAncient = g25.ANCIENT_COHORTS.slice(0, 40).map(c => ({
+      ...c,
+      models: c.models.slice(),
+      yHaplogroups: c.yHaplogroups.slice(),
+      coords: c.coords.slice(),
+    }));
+
+    const piesBase = g25.computeMapAncestryPies(
+      'modern',
+      'iron_age',
+      'europe',
+      { granularity: 'parent', worldScope: 'europe', adcPenalty: 0 },
+      mutableAncient,
+      mutableModern,
+    );
+    assert.ok(piesBase.length >= 5);
+    const savedSlice0 = piesBase[0].slices.map(s => ({ ...s }));
+    const savedCoord0 = piesBase[0].coords[0];
+
+    // Caller mutates returned slices, coords, and outer array -> cache must stay unpoisoned
+    piesBase[0].slices.splice(0);
+    piesBase[0].coords[0] = 999;
+    piesBase.splice(0);
+
+    // Freshly constructed copy with identical content gets clean unpoisoned hit
+    const freshCopyModern = mutableModern.map(m => ({ ...m, coords: m.coords.slice() }));
+    const piesFreshHit = g25.computeMapAncestryPies(
+      'modern',
+      'iron_age',
+      'europe',
+      { granularity: 'parent', worldScope: 'europe', adcPenalty: 0 },
+      mutableAncient,
+      freshCopyModern,
+    );
+    assert.ok(piesFreshHit.length >= 5);
+    assert.deepEqual(piesFreshHit[0].slices, savedSlice0);
+    assert.equal(piesFreshHit[0].coords[0], savedCoord0);
+
+    // Mutating an interior element's coords[1] (not first/mid/last, not coords[0]) must invalidate cache
+    const interiorIdx = 3;
+    const beforeInterior = piesFreshHit.find(p => p.id === mutableModern[interiorIdx].id);
+    assert.ok(beforeInterior);
+    const beforeDist = beforeInterior.distance;
+    mutableModern[interiorIdx].coords[1] += 0.25;
+    const piesAfterCoord1 = g25.computeMapAncestryPies(
+      'modern',
+      'iron_age',
+      'europe',
+      { granularity: 'parent', worldScope: 'europe', adcPenalty: 0 },
+      mutableAncient,
+      mutableModern,
+    );
+    const afterInterior = piesAfterCoord1.find(p => p.id === mutableModern[interiorIdx].id);
+    assert.ok(afterInterior);
+    assert.ok(
+      Math.abs(afterInterior.distance - beforeDist) > 0.05,
+      `mutating interior coords[1] returned stale cached distance (${beforeDist} vs ${afterInterior.distance})`,
+    );
+
+    // Mutating an interior ancient element's taxonomy (parentGroup) must invalidate cache
+    const ancPiesBefore = g25.computeMapAncestryPies(
+      'iron_age',
+      'iron_age',
+      'europe',
+      { granularity: 'parent', worldScope: 'europe', adcPenalty: 0 },
+      mutableAncient,
+      mutableModern,
+    );
+    const iaIdx = mutableAncient.findIndex(c => c.models.includes('european_iron_age'));
+    if (iaIdx >= 0 && ancPiesBefore.length > 0) {
+      const origGroup = mutableAncient[iaIdx].parentGroup;
+      mutableAncient[iaIdx].parentGroup = 'SyntheticTestGroup';
+      const ancPiesAfter = g25.computeMapAncestryPies(
+        'iron_age',
+        'iron_age',
+        'europe',
+        { granularity: 'parent', worldScope: 'europe', adcPenalty: 0 },
+        mutableAncient,
+        mutableModern,
+      );
+      const changedPt = ancPiesAfter.find(p => p.id === mutableAncient[iaIdx].id);
+      if (changedPt) {
+        assert.equal(changedPt.groupLabel, 'SyntheticTestGroup');
+        assert.notEqual(changedPt.groupLabel, origGroup);
+      }
+    }
+
+    // #3: buildMultiChannelKrigingKey includes a.weight so IDW fallback never collides on weight changes
+    g25.clearKrigingCache();
+    const idwLowWeight = g25.solveMultiChannelKrigingGrids(
+      [
+        { lon: 2, lat: 48, weight: 1, values: [1, 0] },
+        { lon: 18, lat: 52, weight: 1, values: [0, 1] },
+      ],
+      2,
+      'europe',
+      { gridSize: { cols: 24, rows: 16 }, clampMin: 0, clampMax: 1, oceanValue: 0 },
+    );
+    const idwHighWeight = g25.solveMultiChannelKrigingGrids(
+      [
+        { lon: 2, lat: 48, weight: 16, values: [1, 0] },
+        { lon: 18, lat: 52, weight: 1, values: [0, 1] },
+      ],
+      2,
+      'europe',
+      { gridSize: { cols: 24, rows: 16 }, clampMin: 0, clampMax: 1, oceanValue: 0 },
+    );
+    assert.equal(idwLowWeight.solverUsed, 'idw_fallback');
+    assert.equal(idwHighWeight.solverUsed, 'idw_fallback');
+    let maxWeightDiff = 0;
+    for (let i = 0; i < idwLowWeight.landMask.length; i++) {
+      if (!idwLowWeight.landMask[i]) continue;
+      const diff = idwHighWeight.channelGrids[0][i] - idwLowWeight.channelGrids[0][i];
+      if (diff > maxWeightDiff) maxWeightDiff = diff;
+    }
+    assert.ok(
+      maxWeightDiff > 0.1,
+      `IDW anchor weight change collided in cache (max ch0 shift = ${maxWeightDiff})`,
+    );
+
+    // #4: deduplicateMultiChannelAnchors aggregation: 'max' preserves negative values (no 0-init wipeout)
+    g25.clearKrigingCache();
+    const negMaxGrid = g25.solveMultiChannelKrigingGrids(
+      [
+        { lon: 10.0, lat: 50.0, values: [-5, -10] },
+        { lon: 10.1, lat: 50.1, values: [-2, -12] },
+        { lon: 2.0, lat: 48.0, values: [-4, -8] },
+        { lon: 18.0, lat: 52.0, values: [-6, -9] },
+        { lon: 12.0, lat: 43.0, values: [-3, -11] },
+      ],
+      2,
+      'europe',
+      {
+        gridSize: { cols: 24, rows: 16 },
+        aggregation: 'max',
+        clusterRadiusDeg: 1.0,
+        clampMin: -100,
+        clampMax: 100,
+        oceanValue: Number.NaN,
+      },
+    );
+    assert.equal(negMaxGrid.solverUsed, 'dual_kriging');
+    assert.equal(negMaxGrid.anchorCount, 4, 'co-located pair should merge into 1 bucket');
+    assert.ok(
+      negMaxGrid.maxVals[0] <= -2 + 1e-5 && negMaxGrid.maxVals[0] < 0,
+      `negative max aggregation wiped ch0 to ${negMaxGrid.maxVals[0]}`,
+    );
+    assert.ok(
+      negMaxGrid.maxVals[1] <= -8 + 1e-5 && negMaxGrid.maxVals[1] < 0,
+      `negative max aggregation wiped ch1 to ${negMaxGrid.maxVals[1]}`,
+    );
+
+    // #5: aggregation: 'max' with clusterRadiusDeg: 0 preserves fine 0.04 deg deduplication for N <= 24
+    g25.clearKrigingCache();
+    const sixCloseAnchors = Array.from({ length: 6 }, (_, idx) => ({
+      lon: 10.0 + idx * 0.25,
+      lat: 50.0,
+      values: [idx / 5, 1 - idx / 5],
+    }));
+    const preservedMaxZero = g25.solveMultiChannelKrigingGrids(sixCloseAnchors, 2, 'europe', {
+      gridSize: { cols: 24, rows: 16 },
+      aggregation: 'max',
+      clusterRadiusDeg: 0,
+      clampMin: 0,
+      clampMax: 1,
+      oceanValue: 0,
+    });
+    assert.equal(
+      preservedMaxZero.anchorCount,
+      6,
+      `clusterRadiusDeg: 0 over-merged small-N anchors (${preservedMaxZero.anchorCount} instead of 6)`,
+    );
+
+    // #6: prepareCentroidSimplex non-periodic Knuth hash (14-source opposing panel) + Gershgorin fallback
+    const posVec = new Array(g25.G25_DIMENSIONS).fill(0);
+    const negVec = new Array(g25.G25_DIMENSIONS).fill(0);
+    posVec[0] = 0.2;
+    negVec[0] = -0.2;
+    const opposing14 = Array.from({ length: 14 }, (_, idx) => ({
+      id: `opp_${idx}`,
+      label: `Opp_${idx}`,
+      group: idx < 7 ? 'Pos' : 'Neg',
+      coords: idx < 7 ? posVec : negVec,
+    }));
+    const prepOpp14 = g25.prepareCentroidSimplex(opposing14);
+    const exactLambdaMax2G = 2 * 14 * (0.2 * 0.2); // 1.12
+    assert.ok(
+      prepOpp14.lipschitzBase >= exactLambdaMax2G,
+      `14-source opposing panel lipschitzBase ${prepOpp14.lipschitzBase} underestimated lambda_max(2*G_tilde) = ${exactLambdaMax2G}`,
+    );
+
+    const tinyPos = new Array(g25.G25_DIMENSIONS).fill(0);
+    const tinyNeg = new Array(g25.G25_DIMENSIONS).fill(0);
+    tinyPos[0] = 1e-8;
+    tinyNeg[0] = -1e-8;
+    const prepTiny = g25.prepareCentroidSimplex([
+      { id: 't0', label: 'T0', group: 'T0', coords: tinyPos },
+      { id: 't1', label: 'T1', group: 'T1', coords: tinyNeg },
+    ]);
+    assert.ok(prepTiny.lipschitzBase >= 1e-9 && Number.isFinite(prepTiny.lipschitzBase));
+  });
+
+  it('verifies solveMultiChannelKrigingGrids exact primal Ordinary Kriging equivalence, shared single-LU factorization, clamping, and safe IDW fallback', () => {
+    const anchors = [
+      { lon: 2, lat: 48, values: [0.15, 0.65, 0.20] },
+      { lon: 10, lat: 53, values: [0.75, 0.15, 0.10] },
+      { lon: 19, lat: 52, values: [0.10, 0.10, 0.80] },
+      { lon: 12, lat: 43, values: [0.05, 0.55, 0.40] },
+      { lon: -3, lat: 40, values: [0.08, 0.72, 0.20] },
+      { lon: 23, lat: 38, values: [0.02, 0.18, 0.80] },
+      { lon: 18, lat: 59, values: [0.85, 0.05, 0.10] },
+      { lon: -7, lat: 53, values: [0.20, 0.75, 0.05] },
+    ];
+    const gridSize = { cols: 36, rows: 24 };
+
+    g25.clearKrigingCache();
+    const multi = g25.solveMultiChannelKrigingGrids(anchors, 3, 'europe', {
+      gridSize,
+      clampMin: 0,
+      clampMax: 1,
+      oceanValue: 0,
+    });
+    assert.equal(multi.solverUsed, 'dual_kriging');
+    assert.equal(multi.luFactorizations, 1, 'all K channels must share one LU factorization');
+    assert.equal(multi.anchorCount, anchors.length);
+    assert.equal(multi.channelGrids.length, 3);
+
+    // 1. Exact parity against K separate solveScalarKrigingGrid solves (< 1e-6)
+    let maxVsScalar = 0;
+    for (let k = 0; k < 3; k++) {
+      const sc = g25.solveScalarKrigingGrid(
+        anchors.map(a => ({ lon: a.lon, lat: a.lat, value: a.values[k] })),
+        'europe',
+        { maxScale: 1, clampMax: 1, gridSize, skipContours: true },
+      );
+      for (let i = 0; i < sc.values.length; i++) {
+        if (!sc.landMask[i]) {
+          assert.equal(multi.channelGrids[k][i], 0);
+          continue;
+        }
+        const diff = Math.abs(multi.channelGrids[k][i] - sc.values[i]);
+        if (diff > maxVsScalar) maxVsScalar = diff;
+      }
+    }
+    assert.ok(maxVsScalar < 1e-6, `multi-channel dual Kriging drifted from scalar Kriging by ${maxVsScalar}`);
+
+    // 2. Direct primal Ordinary Kriging verification: [C 1; 1^T 0][w(x); lambda] = [c(x); 1], z_hat = w(x)^T z
+    const bounds = g25.MAP_REGION_BOUNDS.europe;
+    const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
+    const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
+    const diag = Math.hypot((bounds.maxLon - bounds.minLon) * cosMidLat, bounds.maxLat - bounds.minLat);
+    const n = anchors.length;
+    const m = n + 1;
+    const nugget = 0.04;
+    const totalSill = 1 + nugget;
+    const range = Math.max(6, diag * 0.52);
+
+    const covFn = h => {
+      if (h >= range) return 0;
+      if (h <= 1e-9) return totalSill;
+      const u = h / range;
+      return 1 - 1.5 * u + 0.5 * u * u * u;
+    };
+
+    const solveDense = (matIn, rhsIn, dim) => {
+      const a = new Float64Array(matIn);
+      const b = new Float64Array(rhsIn);
+      for (let col = 0; col < dim; col++) {
+        let piv = col;
+        for (let r = col + 1; r < dim; r++) {
+          if (Math.abs(a[r * dim + col]) > Math.abs(a[piv * dim + col])) piv = r;
+        }
+        if (piv !== col) {
+          for (let c = col; c < dim; c++) {
+            const t = a[col * dim + c];
+            a[col * dim + c] = a[piv * dim + c];
+            a[piv * dim + c] = t;
+          }
+          const tb = b[col];
+          b[col] = b[piv];
+          b[piv] = tb;
+        }
+        for (let r = col + 1; r < dim; r++) {
+          const f = a[r * dim + col] / a[col * dim + col];
+          for (let c = col + 1; c < dim; c++) a[r * dim + c] -= f * a[col * dim + c];
+          b[r] -= f * b[col];
+        }
+      }
+      const x = new Float64Array(dim);
+      for (let r = dim - 1; r >= 0; r--) {
+        let s = b[r];
+        for (let c = r + 1; c < dim; c++) s -= a[r * dim + c] * x[c];
+        x[r] = s / a[r * dim + r];
+      }
+      return x;
+    };
+
+    const mat = new Float64Array(m * m);
+    for (let i = 0; i < n; i++) {
+      mat[i * m + n] = 1;
+      mat[n * m + i] = 1;
+      mat[i * m + i] = totalSill + nugget * 0.25;
+      for (let j = i + 1; j < n; j++) {
+        const h = Math.hypot((anchors[i].lon - anchors[j].lon) * cosMidLat, anchors[i].lat - anchors[j].lat);
+        const cv = covFn(h);
+        mat[i * m + j] = cv;
+        mat[j * m + i] = cv;
+      }
+    }
+
+    // Check 12 interior land cells against primal Kriging weights w(x)
+    const minCh = [0.02, 0.05, 0.05];
+    const maxCh = [0.85, 0.75, 0.80];
+    let checkedPrimal = 0;
+    let maxPrimalDiff = 0;
+    for (let r = 4; r < gridSize.rows - 4 && checkedPrimal < 12; r += 2) {
+      const lat = bounds.maxLat - (r / (gridSize.rows - 1)) * (bounds.maxLat - bounds.minLat);
+      for (let c = 4; c < gridSize.cols - 4 && checkedPrimal < 12; c += 4) {
+        const idx = r * gridSize.cols + c;
+        if (!multi.landMask[idx]) continue;
+        const lon = bounds.minLon + (c / (gridSize.cols - 1)) * (bounds.maxLon - bounds.minLon);
+        const rhs = new Float64Array(m);
+        for (let i = 0; i < n; i++) {
+          const h = Math.hypot((lon - anchors[i].lon) * cosMidLat, lat - anchors[i].lat);
+          rhs[i] = covFn(h);
+        }
+        rhs[n] = 1;
+        const primalW = solveDense(mat, rhs, m);
+        let wSum = 0;
+        for (let i = 0; i < n; i++) wSum += primalW[i];
+        assert.ok(Math.abs(wSum - 1) < 1e-12, 'primal Kriging weights must sum to 1');
+
+        for (let k = 0; k < 3; k++) {
+          let est = 0;
+          for (let i = 0; i < n; i++) est += primalW[i] * anchors[i].values[k];
+          const clampedPrimal = Math.min(maxCh[k], Math.max(minCh[k], est));
+          const diff = Math.abs(multi.channelGrids[k][idx] - clampedPrimal);
+          if (diff > maxPrimalDiff) maxPrimalDiff = diff;
+        }
+        checkedPrimal += 1;
+      }
+    }
+    assert.ok(checkedPrimal >= 8, `expected >= 8 primal cells verified, got ${checkedPrimal}`);
+    assert.ok(maxPrimalDiff < 1e-6, `dual vs primal Kriging max diff ${maxPrimalDiff} exceeded 1e-6`);
+
+    // 3. Cache defensive cloning: mutating returned grids must never poison LRU cache
+    const firstLand = multi.landMask.findIndex(v => v === 1);
+    const origVal = multi.channelGrids[0][firstLand];
+    multi.channelGrids[0][firstLand] = 999;
+    const multiHit = g25.solveMultiChannelKrigingGrids(anchors, 3, 'europe', {
+      gridSize,
+      clampMin: 0,
+      clampMax: 1,
+      oceanValue: 0,
+    });
+    assert.equal(multiHit.channelGrids[0][firstLand], origVal);
+
+    // 4. High channel count (30 channels > old 20/26 IDW cliffs) still uses single shared LU Kriging
+    const ch30Anchors = anchors.map((a, idx) => ({
+      lon: a.lon,
+      lat: a.lat,
+      values: Array.from({ length: 30 }, (_, k) => (k === idx % 30 ? 0.7 : 0.3 / 29)),
+    }));
+    const multi30 = g25.solveMultiChannelKrigingGrids(ch30Anchors, 30, 'europe', {
+      gridSize: { cols: 24, rows: 16 },
+      clampMin: 0,
+      clampMax: 1,
+      oceanValue: 0,
+    });
+    assert.equal(multi30.solverUsed, 'dual_kriging');
+    assert.equal(multi30.luFactorizations, 1);
+    assert.equal(multi30.channelGrids.length, 30);
+
+    // 5. Safe IDW fallback strictly for N < 4 anchors + empty guards + dense >180 declustering
+    const idw2 = g25.solveMultiChannelKrigingGrids(anchors.slice(0, 2), 3, 'europe', {
+      gridSize: { cols: 20, rows: 14 },
+      clampMin: 0,
+      clampMax: 1,
+      oceanValue: 0,
+    });
+    assert.equal(idw2.solverUsed, 'idw_fallback');
+    assert.equal(idw2.luFactorizations, 0);
+    assert.equal(idw2.anchorCount, 2);
+    for (let i = 0; i < idw2.landMask.length; i++) {
+      if (!idw2.landMask[i]) continue;
+      const sum = idw2.channelGrids[0][i] + idw2.channelGrids[1][i] + idw2.channelGrids[2][i];
+      assert.ok(Math.abs(sum - 1) < 1e-5, `IDW convex sum drifted: ${sum}`);
+    }
+
+    const emptyCh = g25.solveMultiChannelKrigingGrids(anchors, 0, 'europe', { gridSize: { cols: 12, rows: 8 } });
+    assert.equal(emptyCh.solverUsed, 'empty');
+    assert.equal(emptyCh.channelGrids.length, 0);
+
+    const emptyPts = g25.solveMultiChannelKrigingGrids([], 3, 'europe', {
+      gridSize: { cols: 12, rows: 8 },
+      oceanValue: 0,
+    });
+    assert.equal(emptyPts.solverUsed, 'empty');
+    assert.equal(emptyPts.channelGrids.length, 3);
+    assert.equal(emptyPts.channelGrids[0][0], 0);
+
+    // > MAX_KRIGING_ANCHORS (250 anchors) progressive declustering in both 'mean' and 'max' modes
+    const dense250 = Array.from({ length: 250 }, (_, i) => ({
+      lon: -8 + (i % 25) * 1.4,
+      lat: 38 + Math.floor(i / 25) * 2.1,
+      values: [0.5, 0.3, 0.2],
+      weight: 1 + (i % 4),
+    }));
+    for (const aggregation of ['mean', 'max']) {
+      const res = g25.solveMultiChannelKrigingGrids(dense250, 3, 'europe', {
+        gridSize: { cols: 20, rows: 14 },
+        clampMin: 0,
+        clampMax: 1,
+        oceanValue: 0,
+        aggregation,
+        clusterRadiusDeg: aggregation === 'max' ? 0.55 : 0,
+      });
+      assert.equal(res.solverUsed, 'dual_kriging');
+      assert.equal(res.luFactorizations, 1);
+      assert.ok(res.anchorCount <= g25.MAX_KRIGING_ANCHORS);
+    }
+  });
+
+  it('verifies computeMapAncestryPies LRU cache safety and v1.10.1 zero-freeze latency budgets on full Europe shard', async () => {
+    const eu = await corpusShards.loadRegionShard('europe');
+
+    g25.clearMapPiesCache();
+    g25.clearKrigingCache();
+
+    // Warm JIT once, then time cold-cache computeMapAncestryPies on full 3,361-target Europe shard
+    g25.computeMapAncestryPies('modern', 'iron_age', 'europe', {
+      granularity: 'parent',
+      worldScope: 'europe',
+      adcPenalty: 0.25,
+    });
+    g25.clearMapPiesCache();
+
+    const tPies0 = performance.now();
+    const piesCold = g25.computeMapAncestryPies('modern', 'iron_age', 'europe', {
+      granularity: 'subgroup',
+      worldScope: 'europe',
+      adcPenalty: 0.25,
+      extraModern: eu.modernPopulations,
+      extraAncient: eu.ancientCohorts,
+    });
+    const piesColdMs = performance.now() - tPies0;
+    assert.ok(piesCold.length >= 2500, `expected >= 2500 full Europe modern pies, got ${piesCold.length}`);
+    // Ceiling allows V8 --experimental-test-coverage instrumentation overhead (~57 ms uninstrumented)
+    assert.ok(piesColdMs < 2500, `AncestryPies subgroup cold took ${piesColdMs.toFixed(1)} ms (ceiling 2500 ms)`);
+
+    // Defensive slice on LRU cache hit: mutating returned array never poisons subsequent hits
+    const savedLen = piesCold.length;
+    const tHit0 = performance.now();
+    const piesHit = g25.computeMapAncestryPies('modern', 'iron_age', 'europe', {
+      granularity: 'subgroup',
+      worldScope: 'europe',
+      adcPenalty: 0.25,
+      extraModern: eu.modernPopulations,
+      extraAncient: eu.ancientCohorts,
+    });
+    const piesHitMs = performance.now() - tHit0;
+    assert.equal(piesHit.length, savedLen);
+    assert.deepEqual(piesHit[0].slices, piesCold[0].slices);
+    assert.ok(piesHitMs < 50, `AncestryPies LRU cache hit took ${piesHitMs.toFixed(1)} ms`);
+
+    // Full Europe shard zero-freeze ceilings for HybridTerritories, RgbBlend, and MigrationFlow
+    const tHyb0 = performance.now();
+    const hybSub = g25.computeHybridTerritoryMap('modern', 'iron_age', 'europe', {
+      granularity: 'subgroup',
+      worldScope: 'europe',
+      adcPenalty: 0.25,
+      extraModern: eu.modernPopulations,
+      extraAncient: eu.ancientCohorts,
+    });
+    const hybMs = performance.now() - tHyb0;
+    assert.ok(hybSub.groups.length >= 10 && hybSub.labels.length >= 3);
+    assert.ok(hybMs < 1500, `HybridTerritories subgroup full eu took ${hybMs.toFixed(1)} ms (ceiling 1500 ms)`);
+
+    const tRgb0 = performance.now();
+    const rgb = g25.computeRgbBlendMap('modern', 'iron_age', 'europe', ['Germanic', 'Celtic', 'Slavic'], {
+      granularity: 'parent',
+      worldScope: 'europe',
+      adcPenalty: 0.25,
+      extraModern: eu.modernPopulations,
+      extraAncient: eu.ancientCohorts,
+    });
+    const rgbMs = performance.now() - tRgb0;
+    assert.equal(rgb.channelGrids.length, 3);
+    assert.ok(rgbMs < 1200, `RgbBlend full eu took ${rgbMs.toFixed(1)} ms (ceiling 1200 ms)`);
+
+    const tMig0 = performance.now();
+    const flow = g25.computeMigrationFlow(
+      'iron_age',
+      'modern',
+      { kind: 'ancestry', group: 'Germanic', granularity: 'parent', sourceBasis: 'iron_age' },
+      'europe',
+      { worldScope: 'europe', extraModern: eu.modernPopulations, extraAncient: eu.ancientCohorts },
+    );
+    const migMs = performance.now() - tMig0;
+    assert.ok(flow.vectors.length >= 1);
+    assert.ok(migMs < 2500, `MigrationFlow full eu took ${migMs.toFixed(1)} ms (ceiling 2500 ms)`);
+  });
+});
+
 

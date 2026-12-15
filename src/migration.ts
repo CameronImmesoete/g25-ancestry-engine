@@ -50,12 +50,18 @@ function collectEpochScalarPoints(
   modern: readonly ModernPopulation[],
   worldScope?: WorldScopeId,
   includePeriphery = false,
+  extraAncient?: readonly AncientCohort[],
+  extraModern?: readonly ModernPopulation[],
 ): readonly ScalarPoint[] {
   if (target.kind === 'ydna') {
+    const combinedCohorts =
+      extraAncient && extraAncient.length > 0 ? [...cohorts, ...extraAncient] : cohorts;
+    const combinedModern =
+      extraModern && extraModern.length > 0 ? [...modern, ...extraModern] : modern;
     const cladeSet = new Set(target.cladeIds.map(id => getHaplogroupEntry(id)?.id ?? id));
     const pts = computeHaplogroupMapPoints(epoch, target.granularity, region, {
-      cohorts,
-      populations: modern,
+      cohorts: combinedCohorts,
+      populations: combinedModern,
     });
     return pts.map(p => {
       let sum = 0;
@@ -82,6 +88,8 @@ function collectEpochScalarPoints(
       worldScope,
       includePeriphery,
       addedGroups: [target.group],
+      extraAncient,
+      extraModern,
     },
     cohorts,
     modern,
@@ -205,19 +213,31 @@ export function computeMigrationFlow(
   const gridSize = options.gridSize ?? { cols: 140, rows: 90 };
   const maxVectors = Math.max(3, Math.min(24, options.maxVectors ?? 12));
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
-  const cohorts =
-    options.extraAncient && options.extraAncient.length > 0
-      ? [...baseCohorts, ...options.extraAncient]
-      : baseCohorts;
   const baseModern = options.populations ?? MODERN_POPULATIONS;
-  const modern =
-    options.extraModern && options.extraModern.length > 0
-      ? [...baseModern, ...options.extraModern]
-      : baseModern;
 
   const includePeriphery = Boolean(options.includePeriphery);
-  const fromPts = collectEpochScalarPoints(fromEpoch, target, 'world', cohorts, modern, resolvedScope, includePeriphery);
-  const toPts = collectEpochScalarPoints(toEpoch, target, 'world', cohorts, modern, resolvedScope, includePeriphery);
+  const fromPts = collectEpochScalarPoints(
+    fromEpoch,
+    target,
+    'world',
+    baseCohorts,
+    baseModern,
+    resolvedScope,
+    includePeriphery,
+    options.extraAncient,
+    options.extraModern,
+  );
+  const toPts = collectEpochScalarPoints(
+    toEpoch,
+    target,
+    'world',
+    baseCohorts,
+    baseModern,
+    resolvedScope,
+    includePeriphery,
+    options.extraAncient,
+    options.extraModern,
+  );
 
   const bounds = MAP_REGION_BOUNDS[safeRegion];
   const padLon = (bounds.maxLon - bounds.minLon) * 0.18;
@@ -240,12 +260,12 @@ export function computeMigrationFlow(
   const fromSolved = solveScalarKrigingGrid(
     fromActive.map(p => ({ lon: p.lon, lat: p.lat, value: p.value })),
     safeRegion,
-    { maxScale: 1, clampMax: 1, gridSize, contourStepOverride: 0.1 },
+    { maxScale: 1, clampMax: 1, gridSize, contourStepOverride: 0.1, skipContours: true },
   );
   const toSolved = solveScalarKrigingGrid(
     toActive.map(p => ({ lon: p.lon, lat: p.lat, value: p.value })),
     safeRegion,
-    { maxScale: 1, clampMax: 1, gridSize, contourStepOverride: 0.1 },
+    { maxScale: 1, clampMax: 1, gridSize, contourStepOverride: 0.1, skipContours: true },
   );
 
   const totalCells = fromSolved.cols * fromSolved.rows;

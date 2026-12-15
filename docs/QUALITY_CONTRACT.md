@@ -51,6 +51,8 @@ Measured locally inside `tests/engine.test.mjs`:
 | `fitPcaModel` (25D cyclic Jacobi on all 190 modern anchors) | `< 100 ms` |
 | `computeKrigingHeatmap` (64x44 European grid + Natural Earth land mask + Marching Squares contours) | `< 250 ms` |
 | `computeEpochKrigingHeatmap` on full regional shard or full `25,272`-population corpus (`MAX_KRIGING_ANCHORS = 180` progressive spatial coarsening) | `< 300 ms` per shard (`< 500 ms` global) |
+| `computeMapAncestryPies` on full Europe shard (`3,361` modern targets over Iron Age subgroups via precomputed-Gram simplex QP, cold cache under coverage instrumentation) | `< 2500 ms` (`~60 ms` uninstrumented, `< 50 ms` LRU hit) |
+| `computeHybridTerritoryMap` (subgroup), `computeRgbBlendMap` (3-ch), and `computeMigrationFlow` on full Europe shard (`11,245` shard cohorts via shared-LU dual Kriging + Gram QP, under coverage instrumentation) | `< 1500 ms` Hybrid, `< 1200 ms` RGB, `< 2500 ms` MigrationFlow (`40 to 140 ms` uninstrumented) |
 
 ## 5. Feature-Expansion Ratchet
 
