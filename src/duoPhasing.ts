@@ -131,6 +131,13 @@ export interface DuoGenomeAnalysisResult {
   readonly citation: string;
 }
 
+export interface AdmixtureClockOptions {
+  readonly minTractCm?: number;
+  readonly generationYears?: number;
+  /** Optional genome-wide continental ancestry proportions p_k used for exit rates (1 - p_k). */
+  readonly genomeWideShares?: Readonly<Partial<Record<ContinentalAncestryId, number>>>;
+}
+
 export interface AdmixtureClockResult {
   readonly admixed: boolean;
   readonly switchCount: number;
@@ -139,9 +146,9 @@ export interface AdmixtureClockResult {
   readonly minTractCm: number;
   readonly meanTractCm: number | null;
   readonly rawGenerations: number | null;
-  /** Left-truncated exponential MLE 100 / (meanTractCm - minTractCm) (or 100 / meanTractCm if minTractCm = 0); null if > 12 generations or unadmixed. */
+  /** Exit-rate-weighted left-truncated exponential MLE (100 * N) / sum((1 - p_k) * (L_i - minTractCm)); null if > 12 generations or unadmixed. */
   readonly estimatedGenerations: number | null;
-  /** Left-truncated exponential MLE 100 / (meanTractCm - minTractCm), null if meanTractCm <= minTractCm + 1e-6 or unadmixed. */
+  /** Exit-rate-weighted left-truncated exponential MLE (100 * N) / sum((1 - p_k) * (L_i - minTractCm)), null if effective excess <= 1e-6 or unadmixed. */
   readonly truncatedMleGenerations: number | null;
   readonly maxReliableGenerations: number;
   readonly withinReliableHorizon: boolean;
@@ -1167,19 +1174,77 @@ function chiSquareOverDfQuantile(df: number, z: number): number {
   return clamped * clamped * clamped;
 }
 
+const MIN_GENOME_WIDE_ANCESTRY_SHARE = 0.01;
+const MIN_ANCESTRY_EXIT_RATE = 0.02;
+
+/** Resolve normalized genome-wide ancestry shares p_k from explicit options or painted autosomal bp. */
+function resolveAdmixtureClockShares(
+  paintedChromosomes: readonly PaintedChromosome[],
+  supplied?: Readonly<Partial<Record<ContinentalAncestryId, number>>>,
+): Map<ContinentalAncestryId, number> {
+  const shares = new Map<ContinentalAncestryId, number>();
+
+  if (supplied !== undefined && supplied !== null && typeof supplied === 'object') {
+    let valid = true;
+    let sum = 0;
+    const rawEntries: [ContinentalAncestryId, number][] = [];
+    for (let i = 0; i < CONTINENTAL_ANCESTRY_ORDER.length; i++) {
+      const anc = CONTINENTAL_ANCESTRY_ORDER[i];
+      if (!Object.hasOwn(supplied, anc)) continue;
+      const val = supplied[anc];
+      if (val === undefined) continue;
+      if (typeof val !== 'number' || !Number.isFinite(val) || val < 0) {
+        valid = false;
+        break;
+      }
+      if (val > 0) {
+        rawEntries.push([anc, val]);
+        sum += val;
+      }
+    }
+    if (valid && sum > 0) {
+      for (let i = 0; i < rawEntries.length; i++) {
+        shares.set(rawEntries[i][0], rawEntries[i][1] / sum);
+      }
+      return shares;
+    }
+  }
+
+  const bpByAncestry = new Map<ContinentalAncestryId, number>();
+  let totalPaintedBp = 0;
+  for (let i = 0; i < paintedChromosomes.length; i++) {
+    const segs = paintedChromosomes[i].segments;
+    for (let s = 0; s < segs.length; s++) {
+      const seg = segs[s];
+      const spanBp =
+        Number.isFinite(seg.endBp) && Number.isFinite(seg.startBp)
+          ? Math.max(0, seg.endBp - seg.startBp)
+          : 0;
+      if (spanBp > 0) {
+        bpByAncestry.set(seg.ancestry, (bpByAncestry.get(seg.ancestry) ?? 0) + spanBp);
+        totalPaintedBp += spanBp;
+      }
+    }
+  }
+  if (totalPaintedBp > 0) {
+    for (const [anc, bp] of bpByAncestry) {
+      shares.set(anc, bp / totalPaintedBp);
+    }
+  }
+  return shares;
+}
+
 /**
  * Estimate generations since a single-pulse admixture event from HMM-painted autosomal
- * chromosomes using the Pool & Nielsen (2009) / Gravel (2012) unbiased left-truncated
- * exponential MLE t_hat = 100 / (meanTractCm - minTractCm) (for minTractCm > 0), filtering
- * tracts shorter than L_min (default 15 cM) to suppress Viterbi short-tract noise and
+ * chromosomes using the Pool & Nielsen (2009) / Gravel (2012) exit-rate-weighted
+ * left-truncated exponential MLE t_hat = (100 * N) / sum((1 - p_k) * (L_i - minTractCm)),
+ * retaining intact single-segment chromosomes whenever >= 2 ancestries (p_k >= 0.01) exist
+ * genome-wide, filtering tracts with L_i < L_min (default 15 cM) or 1 - p_k <= 0.02, and
  * hard-gating estimates to t <= 12 generations.
  */
 export function estimateAdmixtureClock(
   paintedChromosomes: readonly PaintedChromosome[],
-  options: {
-    readonly minTractCm?: number;
-    readonly generationYears?: number;
-  } = {},
+  options: AdmixtureClockOptions = {},
 ): AdmixtureClockResult {
   const rawMinTract = options.minTractCm;
   const minTractCm =
@@ -1192,43 +1257,35 @@ export function estimateAdmixtureClock(
     Math.min(40, typeof rawGenYears === 'number' && Number.isFinite(rawGenYears) ? rawGenYears : 28),
   );
   const citations = [
-    'Pool & Nielsen (2009), Genetics 181(3):1059-1071, doi:10.1534/genetics.108.097956',
+    'Pool & Nielsen (2009), Genetics 181(2):711-719, doi:10.1534/genetics.108.098095',
     'Gravel (2012), Genetics 191(2):607-627, doi:10.1534/genetics.112.139808',
   ] as const;
 
-  let switchCount = 0;
-  let filteredShortTractCount = 0;
-  const distinctAncestries = new Set<ContinentalAncestryId>();
-  const qualifyingTractsCm: number[] = [];
-
-  for (let i = 0; i < paintedChromosomes.length; i++) {
-    const chrom = paintedChromosomes[i];
-    const segs = chrom.segments;
-    for (let s = 0; s < segs.length; s++) {
-      if (segs[s].endBp > segs[s].startBp) {
-        distinctAncestries.add(segs[s].ancestry);
-      }
+  const ancestryShares = resolveAdmixtureClockShares(paintedChromosomes, options.genomeWideShares);
+  let distinctAncestryCount = 0;
+  for (const share of ancestryShares.values()) {
+    if (share >= MIN_GENOME_WIDE_ANCESTRY_SHARE) {
+      distinctAncestryCount++;
     }
-    if (segs.length < 2) continue;
+  }
 
-    switchCount += segs.length - 1;
-    for (let s = 0; s < segs.length; s++) {
-      const lenCm = Math.max(0, segs[s].endBp - segs[s].startBp) / 1_000_000;
-      if (lenCm >= minTractCm) {
-        qualifyingTractsCm.push(lenCm);
-      } else {
-        filteredShortTractCount++;
+  let switchCount = 0;
+  for (let i = 0; i < paintedChromosomes.length; i++) {
+    const segs = paintedChromosomes[i].segments;
+    for (let s = 1; s < segs.length; s++) {
+      if (segs[s].ancestry !== segs[s - 1].ancestry) {
+        switchCount++;
       }
     }
   }
 
-  const admixed = distinctAncestries.size >= 2 && switchCount > 0;
+  const admixed = distinctAncestryCount >= 2;
   if (!admixed) {
     return {
       admixed: false,
       switchCount,
       qualifyingTractCount: 0,
-      filteredShortTractCount,
+      filteredShortTractCount: 0,
       minTractCm,
       meanTractCm: null,
       rawGenerations: null,
@@ -1239,12 +1296,42 @@ export function estimateAdmixtureClock(
       exceededMaxHorizon: false,
       confidenceInterval95: null,
       approxYearsAgo: null,
-      caveat: `No multi-ancestry chromosome switches were detected. ${ADMIXTURE_CLOCK_CAVEAT}`,
+      caveat: `Fewer than 2 continental ancestries (>= 1% genome-wide share) were detected. ${ADMIXTURE_CLOCK_CAVEAT}`,
       citations,
     };
   }
 
-  if (qualifyingTractsCm.length === 0) {
+  let filteredShortTractCount = 0;
+  const qualifyingTracts: { readonly lenCm: number; readonly exitRate: number }[] = [];
+
+  for (let i = 0; i < paintedChromosomes.length; i++) {
+    const segs = paintedChromosomes[i].segments;
+    for (let s = 0; s < segs.length; s++) {
+      const seg = segs[s];
+      const spanBp =
+        Number.isFinite(seg.endBp) && Number.isFinite(seg.startBp)
+          ? Math.max(0, seg.endBp - seg.startBp)
+          : 0;
+      if (spanBp <= 0) continue;
+
+      const pAnc = ancestryShares.get(seg.ancestry) ?? 0;
+      const exitRate = 1 - pAnc;
+      if (exitRate <= MIN_ANCESTRY_EXIT_RATE) continue;
+
+      const lenCm = spanBp / 1_000_000;
+      if (lenCm >= minTractCm) {
+        qualifyingTracts.push({ lenCm, exitRate });
+      } else {
+        filteredShortTractCount++;
+      }
+    }
+  }
+
+  if (qualifyingTracts.length === 0) {
+    const emptyDetail =
+      filteredShortTractCount > 0
+        ? `All ${filteredShortTractCount} eligible tract(s) were shorter than ${minTractCm} cM.`
+        : `No qualifying tracts with exit rate (1 - p_k) > ${MIN_ANCESTRY_EXIT_RATE} and length >= ${minTractCm} cM were found.`;
     return {
       admixed: true,
       switchCount,
@@ -1260,19 +1347,27 @@ export function estimateAdmixtureClock(
       exceededMaxHorizon: true,
       confidenceInterval95: null,
       approxYearsAgo: null,
-      caveat: `All ${filteredShortTractCount} switched tract(s) were shorter than ${minTractCm} cM. ${ADMIXTURE_CLOCK_CAVEAT}`,
+      caveat: `${emptyDetail} ${ADMIXTURE_CLOCK_CAVEAT}`,
       citations,
     };
   }
 
+  const nTracts = qualifyingTracts.length;
   let sumCm = 0;
-  for (let i = 0; i < qualifyingTractsCm.length; i++) sumCm += qualifyingTractsCm[i];
-  const meanTractCm = sumCm / qualifyingTractsCm.length;
-  const rawGenerations = 100 / meanTractCm;
+  let effectiveTotal = 0;
+  let effectiveExcess = 0;
+  for (let i = 0; i < nTracts; i++) {
+    const { lenCm, exitRate } = qualifyingTracts[i];
+    sumCm += lenCm;
+    effectiveTotal += exitRate * lenCm;
+    effectiveExcess += exitRate * (lenCm - minTractCm);
+  }
+  const meanTractCm = sumCm / nTracts;
+  const rawGenerations = (100 * nTracts) / Math.max(1e-6, effectiveTotal);
   const truncatedMleRaw =
     minTractCm > 0
-      ? meanTractCm > minTractCm + 1e-6
-        ? 100 / (meanTractCm - minTractCm)
+      ? effectiveExcess > 1e-6
+        ? (100 * nTracts) / effectiveExcess
         : null
       : rawGenerations;
   const truncatedMleGenerations =
@@ -1281,7 +1376,7 @@ export function estimateAdmixtureClock(
   const primaryGenerations = minTractCm > 0 ? truncatedMleRaw : rawGenerations;
   const exceededMaxHorizon =
     primaryGenerations === null || primaryGenerations > MAX_RELIABLE_ADMIXTURE_GENERATIONS;
-  const withinReliableHorizon = !exceededMaxHorizon && qualifyingTractsCm.length >= 2;
+  const withinReliableHorizon = !exceededMaxHorizon && nTracts >= 2;
 
   if (exceededMaxHorizon || primaryGenerations === null) {
     const horizonDetail =
@@ -1291,7 +1386,7 @@ export function estimateAdmixtureClock(
     return {
       admixed: true,
       switchCount,
-      qualifyingTractCount: qualifyingTractsCm.length,
+      qualifyingTractCount: nTracts,
       filteredShortTractCount,
       minTractCm,
       meanTractCm: Number(meanTractCm.toFixed(2)),
@@ -1308,7 +1403,7 @@ export function estimateAdmixtureClock(
     };
   }
 
-  const df = 2 * qualifyingTractsCm.length;
+  const df = 2 * nTracts;
   const ciLow = Math.max(0.5, primaryGenerations * chiSquareOverDfQuantile(df, -1.96));
   const ciHigh = primaryGenerations * chiSquareOverDfQuantile(df, 1.96);
 
@@ -1316,7 +1411,7 @@ export function estimateAdmixtureClock(
   return {
     admixed: true,
     switchCount,
-    qualifyingTractCount: qualifyingTractsCm.length,
+    qualifyingTractCount: nTracts,
     filteredShortTractCount,
     minTractCm,
     meanTractCm: Number(meanTractCm.toFixed(2)),

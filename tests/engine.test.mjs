@@ -3806,22 +3806,26 @@ describe('v1.9.0 Holy Grail Cartography, Radiocarbon Chronology, Identifiability
     assert.equal(crossVendor.kinship.n11, 2);
     assert.equal(g25.analyzeDuoGenomes('', '').kinship.overlapSnps, 0);
 
-    // F. estimateAdmixtureClock: L_min >= 15 cM filtering, t <= 12 hard cap, unadmixed
+    // F. estimateAdmixtureClock: exit-rate-weighted Pool & Nielsen (2009) / Gravel (2012) MLE, L_min >= 15 cM, t <= 12 cap
     const unadmixedChroms = [{ chrom: 1, lengthBp: 200_000_000, segments: [{ startBp: 0, endBp: 200_000_000, ancestry: 'EUR_NFE', posterior: 0.99 }], markerCount: 10 }];
     const clockUnadmixed = g25.estimateAdmixtureClock(unadmixedChroms);
     assert.equal(clockUnadmixed.admixed, false);
+    assert.equal(clockUnadmixed.withinReliableHorizon, false);
     assert.equal(clockUnadmixed.estimatedGenerations, null);
+    assert.ok(clockUnadmixed.citations.some(c => c.includes('10.1534/genetics.108.098095')));
+    assert.ok(clockUnadmixed.citations.some(c => c.includes('10.1534/genetics.112.139808')));
 
+    // Exact 50/50 painted bp (74 Mb EUR_NFE, 74 Mb EAS) with 1 filtered 8 cM tract and 4 qualifying tracts (mean 35 cM -> t_hat = 10)
     const recentAdmixed = [
       {
         chrom: 1,
-        lengthBp: 108_000_000,
+        lengthBp: 148_000_000,
         segments: [
-          { startBp: 0, endBp: 25_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
-          { startBp: 25_000_000, endBp: 33_000_000, ancestry: 'EAS', posterior: 0.9 }, // 8 cM < 15 cM -> filtered!
-          { startBp: 33_000_000, endBp: 58_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
-          { startBp: 58_000_000, endBp: 83_000_000, ancestry: 'EAS', posterior: 0.95 },
-          { startBp: 83_000_000, endBp: 108_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
+          { startBp: 0, endBp: 33_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
+          { startBp: 33_000_000, endBp: 70_000_000, ancestry: 'EAS', posterior: 0.95 },
+          { startBp: 70_000_000, endBp: 78_000_000, ancestry: 'EUR_NFE', posterior: 0.9 }, // 8 cM < 15 cM -> filtered!
+          { startBp: 78_000_000, endBp: 115_000_000, ancestry: 'EAS', posterior: 0.95 },
+          { startBp: 115_000_000, endBp: 148_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
         ],
         markerCount: 12,
       },
@@ -3831,8 +3835,8 @@ describe('v1.9.0 Holy Grail Cartography, Radiocarbon Chronology, Identifiability
     assert.equal(clockRecent.minTractCm, 15);
     assert.equal(clockRecent.filteredShortTractCount, 1);
     assert.equal(clockRecent.qualifyingTractCount, 4);
-    assert.equal(clockRecent.meanTractCm, 25);
-    assert.equal(clockRecent.rawGenerations, 4);
+    assert.equal(clockRecent.meanTractCm, 35);
+    assert.equal(clockRecent.rawGenerations, 5.71);
     assert.equal(clockRecent.truncatedMleGenerations, 10);
     assert.equal(clockRecent.estimatedGenerations, 10);
     assert.equal(clockRecent.withinReliableHorizon, true);
@@ -4286,7 +4290,8 @@ describe('v1.9.0 Holy Grail Cartography, Radiocarbon Chronology, Identifiability
     assert.equal(ev15301.expectedDerived, 'A');
     assert.equal(ev15301.status, 'derived');
 
-    // #2: Unbiased left-truncated exponential MLE 100 / (meanTractCm - minTractCm)
+    // #2: Exit-rate-weighted left-truncated exponential MLE (Pool & Nielsen 2009 / Gravel 2012):
+    // t_hat = (100 * N) / sum((1 - p_k) * (L_i - minTractCm))
     const makeTractChroms = tractCm => [
       {
         chrom: 1,
@@ -4302,8 +4307,8 @@ describe('v1.9.0 Holy Grail Cartography, Radiocarbon Chronology, Identifiability
     ];
     const clock16 = g25.estimateAdmixtureClock(makeTractChroms(16));
     assert.equal(clock16.meanTractCm, 16);
-    assert.equal(clock16.rawGenerations, 6.25);
-    assert.equal(clock16.truncatedMleGenerations, 100);
+    assert.equal(clock16.rawGenerations, 12.5);
+    assert.equal(clock16.truncatedMleGenerations, 200);
     assert.equal(clock16.withinReliableHorizon, false);
     assert.equal(clock16.exceededMaxHorizon, true);
     assert.equal(clock16.estimatedGenerations, null);
@@ -4315,18 +4320,230 @@ describe('v1.9.0 Holy Grail Cartography, Radiocarbon Chronology, Identifiability
     assert.equal(clockFloor15.exceededMaxHorizon, true);
     assert.equal(clockFloor15.estimatedGenerations, null);
 
-    const clock35 = g25.estimateAdmixtureClock(makeTractChroms(35));
-    assert.equal(clock35.meanTractCm, 35);
-    assert.equal(clock35.estimatedGenerations, 5);
-    assert.equal(clock35.truncatedMleGenerations, 5);
-    assert.equal(clock35.withinReliableHorizon, true);
-    assert.equal(clock35.exceededMaxHorizon, false);
-    assert.equal(clock35.approxYearsAgo, 140);
-    assert.ok(clock35.confidenceInterval95 !== null && clock35.confidenceInterval95[0] < 5 && clock35.confidenceInterval95[1] > 5);
+    // Exact recovery at m = 0.5: E[L | L >= 15] = 15 + 100 / ((1 - 0.5) * t)
+    for (const trueT of [2, 4, 5, 8, 10]) {
+      const expectedTractCm = 15 + 100 / (0.5 * trueT);
+      const clockSym = g25.estimateAdmixtureClock(makeTractChroms(expectedTractCm));
+      assert.equal(clockSym.meanTractCm, Number(expectedTractCm.toFixed(2)));
+      assert.equal(clockSym.estimatedGenerations, trueT);
+      assert.equal(clockSym.truncatedMleGenerations, trueT);
+      assert.equal(clockSym.withinReliableHorizon, true);
+      assert.equal(clockSym.exceededMaxHorizon, false);
+      assert.equal(clockSym.approxYearsAgo, Math.round(trueT * 28));
+      assert.ok(
+        clockSym.confidenceInterval95 !== null &&
+          clockSym.confidenceInterval95[0] < trueT &&
+          clockSym.confidenceInterval95[1] > trueT,
+      );
+    }
 
     const clockZeroMin = g25.estimateAdmixtureClock(makeTractChroms(20), { minTractCm: 0 });
-    assert.equal(clockZeroMin.estimatedGenerations, 5);
+    assert.equal(clockZeroMin.estimatedGenerations, 10);
+    assert.equal(clockZeroMin.rawGenerations, 10);
     assert.equal(clockZeroMin.withinReliableHorizon, true);
+
+    // Asymmetric admixture m = 0.25 (p_A = 0.25, p_B = 0.75) with explicit genomeWideShares
+    const asymT = 6;
+    const asymLenA = 15 + 100 / (0.75 * asymT);
+    const asymLenB = 15 + 100 / (0.25 * asymT);
+    const asymChroms = [
+      {
+        chrom: 1,
+        lengthBp: Math.round((asymLenA + asymLenB) * 2_000_000),
+        segments: [
+          { startBp: 0, endBp: asymLenA * 1_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
+          { startBp: asymLenA * 1_000_000, endBp: (asymLenA + asymLenB) * 1_000_000, ancestry: 'AFR', posterior: 0.95 },
+          {
+            startBp: (asymLenA + asymLenB) * 1_000_000,
+            endBp: (2 * asymLenA + asymLenB) * 1_000_000,
+            ancestry: 'EUR_NFE',
+            posterior: 0.95,
+          },
+          {
+            startBp: (2 * asymLenA + asymLenB) * 1_000_000,
+            endBp: 2 * (asymLenA + asymLenB) * 1_000_000,
+            ancestry: 'AFR',
+            posterior: 0.95,
+          },
+        ],
+        markerCount: 20,
+      },
+    ];
+    const clockAsymExplicit = g25.estimateAdmixtureClock(asymChroms, {
+      genomeWideShares: { EUR_NFE: 0.25, AFR: 0.75 },
+    });
+    assert.equal(clockAsymExplicit.admixed, true);
+    assert.equal(clockAsymExplicit.qualifyingTractCount, 4);
+    assert.equal(clockAsymExplicit.estimatedGenerations, asymT);
+    assert.equal(clockAsymExplicit.truncatedMleGenerations, asymT);
+    assert.equal(clockAsymExplicit.withinReliableHorizon, true);
+
+    // Asymmetric m = 0.25 inferred strictly from painted bp (no genomeWideShares option):
+    // t = 4, L_min = 15 -> L_A = 15 + 100/3 cM (3 tracts = 145 Mb = 25%), L_B = 115 cM (3 tracts = 345 Mb) + 90 Mb short AFR tracts = 435 Mb = 75%
+    const asymInferredT = 4;
+    const infLenABp = (15 + 100 / 3) * 1_000_000;
+    const infLenBBp = 115_000_000;
+    const asymInferredChroms = [
+      {
+        chrom: 1,
+        lengthBp: Math.round(3 * (infLenABp + infLenBBp)),
+        segments: [
+          { startBp: 0, endBp: infLenABp, ancestry: 'EUR_NFE', posterior: 0.95 },
+          { startBp: infLenABp, endBp: infLenABp + infLenBBp, ancestry: 'AFR', posterior: 0.95 },
+          { startBp: infLenABp + infLenBBp, endBp: 2 * infLenABp + infLenBBp, ancestry: 'EUR_NFE', posterior: 0.95 },
+          { startBp: 2 * infLenABp + infLenBBp, endBp: 2 * (infLenABp + infLenBBp), ancestry: 'AFR', posterior: 0.95 },
+          { startBp: 2 * (infLenABp + infLenBBp), endBp: 3 * infLenABp + 2 * infLenBBp, ancestry: 'EUR_NFE', posterior: 0.95 },
+          { startBp: 3 * infLenABp + 2 * infLenBBp, endBp: 3 * (infLenABp + infLenBBp), ancestry: 'AFR', posterior: 0.95 },
+        ],
+        markerCount: 24,
+      },
+      {
+        chrom: 2,
+        lengthBp: 90_000_000,
+        segments: Array.from({ length: 10 }, (_, idx) => ({
+          startBp: idx * 9_000_000,
+          endBp: (idx + 1) * 9_000_000,
+          ancestry: 'AFR',
+          posterior: 0.9,
+        })),
+        markerCount: 10,
+      },
+    ];
+    const clockAsymInferred = g25.estimateAdmixtureClock(asymInferredChroms);
+    assert.equal(clockAsymInferred.admixed, true);
+    assert.equal(clockAsymInferred.qualifyingTractCount, 6);
+    assert.equal(clockAsymInferred.filteredShortTractCount, 10);
+    assert.equal(clockAsymInferred.estimatedGenerations, asymInferredT);
+    assert.equal(clockAsymInferred.withinReliableHorizon, true);
+
+    // Invalid genomeWideShares cleanly falls back to painted autosomal bp
+    const clockInvalidSharesFallback = g25.estimateAdmixtureClock(asymInferredChroms, {
+      genomeWideShares: { EUR_NFE: Number.NaN, AFR: -0.5 },
+    });
+    assert.equal(clockInvalidSharesFallback.estimatedGenerations, asymInferredT);
+
+    // Intact single-segment chromosomes MUST be retained when >= 2 ancestries exist genome-wide
+    // chr1 switched (65 cM EUR_NFE + 65 cM EAS) + chr2 intact (165 cM EUR_NFE) + chr3 intact (165 cM EAS):
+    // p = 0.5/0.5, mean = 115 cM -> exact t_hat = 2 (discarding intact chroms would bias upward to t = 4!)
+    const mixedWithIntactChroms = [
+      {
+        chrom: 1,
+        lengthBp: 130_000_000,
+        segments: [
+          { startBp: 0, endBp: 65_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
+          { startBp: 65_000_000, endBp: 130_000_000, ancestry: 'EAS', posterior: 0.95 },
+        ],
+        markerCount: 10,
+      },
+      {
+        chrom: 2,
+        lengthBp: 165_000_000,
+        segments: [{ startBp: 0, endBp: 165_000_000, ancestry: 'EUR_NFE', posterior: 0.98 }],
+        markerCount: 8,
+      },
+      {
+        chrom: 3,
+        lengthBp: 165_000_000,
+        segments: [{ startBp: 0, endBp: 165_000_000, ancestry: 'EAS', posterior: 0.98 }],
+        markerCount: 8,
+      },
+    ];
+    const clockIntactRetained = g25.estimateAdmixtureClock(mixedWithIntactChroms);
+    assert.equal(clockIntactRetained.admixed, true);
+    assert.equal(clockIntactRetained.switchCount, 1);
+    assert.equal(clockIntactRetained.qualifyingTractCount, 4);
+    assert.equal(clockIntactRetained.meanTractCm, 115);
+    assert.equal(clockIntactRetained.estimatedGenerations, 2);
+    assert.equal(clockIntactRetained.withinReliableHorizon, true);
+
+    // All-intact two-ancestry genome (0 within-chromosome switches, 2 ancestries genome-wide)
+    const allIntactAdmixed = [
+      {
+        chrom: 1,
+        lengthBp: 115_000_000,
+        segments: [{ startBp: 0, endBp: 115_000_000, ancestry: 'EUR_NFE', posterior: 0.99 }],
+        markerCount: 8,
+      },
+      {
+        chrom: 2,
+        lengthBp: 115_000_000,
+        segments: [{ startBp: 0, endBp: 115_000_000, ancestry: 'EAS', posterior: 0.99 }],
+        markerCount: 8,
+      },
+    ];
+    const clockAllIntact = g25.estimateAdmixtureClock(allIntactAdmixed);
+    assert.equal(clockAllIntact.admixed, true);
+    assert.equal(clockAllIntact.switchCount, 0);
+    assert.equal(clockAllIntact.qualifyingTractCount, 2);
+    assert.equal(clockAllIntact.estimatedGenerations, 2);
+    assert.equal(clockAllIntact.withinReliableHorizon, true);
+
+    // Genuinely single-ancestry multi-chromosome genome and sub-1% noise blip return unadmixed (reliable: false)
+    const multiChromSingleAnc = [
+      { chrom: 1, lengthBp: 200_000_000, segments: [{ startBp: 0, endBp: 200_000_000, ancestry: 'EUR_NFE', posterior: 0.99 }], markerCount: 10 },
+      { chrom: 2, lengthBp: 200_000_000, segments: [{ startBp: 0, endBp: 200_000_000, ancestry: 'EUR_NFE', posterior: 0.99 }], markerCount: 10 },
+    ];
+    const clockSingleMulti = g25.estimateAdmixtureClock(multiChromSingleAnc);
+    assert.equal(clockSingleMulti.admixed, false);
+    assert.equal(clockSingleMulti.withinReliableHorizon, false);
+    assert.equal(clockSingleMulti.estimatedGenerations, null);
+
+    const subOnePctNoise = [
+      {
+        chrom: 1,
+        lengthBp: 200_000_000,
+        segments: [
+          { startBp: 0, endBp: 199_000_000, ancestry: 'EUR_NFE', posterior: 0.99 },
+          { startBp: 199_000_000, endBp: 200_000_000, ancestry: 'EAS', posterior: 0.6 }, // 0.5% < 1%
+        ],
+        markerCount: 10,
+      },
+    ];
+    const clockSubOnePct = g25.estimateAdmixtureClock(subOnePctNoise);
+    assert.equal(clockSubOnePct.admixed, false);
+    assert.equal(clockSubOnePct.withinReliableHorizon, false);
+    assert.equal(clockSubOnePct.estimatedGenerations, null);
+
+    // Background ancestry with 1 - p_k <= 0.02 is excluded while minor ancestry tracts (>= 1%) are retained
+    // p_EUR_NFE = 0.985 (1 - p = 0.015 <= 0.02 -> excluded), p_EAS = 0.015 (1 - p = 0.985 > 0.02 -> retained)
+    const minorLenCm = 15 + 100 / (0.985 * 5);
+    const minorExitChroms = [
+      {
+        chrom: 1,
+        lengthBp: 200_000_000,
+        segments: [
+          { startBp: 0, endBp: 100_000_000, ancestry: 'EUR_NFE', posterior: 0.99 },
+          { startBp: 100_000_000, endBp: 100_000_000 + minorLenCm * 1_000_000, ancestry: 'EAS', posterior: 0.95 },
+        ],
+        markerCount: 12,
+      },
+      {
+        chrom: 2,
+        lengthBp: 200_000_000,
+        segments: [
+          { startBp: 0, endBp: 100_000_000, ancestry: 'EUR_NFE', posterior: 0.99 },
+          { startBp: 100_000_000, endBp: 100_000_000 + minorLenCm * 1_000_000, ancestry: 'EAS', posterior: 0.95 },
+        ],
+        markerCount: 12,
+      },
+    ];
+    const clockMinorOnly = g25.estimateAdmixtureClock(minorExitChroms, {
+      genomeWideShares: { EUR_NFE: 0.985, EAS: 0.015 },
+    });
+    assert.equal(clockMinorOnly.admixed, true);
+    assert.equal(clockMinorOnly.qualifyingTractCount, 2);
+    assert.equal(clockMinorOnly.estimatedGenerations, 5);
+    assert.equal(clockMinorOnly.withinReliableHorizon, true);
+
+    // Admixed with zero eligible tracts (e.g. only dominant background segments present)
+    const clockNoEligible = g25.estimateAdmixtureClock(
+      [{ chrom: 1, lengthBp: 200_000_000, segments: [{ startBp: 0, endBp: 200_000_000, ancestry: 'EUR_NFE', posterior: 0.99 }], markerCount: 8 }],
+      { genomeWideShares: { EUR_NFE: 0.985, EAS: 0.015 } },
+    );
+    assert.equal(clockNoEligible.admixed, true);
+    assert.equal(clockNoEligible.qualifyingTractCount, 0);
+    assert.equal(clockNoEligible.withinReliableHorizon, false);
+    assert.equal(clockNoEligible.exceededMaxHorizon, true);
 
     // #3: Antimeridian wraparound in computeMultiEpochMigrationAtlas (Bering clustering + Pacific Bezier)
     const sampleCoords = g25.MODERN_POPULATIONS[0].coords;
