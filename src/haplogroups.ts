@@ -13,7 +13,7 @@ import type {
 } from './types.js';
 import { G25_CITATIONS } from './citations.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
-import { solveScalarKrigingGrid } from './kriging.js';
+import { collapseCoLocatedAnchors, solveScalarKrigingGrid } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
 import { MAP_REGION_BOUNDS } from './worldGeo.js';
 import { getPeripheryScopes } from './worldScopes.js';
@@ -1429,13 +1429,25 @@ export function computeMultiHaplogroupKriging(
   );
   const active = padded.length >= 6 ? padded : allPoints;
 
-  const scalarAnchors = active.map(pt => {
+  const getCombinedShare = (pt: HaplogroupMapPoint): number => {
     let combined = 0;
     for (let i = 0; i < pt.slices.length; i++) {
       if (cladeSet.has(pt.slices[i].key)) combined += pt.slices[i].share;
     }
-    return { lon: pt.lon, lat: pt.lat, value: Math.min(1, Math.max(0, combined)) };
-  });
+    return Math.min(1, Math.max(0, combined));
+  };
+
+  const { surfaceAnchors, annotatedAnchors } = collapseCoLocatedAnchors(
+    active,
+    getCombinedShare,
+    'max',
+  );
+
+  const scalarAnchors = surfaceAnchors.map(pt => ({
+    lon: pt.lon,
+    lat: pt.lat,
+    value: getCombinedShare(pt),
+  }));
 
   const maxObserved = scalarAnchors.reduce((mx, a) => (a.value > mx ? a.value : mx), 0.1);
   const scaleCeil = Math.min(1, Math.max(0.25, Math.ceil(maxObserved * 10) / 10));
@@ -1447,7 +1459,7 @@ export function computeMultiHaplogroupKriging(
     contourStepOverride: scaleCeil <= 0.4 ? 0.05 : 0.1,
   });
 
-  const visiblePoints = active.filter(
+  const visiblePoints = annotatedAnchors.filter(
     p =>
       p.lon >= bounds.minLon &&
       p.lon <= bounds.maxLon &&
@@ -1469,7 +1481,7 @@ export function computeMultiHaplogroupKriging(
     landMask: solved.landMask,
     minFreq: solved.minVal,
     maxFreq: solved.maxVal,
-    points: visiblePoints.length > 0 ? visiblePoints : active,
+    points: visiblePoints.length > 0 ? visiblePoints : annotatedAnchors,
     contours: solved.contours,
     contourStep: solved.contourStep,
     elapsedMs: Math.max(1, Math.round(t1 - t0)),

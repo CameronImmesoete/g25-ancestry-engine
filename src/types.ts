@@ -448,6 +448,12 @@ export interface GeoBounds {
   readonly maxLat: number;
 }
 
+export interface CoLocatedSibling {
+  readonly id: string;
+  readonly display: string;
+  readonly value: number;
+}
+
 export interface KrigingAnchor {
   readonly id: string;
   readonly display: string;
@@ -464,6 +470,9 @@ export interface KrigingAnchor {
   readonly dateRange?: string;
   readonly citationId?: string;
   readonly yHaplogroups?: readonly string[];
+  readonly isClusterWinner?: boolean;
+  readonly clusterRank?: number;
+  readonly coLocatedSiblings?: readonly CoLocatedSibling[];
 }
 
 export interface ContourSegment {
@@ -551,6 +560,9 @@ export interface HaplogroupMapPoint {
   readonly slices: readonly MapPieSlice[];
   readonly dominantClade: string;
   readonly dominantShare: number;
+  readonly isClusterWinner?: boolean;
+  readonly clusterRank?: number;
+  readonly coLocatedSiblings?: readonly CoLocatedSibling[];
 }
 
 export interface HaplogroupKrigingResult {

@@ -17,12 +17,57 @@ import {
   CONTINENTAL_ANCESTRY_ORDER,
   GENOME_PRIVACY_DISCLAIMER,
   GRCh37_CHROMOSOMES,
+  TRAIT_PARENT_DOMAIN_ORDER,
+  TRAIT_SCIENTIFIC_LIMITATION_NOTES,
+  TRAIT_SUBGROUP_ORDER_BY_DOMAIN,
   TRAITS_CATALOG,
   TRAITS_NON_MEDICAL_DISCLAIMER,
   YDNA_SNP_PANEL,
   type AimMarkerDefinition,
+  type TraitLimitationNote,
+  type TraitMarker,
+  type TraitParentDomain,
 } from './traitsCatalog.js';
 import { getHaplogroupEntry } from './haplogroups.js';
+
+/** Enriched trait call preserving all legacy TraitCallResult fields plus hierarchical domain and notable metadata. */
+export interface TraitCall extends TraitCallResult {
+  readonly parentDomain: TraitParentDomain;
+  readonly traitSubgroup: string;
+  readonly isNotable: boolean;
+  readonly notableReason: string;
+  readonly isPalindromic?: boolean;
+  readonly polygenicCaveat?: string;
+}
+
+export interface GroupedTraitSubgroup {
+  readonly traitSubgroup: string;
+  readonly parentDomain: TraitParentDomain;
+  readonly notableCount: number;
+  readonly totalCount: number;
+  readonly notableCalls: readonly TraitCall[];
+  readonly typicalCalls: readonly TraitCall[];
+  readonly calls: readonly TraitCall[];
+  readonly limitationNotes: readonly TraitLimitationNote[];
+}
+
+export interface GroupedTraitDomain {
+  readonly parentDomain: TraitParentDomain;
+  readonly notableCount: number;
+  readonly totalCount: number;
+  readonly subgroups: readonly GroupedTraitSubgroup[];
+}
+
+export interface TraitHierarchySummary {
+  readonly totalCalled: number;
+  readonly totalNotable: number;
+  readonly totalTypical: number;
+  readonly domains: readonly GroupedTraitDomain[];
+}
+
+export interface FullGenomeAnalysisWithTraits extends FullGenomeAnalysisResult {
+  readonly traits: readonly TraitCall[];
+}
 
 /** Hard cap on scanned lines so malformed or oversized files finish in bounded time. */
 export const MAX_GENOME_LINES = 1_500_000;
@@ -172,6 +217,21 @@ function isAsciiDigitsRange(text: string, s: number, e: number): boolean {
     if (c < 48 || c > 57) return false;
   }
   return true;
+}
+
+function isXChromRange(text: string, s: number, e: number): boolean {
+  const len = e - s;
+  if (len === 1) return upperAscii(text.charCodeAt(s)) === 88; // X
+  if (len === 2) return text.charCodeAt(s) === 50 && text.charCodeAt(s + 1) === 51; // 23
+  if (len === 4) {
+    return (
+      upperAscii(text.charCodeAt(s)) === 67 &&
+      upperAscii(text.charCodeAt(s + 1)) === 72 &&
+      upperAscii(text.charCodeAt(s + 2)) === 82 &&
+      upperAscii(text.charCodeAt(s + 3)) === 88
+    ); // CHRX
+  }
+  return false;
 }
 
 function isYChromRange(text: string, s: number, e: number): boolean {
@@ -469,13 +529,18 @@ export function parseRawGenomeText(text: string): ParsedRawGenome {
             const isY =
               (c1First === 89 || c1First === 121 || c1First === 50 || c1First === 67 || c1First === 99) &&
               isYChromRange(text, s1, e1);
+            const isX =
+              !isY &&
+              (c1First === 88 || c1First === 120 || c1First === 50 || c1First === 67 || c1First === 99) &&
+              isXChromRange(text, s1, e1);
             const isMt =
               !isY &&
+              !isX &&
               (c1First === 77 || c1First === 109 || c1First === 50 || c1First === 67 || c1First === 99) &&
               isMtChromRange(text, s1, e1);
 
             const gtClass = isFiveCol
-              ? classifyFiveColAlleles(text, s3, e3, s4, e4, isY || isMt)
+              ? classifyFiveColAlleles(text, s3, e3, s4, e4, isY || isMt || isX)
               : classifySingleGenotype(text, s3, e3);
 
             if (gtClass > 0) {
@@ -562,6 +627,14 @@ export function scanYdnaFromGenome(parsed: ParsedRawGenome): GenomeYdnaScanResul
       derivedCountByClade.set(marker.cladeId, (derivedCountByClade.get(marker.cladeId) ?? 0) + 1);
     } else if (base === marker.ancestralAllele) {
       status = 'ancestral';
+    } else if (base && !isPalindromicPair(marker.ancestralAllele, marker.derivedAllele)) {
+      const comp = complementBase(base);
+      if (comp === marker.derivedAllele) {
+        status = 'derived';
+        derivedCountByClade.set(marker.cladeId, (derivedCountByClade.get(marker.cladeId) ?? 0) + 1);
+      } else if (comp === marker.ancestralAllele) {
+        status = 'ancestral';
+      }
     }
 
     matched.push({
@@ -968,26 +1041,87 @@ export function paintChromosomes(parsed: ParsedRawGenome): ChromosomePaintingRes
   };
 }
 
+function evaluateTraitNotability(
+  marker: TraitMarker,
+  matchedKey: string,
+  impact: 'typical' | 'notable' | 'elevated',
+  label: string,
+  isHemizygousX: boolean,
+): { readonly isNotable: boolean; readonly notableReason: string } {
+  const eff = marker.effectAllele;
+  const effectCount = isHemizygousX
+    ? (matchedKey[0] === eff ? 1 : 0)
+    : (matchedKey[0] === eff ? 1 : 0) + (matchedKey[1] === eff ? 1 : 0);
+
+  const isNotable = impact === 'elevated' || impact === 'notable';
+
+  if (isNotable) {
+    if (isHemizygousX && effectCount === 1) {
+      return {
+        isNotable: true,
+        notableReason: `Hemizygous X-linked effect allele ${eff} detected (${label}).`,
+      };
+    }
+    if (effectCount === 2) {
+      return {
+        isNotable: true,
+        notableReason: `Homozygous effect genotype ${matchedKey} (${eff}/${eff}, ${impact}).`,
+      };
+    }
+    if (effectCount === 1) {
+      return {
+        isNotable: true,
+        notableReason: `Carries effect allele ${eff} in genotype ${matchedKey} (${impact}).`,
+      };
+    }
+    return {
+      isNotable: true,
+      notableReason:
+        impact === 'elevated'
+          ? `Elevated-impact genotype ${matchedKey} (${label}).`
+          : `Notable genotype ${matchedKey} (${label}).`,
+    };
+  }
+
+  const displayGt = isHemizygousX ? matchedKey[0] : matchedKey;
+  if (effectCount === 1 && marker.notableMode === 'homozygous_effect') {
+    return {
+      isNotable: false,
+      notableReason: `Single copy of ${eff} in ${displayGt}; notable status requires homozygous ${eff}/${eff}.`,
+    };
+  }
+  return {
+    isNotable: false,
+    notableReason: `Baseline genotype ${displayGt} (${label}).`,
+  };
+}
+
 /**
- * Match parsed genotypes against the 45-marker TRAITS_CATALOG with canonical allele sorting
- * and unambiguous complementary-strand normalization for non-palindromic SNPs.
+ * Match parsed genotypes against the expanded TRAITS_CATALOG with canonical allele sorting,
+ * hemizygous chrX support, and unambiguous complementary-strand normalization for
+ * non-palindromic SNPs. Populates parentDomain, traitSubgroup, isNotable, and notableReason
+ * while preserving every legacy TraitCallResult field.
  */
-export function analyzeTraitsAndHealth(parsed: ParsedRawGenome): readonly TraitCallResult[] {
-  const results: TraitCallResult[] = [];
+export function analyzeTraitsAndHealth(parsed: ParsedRawGenome): readonly TraitCall[] {
+  const results: TraitCall[] = [];
 
   for (const marker of TRAITS_CATALOG) {
     if (!Object.hasOwn(parsed.panelGenotypes, marker.rsid)) continue;
     const rawGt = parsed.panelGenotypes[marker.rsid];
-    if (!rawGt || rawGt.length !== 2) continue;
+    if (!rawGt) continue;
+
+    const isHemizygousX = marker.chrom === 'X' && rawGt.length === 1;
+    if (!isHemizygousX && rawGt.length !== 2) continue;
 
     const a1 = rawGt[0];
-    const a2 = rawGt[1];
+    const a2 = isHemizygousX ? rawGt[0] : rawGt[1];
     const sorted = a1 <= a2 ? a1 + a2 : a2 + a1;
+    const palindromic = isPalindromicPair(marker.ref, marker.alt);
 
     let matchedKey = '';
     if (Object.hasOwn(marker.genotypes, sorted)) {
       matchedKey = sorted;
-    } else if (!isPalindromicPair(marker.ref, marker.alt)) {
+    } else if (!palindromic) {
       const c1 = complementBase(a1);
       const c2 = complementBase(a2);
       if (c1 && c2) {
@@ -1000,16 +1134,29 @@ export function analyzeTraitsAndHealth(parsed: ParsedRawGenome): readonly TraitC
 
     if (!matchedKey) continue;
     const call = marker.genotypes[matchedKey];
+    const { isNotable, notableReason } = evaluateTraitNotability(
+      marker,
+      matchedKey,
+      call.impact,
+      call.label,
+      isHemizygousX,
+    );
     results.push({
       rsid: marker.rsid,
       gene: marker.gene,
       chrom: marker.chrom,
       category: marker.category,
+      parentDomain: marker.parentDomain,
+      traitSubgroup: marker.traitSubgroup,
       title: marker.title,
-      genotype: matchedKey,
+      genotype: isHemizygousX ? matchedKey[0] : matchedKey,
       label: call.label,
       summary: call.summary,
       impact: call.impact,
+      isNotable,
+      notableReason,
+      isPalindromic: palindromic,
+      ...(marker.polygenicCaveat ? { polygenicCaveat: marker.polygenicCaveat } : {}),
       citationId: marker.citationId,
       sourceDatabase: marker.sourceDatabase,
       ncbiUrl: `https://www.ncbi.nlm.nih.gov/snp/${marker.rsid}`,
@@ -1020,6 +1167,7 @@ export function analyzeTraitsAndHealth(parsed: ParsedRawGenome): readonly TraitC
   results.sort((a, b) => {
     const catDiff = CATEGORY_SORT_ORDER[a.category] - CATEGORY_SORT_ORDER[b.category];
     if (catDiff !== 0) return catDiff;
+    if (a.isNotable !== b.isNotable) return a.isNotable ? -1 : 1;
     const impDiff = IMPACT_SORT_ORDER[a.impact] - IMPACT_SORT_ORDER[b.impact];
     if (impDiff !== 0) return impDiff;
     return a.rsid.localeCompare(b.rsid);
@@ -1029,10 +1177,155 @@ export function analyzeTraitsAndHealth(parsed: ParsedRawGenome): readonly TraitC
 }
 
 /**
- * Single end-to-end pure-TypeScript entry point: parse raw DNA text, paint chr1..chr22,
- * scan diagnostic chrY SNPs, and evaluate all 45 trait/PGx/health markers locally.
+ * Group trait calls into a clean ParentDomain -> ChildSubgroup -> TraitCall[] hierarchy.
+ * When `notableFirst` is true (default), all Yes / Notable calls (`isNotable === true`)
+ * are grouped cleanly at the top of each subgroup, and subgroups and domains with notable
+ * findings sort ahead of typical-only sections.
  */
-export function analyzeFullGenomeText(text: string): FullGenomeAnalysisResult {
+export function groupTraitCallsHierarchy(
+  calls: readonly TraitCall[],
+  options: {
+    readonly notableFirst?: boolean;
+    readonly includeEmptyDomains?: boolean;
+  } = {},
+): TraitHierarchySummary {
+  const notableFirst = options.notableFirst !== false;
+  const includeEmptyDomains = Boolean(options.includeEmptyDomains);
+
+  const byDomain = new Map<TraitParentDomain, Map<string, TraitCall[]>>();
+  for (const domain of TRAIT_PARENT_DOMAIN_ORDER) {
+    byDomain.set(domain, new Map<string, TraitCall[]>());
+  }
+
+  for (const call of calls) {
+    let subMap = byDomain.get(call.parentDomain);
+    if (!subMap) {
+      subMap = new Map<string, TraitCall[]>();
+      byDomain.set(call.parentDomain, subMap);
+    }
+    let list = subMap.get(call.traitSubgroup);
+    if (!list) {
+      list = [];
+      subMap.set(call.traitSubgroup, list);
+    }
+    list.push(call);
+  }
+
+  const compareCalls = (a: TraitCall, b: TraitCall): number => {
+    const impDiff = IMPACT_SORT_ORDER[a.impact] - IMPACT_SORT_ORDER[b.impact];
+    if (impDiff !== 0) return impDiff;
+    const geneDiff = a.gene.localeCompare(b.gene);
+    if (geneDiff !== 0) return geneDiff;
+    return a.rsid.localeCompare(b.rsid);
+  };
+
+  const domains: GroupedTraitDomain[] = [];
+  let totalNotable = 0;
+  let totalTypical = 0;
+
+  for (let dIdx = 0; dIdx < TRAIT_PARENT_DOMAIN_ORDER.length; dIdx++) {
+    const domain = TRAIT_PARENT_DOMAIN_ORDER[dIdx];
+    const subMap = byDomain.get(domain);
+    const canonicalSubOrder = TRAIT_SUBGROUP_ORDER_BY_DOMAIN[domain] ?? [];
+    const seenSubs = new Set<string>();
+    const orderedSubNames: string[] = [];
+
+    for (const sName of canonicalSubOrder) {
+      if ((subMap && subMap.has(sName)) || includeEmptyDomains) {
+        orderedSubNames.push(sName);
+        seenSubs.add(sName);
+      }
+    }
+    if (subMap) {
+      for (const sName of subMap.keys()) {
+        if (!seenSubs.has(sName)) {
+          orderedSubNames.push(sName);
+          seenSubs.add(sName);
+        }
+      }
+    }
+
+    const subgroups: GroupedTraitSubgroup[] = [];
+    let domainNotable = 0;
+    let domainTotal = 0;
+
+    for (const subName of orderedSubNames) {
+      const rawCalls = subMap?.get(subName) ?? [];
+      const notableCalls = rawCalls.filter(c => c.isNotable).sort(compareCalls);
+      const typicalCalls = rawCalls.filter(c => !c.isNotable).sort(compareCalls);
+      const mergedCalls = notableFirst
+        ? [...notableCalls, ...typicalCalls]
+        : rawCalls.slice().sort(compareCalls);
+      const limitationNotes = TRAIT_SCIENTIFIC_LIMITATION_NOTES.filter(
+        n => n.parentDomain === domain && n.traitSubgroup === subName,
+      );
+
+      if (mergedCalls.length === 0 && !includeEmptyDomains) continue;
+
+      domainNotable += notableCalls.length;
+      domainTotal += mergedCalls.length;
+      totalNotable += notableCalls.length;
+      totalTypical += typicalCalls.length;
+
+      subgroups.push({
+        traitSubgroup: subName,
+        parentDomain: domain,
+        notableCount: notableCalls.length,
+        totalCount: mergedCalls.length,
+        notableCalls,
+        typicalCalls,
+        calls: mergedCalls,
+        limitationNotes,
+      });
+    }
+
+    if (domainTotal === 0 && !includeEmptyDomains) continue;
+
+    if (notableFirst) {
+      const subRank = new Map<string, number>(canonicalSubOrder.map((s, idx) => [s, idx]));
+      subgroups.sort((a, b) => {
+        const aHas = a.notableCount > 0 ? 1 : 0;
+        const bHas = b.notableCount > 0 ? 1 : 0;
+        if (bHas !== aHas) return bHas - aHas;
+        if (b.notableCount !== a.notableCount) return b.notableCount - a.notableCount;
+        return (subRank.get(a.traitSubgroup) ?? 999) - (subRank.get(b.traitSubgroup) ?? 999);
+      });
+    }
+
+    domains.push({
+      parentDomain: domain,
+      notableCount: domainNotable,
+      totalCount: domainTotal,
+      subgroups,
+    });
+  }
+
+  if (notableFirst) {
+    const domRank = new Map<TraitParentDomain, number>(
+      TRAIT_PARENT_DOMAIN_ORDER.map((d, idx) => [d, idx]),
+    );
+    domains.sort((a, b) => {
+      const aHas = a.notableCount > 0 ? 1 : 0;
+      const bHas = b.notableCount > 0 ? 1 : 0;
+      if (bHas !== aHas) return bHas - aHas;
+      if (b.notableCount !== a.notableCount) return b.notableCount - a.notableCount;
+      return (domRank.get(a.parentDomain) ?? 999) - (domRank.get(b.parentDomain) ?? 999);
+    });
+  }
+
+  return {
+    totalCalled: calls.length,
+    totalNotable,
+    totalTypical,
+    domains,
+  };
+}
+
+/**
+ * Single end-to-end pure-TypeScript entry point: parse raw DNA text, paint chr1..chr22,
+ * scan diagnostic chrY SNPs, and evaluate the full clean-room trait/PGx/health catalog locally.
+ */
+export function analyzeFullGenomeText(text: string): FullGenomeAnalysisWithTraits {
   const t0 = nowMs();
   const parsed = parseRawGenomeText(text);
   const painting = paintChromosomes(parsed);
@@ -1270,8 +1563,16 @@ export function generateSyntheticDemoGenome(profile: SyntheticDemoProfile): stri
     emitted.add(trait.rsid);
     const overrideGt = Object.hasOwn(overrides, trait.rsid) ? overrides[trait.rsid] : undefined;
     const gt = overrideGt ?? sampleDiploidGenotype(trait.ref, trait.alt, 0.15, rng);
+    const chromRank =
+      trait.chrom === 'X'
+        ? 23
+        : trait.chrom === 'Y'
+          ? 24
+          : trait.chrom === 'MT'
+            ? 26
+            : Number(trait.chrom);
     rows.push({
-      chromRank: Number(trait.chrom),
+      chromRank,
       chrom: trait.chrom,
       pos: trait.posHg19,
       rsid: trait.rsid,
