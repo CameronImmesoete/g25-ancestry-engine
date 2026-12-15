@@ -10,8 +10,8 @@ owner: CameronImmesoete
 
 `g25-ancestry-engine` exposes three local-first control surfaces for operators, researchers, and AI coding agents:
 
-1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `g25-engine`):** deterministic command-line access (`18` commands, with `--scope <worldScope>` across all `8` World Scopes and lazy `--extended` support for `4,869` combined populations) to reference catalogs, admixture modeling across `22` presets, ghost subtraction, closest populations, 5-epoch declustered Ordinary Kriging across `9` regions, People Groups territories, geographic ancestry pies, global multi-select Y-DNA heatmaps, first-derivative migration flows, verified historical figures, GEDmatch conversion, known-ancestry G25 estimation, and local full-genome analysis.
-2. **Zero-Dependency Local STDIO MCP Server (`bin/g25-mcp.mjs`):** JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing `12` typed tools over STDIO (supporting both NDJSON and `Content-Length:` framing, `scope` across all `8` World Scopes, `9` regional map viewports, and lazy `extended: true` on catalog, closest, Kriging, territories, and ancestry estimation tools) with zero external npm dependencies.
+1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `g25-engine`):** deterministic command-line access (`18` commands, with `--scope <worldScope>` across all `8` World Scopes and lazy `--extended` viewport-aware regional shard loading across `14,749` combined populations; when paired with a regional `--scope` or `--region`, only the required Int16 Base64 shard(s) are loaded) to reference catalogs, admixture modeling across `22` presets, ghost subtraction, closest populations, 5-epoch declustered Ordinary Kriging across `9` regions, People Groups territories, geographic ancestry pies, global multi-select Y-DNA heatmaps, first-derivative migration flows, verified historical figures, GEDmatch conversion, known-ancestry G25 estimation, and local full-genome analysis.
+2. **Zero-Dependency Local STDIO MCP Server (`bin/g25-mcp.mjs`):** JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing `12` typed tools over STDIO (supporting both NDJSON and `Content-Length:` framing, `scope` across all `8` World Scopes, `9` regional map viewports, and lazy scope-targeted regional shard loading via `extended: true` on catalog, closest, Kriging, territories, and ancestry estimation tools) with zero external npm dependencies.
 3. **Browser Agent Mode (`immesoete.cam/tools/g25/`):** structured in-tab control via `window.__G25_AGENT__`, WebMCP (`navigator.modelContext`), and a client-side Bring Your Own Key (BYOK) agent console running on the visitor's own credentials.
 
 ## 1. Local Installation and Build
@@ -178,7 +178,7 @@ node bin/g25-cli.mjs list-traits --category nutrition_fitness --json
 
 | Tool | Purpose |
 |---|---|
-| `g25_catalog` | Query world scopes, epochs, comparison groups, Y-DNA keys, trait catalog, modern populations, or verified historical figures (`scope` filters any World Scope; `extended: true` loads the full `4,869`-population corpus lazily) |
+| `g25_catalog` | Query world scopes, epochs, comparison groups, Y-DNA keys, trait catalog, modern populations, or verified historical figures (`scope` filters any World Scope; `extended: true` loads only the matching regional shard or the full `14,749`-population corpus lazily) |
 | `g25_admixture` | Run 16-run simplex admixture modeling with custom group edits and ADC |
 | `g25_ghost` | Subtract one fitted group and re-model residual ghost coordinates |
 | `g25_closest` | Rank closest modern and/or ancient populations with optional query filter and `extended: true` |

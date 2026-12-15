@@ -49,6 +49,7 @@ function collectEpochScalarPoints(
   cohorts: readonly AncientCohort[],
   modern: readonly ModernPopulation[],
   worldScope?: WorldScopeId,
+  includePeriphery = false,
 ): readonly ScalarPoint[] {
   if (target.kind === 'ydna') {
     const cladeSet = new Set(target.cladeIds.map(id => getHaplogroupEntry(id)?.id ?? id));
@@ -79,6 +80,8 @@ function collectEpochScalarPoints(
       granularity: target.granularity ?? 'parent',
       adcPenalty: target.adcPenalty ?? 0,
       worldScope,
+      includePeriphery,
+      addedGroups: [target.group],
     },
     cohorts,
     modern,
@@ -188,6 +191,7 @@ export function computeMigrationFlow(
   options: {
     readonly maxVectors?: number;
     readonly worldScope?: WorldScopeId;
+    readonly includePeriphery?: boolean;
     readonly gridSize?: { readonly cols: number; readonly rows: number };
     readonly cohorts?: readonly AncientCohort[];
     readonly populations?: readonly ModernPopulation[];
@@ -211,8 +215,9 @@ export function computeMigrationFlow(
       ? [...baseModern, ...options.extraModern]
       : baseModern;
 
-  const fromPts = collectEpochScalarPoints(fromEpoch, target, 'world', cohorts, modern, resolvedScope);
-  const toPts = collectEpochScalarPoints(toEpoch, target, 'world', cohorts, modern, resolvedScope);
+  const includePeriphery = Boolean(options.includePeriphery);
+  const fromPts = collectEpochScalarPoints(fromEpoch, target, 'world', cohorts, modern, resolvedScope, includePeriphery);
+  const toPts = collectEpochScalarPoints(toEpoch, target, 'world', cohorts, modern, resolvedScope, includePeriphery);
 
   const bounds = MAP_REGION_BOUNDS[safeRegion];
   const padLon = (bounds.maxLon - bounds.minLon) * 0.18;

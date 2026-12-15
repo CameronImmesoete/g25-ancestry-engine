@@ -247,6 +247,65 @@ export interface ExtendedCorpusStats {
   readonly rejectedGeocode: number;
   readonly rejectedOutliers: number;
   readonly citationCoveragePct: number;
+  readonly yDnaEnrichedAncientCount?: number;
+  readonly uniqueCitationCount?: number;
+}
+
+export type RegionalWorldScopeId = Exclude<WorldScopeId, 'global'>;
+
+export interface RegionShardEpochCounts {
+  readonly copper_bronze: number;
+  readonly iron_age: number;
+  readonly migration: number;
+  readonly medieval: number;
+  readonly modern: number;
+}
+
+export interface RegionShardStats {
+  readonly scope: RegionalWorldScopeId;
+  readonly modernCount: number;
+  readonly ancientCount: number;
+  readonly totalCount: number;
+  readonly totalIndividuals: number;
+  readonly yDnaEnrichedAncientCount: number;
+  readonly uniqueCitationCount: number;
+  readonly byEpoch: RegionShardEpochCounts;
+}
+
+export interface RegionShardData {
+  readonly scope: WorldScopeId;
+  readonly modernPopulations: readonly ModernPopulation[];
+  readonly ancientCohorts: readonly AncientCohort[];
+  readonly stats: RegionShardStats | ExtendedCorpusStats;
+}
+
+export interface RegionShardManifestEntry {
+  readonly scope: RegionalWorldScopeId;
+  readonly exportSubpath: string;
+  readonly coreModernCount: number;
+  readonly shardModernCount: number;
+  readonly totalModernCount: number;
+  readonly coreAncientCount: number;
+  readonly shardAncientCount: number;
+  readonly totalAncientCount: number;
+  readonly totalCount: number;
+  readonly shardIndividuals: number;
+  readonly totalIndividuals: number;
+  readonly yDnaEnrichedAncientCount: number;
+  readonly byEpoch: RegionShardEpochCounts;
+  readonly totalByEpoch: RegionShardEpochCounts;
+}
+
+export interface CorpusShardManifest {
+  readonly version: string;
+  readonly aadrRelease: string;
+  readonly regions: Readonly<Record<RegionalWorldScopeId, RegionShardManifestEntry>>;
+  readonly totalCoreCount: number;
+  readonly totalShardCount: number;
+  readonly totalCombinedCount: number;
+  readonly totalIndividuals: number;
+  readonly totalYDnaEnrichedAncient: number;
+  readonly uniqueCitationCount: number;
 }
 
 export interface ModelPreset {

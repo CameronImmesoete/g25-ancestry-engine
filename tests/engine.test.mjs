@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as g25 from '../dist/index.js';
 import * as extCorpus from '../dist/extendedCorpus.js';
+import * as corpusShards from '../dist/corpusShards.js';
 import { runCli } from '../bin/g25-cli.mjs';
 import { handleMcpMessage } from '../bin/g25-mcp.mjs';
 import { auditCodeHygiene } from '../scripts/check-code-hygiene.mjs';
@@ -36,15 +37,33 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     );
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.6.0');
-    assert.equal(pkg.version, '1.6.0');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.7.0');
+    assert.equal(pkg.version, '1.7.0');
+    assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.doi, '10.7910/DVN/FFIDCW');
+    assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.md5, '548b011b4adbcd46f0ff66b957c59c3f');
     assert.equal(pkg.bin['g25-engine'], './bin/g25-cli.mjs');
     assert.equal(pkg.bin['g25-mcp'], './bin/g25-mcp.mjs');
     assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
     assert.equal('EXTENDED_MODERN_POPULATIONS' in g25, false, 'core index.ts must not re-export extended corpus');
     assert.equal('EXTENDED_ANCIENT_COHORTS' in g25, false, 'core index.ts must not re-export extended corpus');
-    assert.ok(pkg.exports['./worldScopes'], 'package.json must export ./worldScopes subpath');
-    assert.ok(pkg.exports['./extendedCorpus'], 'package.json must export ./extendedCorpus subpath');
+    assert.equal('loadRegionShard' in g25, false, 'core index.ts must not re-export regional shard loader');
+    assert.equal('CORPUS_SHARD_MANIFEST' in g25, false, 'core index.ts must not re-export shard manifest');
+    assert.equal('SHARD_MODERN_POPULATIONS' in g25, false, 'core index.ts must not re-export shard data');
+    for (const reqSubpath of [
+      './worldScopes',
+      './extendedCorpus',
+      './vectorCodec',
+      './corpusShards',
+      './shardEurope',
+      './shardMena',
+      './shardSouthAsia',
+      './shardEastAsia',
+      './shardSoutheastAsia',
+      './shardSubSaharanAfrica',
+      './shardAmericas',
+    ]) {
+      assert.ok(pkg.exports[reqSubpath], `package.json must export ${reqSubpath} subpath`);
+    }
     for (const [subpath, target] of Object.entries(pkg.exports)) {
       const jsFull = path.join(REPO_ROOT, target.import);
       const dtsFull = path.join(REPO_ROOT, target.types);
@@ -146,7 +165,7 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     }
 
     const definedCitations = Object.keys(g25.G25_CITATIONS);
-    assert.equal(definedCitations.length, 89);
+    assert.equal(definedCitations.length, 251);
     assert.deepEqual([...usedCitations].sort(), [...definedCitations].sort(), 'zero orphan G25_CITATIONS');
 
     // People Groups territorial horizons across all 5 epochs in parent & subgroup modes + non-erasure & WCAG AA >= 4.5:1
@@ -1159,7 +1178,7 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     // MCP JSON-RPC 2.0 protocol + all 12 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'g25-ancestry-engine');
-    assert.equal(initResp.result.serverInfo.version, '1.6.0');
+    assert.equal(initResp.result.serverInfo.version, '1.7.0');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
@@ -1352,7 +1371,7 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
       /low_res|contaminated|questionable|uncertain|idiosyncratic|(?:^|[_\(\s])o\d*(?:$|[_\)\s])|outlier|mixed_profile|relative|simulated|unknown|unprovenanced|(?:^|_)dup(?:$|_)|(?:^|_)(?:brother|sister|son|daughter|mother|father|child)(?:$|_)/i;
     const spanLeakRe = /(?:^|_)LBIA(?:$|_)|Early-Late_Medieval/i;
 
-    // Deduplicated unique DOI total across all 4 citation tables must equal 129
+    // Deduplicated unique DOI total across all 4 citation tables must equal 286
     const allUniqueDois = new Set(
       [
         ...Object.values(g25.G25_CITATIONS),
@@ -1361,7 +1380,7 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
         ...Object.values(g25.HISTORICAL_FIGURE_CITATIONS),
       ].map(c => c.doi.toLowerCase()),
     );
-    assert.equal(allUniqueDois.size, 129, `expected 129 deduplicated unique DOIs across 4 tables, got ${allUniqueDois.size}`);
+    assert.equal(allUniqueDois.size, 286, `expected 286 deduplicated unique DOIs across 4 tables, got ${allUniqueDois.size}`);
 
     const seenIds = new Set();
     const seenRawKeys = new Set();
@@ -2102,5 +2121,487 @@ describe('v1.6.0 Strict Closed-Union Taxonomy, 7 World Regions, 22 Presets, Glob
     const cliKrigEas = await runCli(['kriging', '--target', 'mod_han', '--scope', 'east_asia', '--json']);
     assert.equal(cliKrigEas.exitCode, 0);
     assert.equal(cliKrigEas.data.region, 'east_asia');
+  });
+});
+
+describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient Y-DNA, Primary DOIs & Latency', () => {
+  const regionalScopes = [
+    'europe',
+    'mena',
+    'south_asia',
+    'east_asia',
+    'southeast_asia',
+    'sub_saharan_africa',
+    'americas',
+  ];
+  const shardDistFiles = [
+    'shardEurope.js',
+    'shardMena.js',
+    'shardSouthAsia.js',
+    'shardEastAsia.js',
+    'shardSoutheastAsia.js',
+    'shardSubSaharanAfrica.js',
+    'shardAmericas.js',
+  ];
+
+  it('enforces compiled 7-shard byte budgets (<= 2.50 MB combined, Europe <= 1.45 MB) and manifest parity via loadRegionShard()', async () => {
+    let totalBytes = 0;
+    for (const file of shardDistFiles) {
+      const sz = statSync(path.join(REPO_ROOT, 'dist', file)).size;
+      totalBytes += sz;
+      if (file === 'shardEurope.js') {
+        assert.ok(sz <= 1_450_000, `dist/shardEurope.js is ${sz} bytes (ceiling 1,450,000)`);
+      }
+    }
+    assert.ok(totalBytes <= 2_500_000, `Combined dist/shard*.js is ${totalBytes} bytes (ceiling 2,500,000)`);
+
+    const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
+    assert.equal(manifest.version, '1.7.0');
+    assert.equal(manifest.totalCoreCount, 625);
+    assert.equal(manifest.totalCombinedCount, extCorpus.EXTENDED_CORPUS_STATS.totalCombinedCount);
+    assert.ok(manifest.totalCombinedCount >= 14_000);
+    assert.ok(manifest.totalIndividuals >= 45_000);
+    assert.ok(manifest.totalYDnaEnrichedAncient >= 3_000);
+
+    const validSubclades = new Set(g25.HAPLOGROUP_SUBCLADE_KEY.map(k => k.id));
+    const validParents = new Set(g25.MODERN_PARENT_GROUP_ORDER);
+    const validSubgroups = new Set(g25.MODERN_SUBGROUP_ORDER);
+    const seenIds = new Set([...g25.MODERN_POPULATIONS.map(m => m.id), ...g25.ANCIENT_COHORTS.map(c => c.id)]);
+    const seenRawKeys = new Set([
+      ...g25.MODERN_POPULATIONS.map(m => m.rawKey),
+      ...g25.ANCIENT_COHORTS.map(c => c.rawKey),
+    ]);
+    const allEpochs = ['copper_bronze', 'iron_age', 'migration', 'medieval', 'modern'];
+
+    let summedMod = 0;
+    let summedAnc = 0;
+    let totalYDnaAncient = 0;
+
+    for (const scope of regionalScopes) {
+      const loaded = await corpusShards.loadRegionShard(scope);
+      assert.equal(loaded.scope, scope);
+      const entry = manifest.regions[scope];
+      assert.equal(loaded.modernPopulations.length, entry.shardModernCount);
+      assert.equal(loaded.ancientCohorts.length, entry.shardAncientCount);
+      summedMod += loaded.modernPopulations.length;
+      summedAnc += loaded.ancientCohorts.length;
+
+      // Every single cell across 7 regions x 5 epochs must be strictly non-zero
+      for (const ep of allEpochs) {
+        assert.ok(
+          entry.totalByEpoch[ep] > 0,
+          `Region ${scope} epoch ${ep} must have > 0 combined samples`,
+        );
+        assert.ok(
+          entry.byEpoch[ep] > 0,
+          `Region ${scope} shard epoch ${ep} must have > 0 extended samples`,
+        );
+      }
+
+      // Check every modern record in the shard
+      for (const m of loaded.modernPopulations) {
+        assert.equal(m.worldScope, scope);
+        assert.ok(!seenIds.has(m.id), `duplicate modern shard id ${m.id}`);
+        assert.ok(!seenRawKeys.has(m.rawKey), `duplicate modern shard rawKey ${m.rawKey}`);
+        seenIds.add(m.id);
+        seenRawKeys.add(m.rawKey);
+        assert.ok(validParents.has(m.macroGroup), `invalid macroGroup ${m.macroGroup}`);
+        assert.ok(m.subgroup && validSubgroups.has(m.subgroup), `invalid subgroup ${m.subgroup}`);
+        assert.ok(m.citationId && g25.G25_CITATIONS[m.citationId], `missing citation ${m.citationId}`);
+        assert.match(g25.G25_CITATIONS[m.citationId].url, /^https:\/\/doi\.org\/10\./);
+        assert.ok(m.lat >= -60 && m.lat <= 78 && m.lon >= -180 && m.lon <= 180);
+      }
+
+      // Check every ancient record in the shard including real sequenced AADR Y-DNA
+      let shardYDna = 0;
+      for (const c of loaded.ancientCohorts) {
+        assert.equal(c.worldScope, scope);
+        assert.ok(!seenIds.has(c.id), `duplicate ancient shard id ${c.id}`);
+        assert.ok(!seenRawKeys.has(c.rawKey), `duplicate ancient shard rawKey ${c.rawKey}`);
+        seenIds.add(c.id);
+        seenRawKeys.add(c.rawKey);
+        assert.ok(g25.G25_CITATIONS[c.citationId], `missing citation ${c.citationId}`);
+        assert.match(g25.G25_CITATIONS[c.citationId].url, /^https:\/\/doi\.org\/10\./);
+        assert.ok(c.lat >= -60 && c.lat <= 78 && c.lon >= -180 && c.lon <= 180);
+        if (c.ySubcladeShares) {
+          shardYDna++;
+          const keys = Object.keys(c.ySubcladeShares);
+          assert.ok(keys.length > 0);
+          for (const k of keys) {
+            assert.ok(validSubclades.has(k), `invalid ancient Y-DNA clade ${k} on ${c.id}`);
+          }
+        }
+      }
+      assert.ok(shardYDna > 0, `Shard ${scope} must carry real sequenced ancient Y-DNA`);
+      assert.equal(shardYDna, entry.yDnaEnrichedAncientCount);
+      totalYDnaAncient += shardYDna;
+    }
+
+    assert.equal(totalYDnaAncient, manifest.totalYDnaEnrichedAncient);
+    assert.equal(summedMod, extCorpus.EXTENDED_MODERN_POPULATIONS.length);
+    assert.equal(summedAnc, extCorpus.EXTENDED_ANCIENT_COHORTS.length);
+
+    // loadRegionShard('global') loads all 7 shards in parallel and matches extendedCorpus exactly
+    const globalLoaded = await corpusShards.loadRegionShard('global');
+    assert.equal(globalLoaded.scope, 'global');
+    assert.equal(globalLoaded.modernPopulations.length, summedMod);
+    assert.equal(globalLoaded.ancientCohorts.length, summedAnc);
+
+    // Fail-closed check for invalid and prototype-polluting scope identifiers
+    await assert.rejects(() => corpusShards.loadRegionShard('not_a_region'), RangeError);
+    await assert.rejects(() => corpusShards.loadRegionShard('constructor'), RangeError);
+    await assert.rejects(() => corpusShards.loadRegionShard('__proto__'), RangeError);
+  });
+
+  it('keeps full-shard declustered Ordinary Kriging (< 300 ms), ancient Y-DNA Kriging, and scope-targeted CLI/MCP fast across all 7 shards', async () => {
+    g25.clearKrigingCache();
+    const targetByScope = {
+      europe: 'mod_de_ni',
+      mena: 'mod_lebanese',
+      south_asia: 'mod_punjabi',
+      east_asia: 'mod_han',
+      southeast_asia: 'mod_vietnamese',
+      sub_saharan_africa: 'mod_luhya',
+      americas: 'mod_quechua',
+    };
+    const coreById = new Map(g25.MODERN_POPULATIONS.map(m => [m.id, m]));
+
+    for (const scope of regionalScopes) {
+      const shard = await corpusShards.loadRegionShard(scope);
+      const region = g25.getWorldScope(scope).defaultRegion;
+      const target = coreById.get(targetByScope[scope]).coords;
+
+      const t0 = performance.now();
+      const modGrid = g25.computeEpochKrigingHeatmap(target, 'modern', region, 0.15, {
+        worldScope: scope,
+        extraModern: shard.modernPopulations,
+      });
+      const modMs = performance.now() - t0;
+      assert.ok(modMs < 300, `Shard ${scope} modern Kriging took ${modMs.toFixed(1)} ms (ceiling 300 ms)`);
+      assert.ok(modGrid.anchors.length > 0 && Number.isFinite(modGrid.minDist));
+
+      const t1 = performance.now();
+      const ancGrid = g25.computeEpochKrigingHeatmap(target, 'iron_age', region, 0.15, {
+        worldScope: scope,
+        extraAncient: shard.ancientCohorts,
+      });
+      const ancMs = performance.now() - t1;
+      assert.ok(ancMs < 300, `Shard ${scope} iron_age Kriging took ${ancMs.toFixed(1)} ms (ceiling 300 ms)`);
+      assert.ok(ancGrid.anchors.length > 0 && Number.isFinite(ancGrid.minDist));
+    }
+
+    // Ancient Y-DNA Kriging using real sequenced AADR v66.p1 ancient males in Americas (Q-M3) & East Asia (O2-M122)
+    const amrShard = await corpusShards.loadRegionShard('americas');
+    const amrY = g25.computeMultiHaplogroupKriging(['Q-M3'], 'medieval', 'subclade', 'americas', {
+      extraAncient: amrShard.ancientCohorts,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.ok(amrY.points.length >= 100, `expected >= 100 ancient Americas Y-DNA points, got ${amrY.points.length}`);
+    assert.ok(amrY.maxFreq >= 0.5);
+
+    const easShard = await corpusShards.loadRegionShard('east_asia');
+    const easY = g25.computeMultiHaplogroupKriging(['O2-M122'], 'iron_age', 'subclade', 'east_asia', {
+      extraAncient: easShard.ancientCohorts,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.ok(easY.points.length >= 80, `expected >= 80 ancient East Asia Y-DNA points, got ${easY.points.length}`);
+
+    // Scope-targeted shard loading in CLI and MCP
+    const cliStats = await runCli(['catalog', '--kind', 'stats', '--json']);
+    assert.equal(cliStats.exitCode, 0);
+    assert.equal(cliStats.data.manifest.version, '1.7.0');
+    assert.ok(cliStats.data.stats.totalCombinedCount >= 14_000);
+
+    const cliScopesExt = await runCli(['catalog', '--kind', 'scopes', '--extended', '--json']);
+    assert.equal(cliScopesExt.exitCode, 0);
+    const sasScope = cliScopesExt.data.scopes.find(s => s.id === 'south_asia');
+    assert.ok(sasScope && sasScope.ancientCount >= 200);
+
+    const cliMenaExt = await runCli(['kriging', '--target', 'mod_lebanese', '--scope', 'mena', '--extended', '--json']);
+    assert.equal(cliMenaExt.exitCode, 0);
+    assert.equal(cliMenaExt.data.extended, true);
+    assert.equal(cliMenaExt.data.region, 'mena');
+
+    const mcpScopesExt = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 950,
+      method: 'tools/call',
+      params: { name: 'g25_catalog', arguments: { kind: 'scopes', extended: true } },
+    });
+    assert.equal(mcpScopesExt.result.isError, false);
+    const mcpScopesData = JSON.parse(mcpScopesExt.result.content[0].text);
+    assert.ok(mcpScopesData.scopes.find(s => s.id === 'americas').ancientCount >= 700);
+
+    const mcpKrigAmr = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 951,
+      method: 'tools/call',
+      params: { name: 'g25_kriging_summary', arguments: { target: 'mod_quechua', scope: 'americas', extended: true } },
+    });
+    assert.equal(mcpKrigAmr.result.isError, false);
+  });
+
+  it('enforces all 10 v1.7 review-engine regressions across shards, Y-DNA, manifest parity, citations, and viewport-aware Kriging', async () => {
+    const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
+
+    // Fix #6: Per-region totalIndividuals includes core + shard individuals and sums exactly to manifest.totalIndividuals
+    const regionIndSum = Object.values(manifest.regions).reduce((acc, r) => acc + r.totalIndividuals, 0);
+    assert.equal(regionIndSum, manifest.totalIndividuals);
+    for (const scope of regionalScopes) {
+      const r = manifest.regions[scope];
+      assert.ok(r.totalIndividuals > r.shardIndividuals, `${scope} totalIndividuals must include core individuals`);
+    }
+
+    // Fix #1 & #2 & #3 & #5: Audit all 7 shards for join purity, geographic envelopes, Y-DNA hygiene, display hygiene, and normalized shares
+    const europeShard = await corpusShards.loadRegionShard('europe');
+    const menaShard = await corpusShards.loadRegionShard('mena');
+    const sasShard = await corpusShards.loadRegionShard('south_asia');
+    const easShard = await corpusShards.loadRegionShard('east_asia');
+    const seaShard = await corpusShards.loadRegionShard('southeast_asia');
+    const ssaShard = await corpusShards.loadRegionShard('sub_saharan_africa');
+    const amrShard = await corpusShards.loadRegionShard('americas');
+
+    assert.equal(
+      menaShard.modernPopulations.filter(m => m.country === 'China').length,
+      0,
+      'shardMena must contain zero China-country modern records (blocks Berber T41 collision)',
+    );
+    assert.equal(
+      sasShard.modernPopulations.filter(m => m.country === 'United States').length,
+      0,
+      'shardSouthAsia must contain zero United States-country modern records',
+    );
+    assert.equal(
+      easShard.modernPopulations.filter(m => /tlingit/i.test(m.rawKey)).length,
+      0,
+      'shardEastAsia must contain zero Tlingit records',
+    );
+
+    const inScopeEnvelope = (scope, lat, lon) => {
+      switch (scope) {
+        case 'europe':
+          return lat >= 27.5 && lat <= 73.0 && lon >= -55.0 && lon <= 65.0;
+        case 'mena':
+          return lat >= 10.0 && lat <= 47.0 && lon >= -20.0 && lon <= 76.0;
+        case 'south_asia':
+          return lat >= 4.0 && lat <= 44.0 && lon >= 52.0 && lon <= 99.0;
+        case 'east_asia':
+          return lat >= 15.0 && lat <= 76.0 && lon >= 40.0 && lon <= 180.0;
+        case 'southeast_asia':
+          return lat >= -48.0 && lat <= 30.0 && (lon >= 91.0 || lon <= -130.0);
+        case 'sub_saharan_africa':
+          return lat >= -37.0 && lat <= 25.0 && lon >= -26.0 && lon <= 60.0;
+        case 'americas':
+          return lat >= -57.0 && lat <= 84.0 && (lon <= -25.0 || lon >= 165.0);
+        default:
+          return false;
+      }
+    };
+
+    const allShards = [europeShard, menaShard, sasShard, easShard, seaShard, ssaShard, amrShard];
+    for (const sh of allShards) {
+      for (const rec of [...sh.modernPopulations, ...sh.ancientCohorts]) {
+        const ctry = rec.country ?? rec.region;
+        // Fix #5: Zero (n <N>) display leaks
+        assert.equal(
+          /\(n\s+\d+\)/i.test(rec.display),
+          false,
+          `Merged display must not leak (n N): ${rec.rawKey} -> ${rec.display}`,
+        );
+        // Fix #5: Every ySubcladeShares sums to 1.0 within 1e-3
+        if (rec.ySubcladeShares) {
+          const ySum = Object.values(rec.ySubcladeShares).reduce((a, b) => a + b, 0);
+          assert.ok(Math.abs(ySum - 1) < 1e-3, `ySubcladeShares sum ${ySum} must equal 1.0 on ${rec.id}`);
+        }
+        // Fix #2: Strict Cuba, Argentina, and Americas bounds across all records
+        if (ctry === 'Cuba') {
+          assert.ok(rec.lat >= 19 && rec.lat <= 24 && rec.lon >= -86 && rec.lon <= -73, `Bad Cuba coord on ${rec.id}`);
+        }
+        if (ctry === 'Argentina') {
+          assert.ok(rec.lat >= -56 && rec.lat <= -21 && rec.lon >= -74 && rec.lon <= -53, `Bad Argentina coord on ${rec.id}`);
+        }
+        if (sh.scope === 'americas') {
+          assert.ok(rec.lon <= -25 || rec.lon >= 165, `Americas point ${rec.id} has non-Americas lon ${rec.lon}`);
+        }
+        if (!rec.id.startsWith('xmod_') && !rec.id.startsWith('x_')) {
+          assert.ok(
+            inScopeEnvelope(sh.scope, rec.lat, rec.lon),
+            `AADR record ${rec.id} (${ctry}: ${rec.lat}, ${rec.lon}) fell outside ${sh.scope} envelope`,
+          );
+        }
+      }
+    }
+
+    // Fix #3: Y-DNA clade hygiene across shards
+    assert.equal(
+      europeShard.ancientCohorts.filter(c => c.ySubcladeShares && 'A-M13' in c.ySubcladeShares).length,
+      0,
+      'Europe must have zero A-M13 miscalls',
+    );
+    assert.equal(
+      amrShard.ancientCohorts.filter(c => c.ySubcladeShares && 'A-M13' in c.ySubcladeShares).length,
+      0,
+      'Americas must have zero A-M13 miscalls',
+    );
+    assert.equal(
+      [...europeShard.ancientCohorts, ...menaShard.ancientCohorts].filter(
+        c => c.ySubcladeShares && 'M-P256' in c.ySubcladeShares,
+      ).length,
+      0,
+      'Europe and MENA must have zero M-P256 miscalls',
+    );
+    const euroH2Miscalls = europeShard.ancientCohorts.filter(
+      c =>
+        c.ySubcladeShares &&
+        'H-M69' in c.ySubcladeShares &&
+        /Baalberge|I6542|I15941|BOU2|BG72|R118|WET370|2H07|CDP00|I2520/i.test(c.rawKey),
+    );
+    assert.equal(euroH2Miscalls.length, 0, 'European Neolithic H2-P96 samples must never map to H-M69');
+    assert.ok(
+      ssaShard.ancientCohorts.filter(c => c.ySubcladeShares && 'A-M13' in c.ySubcladeShares).length >= 4,
+      'Sub-Saharan Africa must retain authentic derived A-M13 ancient males',
+    );
+    assert.ok(
+      seaShard.ancientCohorts.filter(c => c.ySubcladeShares && 'M-P256' in c.ySubcladeShares).length >= 6,
+      'Southeast Asia / Oceania must retain authentic derived M-P256 ancient males',
+    );
+
+    // Fix #4: Fail-closed invalid scopes
+    await assert.rejects(() => corpusShards.loadRegionShard('not_a_region'), RangeError);
+    await assert.rejects(() => corpusShards.loadRegionShard('constructor'), RangeError);
+
+    // Fix #8: Citations hygiene, preprint deduplication, and accurate preprint journal labeling
+    for (const [id, cit] of Object.entries(g25.G25_CITATIONS)) {
+      const combined = `${cit.authors} ${cit.title} ${cit.journal}`;
+      assert.equal(/&(?:amp|lt|gt|quot|#39|apos);/i.test(combined), false, `HTML entity leaked in citation ${id}`);
+      assert.notEqual(cit.journal, 'Peer-Reviewed Genomics Journal', `Placeholder journal in citation ${id}`);
+    }
+    assert.equal(Object.hasOwn(g25.G25_CITATIONS, 'aadr_gerber2024'), false, 'bioRxiv duplicate aadr_gerber2024 must be removed');
+    assert.equal(g25.G25_CITATIONS.aadr_gerber2024_2?.doi, '10.1126/sciadv.adq5864');
+    assert.equal(g25.G25_CITATIONS.aadr_nedoluzhko2022?.journal, 'Research Square Preprint');
+
+    // Fix #9: Iran_ShahriSokhta_BA2 routes to south_asia and south_asia_bronze (Indus Periphery)
+    const sisBa2 = extCorpus.EXTENDED_ANCIENT_COHORTS.filter(c => /shahr[_-]?i[_-]?sokhta.*ba2/i.test(c.rawKey));
+    assert.ok(sisBa2.length >= 3, 'Expected Iran_ShahriSokhta_BA2 cohorts in extended corpus');
+    for (const c of sisBa2) {
+      assert.equal(c.worldScope, 'south_asia', `${c.rawKey} must route to south_asia`);
+      assert.equal(c.parentGroup, 'Indus Periphery (IVC)');
+      assert.ok(c.models.includes('south_asia_bronze'), `${c.rawKey} must promote into south_asia_bronze`);
+      assert.equal(c.models.includes('mena_copper_bronze'), false);
+    }
+
+    // Fix #7: Viewport-aware CLI and MCP Kriging loads both Europe and MENA shards for Mediterranean
+    const cliMed = await runCli([
+      'kriging',
+      '--target', 'mod_lebanese',
+      '--scope', 'europe',
+      '--region', 'mediterranean',
+      '--extended',
+      '--json',
+    ]);
+    assert.equal(cliMed.exitCode, 0, `CLI Mediterranean extended Kriging failed: ${cliMed.stderr}`);
+    assert.ok(cliMed.data.totalAnchors > 1200, `Expected Europe + MENA Mediterranean anchors (> 1200), got ${cliMed.data.totalAnchors}`);
+    assert.ok(
+      cliMed.data.nearestAnchors.some(a => a.id.startsWith('xmod_lebanese') || a.id.startsWith('m17_israel')),
+      'Mediterranean extended Kriging with --scope europe must include MENA shard anchors',
+    );
+
+    const cliWorld = await runCli([
+      'kriging',
+      '--target', 'mod_de_ni',
+      '--scope', 'europe',
+      '--region', 'world',
+      '--extended',
+      '--json',
+    ]);
+    assert.equal(cliWorld.exitCode, 0);
+    assert.ok(cliWorld.data.totalAnchors > 4000, `Expected all-7-shard world anchors (> 4000), got ${cliWorld.data.totalAnchors}`);
+
+    const mcpMed = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 960,
+      method: 'tools/call',
+      params: {
+        name: 'g25_kriging_summary',
+        arguments: { target: 'mod_lebanese', scope: 'europe', region: 'mediterranean', extended: true },
+      },
+    });
+    assert.equal(mcpMed.result.isError, false);
+    const mcpMedData = JSON.parse(mcpMed.result.content[0].text);
+    assert.ok(mcpMedData.totalAnchors > 1200);
+    assert.ok(mcpMedData.nearestAnchors.some(a => a.id.startsWith('xmod_lebanese') || a.id.startsWith('m17_israel')));
+
+    // Fix #10: MCP tools/list descriptions reflect the 14,700+ regional-sharded corpus
+    const mcpToolsResp = await handleMcpMessage({ jsonrpc: '2.0', id: 961, method: 'tools/list', params: {} });
+    const toolsByName = new Map(mcpToolsResp.result.tools.map(t => [t.name, t]));
+    assert.match(toolsByName.get('g25_catalog').inputSchema.properties.extended.description, /14,700\+/);
+    assert.match(toolsByName.get('g25_closest').inputSchema.properties.extended.description, /14,700\+/);
+    assert.doesNotMatch(toolsByName.get('g25_catalog').inputSchema.properties.extended.description, /4,800/);
+    assert.doesNotMatch(toolsByName.get('g25_closest').inputSchema.properties.extended.description, /4,800/);
+  });
+
+  it('exposes adjacent Periphery Groups across all 7 World Regions, 5 epochs, Pies, Y-DNA, Territories, and Migration Flow', () => {
+    // Europe periphery exposes Egyptian & Coptic, Maghrebi, Levantine, Anatolian, Caucasian
+    const euModPeriph = g25.listPeripheryEpochGroups('modern', 'subgroup', 'europe').map(g => g.group);
+    assert.ok(euModPeriph.includes('Egyptian & Coptic'), 'Europe periphery must include Egyptian & Coptic');
+    assert.ok(euModPeriph.includes('Maghrebi & Amazigh (Berber)'), 'Europe periphery must include Maghrebi');
+    assert.ok(euModPeriph.includes('Levantine & Jewish Diaspora'), 'Europe periphery must include Levantine');
+    assert.ok(!euModPeriph.includes('Northern Sinitic'), 'Europe periphery must not pull unrelated East Asian groups');
+
+    // Adding Egyptian & Coptic directly onto Europe Modern Pies works cleanly
+    const euPiesWithEgypt = g25.computeMapAncestryPies('modern', 'modern', 'europe', {
+      granularity: 'subgroup',
+      worldScope: 'europe',
+      addedGroups: ['Egyptian & Coptic'],
+    });
+    assert.ok(euPiesWithEgypt.length >= 60);
+    const euPiesWithPeriph = g25.computeMapAncestryPies('modern', 'modern', 'europe', {
+      granularity: 'subgroup',
+      worldScope: 'europe',
+      includePeriphery: true,
+    });
+    assert.ok(
+      euPiesWithPeriph.some(pt => pt.slices.some(s => s.key === 'Egyptian & Coptic' || s.key === 'Maghrebi & Amazigh (Berber)')),
+      'Europe modern pies with includePeriphery must include North African / Egyptian periphery slices',
+    );
+
+    // Every non-global region has non-empty adjacent periphery groups and periphery Y-DNA clades
+    for (const scope of regionalScopes) {
+      assert.ok(g25.getPeripheryScopes(scope).length >= 1, `${scope} must define peripheryScopes`);
+      const periphMod = g25.listPeripheryEpochGroups('modern', 'parent', scope);
+      assert.ok(periphMod.length >= 2, `${scope} must expose >= 2 modern periphery parent groups`);
+      const periphIa = g25.listPeripheryEpochGroups('iron_age', 'parent', scope);
+      assert.ok(periphIa.length >= 1, `${scope} must expose >= 1 Iron Age periphery group`);
+      const periphY = g25.getPeripheryHaplogroupKey('subclade', scope);
+      assert.ok(periphY.length >= 1, `${scope} must expose >= 1 periphery Y-DNA subclade`);
+      assert.ok(
+        g25.getHaplogroupKey('subclade', scope, true).length > g25.getHaplogroupKey('subclade', scope, false).length,
+        `${scope} includePeriphery Y-DNA key must expand over native key`,
+      );
+    }
+    assert.deepEqual(g25.listPeripheryEpochGroups('modern', 'parent', 'global'), []);
+    assert.deepEqual(g25.getPeripheryHaplogroupKey('subclade', 'global'), []);
+
+    // Territories & Migration Flow with periphery groups
+    const terrEuNative = g25.computePeopleGroupTerritories('modern', 'parent', 'europe', {
+      worldScope: 'europe',
+      gridSize: { cols: 48, rows: 32 },
+    });
+    const terrEuPeriph = g25.computePeopleGroupTerritories('modern', 'parent', 'europe', {
+      worldScope: 'europe',
+      includePeriphery: true,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.ok(terrEuPeriph.groups.length > terrEuNative.groups.length);
+    assert.ok(terrEuPeriph.groups.some(g => g.key === 'North African & Egyptian'));
+
+    const migPeriph = g25.computeMigrationFlow(
+      'iron_age',
+      'modern',
+      { kind: 'ancestry', sourceBasis: 'modern', group: 'Egyptian & Coptic', granularity: 'subgroup', adcPenalty: 0.25 },
+      'europe',
+      { worldScope: 'europe', includePeriphery: true, gridSize: { cols: 40, rows: 28 } },
+    );
+    assert.ok(Number.isFinite(migPeriph.maxAbsDelta) && migPeriph.maxAbsDelta >= 0);
   });
 });

@@ -19,11 +19,19 @@ export interface G25EngineManifest {
     readonly coordinateSystem: string;
     readonly rebuildStatement: string;
   };
+  readonly aadrProvenance: {
+    readonly release: string;
+    readonly doi: string;
+    readonly license: string;
+    readonly md5: string;
+    readonly coordinateSources: readonly string[];
+    readonly shardArchitecture: string;
+  };
 }
 
 export const G25_ENGINE_MANIFEST: G25EngineManifest = {
   packageName: 'g25-ancestry-engine',
-  version: '1.6.0',
+  version: '1.7.0',
   mode: 'external-package',
   targetRepositorySlug: 'CameronImmesoete/g25-ancestry-engine',
   targetRepositoryUrl: 'https://github.com/CameronImmesoete/g25-ancestry-engine',
@@ -37,6 +45,19 @@ export const G25_ENGINE_MANIFEST: G25EngineManifest = {
     companionInspirationUrl: 'https://xorpde.github.io/',
     coordinateSystem: 'Global25 (Eurogenes / Davidski) scaled 25-component PCA coordinates',
     rebuildStatement:
-      'All algorithms (parser, deterministic simplex solver, ghost subtraction, Jacobi PCA, and Ordinary Kriging contour renderer) are written from scratch in pure TypeScript with zero copied code and zero server-side execution.',
+      'All algorithms (parser, deterministic simplex solver, ghost subtraction, Jacobi PCA, Ordinary Kriging contour renderer, and Int16 Base64 vector codec) are written from scratch in pure TypeScript with zero copied code and zero server-side execution.',
+  },
+  aadrProvenance: {
+    release: 'Harvard Reich Lab AADR v66.p1 (Dataverse V14.0)',
+    doi: '10.7910/DVN/FFIDCW',
+    license: 'CC0-1.0',
+    md5: '548b011b4adbcd46f0ff66b957c59c3f',
+    coordinateSources: [
+      'v66.p1_HO.aadr.PUB.anno (Harvard Reich Lab AADR v66.p1 metadata, dates, QC, Y-DNA, DOIs)',
+      'Global25_PCA_ancient_scaled.txt (Davidski Official G25 scaled ancients)',
+      'G25-Ancients-Ajeje.txt (Ajeje/ilabv G25 scaled ancients joined strictly to AADR v66.p1)',
+      'Global25_PCA_modern_scaled.txt (Davidski Official G25 scaled moderns joined to AADR v66.p1 HO)',
+    ],
+    shardArchitecture: '7 regional Int16 Base64 fixed-point shards (scale 40,000, max quantization error 1.25e-5)',
   },
 } as const;

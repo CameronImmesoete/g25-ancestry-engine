@@ -14,15 +14,103 @@ import * as g25 from '../dist/index.js';
 export const PROTOCOL_VERSION = '2024-11-05';
 export const SERVER_INFO = Object.freeze({
   name: 'g25-ancestry-engine',
-  version: '1.6.0',
+  version: '1.7.0',
 });
 
-let cachedExtendedCorpus = null;
-async function loadExtendedCorpus() {
-  if (!cachedExtendedCorpus) {
-    cachedExtendedCorpus = await import('../dist/extendedCorpus.js');
+let cachedShardsModule = null;
+const cachedExtendedByScope = new Map();
+
+async function loadShardsModule() {
+  if (!cachedShardsModule) {
+    cachedShardsModule = await import('../dist/corpusShards.js');
   }
-  return cachedExtendedCorpus;
+  return cachedShardsModule;
+}
+
+const REGIONAL_SCOPE_SET = new Set([
+  'europe',
+  'mena',
+  'south_asia',
+  'east_asia',
+  'southeast_asia',
+  'sub_saharan_africa',
+  'americas',
+]);
+
+async function loadExtendedCorpus(scope = null) {
+  const effectiveScope = scope && scope !== 'global' ? scope : 'global';
+  if (cachedExtendedByScope.has(effectiveScope)) {
+    return cachedExtendedByScope.get(effectiveScope);
+  }
+  const shards = await loadShardsModule();
+  const data = await shards.loadRegionShard(effectiveScope);
+  const bundle = {
+    scope: effectiveScope,
+    EXTENDED_MODERN_POPULATIONS: data.modernPopulations,
+    EXTENDED_ANCIENT_COHORTS: data.ancientCohorts,
+    ALL_MODERN_POPULATIONS: [...g25.MODERN_POPULATIONS, ...data.modernPopulations],
+    ALL_ANCIENT_COHORTS: [...g25.ANCIENT_COHORTS, ...data.ancientCohorts],
+    EXTENDED_CORPUS_STATS: shards.SHARD_COMBINED_STATS,
+    SHARD_STATS: data.stats,
+  };
+  cachedExtendedByScope.set(effectiveScope, bundle);
+  return bundle;
+}
+
+async function loadExtendedCorpusForRegion(region, scope = null) {
+  if (region === 'world') {
+    return loadExtendedCorpus('global');
+  }
+  const scopesToLoad = [];
+  if (region === 'mediterranean') {
+    scopesToLoad.push('europe', 'mena');
+  } else if (REGIONAL_SCOPE_SET.has(region)) {
+    scopesToLoad.push(region);
+  }
+  if (scope && REGIONAL_SCOPE_SET.has(scope) && !scopesToLoad.includes(scope)) {
+    scopesToLoad.push(scope);
+  }
+  if (scopesToLoad.length === 0) {
+    return loadExtendedCorpus(scope ?? 'global');
+  }
+  if (scopesToLoad.length === 1) {
+    return loadExtendedCorpus(scopesToLoad[0]);
+  }
+  const cacheKey = scopesToLoad.slice().sort().join('+');
+  if (cachedExtendedByScope.has(cacheKey)) {
+    return cachedExtendedByScope.get(cacheKey);
+  }
+  const shards = await loadShardsModule();
+  const loaded = await Promise.all(scopesToLoad.map(s => shards.loadRegionShard(s)));
+  const extMod = [];
+  const extAnc = [];
+  const seenMod = new Set();
+  const seenAnc = new Set();
+  for (const data of loaded) {
+    for (const m of data.modernPopulations) {
+      if (!seenMod.has(m.id)) {
+        seenMod.add(m.id);
+        extMod.push(m);
+      }
+    }
+    for (const c of data.ancientCohorts) {
+      if (!seenAnc.has(c.id)) {
+        seenAnc.add(c.id);
+        extAnc.push(c);
+      }
+    }
+  }
+  const bundle = {
+    scope: cacheKey,
+    EXTENDED_MODERN_POPULATIONS: extMod,
+    EXTENDED_ANCIENT_COHORTS: extAnc,
+    ALL_MODERN_POPULATIONS: [...g25.MODERN_POPULATIONS, ...extMod],
+    ALL_ANCIENT_COHORTS: [...g25.ANCIENT_COHORTS, ...extAnc],
+    EXTENDED_CORPUS_STATS: shards.SHARD_COMBINED_STATS,
+    SHARD_STATS: loaded[0].stats,
+  };
+  cachedExtendedByScope.set(cacheKey, bundle);
+  return bundle;
 }
 
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
@@ -129,7 +217,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         extended: {
           type: 'boolean',
-          description: 'When true, lazily load the optional extended corpus (4,800+ modern & ancient populations).',
+          description: 'When true, lazily load the optional regional-sharded extended corpus (14,700+ modern & ancient populations).',
         },
       },
     },
@@ -265,7 +353,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         extended: {
           type: 'boolean',
-          description: 'When true, search across core + extended corpus (4,800+ populations).',
+          description: 'When true, search across core + regional-sharded extended corpus (14,700+ populations).',
         },
       },
     },
@@ -832,19 +920,37 @@ async function executeTool(name, rawArgs) {
       );
       const extended = validateOptionalBoolean(args.extended, 'extended');
       const scope = validateOptionalScope(args.scope);
-      const ext = extended ? await loadExtendedCorpus() : null;
+      if (kind === 'scopes') {
+        const shards = extended ? await loadShardsModule() : null;
+        const scopes = g25.WORLD_SCOPES.map(ws => {
+          if (shards) {
+            if (ws.id === 'global') {
+              return {
+                ...ws,
+                modernCount: shards.SHARD_COMBINED_STATS.totalModernCount,
+                ancientCount: shards.SHARD_COMBINED_STATS.totalAncientCount,
+              };
+            }
+            const entry = shards.CORPUS_SHARD_MANIFEST.regions[ws.id];
+            return {
+              ...ws,
+              modernCount: entry.totalModernCount,
+              ancientCount: entry.totalAncientCount,
+            };
+          }
+          return {
+            ...ws,
+            modernCount: g25.filterModernByScope(g25.MODERN_POPULATIONS, ws.id).length,
+            ancientCount: g25.filterAncientByScope(g25.ANCIENT_COHORTS, ws.id).length,
+          };
+        });
+        return { kind, extended, count: scopes.length, scopes };
+      }
+      const ext = extended ? await loadExtendedCorpus(scope) : null;
       const rawModern = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
       const rawAncient = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
       const modernPool = scope ? g25.filterModernByScope(rawModern, scope) : rawModern;
       const ancientPool = scope ? g25.filterAncientByScope(rawAncient, scope) : rawAncient;
-      if (kind === 'scopes') {
-        const scopes = g25.WORLD_SCOPES.map(ws => ({
-          ...ws,
-          modernCount: g25.filterModernByScope(rawModern, ws.id).length,
-          ancientCount: g25.filterAncientByScope(rawAncient, ws.id).length,
-        }));
-        return { kind, extended, count: scopes.length, scopes };
-      }
       if (kind === 'epochs') {
         const epochs = g25.MAP_EPOCH_METADATA.map(meta => {
           const cohortCount =
@@ -1096,7 +1202,7 @@ async function executeTool(name, rawArgs) {
     case 'g25_closest': {
       const extended = validateOptionalBoolean(args.extended, 'extended');
       const scope = validateOptionalScope(args.scope);
-      const ext = extended ? await loadExtendedCorpus() : null;
+      const ext = extended ? await loadExtendedCorpus(scope) : null;
       const target = resolveTarget(args.target, ext);
       const period = validateEnum(args.period ?? 'all', VALID_PERIODS, 'period');
       const limit = validateIntRange(args.limit, 10, 1, 200, 'limit');
@@ -1141,8 +1247,6 @@ async function executeTool(name, rawArgs) {
     case 'g25_kriging_summary': {
       const extended = validateOptionalBoolean(args.extended, 'extended');
       const scope = validateOptionalScope(args.scope);
-      const ext = extended ? await loadExtendedCorpus() : null;
-      const target = resolveTarget(args.target, ext);
       const epoch = validateEnum(args.epoch ?? 'modern', VALID_EPOCHS, 'epoch');
       const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
       const region = validateEnum(args.region ?? defaultRegion, VALID_REGIONS, 'region');
@@ -1152,6 +1256,8 @@ async function executeTool(name, rawArgs) {
       }
       const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
       const excludedGroups = validateStringArray(args.excludedGroups, 'excludedGroups');
+      const ext = extended ? await loadExtendedCorpusForRegion(region, scope) : null;
+      const target = resolveTarget(args.target, ext);
 
       const grid = g25.computeEpochKrigingHeatmap(target.coords, epoch, region, maxDistance, {
         granularity,
@@ -1309,11 +1415,11 @@ async function executeTool(name, rawArgs) {
       const computePeopleGroupTerritories = requireEngineExport('computePeopleGroupTerritories');
       const scope = validateOptionalScope(args.scope);
       const extended = validateOptionalBoolean(args.extended, 'extended');
-      const ext = extended ? await loadExtendedCorpus() : null;
       const epoch = validateEnum(args.epoch ?? 'iron_age', VALID_EPOCHS, 'epoch');
       const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
       const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
       const region = validateEnum(args.region ?? defaultRegion, VALID_REGIONS, 'region');
+      const ext = extended ? await loadExtendedCorpusForRegion(region, scope) : null;
       const grid = computePeopleGroupTerritories(epoch, granularity, region, {
         gridSize: { cols: 84, rows: 54 },
         ...(scope ? { worldScope: scope } : {}),

@@ -222,6 +222,7 @@ export function computePeopleGroupTerritories(
   options: {
     readonly gridSize?: { readonly cols: number; readonly rows: number };
     readonly worldScope?: WorldScopeId;
+    readonly includePeriphery?: boolean;
     readonly cohorts?: readonly AncientCohort[];
     readonly populations?: readonly ModernPopulation[];
     readonly extraAncient?: readonly AncientCohort[];
@@ -239,7 +240,7 @@ export function computePeopleGroupTerritories(
       : baseCohorts;
   const cohorts =
     options.worldScope && options.worldScope !== 'global'
-      ? filterAncientByScope(combinedCohorts, options.worldScope)
+      ? filterAncientByScope(combinedCohorts, options.worldScope, Boolean(options.includePeriphery))
       : combinedCohorts;
   const baseModern = options.populations ?? MODERN_POPULATIONS;
   const combinedModern =
@@ -248,7 +249,7 @@ export function computePeopleGroupTerritories(
       : baseModern;
   const modern =
     options.worldScope && options.worldScope !== 'global'
-      ? filterModernByScope(combinedModern, options.worldScope)
+      ? filterModernByScope(combinedModern, options.worldScope, Boolean(options.includePeriphery))
       : combinedModern;
 
   const landMask = getTerritoryLandMask(safeRegion, cols, rows, bounds);

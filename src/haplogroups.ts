@@ -16,6 +16,7 @@ import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { solveScalarKrigingGrid } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
 import { MAP_REGION_BOUNDS } from './worldGeo.js';
+import { getPeripheryScopes } from './worldScopes.js';
 
 /** Haplogroup key entry annotated with the WorldScopeIds where it is a primary native lineage. */
 export interface ScopedHaplogroupKeyEntry extends HaplogroupKeyEntry {
@@ -1222,10 +1223,30 @@ export function getHaplogroupEntry(id: string): ScopedHaplogroupKeyEntry | undef
 export function getHaplogroupKey(
   granularity: HaplogroupGranularity,
   worldScope: WorldScopeId = 'europe',
+  includePeriphery = false,
 ): readonly ScopedHaplogroupKeyEntry[] {
   const full = granularity === 'macro' ? HAPLOGROUP_MACRO_KEY : HAPLOGROUP_SUBCLADE_KEY;
   if (worldScope === 'global') return full;
-  return full.filter(entry => entry.worldScopes.includes(worldScope));
+  if (!includePeriphery) {
+    return full.filter(entry => entry.worldScopes.includes(worldScope));
+  }
+  const allowed = new Set<WorldScopeId>([worldScope, ...getPeripheryScopes(worldScope)]);
+  return full.filter(entry => entry.worldScopes.some(ws => allowed.has(ws)));
+}
+
+/** Return only adjacent periphery Y-DNA clades not already native to `worldScope`. */
+export function getPeripheryHaplogroupKey(
+  granularity: HaplogroupGranularity,
+  worldScope: WorldScopeId = 'europe',
+): readonly ScopedHaplogroupKeyEntry[] {
+  if (worldScope === 'global') return [];
+  const full = granularity === 'macro' ? HAPLOGROUP_MACRO_KEY : HAPLOGROUP_SUBCLADE_KEY;
+  const peripherySet = new Set<WorldScopeId>(getPeripheryScopes(worldScope));
+  return full.filter(
+    entry =>
+      !entry.worldScopes.includes(worldScope) &&
+      entry.worldScopes.some(ws => peripherySet.has(ws)),
+  );
 }
 
 /** Roll up a deep subclade share map into macro haplogroup shares (normalized to sum === 1). */
