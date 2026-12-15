@@ -1,7 +1,7 @@
 {
   "name": "g25-ancestry-engine",
-  "version": "1.9.0",
-  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions (WorldScopeId), strict closed-union modern taxonomy, cited 5-epoch Int16 Base64 core + 7 compact TSV regional shards backed by AADR v66.p1 (18,500+ cohorts), deterministic simplex solver with ensemble spread, Gram identifiability and Frank-Wolfe ghost discovery, qpAdm R script export, 10-axis Jacobi PCA with Stress-1/Spearman/dHidden diagnostics and Prim MST, Net Greater Ordinary Kriging, RGB Blend, Hybrid Territory, Predominant Y-DNA, Multi-Epoch Migration Atlas, IntCal20 radiocarbon chronology, 15 Trait Maps, GEDmatch K13/K15/K36 conversion, local KING kinship and Mendelian duo phasing, mtDNA macro-clade caller, admixture clock, sex-biased admixture index, 180 cited traits, CLI, and STDIO MCP server with native realpath path jail.",
+  "version": "1.10.0",
+  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions (WorldScopeId), strict closed-union modern taxonomy, cited 5-epoch Int16 Base64 core + 12 compact TSV regional and Europe epoch sub-shards backed by AADR v66.p1 (25,272 populations), deterministic simplex solver with ensemble spread, Gram identifiability and Frank-Wolfe ghost discovery, qpAdm R script export, 10-axis Jacobi PCA with Stress-1/Spearman/dHidden diagnostics and Prim MST, Net Greater Ordinary Kriging, RGB Blend, Hybrid Territory, Predominant Y-DNA, Multi-Epoch Migration Atlas, IntCal20 radiocarbon chronology, 15 Trait Maps, GEDmatch K13/K15/K36 conversion, local KING kinship and Mendelian duo phasing, mtDNA macro-clade caller, admixture clock, sex-biased admixture index, 180 cited traits, CLI, and STDIO MCP server with native realpath path jail.",
   "type": "module",
   "repository": {
     "type": "git",
@@ -61,6 +61,26 @@
     "./shardEurope": {
       "types": "./dist/shardEurope.d.ts",
       "import": "./dist/shardEurope.js"
+    },
+    "./shardEuropeCopperBronze": {
+      "types": "./dist/shardEuropeCopperBronze.d.ts",
+      "import": "./dist/shardEuropeCopperBronze.js"
+    },
+    "./shardEuropeIronAge": {
+      "types": "./dist/shardEuropeIronAge.d.ts",
+      "import": "./dist/shardEuropeIronAge.js"
+    },
+    "./shardEuropeMigration": {
+      "types": "./dist/shardEuropeMigration.d.ts",
+      "import": "./dist/shardEuropeMigration.js"
+    },
+    "./shardEuropeMedieval": {
+      "types": "./dist/shardEuropeMedieval.d.ts",
+      "import": "./dist/shardEuropeMedieval.js"
+    },
+    "./shardEuropeModern": {
+      "types": "./dist/shardEuropeModern.d.ts",
+      "import": "./dist/shardEuropeModern.js"
     },
     "./shardMena": {
       "types": "./dist/shardMena.d.ts",

@@ -274,6 +274,7 @@ export interface RegionShardStats {
 
 export interface RegionShardData {
   readonly scope: WorldScopeId;
+  readonly epoch?: MapEpoch;
   readonly modernPopulations: readonly ModernPopulation[];
   readonly ancientCohorts: readonly AncientCohort[];
   readonly stats: RegionShardStats | ExtendedCorpusStats;
@@ -282,6 +283,7 @@ export interface RegionShardData {
 export interface RegionShardManifestEntry {
   readonly scope: RegionalWorldScopeId;
   readonly exportSubpath: string;
+  readonly epochSubpaths?: Readonly<Record<MapEpoch, string>>;
   readonly coreModernCount: number;
   readonly shardModernCount: number;
   readonly totalModernCount: number;

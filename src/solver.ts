@@ -41,7 +41,7 @@ export { listModernGroups };
 
 const SLOT_COUNT = 500;
 const ENSEMBLE_RUNS = 16;
-export const MAX_SOLVER_SOURCES = 500;
+export const MAX_SOLVER_SOURCES = 1000;
 
 /** Exact Euclidean distance between two 25-dimensional G25 vectors. */
 export function euclideanDistance(a: readonly number[], b: readonly number[]): number {
@@ -475,9 +475,38 @@ export function listAvailableGroups(
   }));
 }
 
+const PRESET_CANONICAL_EPOCH: Readonly<Partial<Record<ModelPresetId, Exclude<MapEpoch, 'modern'>>>> = {
+  copper_bronze_europe: 'copper_bronze',
+  prehistoric_trb_cw_bb: 'copper_bronze',
+  mena_copper_bronze: 'copper_bronze',
+  south_asia_bronze: 'copper_bronze',
+  east_asia_bronze: 'copper_bronze',
+  european_iron_age: 'iron_age',
+  mena_iron_age: 'iron_age',
+  east_asia_iron_age: 'iron_age',
+  migration_period_europe: 'migration',
+  mena_migration: 'migration',
+  east_asia_migration: 'migration',
+  medieval_europe: 'medieval',
+  mena_medieval: 'medieval',
+  south_asia_medieval: 'medieval',
+  east_asia_medieval: 'medieval',
+};
+
+const ANCIENT_EPOCHS_LIST: readonly Exclude<MapEpoch, 'modern'>[] = [
+  'copper_bronze',
+  'iron_age',
+  'migration',
+  'medieval',
+];
+
 /**
  * Build a customized comparison-group source list by subtracting excluded groups from a preset
  * and/or adding any additional cited ancient groups from the corpus (deduplicated by cohort ID).
+ * When `includeExtendedForActiveGroups` is true and `extraAncient` is provided, every active
+ * preset (and added) group is enriched with up to `maxExtraPerGroup` (default 12) stratified
+ * highest-`n` epoch-matched cohorts from `extraAncient` (capped strictly within `MAX_SOLVER_SOURCES`)
+ * while keeping default (`includeExtendedForActiveGroups: false`) core-preset parity bit-identical.
  */
 export function buildCustomPresetSources(
   presetId: ModelPresetId,
@@ -486,14 +515,19 @@ export function buildCustomPresetSources(
     readonly excludedGroups?: ReadonlySet<string> | readonly string[];
     readonly addedGroups?: readonly string[];
     readonly extraAncient?: readonly AncientCohort[];
+    readonly includeExtendedForActiveGroups?: boolean;
+    readonly maxExtraPerGroup?: number;
   } = {},
   cohorts: readonly AncientCohort[] = ANCIENT_COHORTS,
 ): CustomPresetSourcesResult {
-  const effectiveCohorts =
-    options.extraAncient && options.extraAncient.length > 0
-      ? [...cohorts, ...options.extraAncient]
-      : cohorts;
-  const base = buildPresetSources(presetId, granularity, effectiveCohorts);
+  const includeExtended = Boolean(options.includeExtendedForActiveGroups);
+  const hasExtra = Boolean(options.extraAncient && options.extraAncient.length > 0);
+  const maxExtraPerGroup =
+    typeof options.maxExtraPerGroup === 'number' && Number.isFinite(options.maxExtraPerGroup)
+      ? Math.max(0, Math.floor(options.maxExtraPerGroup))
+      : 12;
+
+  const base = buildPresetSources(presetId, granularity, cohorts);
   const excludedSet =
     options.excludedGroups instanceof Set
       ? options.excludedGroups
@@ -508,6 +542,7 @@ export function buildCustomPresetSources(
   for (let i = 0; i < base.sources.length; i++) {
     const src = base.sources[i];
     if (excludedSet.has(src.group)) continue;
+    if (seenCohortIds.has(src.id)) continue;
     seenCohortIds.add(src.id);
     sources.push(src);
   }
@@ -519,12 +554,21 @@ export function buildCustomPresetSources(
     if (excludedSet.has(groupName) || presetGroupSet.has(groupName) || addedGroupSet.has(groupName)) {
       continue;
     }
-    const matching = effectiveCohorts.filter(
+    const matching = cohorts.filter(
       c =>
         (granularity === 'parent' ? c.parentGroup : c.subgroup) === groupName &&
         !seenCohortIds.has(c.id),
     );
-    if (matching.length === 0) continue;
+    const hasExtraMatch =
+      includeExtended &&
+      hasExtra &&
+      maxExtraPerGroup > 0 &&
+      (options.extraAncient ?? []).some(
+        c =>
+          (granularity === 'parent' ? c.parentGroup : c.subgroup) === groupName &&
+          !seenCohortIds.has(c.id),
+      );
+    if (matching.length === 0 && !hasExtraMatch) continue;
     addedGroupSet.add(groupName);
     effectiveAdded.push(groupName);
     for (let j = 0; j < matching.length; j++) {
@@ -541,6 +585,173 @@ export function buildCustomPresetSources(
     }
   }
 
+  if (includeExtended && hasExtra && maxExtraPerGroup > 0) {
+    const remainingBudget = Math.max(0, MAX_SOLVER_SOURCES - sources.length);
+    if (remainingBudget > 0) {
+      const extraAncient = options.extraAncient ?? [];
+      const coreEpochsByGroup = new Map<string, Set<Exclude<MapEpoch, 'modern'>>>();
+      const presentCoreGroups = new Set<string>();
+      for (let i = 0; i < sources.length; i++) {
+        const src = sources[i];
+        presentCoreGroups.add(src.group);
+        const cohort = src.cohort;
+        if (!cohort) continue;
+        let epSet = coreEpochsByGroup.get(src.group);
+        if (!epSet) {
+          epSet = new Set<Exclude<MapEpoch, 'modern'>>();
+          coreEpochsByGroup.set(src.group, epSet);
+        }
+        if (cohort.epoch !== undefined) {
+          epSet.add(cohort.epoch);
+        } else {
+          for (let e = 0; e < ANCIENT_EPOCHS_LIST.length; e++) {
+            const ep = ANCIENT_EPOCHS_LIST[e];
+            if (cohortMatchesEpoch(cohort, ep)) epSet.add(ep);
+          }
+        }
+      }
+
+      const extraByGroup = new Map<string, AncientCohort[]>();
+      const seenExtraIds = new Set<string>();
+      for (let i = 0; i < extraAncient.length; i++) {
+        const c = extraAncient[i];
+        if (seenCohortIds.has(c.id) || seenExtraIds.has(c.id)) continue;
+        seenExtraIds.add(c.id);
+        const gk = granularity === 'parent' ? c.parentGroup : c.subgroup;
+        if (excludedSet.has(gk)) continue;
+        let bucket = extraByGroup.get(gk);
+        if (!bucket) {
+          bucket = [];
+          extraByGroup.set(gk, bucket);
+        }
+        bucket.push(c);
+      }
+
+      const groupsToEnrich: string[] = [];
+      const seenEnrich = new Set<string>();
+      for (let i = 0; i < base.groupOrder.length; i++) {
+        const g = base.groupOrder[i];
+        if (excludedSet.has(g) || seenEnrich.has(g)) continue;
+        const bucket = extraByGroup.get(g);
+        const hasPresetValidatedExtra =
+          bucket !== undefined && bucket.some(c => c.models.includes(presetId));
+        if (presentCoreGroups.has(g) || hasPresetValidatedExtra) {
+          seenEnrich.add(g);
+          groupsToEnrich.push(g);
+        }
+      }
+      for (let i = 0; i < effectiveAdded.length; i++) {
+        const g = effectiveAdded[i];
+        if (!excludedSet.has(g) && !seenEnrich.has(g)) {
+          seenEnrich.add(g);
+          groupsToEnrich.push(g);
+        }
+      }
+      for (const g of presentCoreGroups) {
+        if (!excludedSet.has(g) && !seenEnrich.has(g)) {
+          seenEnrich.add(g);
+          groupsToEnrich.push(g);
+        }
+      }
+
+      const canonicalPresetEpoch = PRESET_CANONICAL_EPOCH[presetId];
+      const maxRounds = Math.min(maxExtraPerGroup, remainingBudget);
+      const eligibleByGroup: {
+        readonly groupName: string;
+        readonly eligible: readonly AncientCohort[];
+      }[] = [];
+
+      for (let i = 0; i < groupsToEnrich.length; i++) {
+        const groupName = groupsToEnrich[i];
+        const rawCandidates = extraByGroup.get(groupName);
+        if (!rawCandidates || rawCandidates.length === 0) continue;
+
+        const coreEpochs = coreEpochsByGroup.get(groupName);
+        let allowedEpochs: ReadonlySet<Exclude<MapEpoch, 'modern'>> | null = null;
+        if (addedGroupSet.has(groupName)) {
+          allowedEpochs = coreEpochs && coreEpochs.size > 0 ? coreEpochs : null;
+        } else if (canonicalPresetEpoch !== undefined) {
+          allowedEpochs = new Set([canonicalPresetEpoch]);
+        } else if (coreEpochs && coreEpochs.size > 0) {
+          allowedEpochs = coreEpochs;
+        }
+
+        const eligible: AncientCohort[] = [];
+        for (let j = 0; j < rawCandidates.length; j++) {
+          const c = rawCandidates[j];
+          if (seenCohortIds.has(c.id)) continue;
+          if (!c.models.includes(presetId) && allowedEpochs !== null) {
+            if (c.epoch !== undefined) {
+              if (!allowedEpochs.has(c.epoch)) continue;
+            } else if (c.models.length > 0) {
+              let epochOk = false;
+              for (const ep of allowedEpochs) {
+                if (cohortMatchesEpoch(c, ep)) {
+                  epochOk = true;
+                  break;
+                }
+              }
+              if (!epochOk) continue;
+            }
+          }
+          eligible.push(c);
+        }
+        if (eligible.length === 0) continue;
+
+        eligible.sort((a, b) => {
+          const nDiff = (b.n ?? 1) - (a.n ?? 1);
+          if (nDiff !== 0) return nDiff;
+          const pDiff =
+            (b.models.includes(presetId) ? 1 : 0) - (a.models.includes(presetId) ? 1 : 0);
+          if (pDiff !== 0) return pDiff;
+          const mDiff = (b.models.length > 0 ? 1 : 0) - (a.models.length > 0 ? 1 : 0);
+          if (mDiff !== 0) return mDiff;
+          return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+        });
+
+        eligibleByGroup.push({
+          groupName,
+          eligible: eligible.slice(0, maxRounds),
+        });
+      }
+
+      // Stratified water-filling allocation across active groups so total sources never
+      // overflow MAX_SOLVER_SOURCES or starve later groups mid-alphabet.
+      const quotas = new Int32Array(eligibleByGroup.length);
+      let allocated = 0;
+      for (let round = 0; round < maxRounds && allocated < remainingBudget; round++) {
+        let progressed = false;
+        for (let gIdx = 0; gIdx < eligibleByGroup.length && allocated < remainingBudget; gIdx++) {
+          if (round < eligibleByGroup[gIdx].eligible.length) {
+            quotas[gIdx] += 1;
+            allocated += 1;
+            progressed = true;
+          }
+        }
+        if (!progressed) break;
+      }
+
+      for (let gIdx = 0; gIdx < eligibleByGroup.length; gIdx++) {
+        const { groupName, eligible } = eligibleByGroup[gIdx];
+        const limit = quotas[gIdx];
+        for (let j = 0; j < limit; j++) {
+          const cohort = eligible[j];
+          if (seenCohortIds.has(cohort.id)) continue;
+          seenCohortIds.add(cohort.id);
+          sources.push({
+            id: cohort.id,
+            label: `${groupName}:${cohort.rawKey}`,
+            group: groupName,
+            coords: cohort.coords,
+            cohort,
+          });
+        }
+      }
+    }
+  }
+
+  const presentSet = new Set(sources.map(s => s.group));
+  const finalAdded = effectiveAdded.filter(g => presentSet.has(g));
   const orderedPresent = new Set<string>();
   const groupOrder: string[] = [];
   for (const g of base.groupOrder) {
@@ -549,13 +760,12 @@ export function buildCustomPresetSources(
       groupOrder.push(g);
     }
   }
-  for (const g of effectiveAdded) {
+  for (const g of finalAdded) {
     if (!orderedPresent.has(g)) {
       orderedPresent.add(g);
       groupOrder.push(g);
     }
   }
-  const presentSet = new Set(sources.map(s => s.group));
   for (const g of presentSet) {
     if (!orderedPresent.has(g)) {
       orderedPresent.add(g);
@@ -569,7 +779,7 @@ export function buildCustomPresetSources(
     groupOrder,
     activeGroups,
     removedGroups,
-    addedGroups: effectiveAdded,
+    addedGroups: finalAdded,
   };
 }
 
@@ -624,10 +834,15 @@ export function compareAdmixtureFits(
 /** Ordered metadata for all five supported geographic map epochs. */
 export const MAP_EPOCH_METADATA: readonly MapEpochMeta[] = [
   { id: 'modern', label: 'Modern (~2000 CE)', approxDate: '~2000 CE', defaultPresetId: null },
-  { id: 'medieval', label: 'Medieval (~750 to 1450 CE)', approxDate: '~750 to 1450 CE', defaultPresetId: 'medieval_europe' },
-  { id: 'migration', label: 'Migration Period (~300 to 750 CE)', approxDate: '~300 to 750 CE', defaultPresetId: 'migration_period_europe' },
-  { id: 'iron_age', label: 'Iron Age (~800 BCE to 300 CE)', approxDate: '~800 BCE to 300 CE', defaultPresetId: 'european_iron_age' },
-  { id: 'copper_bronze', label: 'Copper & Bronze Age (~3600 to 1200 BCE)', approxDate: '~3600 to 1200 BCE', defaultPresetId: 'copper_bronze_europe' },
+  { id: 'medieval', label: 'Medieval (850 to 1600 CE)', approxDate: '850 to 1600 CE', defaultPresetId: 'medieval_europe' },
+  { id: 'migration', label: 'Migration Period (250 to 850 CE)', approxDate: '250 to 850 CE', defaultPresetId: 'migration_period_europe' },
+  { id: 'iron_age', label: 'Iron Age (800 BCE to 250 CE)', approxDate: '800 BCE to 250 CE', defaultPresetId: 'european_iron_age' },
+  {
+    id: 'copper_bronze',
+    label: 'Copper & Bronze Age (3600 to 800 BCE; Chalcolithic 4500 to 3600 BCE)',
+    approxDate: '3600 to 800 BCE (Chalcolithic 4500 to 3600 BCE)',
+    defaultPresetId: 'copper_bronze_europe',
+  },
 ];
 
 /** Map any historical MapEpoch to its canonical ModelPresetId within a WorldScopeId (default: Europe). */
@@ -841,6 +1056,10 @@ export function buildGroupCentroids(
 
   const effectiveScope = options.worldScope ?? 'europe';
   const presetId = options.presetId ?? epochToPresetId(sourceEpoch, effectiveScope);
+  const combinedAncient =
+    options.extraAncient && options.extraAncient.length > 0
+      ? [...cohorts, ...options.extraAncient]
+      : cohorts;
   const mergedAdded = options.includePeriphery && effectiveScope !== 'global'
     ? [
         ...addedSet,
@@ -848,9 +1067,7 @@ export function buildGroupCentroids(
           sourceEpoch,
           granularity,
           effectiveScope,
-          options.extraAncient && options.extraAncient.length > 0
-            ? [...cohorts, ...options.extraAncient]
-            : cohorts,
+          combinedAncient,
           modern,
         )
           .map(g => g.group)
@@ -863,9 +1080,8 @@ export function buildGroupCentroids(
     {
       excludedGroups: excludedSet,
       addedGroups: mergedAdded,
-      extraAncient: options.extraAncient,
     },
-    cohorts,
+    combinedAncient,
   );
   const grouped = new Map<string, G25Vector[]>();
   for (let i = 0; i < bundle.sources.length; i++) {
