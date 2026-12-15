@@ -31,6 +31,7 @@ import {
   epochToPresetIdForScope,
   filterAncientByScope,
   filterModernByScope,
+  getPeripheryScopes,
   listModernGroups,
   MODERN_PARENT_GROUP_ORDER,
   MODERN_SUBGROUP_ORDER,
@@ -628,14 +629,30 @@ export function listEpochGroups(
   cohorts: readonly AncientCohort[] = ANCIENT_COHORTS,
   modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
   worldScope?: WorldScopeId,
+  includePeriphery = false,
 ): readonly GroupCatalogEntry[] {
-  if (epoch === 'modern') return listModernGroups(granularity, modern, worldScope ?? 'global');
+  if (epoch === 'modern') {
+    return listModernGroups(granularity, modern, worldScope ?? 'global', includePeriphery);
+  }
   const effectiveScope = worldScope ?? 'europe';
   const presetId = epochToPresetId(epoch, effectiveScope);
   const preset = G25_MODEL_PRESETS.find(p => p.id === presetId);
-  const order = preset ? (granularity === 'parent' ? preset.parentOrder : preset.subgroupOrder) : [];
+  const order: string[] = preset
+    ? [...(granularity === 'parent' ? preset.parentOrder : preset.subgroupOrder)]
+    : [];
+  if (includePeriphery && effectiveScope !== 'global') {
+    for (const pScope of getPeripheryScopes(effectiveScope)) {
+      const pPresetId = epochToPresetId(epoch, pScope);
+      const pPreset = G25_MODEL_PRESETS.find(p => p.id === pPresetId);
+      if (pPreset) {
+        order.push(...(granularity === 'parent' ? pPreset.parentOrder : pPreset.subgroupOrder));
+      }
+    }
+  }
   const scopedCohorts =
-    effectiveScope === 'global' ? cohorts : filterAncientByScope(cohorts, effectiveScope);
+    effectiveScope === 'global'
+      ? cohorts
+      : filterAncientByScope(cohorts, effectiveScope, includePeriphery);
   const subset = scopedCohorts.filter(c => cohortMatchesEpoch(c, epoch));
   const raw = listAvailableGroups(granularity, subset);
   const byName = new Map(raw.map(item => [item.group, item]));
@@ -658,6 +675,25 @@ export function listEpochGroups(
 }
 
 /**
+ * List only the adjacent periphery groups for a `(epoch, granularity, worldScope)`
+ * combination, excluding groups already native to `worldScope`.
+ */
+export function listPeripheryEpochGroups(
+  epoch: MapEpoch,
+  granularity: GranularityMode = 'parent',
+  worldScope: WorldScopeId = 'europe',
+  cohorts: readonly AncientCohort[] = ANCIENT_COHORTS,
+  modern: readonly ModernPopulation[] = MODERN_POPULATIONS,
+): readonly GroupCatalogEntry[] {
+  if (worldScope === 'global') return [];
+  const nativeSet = new Set(
+    listEpochGroups(epoch, granularity, cohorts, modern, worldScope, false).map(g => g.group),
+  );
+  const combined = listEpochGroups(epoch, granularity, cohorts, modern, worldScope, true);
+  return combined.filter(g => !nativeSet.has(g.group));
+}
+
+/**
  * Build SourceSample centroids (one representative mean vector per group) for fast
  * multi-point map ancestry pie computation or custom group-mix synthesis across all 5 epochs.
  */
@@ -667,6 +703,7 @@ export function buildGroupCentroids(
   options: {
     readonly presetId?: ModelPresetId;
     readonly worldScope?: WorldScopeId;
+    readonly includePeriphery?: boolean;
     readonly excludedGroups?: ReadonlySet<string> | readonly string[];
     readonly addedGroups?: readonly string[];
     readonly extraModern?: readonly ModernPopulation[];
@@ -679,16 +716,29 @@ export function buildGroupCentroids(
     options.excludedGroups instanceof Set
       ? options.excludedGroups
       : new Set(options.excludedGroups ?? []);
+  const addedSet = new Set(options.addedGroups ?? []);
 
   if (sourceEpoch === 'modern') {
     const combinedModern =
       options.extraModern && options.extraModern.length > 0
         ? [...modern, ...options.extraModern]
         : modern;
-    const effectiveModern =
+    const baseScoped =
       options.worldScope && options.worldScope !== 'global'
-        ? filterModernByScope(combinedModern, options.worldScope)
+        ? filterModernByScope(combinedModern, options.worldScope, Boolean(options.includePeriphery))
         : combinedModern;
+    const scopedIds = new Set(baseScoped.map(m => m.id));
+    const effectiveModern =
+      addedSet.size > 0
+        ? [
+            ...baseScoped,
+            ...combinedModern.filter(m => {
+              if (scopedIds.has(m.id)) return false;
+              const gk = granularity === 'subgroup' ? (m.subgroup ?? m.macroGroup) : m.macroGroup;
+              return addedSet.has(gk) || addedSet.has(m.macroGroup);
+            }),
+          ]
+        : baseScoped;
     const grouped = new Map<string, G25Vector[]>();
     for (let i = 0; i < effectiveModern.length; i++) {
       const m = effectiveModern[i];
@@ -726,13 +776,30 @@ export function buildGroupCentroids(
     return out;
   }
 
-  const presetId = options.presetId ?? epochToPresetId(sourceEpoch, options.worldScope ?? 'europe');
+  const effectiveScope = options.worldScope ?? 'europe';
+  const presetId = options.presetId ?? epochToPresetId(sourceEpoch, effectiveScope);
+  const mergedAdded = options.includePeriphery && effectiveScope !== 'global'
+    ? [
+        ...addedSet,
+        ...listPeripheryEpochGroups(
+          sourceEpoch,
+          granularity,
+          effectiveScope,
+          options.extraAncient && options.extraAncient.length > 0
+            ? [...cohorts, ...options.extraAncient]
+            : cohorts,
+          modern,
+        )
+          .map(g => g.group)
+          .filter(g => !excludedSet.has(g)),
+      ]
+    : Array.from(addedSet);
   const bundle = buildCustomPresetSources(
     presetId,
     granularity,
     {
       excludedGroups: excludedSet,
-      addedGroups: options.addedGroups,
+      addedGroups: mergedAdded,
       extraAncient: options.extraAncient,
     },
     cohorts,
@@ -867,6 +934,7 @@ export function computeMapAncestryPies(
     readonly granularity?: GranularityMode;
     readonly presetId?: ModelPresetId;
     readonly worldScope?: WorldScopeId;
+    readonly includePeriphery?: boolean;
     readonly excludedGroups?: ReadonlySet<string> | readonly string[];
     readonly addedGroups?: readonly string[];
     readonly adcPenalty?: AdcPenalty;
@@ -898,6 +966,7 @@ export function computeMapAncestryPies(
         options.presetId ??
         (sourceBasis === 'modern' ? undefined : epochToPresetId(sourceBasis, resolvedScope ?? 'europe')),
       worldScope: resolvedScope,
+      includePeriphery: options.includePeriphery,
       excludedGroups: options.excludedGroups,
       addedGroups: options.addedGroups,
     },

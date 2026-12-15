@@ -432,25 +432,74 @@ export function inferAncientWorldScope(cohort: AncientCohort): Exclude<WorldScop
   return 'europe';
 }
 
+/**
+ * Adjacent geographic and genetic periphery scopes for each regional WorldScopeId.
+ * Enables opt-in periphery options across all map modes (for example Egyptian & Coptic,
+ * Maghrebi, Levantine, Anatolian, and Caucasian on Europe; Mediterranean Europe, Indus,
+ * and Horn of Africa on MENA) without cluttering native regional defaults.
+ */
+export const WORLD_SCOPE_PERIPHERIES: Readonly<
+  Record<WorldScopeId, readonly Exclude<WorldScopeId, 'global'>[]>
+> = {
+  europe: ['mena'],
+  mena: ['europe', 'south_asia', 'sub_saharan_africa'],
+  south_asia: ['mena', 'east_asia', 'southeast_asia'],
+  east_asia: ['southeast_asia', 'south_asia', 'mena'],
+  southeast_asia: ['east_asia', 'south_asia'],
+  sub_saharan_africa: ['mena', 'southeast_asia'],
+  americas: ['east_asia', 'europe', 'sub_saharan_africa', 'southeast_asia'],
+  global: [],
+};
+
+/** Return adjacent periphery regional scopes for a WorldScopeId. */
+export function getPeripheryScopes(
+  scope: WorldScopeId,
+): readonly Exclude<WorldScopeId, 'global'>[] {
+  return Object.hasOwn(WORLD_SCOPE_PERIPHERIES, scope) ? WORLD_SCOPE_PERIPHERIES[scope] : [];
+}
+
+/** Return the target scope combined with its adjacent periphery scopes. */
+export function getScopeWithPeriphery(
+  scope: WorldScopeId,
+): readonly Exclude<WorldScopeId, 'global'>[] {
+  if (scope === 'global') {
+    return ['europe', 'mena', 'south_asia', 'east_asia', 'southeast_asia', 'sub_saharan_africa', 'americas'];
+  }
+  return [scope, ...getPeripheryScopes(scope)];
+}
+
 /** Filter ModernPopulation entries to a selected WorldScopeId (`'global'` returns all). */
 export function filterModernByScope(
   pops: readonly ModernPopulation[],
   scope: WorldScopeId,
+  includePeriphery = false,
 ): readonly ModernPopulation[] {
   if (scope === 'global') return pops;
-  return pops.filter(p => inferModernWorldScope(p) === scope);
+  if (!includePeriphery) {
+    return pops.filter(p => inferModernWorldScope(p) === scope);
+  }
+  const allowed = new Set<string>(getScopeWithPeriphery(scope));
+  return pops.filter(p => allowed.has(inferModernWorldScope(p)));
 }
 
 /** Filter AncientCohort entries to a selected WorldScopeId (`'global'` returns all). */
 export function filterAncientByScope(
   cohorts: readonly AncientCohort[],
   scope: WorldScopeId,
+  includePeriphery = false,
 ): readonly AncientCohort[] {
   if (scope === 'global') return cohorts;
-  const meta = getWorldScope(scope);
-  const presetSet = new Set<string>(meta.presetIds);
+  const activeScopes = includePeriphery ? getScopeWithPeriphery(scope) : [scope];
+  const scopeSet = new Set<string>(activeScopes);
+  const presetSet = new Set<string>();
+  for (let i = 0; i < activeScopes.length; i++) {
+    const meta = getWorldScope(activeScopes[i]);
+    for (let j = 0; j < meta.presetIds.length; j++) {
+      presetSet.add(meta.presetIds[j]);
+    }
+  }
   return cohorts.filter(
-    c => inferAncientWorldScope(c) === scope || c.models.some(m => presetSet.has(m)),
+    c => scopeSet.has(inferAncientWorldScope(c)) || c.models.some(m => presetSet.has(m)),
   );
 }
 
@@ -463,6 +512,7 @@ export function listModernGroups(
   granularity?: GranularityMode,
   populations?: readonly ModernPopulation[],
   worldScope?: WorldScopeId,
+  includePeriphery?: boolean,
 ): readonly GroupCatalogEntry[];
 export function listModernGroups(
   populations: readonly ModernPopulation[],
@@ -471,6 +521,7 @@ export function listModernGroups(
   granularityOrPops: GranularityMode | readonly ModernPopulation[] = 'parent',
   populations: readonly ModernPopulation[] = MODERN_POPULATIONS,
   worldScope: WorldScopeId = 'global',
+  includePeriphery = false,
 ): readonly GroupCatalogEntry[] {
   const isLegacyArray = Array.isArray(granularityOrPops);
   const granularity: GranularityMode = isLegacyArray
@@ -479,7 +530,10 @@ export function listModernGroups(
   const rawPops = isLegacyArray
     ? (granularityOrPops as readonly ModernPopulation[])
     : populations;
-  const scopedPops = worldScope === 'global' ? rawPops : filterModernByScope(rawPops, worldScope);
+  const scopedPops =
+    worldScope === 'global'
+      ? rawPops
+      : filterModernByScope(rawPops, worldScope, includePeriphery);
 
   const byGroup = new Map<string, { parentGroup: string; cohortCount: number; sampleCount: number }>();
   for (let i = 0; i < scopedPops.length; i++) {

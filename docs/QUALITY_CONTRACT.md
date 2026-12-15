@@ -22,7 +22,7 @@ Authoritative minimum verification floors, latency budgets, provenance requireme
 - Every ancient cohort in `src/datasets.ts` must carry finite 25-component G25 coordinates, sample size `n >= 1`, parent group, archaeological subgroup, date range, and a `citationId` present in `src/citations.ts`.
 - Every citation record in `src/citations.ts` must carry a verified `https://doi.org/10.` URL and be referenced by at least one ancient cohort (zero orphan citations).
 - Every modern anchor in `src/datasets.ts` must carry finite 25-component coordinates and valid WGS84 geographic coordinates (`-90 <= lat <= 90`, `-180 <= lon <= 180`).
-- Upstream coordinate snapshots remain pinned to `MAKEDONAS/MAKEDONAS-G25` commit `4ff94ca6953b30257429405c1f1313372b09ad43` (`2026-12-08`) in `src/manifest.ts`.
+- Upstream coordinate snapshots remain pinned to `MAKEDONAS/MAKEDONAS-G25` commit `4ff94ca6953b30257429405c1f1313372b09ad43` (`2026-12-08`) and Harvard Reich Lab AADR `v66.p1` (`CC0-1.0`, DOI `10.7910/DVN/FFIDCW`, MD5 `548b011b4adbcd46f0ff66b957c59c3f`) in `src/manifest.ts`. Raw external datasets are read strictly at build time and never committed into the repository.
 
 ## 3. Testing Dimensions and Minimum Floors
 
@@ -31,9 +31,9 @@ All dimensions below run inside `npm run check:all`:
 | Dimension | Enforcement | Minimum Floor |
 |---|---|---|
 | Static analysis & SAST | `scripts/check-code-hygiene.mjs` + `tsc --noEmit` | `0` forbidden patterns, `0` explicit `any`, `0` circular imports, `0` TS errors |
-| Unit & integration | `tests/engine.test.mjs`, `tests/ancestryEstimator.test.mjs` against compiled `dist/` | All `20` modules + barrel + `./worldScopes`, `./extendedCorpus`, and `./ancestryEstimator` subpaths + end-to-end parse -> estimate -> fit -> ghost -> PCA -> declustered Kriging -> Territories -> Migration -> GEDmatch -> Local Genome -> Historical Figures -> CLI & STDIO MCP pipeline |
+| Unit & integration | `tests/vectorCodec.test.mjs`, `tests/engine.test.mjs`, `tests/ancestryEstimator.test.mjs` against compiled `dist/` | All `29` modules + barrel + `./worldScopes`, `./vectorCodec`, `./corpusShards`, `./shard*`, `./extendedCorpus`, and `./ancestryEstimator` subpaths + end-to-end codec -> parse -> estimate -> fit -> ghost -> PCA -> declustered Kriging -> Territories -> Migration -> GEDmatch -> Local Genome -> Historical Figures -> CLI & STDIO MCP pipeline |
 | Empirical benchmark parity | `tests/engine.test.mjs` | Exact parity across all `18` `WP-2026-02` benchmark rows (13 real cohorts + 5 synthetic Bell Beaker sweep rows) |
-| Contract & schema | `tests/engine.test.mjs` | `435` core + `1,998` extended (`2,433` total) strictly single-epoch ancient cohorts across `4` ancient epochs & `7` world regions (`0` cross-epoch overlap, `>= 300` extended per epoch), `190` core + `2,246` extended (`2,436` total) closed-union modern populations (`31` `ModernParentGroup`, `54` `ModernSubgroup`, `0` legacy/vague labels, `4,869` combined, `n = 36,592`), `89` `G25_CITATIONS` + `17` Y-DNA + `13` genomics + `13` historical-figure citation entries (`129` unique DOIs total, zero orphans), `14` verified Historical Figures, `8` `WORLD_SCOPES`, `22` model presets, `22` global macro + `39` global subclade Y-DNA key entries (Europe default `11`/`25`, WCAG `>= 4.5:1`), `93` AIMs (`chr1..chr22`), `28` `chrY` Y-SNPs, `45` public-domain traits, `./extendedCorpus <= 1,850 KB`, `package.json` subpath & `bin` exports |
+| Contract & schema | `tests/engine.test.mjs`, `tests/vectorCodec.test.mjs` | `435` core + `8,499` sharded (`8,934` total) strictly single-epoch ancient cohorts across `4` ancient epochs & `7` world regions (`0` cross-epoch overlap, `35/35` non-zero region-by-epoch cells, `3,015` real sequenced ancient Y-DNA shard records), `190` core + `5,625` sharded (`5,815` total) closed-union modern populations (`31` `ModernParentGroup`, `54` `ModernSubgroup`, `0` legacy/vague labels, `14,749` combined, `n = 47,753`), `251` `G25_CITATIONS` + `17` Y-DNA + `13` genomics + `13` historical-figure citation entries (`286` unique Crossref-verified DOIs total, zero orphans), `14` verified Historical Figures, `8` `WORLD_SCOPES`, `22` model presets, `22` global macro + `39` global subclade Y-DNA key entries (Europe default `11`/`25`, WCAG `>= 4.5:1`), `93` AIMs (`chr1..chr22`), `28` `chrY` Y-SNPs, `45` public-domain traits, `Int16` Base64 max error `<= 1.25e-5`, combined `dist/shard*.js <= 2.50 MB` (`dist/shardEurope.js <= 1.45 MB`), `package.json` subpath & `bin` exports |
 | Property-based & fuzz | `tests/engine.test.mjs` | ReDoS 40k-quote guard, payload caps, prototype-pollution keys, randomized simplex conservation (`w_i >= 0`, `sum = 1`), ADC penalty monotonicity |
 | Determinism & idempotency | `tests/engine.test.mjs` | Bit-identical repeated runs of parser, simplex solver, ghost subtraction, Jacobi PCA, and Ordinary Kriging |
 | Mutation / false-green | `tests/engine.test.mjs` | Injected faults verified to fail `check-code-hygiene.mjs`, `check-repo-policy.mjs`, and `check-public-leaks.mjs` |
@@ -50,7 +50,7 @@ Measured locally inside `tests/engine.test.mjs`:
 | `fitAdmixture` (16-run 500-slot simplex on full European Iron Age subgroups, warmed) | `< 350 ms` |
 | `fitPcaModel` (25D cyclic Jacobi on all 190 modern anchors) | `< 100 ms` |
 | `computeKrigingHeatmap` (64x44 European grid + Natural Earth land mask + Marching Squares contours) | `< 250 ms` |
-| `computeEpochKrigingHeatmap` on full extended corpus (`2,436` modern anchors, `MAX_KRIGING_ANCHORS = 180` progressive spatial coarsening) | `< 500 ms` |
+| `computeEpochKrigingHeatmap` on full regional shard or full `14,749`-population corpus (`MAX_KRIGING_ANCHORS = 180` progressive spatial coarsening) | `< 300 ms` per shard (`< 500 ms` global) |
 
 ## 5. Feature-Expansion Ratchet
 
