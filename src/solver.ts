@@ -359,6 +359,1077 @@ export function fitAdmixture(
 }
 
 /**
+ * Precomputed source-panel Gram representation for rapid deterministic simplex QP solving
+ * across many targets sharing the same centroid source set.
+ */
+export interface PreparedCentroidSimplex {
+  readonly sources: readonly SourceSample[];
+  readonly k: number;
+  /** Flattened K x 25 row-major source coordinate matrix A. */
+  readonly coordsFlat: Float64Array;
+  /** Precomputed K x K symmetric Gram matrix G = A * A^T (G[i*K + j] = a_i . a_j). */
+  readonly gram: Float64Array;
+  /** Precomputed source squared Euclidean norms ||a_i||^2 = G[i*K + i]. */
+  readonly normSq: Float64Array;
+  /** Panel mean vector a_bar = (1/K) sum_i a_i used for simplex-invariant Gram centering. */
+  readonly meanCoords: Float64Array;
+  /** Flattened K x 25 row-major mean-centered source matrix A_tilde = A - 1 * a_bar^T. */
+  readonly centeredFlat: Float64Array;
+  /** Mean-centered K x K Gram matrix G_tilde = A_tilde * A_tilde^T (reduces kappa by ~100x). */
+  readonly centeredGram: Float64Array;
+  /** Squared norms ||a_i - a_bar||^2 = G_tilde[i*K + i]. */
+  readonly centeredNormSq: Float64Array;
+  /** Spectral Lipschitz upper bound L_G >= lambda_max(2 * G_tilde) from power iteration. */
+  readonly lipschitzBase: number;
+  /** Internal reusable single-threaded workspace buffers (never returned directly). */
+  readonly workspace: {
+    readonly yCentered: Float64Array;
+    readonly yDotA: Float64Array;
+    readonly penVec: Float64Array;
+    readonly wCur: Float64Array;
+    readonly grad: Float64Array;
+    readonly gw: Float64Array;
+    readonly activeIdx: Int32Array;
+    readonly inActive: Uint8Array;
+    readonly kktMat: Float64Array;
+    readonly kktRhs: Float64Array;
+    readonly kktSol: Float64Array;
+  };
+}
+
+export interface CentroidSimplexSolution {
+  readonly weights: Float64Array;
+  readonly distance: number;
+  readonly objective: number;
+  readonly dualityGap: number;
+  readonly iterations: number;
+}
+
+const SIMPLEX_DUST_EPS = 1e-5;
+const SIMPLEX_POLISH_TOL = 1e-12;
+const MAX_ACTIVE_SET_DIM = 27;
+const MAX_OUTER_POLISH_ROUNDS = 16;
+const PAIRWISE_FW_BURST_ITERS = 24;
+const MAX_PAIRWISE_FW_ITERS = 384;
+
+/**
+ * Solve the (s+1) x (s+1) equality-constrained KKT system on an active support S:
+ *   [ H_SS      scale * 1 ] [ u_S         ] = [ b_S   ]
+ *   [ scale*1^T     0     ] [ nu / scale  ]   [ scale ]
+ * where H_ij = cGram[i, j] + (hasAdc ? p_i * p_j : 0) and scale = maxDiag(H_SS).
+ * Equilibrating the constraint border improves conditioning on small-norm G25 panels.
+ * Returns:
+ *   1  if non-singular (exact primal solution u_S written to sol[0..s-1]),
+ *  -1  if near-singular (< 1e-12 * scale) and a valid affine nullspace direction d
+ *      (sum(d) = 0, H_SS d ~= 0) was extracted into sol[0..s-1] for Caratheodory reduction,
+ *   0  on unrecoverable numerical failure.
+ */
+function solveActiveSetKkt(
+  active: Int32Array,
+  s: number,
+  cGram: Float64Array,
+  penVec: Float64Array,
+  hasAdc: boolean,
+  bVec: Float64Array,
+  k: number,
+  mat: Float64Array,
+  rhs: Float64Array,
+  sol: Float64Array,
+): 1 | -1 | 0 {
+  const m = s + 1;
+  let maxDiag = 0;
+  for (let a = 0; a < s; a++) {
+    const ia = active[a];
+    const rowM = a * m;
+    const rowG = ia * k;
+    const pa = hasAdc ? penVec[ia] : 0;
+    rhs[a] = bVec[ia];
+    for (let b = a; b < s; b++) {
+      const ib = active[b];
+      const val = cGram[rowG + ib] + (hasAdc ? pa * penVec[ib] : 0);
+      mat[rowM + b] = val;
+      mat[b * m + a] = val;
+    }
+    const diag = mat[rowM + a];
+    if (diag > maxDiag) maxDiag = diag;
+  }
+  const scale = maxDiag > 1e-18 ? maxDiag : 1;
+  for (let a = 0; a < s; a++) {
+    mat[a * m + s] = scale;
+    mat[s * m + a] = scale;
+  }
+  mat[s * m + s] = 0;
+  rhs[s] = scale;
+
+  const pivTol = 1e-12 * scale;
+  for (let col = 0; col < m; col++) {
+    let pivRow = col;
+    let pivAbs = Math.abs(mat[col * m + col]);
+    for (let r = col + 1; r < m; r++) {
+      const v = Math.abs(mat[r * m + col]);
+      if (v > pivAbs) {
+        pivAbs = v;
+        pivRow = r;
+      }
+    }
+    if (pivAbs < pivTol) {
+      if (col === 0 || col >= s) return 0;
+      for (let c = 0; c < m; c++) sol[c] = 0;
+      sol[col] = 1;
+      for (let r = col - 1; r >= 0; r--) {
+        const rOff = r * m;
+        let sum = 0;
+        for (let c = r + 1; c <= col; c++) sum -= mat[rOff + c] * sol[c];
+        const v = sum / mat[rOff + r];
+        if (!Number.isFinite(v)) return 0;
+        sol[r] = v;
+      }
+      let dSum = 0;
+      let dAbs = 0;
+      for (let a = 0; a <= col; a++) {
+        dSum += sol[a];
+        dAbs += Math.abs(sol[a]);
+      }
+      if (dAbs <= 1e-12 || Math.abs(dSum) > 1e-6 * dAbs) return 0;
+      const meanShift = dSum / (col + 1);
+      for (let a = 0; a <= col; a++) sol[a] -= meanShift;
+      return -1;
+    }
+    if (pivRow !== col) {
+      const offA = col * m;
+      const offB = pivRow * m;
+      for (let c = col; c < m; c++) {
+        const tmp = mat[offA + c];
+        mat[offA + c] = mat[offB + c];
+        mat[offB + c] = tmp;
+      }
+      const tmpR = rhs[col];
+      rhs[col] = rhs[pivRow];
+      rhs[pivRow] = tmpR;
+    }
+    const colOff = col * m;
+    const invDiag = 1 / mat[colOff + col];
+    for (let r = col + 1; r < m; r++) {
+      const rOff = r * m;
+      const factor = mat[rOff + col] * invDiag;
+      if (factor === 0) continue;
+      for (let c = col + 1; c < m; c++) {
+        mat[rOff + c] -= factor * mat[colOff + c];
+      }
+      rhs[r] -= factor * rhs[col];
+    }
+  }
+
+  for (let r = m - 1; r >= 0; r--) {
+    const rOff = r * m;
+    let sum = rhs[r];
+    for (let c = r + 1; c < m; c++) sum -= mat[rOff + c] * sol[c];
+    const v = sum / mat[rOff + r];
+    if (!Number.isFinite(v)) return 0;
+    sol[r] = v;
+  }
+  return 1;
+}
+
+/**
+ * Precompute the K x K source Gram matrix G = A * A^T, squared source norms, and
+ * spectral Lipschitz bound L = max(1e-9, lambda_max(2 * G_tilde)) once per source panel.
+ */
+export function prepareCentroidSimplex(
+  sources: readonly SourceSample[],
+): PreparedCentroidSimplex {
+  const bounded =
+    sources.length > MAX_SOLVER_SOURCES ? sources.slice(0, MAX_SOLVER_SOURCES) : sources;
+  const k = bounded.length;
+  const coordsFlat = new Float64Array(k * G25_DIMENSIONS);
+  const gram = new Float64Array(k * k);
+  const normSq = new Float64Array(k);
+  const meanCoords = new Float64Array(G25_DIMENSIONS);
+  const centeredFlat = new Float64Array(k * G25_DIMENSIONS);
+  const centeredGram = new Float64Array(k * k);
+  const centeredNormSq = new Float64Array(k);
+
+  for (let i = 0; i < k; i++) {
+    const c = bounded[i].coords;
+    const off = i * G25_DIMENSIONS;
+    for (let d = 0; d < G25_DIMENSIONS; d++) {
+      const v = c[d];
+      coordsFlat[off + d] = v;
+      meanCoords[d] += v;
+    }
+  }
+  if (k > 0) {
+    const invK = 1 / k;
+    for (let d = 0; d < G25_DIMENSIONS; d++) meanCoords[d] *= invK;
+  }
+  for (let i = 0; i < k; i++) {
+    const off = i * G25_DIMENSIONS;
+    for (let d = 0; d < G25_DIMENSIONS; d++) {
+      centeredFlat[off + d] = coordsFlat[off + d] - meanCoords[d];
+    }
+  }
+
+  let maxCenteredDiag = 0;
+  for (let i = 0; i < k; i++) {
+    const iOff = i * G25_DIMENSIONS;
+    for (let j = i; j < k; j++) {
+      const jOff = j * G25_DIMENSIONS;
+      let dot = 0;
+      let cDot = 0;
+      for (let d = 0; d < G25_DIMENSIONS; d++) {
+        dot += coordsFlat[iOff + d] * coordsFlat[jOff + d];
+        cDot += centeredFlat[iOff + d] * centeredFlat[jOff + d];
+      }
+      gram[i * k + j] = dot;
+      gram[j * k + i] = dot;
+      centeredGram[i * k + j] = cDot;
+      centeredGram[j * k + i] = cDot;
+    }
+    normSq[i] = gram[i * k + i];
+    const cDiag = centeredGram[i * k + i];
+    centeredNormSq[i] = cDiag;
+    if (cDiag > maxCenteredDiag) maxCenteredDiag = cDiag;
+  }
+
+  // Power iteration on centeredGram with non-periodic Knuth multiplicative hash seed
+  // and exact Gershgorin fallback if power iteration stalls.
+  let lipschitzBase = 1e-9;
+  if (k === 1) {
+    lipschitzBase = Math.max(1e-9, 2 * normSq[0] * 1.001);
+  } else if (k >= 2 && maxCenteredDiag > 1e-18) {
+    const vec = new Float64Array(k);
+    const matVec = new Float64Array(k);
+    const diagScale = Math.sqrt(maxCenteredDiag);
+    let initSq = 0;
+    for (let i = 0; i < k; i++) {
+      const hash = (Math.imul(i + 1, 2654435761) >>> 0) / 4294967296;
+      const val = (Math.sqrt(Math.max(0, centeredNormSq[i])) + diagScale * 1e-6) * (0.5 + hash);
+      vec[i] = val;
+      initSq += val * val;
+    }
+    if (initSq > 0) {
+      const invInit = 1 / Math.sqrt(initSq);
+      for (let i = 0; i < k; i++) vec[i] *= invInit;
+    }
+    let stalled = false;
+    for (let iter = 0; iter < 20; iter++) {
+      let normSqU = 0;
+      for (let i = 0; i < k; i++) {
+        const rowOff = i * k;
+        let acc = 0;
+        for (let j = 0; j < k; j++) acc += centeredGram[rowOff + j] * vec[j];
+        matVec[i] = acc;
+        normSqU += acc * acc;
+      }
+      if (normSqU <= 1e-30) {
+        stalled = true;
+        break;
+      }
+      const invNorm = 1 / Math.sqrt(normSqU);
+      for (let i = 0; i < k; i++) vec[i] = matVec[i] * invNorm;
+    }
+    if (stalled) {
+      let gershgorin = maxCenteredDiag;
+      for (let i = 0; i < k; i++) {
+        const rowOff = i * k;
+        let rowAbsSum = 0;
+        for (let j = 0; j < k; j++) rowAbsSum += Math.abs(centeredGram[rowOff + j]);
+        if (rowAbsSum > gershgorin) gershgorin = rowAbsSum;
+      }
+      lipschitzBase = Math.max(1e-9, 2 * gershgorin * 1.001);
+    } else {
+      let rayleigh = 0;
+      for (let i = 0; i < k; i++) {
+        const rowOff = i * k;
+        let acc = 0;
+        for (let j = 0; j < k; j++) acc += centeredGram[rowOff + j] * vec[j];
+        matVec[i] = acc;
+        rayleigh += vec[i] * acc;
+      }
+      let resSq = 0;
+      for (let i = 0; i < k; i++) {
+        const diff = matVec[i] - rayleigh * vec[i];
+        resSq += diff * diff;
+      }
+      const specUpper = Math.max(maxCenteredDiag, rayleigh + Math.sqrt(Math.max(0, resSq)));
+      lipschitzBase = Math.max(1e-9, 2 * specUpper * 1.001);
+    }
+  }
+
+  const kktDim = MAX_ACTIVE_SET_DIM + 1;
+  return {
+    sources: bounded,
+    k,
+    coordsFlat,
+    gram,
+    normSq,
+    meanCoords,
+    centeredFlat,
+    centeredGram,
+    centeredNormSq,
+    lipschitzBase,
+    workspace: {
+      yCentered: new Float64Array(G25_DIMENSIONS),
+      yDotA: new Float64Array(k),
+      penVec: new Float64Array(k),
+      wCur: new Float64Array(k),
+      grad: new Float64Array(k),
+      gw: new Float64Array(k),
+      activeIdx: new Int32Array(k),
+      inActive: new Uint8Array(k),
+      kktMat: new Float64Array(kktDim * kktDim),
+      kktRhs: new Float64Array(kktDim),
+      kktSol: new Float64Array(kktDim),
+    },
+  };
+}
+
+/**
+ * Solve the exact convex simplex QP matching `fitAdmixture`'s augmented ADC objective:
+ *   min_{w >= 0, sum(w) = 1} ||A w - y||_2^2 + (p^T w)^2
+ * where p_i = 0.5 * adcPenalty * ||a_i - y||_2 for adcPenalty > 0 (0 otherwise).
+ * Initializes at the exact optimal simplex vertex (sCount = 1), then alternates exact
+ * active-set KKT Newton polish with bounded O(K) pairwise Frank-Wolfe bursts on singular
+ * or oversized faces until duality gap <= 1e-12, then strips numerical dust < 1e-5.
+ */
+export function solveCentroidSimplex(
+  prepared: PreparedCentroidSimplex,
+  targetCoords: G25Vector,
+  adcPenalty: AdcPenalty = 0,
+): CentroidSimplexSolution {
+  const {
+    k,
+    coordsFlat,
+    normSq,
+    meanCoords,
+    centeredFlat,
+    centeredGram,
+    centeredNormSq,
+    workspace,
+  } = prepared;
+  if (k === 0) {
+    let ySq = 0;
+    for (let d = 0; d < G25_DIMENSIONS; d++) ySq += targetCoords[d] * targetCoords[d];
+    const dist = Math.sqrt(ySq);
+    return {
+      weights: new Float64Array(0),
+      distance: dist,
+      objective: ySq,
+      dualityGap: 0,
+      iterations: 0,
+    };
+  }
+
+  if (k === 1) {
+    let ySq = 0;
+    let dot = 0;
+    for (let d = 0; d < G25_DIMENSIONS; d++) {
+      const tv = targetCoords[d];
+      ySq += tv * tv;
+      dot += coordsFlat[d] * tv;
+    }
+    const distSq = Math.max(0, normSq[0] + ySq - 2 * dot);
+    const distance = Math.sqrt(distSq);
+    const p0 = adcPenalty > 0 ? 0.5 * adcPenalty * distance : 0;
+    const weights = new Float64Array(1);
+    weights[0] = 1;
+    return {
+      weights,
+      distance,
+      objective: distSq + p0 * p0,
+      dualityGap: 0,
+      iterations: 0,
+    };
+  }
+
+  const {
+    yCentered,
+    yDotA,
+    penVec,
+    wCur,
+    grad,
+    gw,
+    activeIdx,
+    inActive,
+    kktMat,
+    kktRhs,
+    kktSol,
+  } = workspace;
+
+  let yNormSq = 0;
+  for (let d = 0; d < G25_DIMENSIONS; d++) {
+    const yc = targetCoords[d] - meanCoords[d];
+    yCentered[d] = yc;
+    yNormSq += yc * yc;
+  }
+
+  const hasAdc = adcPenalty > 0;
+  const halfAdc = 0.5 * adcPenalty;
+  let bestV = 0;
+  let bestVertexObj = Infinity;
+
+  for (let i = 0; i < k; i++) {
+    const off = i * G25_DIMENSIONS;
+    let dot = 0;
+    for (let d = 0; d < G25_DIMENSIONS; d++) {
+      dot += centeredFlat[off + d] * yCentered[d];
+    }
+    yDotA[i] = dot;
+    let penSq = 0;
+    if (hasAdc) {
+      const dSq = Math.max(0, centeredNormSq[i] + yNormSq - 2 * dot);
+      const pi = halfAdc * Math.sqrt(dSq);
+      penVec[i] = pi;
+      penSq = pi * pi;
+    } else {
+      penVec[i] = 0;
+    }
+    // ||a_i - y||^2 + p_i^2 = centeredNormSq[i] - 2*yDotA[i] + yNormSq + penSq (yNormSq constant).
+    const fi = centeredNormSq[i] - 2 * dot + penSq;
+    if (fi < bestVertexObj) {
+      bestVertexObj = fi;
+      bestV = i;
+    }
+  }
+
+  // Phase 1: Best-vertex initialization (sCount = 1). Solves every exact corner in 1 O(K) step
+  // and keeps active support bounded by Caratheodory's theorem (<= 26..27) for any K up to 1000.
+  wCur.fill(0);
+  inActive.fill(0);
+  wCur[bestV] = 1;
+  activeIdx[0] = bestV;
+  inActive[bestV] = 1;
+  let sCount = 1;
+  let spCur = hasAdc ? penVec[bestV] : 0;
+  let iterations = 0;
+  let totalPwIters = 0;
+  let dualityGap = Infinity;
+
+  const maxActiveIters = Math.min(96, Math.max(24, k * 3));
+
+  // Outer Polish Loop: alternate exact Active-Set KKT Newton (Phase 2) with bounded
+  // Pairwise Frank-Wolfe bursts (Phase 2b) when a face is singular or exceeds MAX_ACTIVE_SET_DIM.
+  for (let outer = 0; outer < MAX_OUTER_POLISH_ROUNDS; outer++) {
+    if (outer > 0) {
+      sCount = 0;
+      inActive.fill(0);
+      for (let i = 0; i < k; i++) {
+        if (wCur[i] > 1e-14) {
+          activeIdx[sCount++] = i;
+          inActive[i] = 1;
+        } else {
+          wCur[i] = 0;
+        }
+      }
+      if (sCount === 0) {
+        wCur[bestV] = 1;
+        activeIdx[0] = bestV;
+        inActive[bestV] = 1;
+        sCount = 1;
+      }
+    }
+
+    let kktMadeProgress = false;
+    let justAdded = -1;
+    let zeroAlphaStreak = 0;
+
+    // Phase 2: Exact Active-Set KKT Newton polish.
+    for (let asIter = 0; asIter < maxActiveIters && sCount <= MAX_ACTIVE_SET_DIM; asIter++) {
+      iterations += 1;
+      if (sCount === 1) {
+        const i0 = activeIdx[0];
+        wCur.fill(0);
+        wCur[i0] = 1;
+        spCur = hasAdc ? penVec[i0] : 0;
+        const g0 = 2 * (centeredGram[i0 * k + i0] - yDotA[i0] + (hasAdc ? spCur * penVec[i0] : 0));
+        let minGrad = g0;
+        let bestAddIdx = -1;
+        let bestAddGrad = g0;
+        for (let j = 0; j < k; j++) {
+          const gj =
+            2 * (centeredGram[j * k + i0] - yDotA[j] + (hasAdc ? spCur * penVec[j] : 0));
+          grad[j] = gj;
+          if (gj < minGrad) minGrad = gj;
+          if (!inActive[j] && gj < bestAddGrad) {
+            bestAddGrad = gj;
+            bestAddIdx = j;
+          }
+        }
+        dualityGap = Math.max(0, g0 - minGrad);
+        if (dualityGap <= SIMPLEX_POLISH_TOL || bestAddIdx < 0) break;
+        activeIdx[sCount++] = bestAddIdx;
+        inActive[bestAddIdx] = 1;
+        justAdded = bestAddIdx;
+        kktMadeProgress = true;
+        zeroAlphaStreak = 0;
+        continue;
+      }
+
+      const kktStatus = solveActiveSetKkt(
+        activeIdx,
+        sCount,
+        centeredGram,
+        penVec,
+        hasAdc,
+        yDotA,
+        k,
+        kktMat,
+        kktRhs,
+        kktSol,
+      );
+      if (kktStatus === 0) break;
+      if (kktStatus === -1) {
+        // Exact Caratheodory / flat-valley nullspace line search along d = kktSol[0..sCount-1].
+        spCur = 0;
+        if (hasAdc) {
+          for (let a = 0; a < sCount; a++) {
+            const ia = activeIdx[a];
+            spCur += penVec[ia] * wCur[ia];
+          }
+        }
+        let gDotD = 0;
+        let pDotD = 0;
+        let dHd = 0;
+        for (let a = 0; a < sCount; a++) {
+          const ia = activeIdx[a];
+          const da = kktSol[a];
+          const rowOff = ia * k;
+          let gAcc = 0;
+          let hdAcc = 0;
+          for (let b = 0; b < sCount; b++) {
+            const ib = activeIdx[b];
+            const gab = centeredGram[rowOff + ib];
+            gAcc += gab * wCur[ib];
+            hdAcc += gab * kktSol[b];
+          }
+          const ga = 2 * (gAcc - yDotA[ia] + (hasAdc ? spCur * penVec[ia] : 0));
+          gDotD += ga * da;
+          dHd += da * hdAcc;
+          if (hasAdc) pDotD += penVec[ia] * da;
+        }
+        if (gDotD > 0) {
+          gDotD = -gDotD;
+          for (let a = 0; a < sCount; a++) kktSol[a] = -kktSol[a];
+        }
+        let tauMax = Infinity;
+        let dropPos = -1;
+        for (let a = 0; a < sCount; a++) {
+          const da = kktSol[a];
+          if (da < -1e-15) {
+            const tCand = wCur[activeIdx[a]] / -da;
+            if (tCand < tauMax) {
+              tauMax = tCand;
+              dropPos = a;
+            }
+          }
+        }
+        if (tauMax <= 1e-15 && Math.abs(gDotD) <= 1e-15) {
+          // Zero-gradient tie: reverse d so a zero-weight vertex can enter instead of dropping at 0.
+          for (let a = 0; a < sCount; a++) kktSol[a] = -kktSol[a];
+          tauMax = Infinity;
+          dropPos = -1;
+          for (let a = 0; a < sCount; a++) {
+            const da = kktSol[a];
+            if (da < -1e-15) {
+              const tCand = wCur[activeIdx[a]] / -da;
+              if (tCand < tauMax) {
+                tauMax = tCand;
+                dropPos = a;
+              }
+            }
+          }
+        }
+        if (dropPos < 0 || !Number.isFinite(tauMax)) break;
+        const curv = 2 * Math.max(0, dHd + (hasAdc ? pDotD * pDotD : 0));
+        const tau = curv > 1e-24 ? Math.min(tauMax, -gDotD / curv) : tauMax;
+        if (tau <= 1e-15 && activeIdx[dropPos] === justAdded) {
+          const dropped = activeIdx[dropPos];
+          wCur[dropped] = 0;
+          inActive[dropped] = 0;
+          activeIdx[dropPos] = activeIdx[sCount - 1];
+          sCount -= 1;
+          break;
+        }
+        let wSumNull = 0;
+        const hitsBoundary = tau >= tauMax - 1e-15;
+        for (let a = 0; a < sCount; a++) {
+          const ia = activeIdx[a];
+          if (hitsBoundary && a === dropPos) {
+            wCur[ia] = 0;
+            continue;
+          }
+          const nextVal = wCur[ia] + tau * kktSol[a];
+          if (nextVal > 1e-15) {
+            wCur[ia] = nextVal;
+            wSumNull += nextVal;
+          } else {
+            wCur[ia] = 0;
+          }
+        }
+        if (wSumNull > 0 && Math.abs(wSumNull - 1) > 1e-14) {
+          const invN = 1 / wSumNull;
+          for (let a = 0; a < sCount; a++) wCur[activeIdx[a]] *= invN;
+        }
+        kktMadeProgress = true;
+        if (hitsBoundary) {
+          const dropped = activeIdx[dropPos];
+          inActive[dropped] = 0;
+          activeIdx[dropPos] = activeIdx[sCount - 1];
+          sCount -= 1;
+          justAdded = -1;
+          zeroAlphaStreak = 0;
+          continue;
+        }
+        break;
+      }
+
+      let allPositive = true;
+      for (let a = 0; a < sCount; a++) {
+        if (kktSol[a] <= 1e-14) {
+          allPositive = false;
+          break;
+        }
+      }
+
+      if (allPositive) {
+        wCur.fill(0);
+        let uSum = 0;
+        for (let a = 0; a < sCount; a++) {
+          const val = kktSol[a];
+          wCur[activeIdx[a]] = val;
+          uSum += val;
+        }
+        if (uSum > 0 && Math.abs(uSum - 1) > 1e-14) {
+          const invU = 1 / uSum;
+          for (let a = 0; a < sCount; a++) wCur[activeIdx[a]] *= invU;
+        }
+
+        spCur = 0;
+        if (hasAdc) {
+          for (let a = 0; a < sCount; a++) {
+            const ia = activeIdx[a];
+            spCur += penVec[ia] * wCur[ia];
+          }
+        }
+
+        let gradDotW = 0;
+        let minGrad = Infinity;
+        let bestAddIdx = -1;
+        let bestAddGrad = Infinity;
+        for (let j = 0; j < k; j++) {
+          const rowOff = j * k;
+          let acc = 0;
+          for (let a = 0; a < sCount; a++) {
+            const ia = activeIdx[a];
+            acc += centeredGram[rowOff + ia] * wCur[ia];
+          }
+          gw[j] = acc;
+          const gj = 2 * (acc - yDotA[j] + (hasAdc ? spCur * penVec[j] : 0));
+          grad[j] = gj;
+          gradDotW += gj * wCur[j];
+          if (gj < minGrad) minGrad = gj;
+          if (!inActive[j] && gj < bestAddGrad) {
+            bestAddGrad = gj;
+            bestAddIdx = j;
+          }
+        }
+
+        dualityGap = Math.max(0, gradDotW - minGrad);
+        kktMadeProgress = true;
+        zeroAlphaStreak = 0;
+        justAdded = -1;
+        if (dualityGap <= SIMPLEX_POLISH_TOL) break;
+        if (bestAddIdx < 0 || bestAddGrad >= gradDotW - 1e-15 || sCount >= MAX_ACTIVE_SET_DIM) {
+          break;
+        }
+        activeIdx[sCount++] = bestAddIdx;
+        inActive[bestAddIdx] = 1;
+        justAdded = bestAddIdx;
+      } else {
+        // Step to boundary along u - w and drop the blocking coordinate from active set.
+        let alpha = 1;
+        let dropPos = -1;
+        let mostNeg = Infinity;
+        for (let a = 0; a < sCount; a++) {
+          const ua = kktSol[a];
+          if (ua <= 1e-14) {
+            const wa = wCur[activeIdx[a]];
+            let step: number;
+            if (wa <= 0) {
+              step = 0;
+            } else if (ua >= 0) {
+              step = 1;
+            } else {
+              const denom = wa - ua;
+              step = denom > 1e-18 ? Math.min(1, Math.max(0, wa / denom)) : 0;
+            }
+            if (
+              dropPos < 0 ||
+              step < alpha - 1e-15 ||
+              (Math.abs(step - alpha) <= 1e-15 && ua < mostNeg)
+            ) {
+              alpha = step;
+              dropPos = a;
+              mostNeg = ua;
+            }
+          }
+        }
+        if (dropPos < 0 || sCount <= 1) break;
+        const dropped = activeIdx[dropPos];
+        if (alpha <= 1e-15) {
+          zeroAlphaStreak += 1;
+          if (dropped === justAdded || zeroAlphaStreak >= sCount) {
+            wCur[dropped] = 0;
+            inActive[dropped] = 0;
+            activeIdx[dropPos] = activeIdx[sCount - 1];
+            sCount -= 1;
+            break;
+          }
+        } else {
+          zeroAlphaStreak = 0;
+          kktMadeProgress = true;
+        }
+        let wSumStep = 0;
+        for (let a = 0; a < sCount; a++) {
+          const ia = activeIdx[a];
+          if (a === dropPos) {
+            wCur[ia] = 0;
+            continue;
+          }
+          const nextVal = wCur[ia] + alpha * (kktSol[a] - wCur[ia]);
+          if (nextVal > 1e-15) {
+            wCur[ia] = nextVal;
+            wSumStep += nextVal;
+          } else {
+            wCur[ia] = 0;
+          }
+        }
+        inActive[dropped] = 0;
+        activeIdx[dropPos] = activeIdx[sCount - 1];
+        sCount -= 1;
+        if (wSumStep > 0 && Math.abs(wSumStep - 1) > 1e-14) {
+          const invStep = 1 / wSumStep;
+          for (let a = 0; a < sCount; a++) wCur[activeIdx[a]] *= invStep;
+        }
+      }
+    }
+
+    if (dualityGap <= SIMPLEX_POLISH_TOL) break;
+    if (totalPwIters >= MAX_PAIRWISE_FW_ITERS) break;
+
+    // Phase 2b: Bounded Pairwise Frank-Wolfe burst to shrink/drop dependent or high-gradient
+    // coordinates, then re-enter Phase 2 Active-Set KKT Newton on the next outer round.
+    let nzCount = 0;
+    spCur = 0;
+    for (let i = 0; i < k; i++) {
+      const wi = wCur[i];
+      if (wi > 1e-15) {
+        activeIdx[nzCount++] = i;
+        if (hasAdc) spCur += penVec[i] * wi;
+      } else {
+        wCur[i] = 0;
+      }
+    }
+    for (let i = 0; i < k; i++) {
+      const rowOff = i * k;
+      let acc = 0;
+      for (let a = 0; a < nzCount; a++) {
+        const ia = activeIdx[a];
+        acc += centeredGram[rowOff + ia] * wCur[ia];
+      }
+      gw[i] = acc;
+    }
+
+    const burstLimit = Math.min(PAIRWISE_FW_BURST_ITERS, MAX_PAIRWISE_FW_ITERS - totalPwIters);
+    let burstSteps = 0;
+    for (let pw = 0; pw < burstLimit; pw++) {
+      let gradDotW = 0;
+      let minGrad = Infinity;
+      let minIdx = 0;
+      let maxActiveGrad = -Infinity;
+      let maxActiveIdx = -1;
+
+      for (let i = 0; i < k; i++) {
+        const gi = 2 * (gw[i] - yDotA[i] + (hasAdc ? spCur * penVec[i] : 0));
+        grad[i] = gi;
+        const wi = wCur[i];
+        gradDotW += gi * wi;
+        if (gi < minGrad) {
+          minGrad = gi;
+          minIdx = i;
+        }
+        if (wi > 1e-15 && gi > maxActiveGrad) {
+          maxActiveGrad = gi;
+          maxActiveIdx = i;
+        }
+      }
+
+      dualityGap = Math.max(0, gradDotW - minGrad);
+      if (dualityGap <= SIMPLEX_POLISH_TOL || maxActiveIdx < 0 || minIdx === maxActiveIdx) {
+        break;
+      }
+
+      const iIdx = maxActiveIdx;
+      const jIdx = minIdx;
+      const dp = hasAdc ? penVec[jIdx] - penVec[iIdx] : 0;
+      const hess =
+        2 *
+        (centeredGram[jIdx * k + jIdx] +
+          centeredGram[iIdx * k + iIdx] -
+          2 * centeredGram[iIdx * k + jIdx] +
+          dp * dp);
+      const num = maxActiveGrad - minGrad;
+      if (num <= 0) break;
+      const delta = hess > 1e-18 ? Math.min(wCur[iIdx], num / hess) : wCur[iIdx];
+      if (delta <= 1e-16) break;
+
+      iterations += 1;
+      totalPwIters += 1;
+      burstSteps += 1;
+      const nextWi = wCur[iIdx] - delta;
+      wCur[iIdx] = nextWi > 1e-16 ? nextWi : 0;
+      wCur[jIdx] += delta;
+      for (let m = 0; m < k; m++) {
+        const rowOff = m * k;
+        gw[m] += delta * (centeredGram[rowOff + jIdx] - centeredGram[rowOff + iIdx]);
+      }
+      if (hasAdc) spCur += delta * dp;
+    }
+
+    if (dualityGap <= SIMPLEX_POLISH_TOL) break;
+    if (burstSteps === 0 && !kktMadeProgress) break;
+  }
+
+  // Phase 3: Zero numerical dust (< 1e-5) and re-polish strictly on surviving support,
+  // restoring the exact pre-strip optimum if a small coordinate was genuinely KKT-active.
+  let dustRemoved = false;
+  let wSum = 0;
+  let bestIdx = 0;
+  let bestWeight = -1;
+  sCount = 0;
+  for (let i = 0; i < k; i++) {
+    const wi = wCur[i];
+    if (wi > bestWeight) {
+      bestWeight = wi;
+      bestIdx = i;
+    }
+    if (wi > 0 && wi < SIMPLEX_DUST_EPS) {
+      dustRemoved = true;
+    }
+  }
+
+  const preStripGap = dualityGap;
+  if (dustRemoved) {
+    // Backup exact pre-strip weights into workspace.grad before testing dust removal.
+    for (let i = 0; i < k; i++) grad[i] = wCur[i];
+  }
+
+  for (let i = 0; i < k; i++) {
+    const wi = wCur[i];
+    if (wi < SIMPLEX_DUST_EPS) {
+      wCur[i] = 0;
+    } else {
+      wSum += wi;
+      activeIdx[sCount++] = i;
+    }
+  }
+  if (wSum > 0) {
+    const invSum = 1 / wSum;
+    for (let a = 0; a < sCount; a++) wCur[activeIdx[a]] *= invSum;
+  } else {
+    wCur.fill(0);
+    wCur[bestIdx] = 1;
+    activeIdx[0] = bestIdx;
+    sCount = 1;
+  }
+
+  if (dustRemoved && sCount >= 2 && sCount <= MAX_ACTIVE_SET_DIM) {
+    if (
+      solveActiveSetKkt(
+        activeIdx,
+        sCount,
+        centeredGram,
+        penVec,
+        hasAdc,
+        yDotA,
+        k,
+        kktMat,
+        kktRhs,
+        kktSol,
+      ) === 1
+    ) {
+      let validClean = true;
+      let cleanSum = 0;
+      for (let a = 0; a < sCount; a++) {
+        if (kktSol[a] < SIMPLEX_DUST_EPS) {
+          validClean = false;
+          break;
+        }
+        cleanSum += kktSol[a];
+      }
+      if (validClean && cleanSum > 0) {
+        const invC = 1 / cleanSum;
+        for (let a = 0; a < sCount; a++) wCur[activeIdx[a]] = kktSol[a] * invC;
+      }
+    }
+  }
+
+  // Exact O(s * K) Euclidean distance, objective, and duality gap from centeredGram.
+  let wGw = 0;
+  let wDotB = 0;
+  let spFinal = 0;
+  for (let a = 0; a < sCount; a++) {
+    const ia = activeIdx[a];
+    const wi = wCur[ia];
+    wDotB += wi * yDotA[ia];
+    if (hasAdc) spFinal += wi * penVec[ia];
+  }
+  let finalGradDotW = 0;
+  let finalMinGrad = Infinity;
+  for (let i = 0; i < k; i++) {
+    const rowOff = i * k;
+    let acc = 0;
+    for (let a = 0; a < sCount; a++) {
+      const ia = activeIdx[a];
+      acc += centeredGram[rowOff + ia] * wCur[ia];
+    }
+    const wi = wCur[i];
+    if (wi > 0) wGw += wi * acc;
+    const gi = 2 * (acc - yDotA[i] + (hasAdc ? spFinal * penVec[i] : 0));
+    finalGradDotW += gi * wi;
+    if (gi < finalMinGrad) finalMinGrad = gi;
+  }
+  dualityGap = Math.max(0, finalGradDotW - finalMinGrad);
+
+  if (dustRemoved && dualityGap > 1e-11 && preStripGap < dualityGap) {
+    // Stripped weight was a genuine optimal active coordinate; restore exact solution.
+    sCount = 0;
+    let restoreSum = 0;
+    for (let i = 0; i < k; i++) {
+      const wi = grad[i];
+      if (wi > 1e-14) {
+        wCur[i] = wi;
+        restoreSum += wi;
+        activeIdx[sCount++] = i;
+      } else {
+        wCur[i] = 0;
+      }
+    }
+    if (restoreSum > 0 && Math.abs(restoreSum - 1) > 1e-14) {
+      const invR = 1 / restoreSum;
+      for (let a = 0; a < sCount; a++) wCur[activeIdx[a]] *= invR;
+    }
+    wGw = 0;
+    wDotB = 0;
+    spFinal = 0;
+    for (let a = 0; a < sCount; a++) {
+      const ia = activeIdx[a];
+      const wi = wCur[ia];
+      wDotB += wi * yDotA[ia];
+      if (hasAdc) spFinal += wi * penVec[ia];
+    }
+    finalGradDotW = 0;
+    finalMinGrad = Infinity;
+    for (let i = 0; i < k; i++) {
+      const rowOff = i * k;
+      let acc = 0;
+      for (let a = 0; a < sCount; a++) {
+        const ia = activeIdx[a];
+        acc += centeredGram[rowOff + ia] * wCur[ia];
+      }
+      const wi = wCur[i];
+      if (wi > 0) wGw += wi * acc;
+      const gi = 2 * (acc - yDotA[i] + (hasAdc ? spFinal * penVec[i] : 0));
+      finalGradDotW += gi * wi;
+      if (gi < finalMinGrad) finalMinGrad = gi;
+    }
+    dualityGap = Math.max(0, finalGradDotW - finalMinGrad);
+  }
+
+  const distSq = Math.max(0, wGw - 2 * wDotB + yNormSq);
+  const distance = Math.sqrt(distSq);
+  const objective = distSq + spFinal * spFinal;
+
+  return {
+    weights: new Float64Array(wCur),
+    distance,
+    objective,
+    dualityGap,
+    iterations,
+  };
+}
+
+/**
+ * Convenience wrapper around `prepareCentroidSimplex` + `solveCentroidSimplex`
+ * returning a full `AdmixtureFitResult` matching `fitAdmixture`'s exact ADC objective.
+ */
+export function fastFitCentroidSimplex(
+  sources: readonly SourceSample[],
+  targetCoords: G25Vector,
+  targetLabel = 'Target',
+  adcPenalty: AdcPenalty = 0,
+  orderedGroups?: readonly string[],
+): AdmixtureFitResult {
+  if (sources.length === 0) {
+    throw new Error('At least one source sample is required to fit admixture.');
+  }
+
+  const prepared = prepareCentroidSimplex(sources);
+  const solved = solveCentroidSimplex(prepared, targetCoords, adcPenalty);
+  const boundedSources = prepared.sources;
+  const weights = solved.weights;
+
+  const fitted = new Array<number>(G25_DIMENSIONS).fill(0);
+  const groupTotals = new Map<string, number>();
+  const groupCounts = new Map<string, number>();
+
+  for (let i = 0; i < boundedSources.length; i++) {
+    const src = boundedSources[i];
+    const w = weights[i];
+    groupTotals.set(src.group, (groupTotals.get(src.group) ?? 0) + w);
+    groupCounts.set(src.group, (groupCounts.get(src.group) ?? 0) + 1);
+    if (w > 0) {
+      for (let d = 0; d < G25_DIMENSIONS; d++) {
+        fitted[d] += w * src.coords[d];
+      }
+    }
+  }
+
+  const fittedCoords = fitted as unknown as G25Vector;
+
+  let presentGroups: string[];
+  if (orderedGroups) {
+    const orderedSet = new Set(orderedGroups);
+    presentGroups = [
+      ...orderedGroups.filter(g => groupCounts.has(g)),
+      ...[...groupCounts.keys()].filter(g => !orderedSet.has(g)),
+    ];
+  } else {
+    presentGroups = [...groupCounts.keys()];
+  }
+
+  const shares: GroupShare[] = presentGroups.map(group => ({
+    group,
+    share: groupTotals.get(group) ?? 0,
+    sampleCount: groupCounts.get(group) ?? 0,
+  }));
+
+  const sampleWeights = boundedSources
+    .map((sample, i) => ({ sample, weight: weights[i] }))
+    .filter(item => item.weight > 0)
+    .sort((a, b) => b.weight - a.weight);
+
+  return {
+    targetLabel,
+    distance: solved.distance,
+    adcPenalty,
+    shares,
+    sampleWeights,
+    fittedCoords,
+  };
+}
+
+/**
  * Generalized Ghost / Component Subtraction profile:
  * Removes a chosen group's fitted vector contribution from the target and re-models
  * the residual ghost coordinates against the remaining source groups.
@@ -1199,11 +2270,146 @@ export function buildCompositeGroupVector(
   };
 }
 
+const MAX_PIES_LRU = 24;
+const PIES_LRU_CACHE = new Map<string, readonly MapAncestryPiePoint[]>();
+const PIES_HASH_F64 = new Float64Array(1);
+const PIES_HASH_U32 = new Uint32Array(PIES_HASH_F64.buffer);
+
+/** Clear the bounded runtime LRU cache used by `computeMapAncestryPies`. */
+export function clearMapPiesCache(): void {
+  PIES_LRU_CACHE.clear();
+}
+
+interface MapPieHashItem {
+  readonly id: string;
+  readonly lat: number;
+  readonly lon: number;
+  readonly coords: G25Vector;
+  readonly parentGroup?: string;
+  readonly subgroup?: string;
+  readonly macroGroup?: string;
+  readonly epoch?: string;
+  readonly worldScope?: string;
+  readonly models?: readonly string[];
+}
+
+function hashStringField(
+  s: string | undefined,
+  state: Uint32Array,
+): void {
+  let h1 = state[0];
+  let h2 = state[1];
+  if (s !== undefined) {
+    const slen = s.length;
+    h1 = Math.imul(h1 ^ slen, 0x01000193);
+    h2 = Math.imul(h2 ^ slen, 0x85ebca6b);
+    for (let j = 0; j < slen; j++) {
+      const ch = s.charCodeAt(j);
+      h1 = Math.imul(h1 ^ ch, 0x01000193);
+      h2 = Math.imul(h2 ^ (ch + j + 1), 0x85ebca6b);
+    }
+  }
+  state[0] = Math.imul(h1 ^ 0x1f, 0x01000193);
+  state[1] = Math.imul(h2 ^ 0x1f, 0x85ebca6b);
+}
+
+const PIES_HASH_STATE = new Uint32Array(2);
+
+function getArrayCacheSignature(arr: readonly MapPieHashItem[] | undefined): string {
+  if (!arr || arr.length === 0) return '0';
+  const len = arr.length;
+  let h1 = (0x811c9dc5 ^ len) | 0;
+  let h2 = (0x050c5d1f ^ Math.imul(len, 0x9e3779b1)) | 0;
+  const f64 = PIES_HASH_F64;
+  const u32 = PIES_HASH_U32;
+  const state = PIES_HASH_STATE;
+
+  for (let i = 0; i < len; i++) {
+    const item = arr[i];
+    state[0] = h1;
+    state[1] = h2;
+    hashStringField(item.id, state);
+    hashStringField(item.parentGroup, state);
+    hashStringField(item.subgroup, state);
+    hashStringField(item.macroGroup, state);
+    hashStringField(item.epoch, state);
+    hashStringField(item.worldScope, state);
+    const models = item.models;
+    if (models !== undefined) {
+      const mLen = models.length;
+      state[0] = Math.imul(state[0] ^ mLen, 0x01000193);
+      state[1] = Math.imul(state[1] ^ mLen, 0x85ebca6b);
+      for (let m = 0; m < mLen; m++) hashStringField(models[m], state);
+    } else {
+      state[0] = Math.imul(state[0] ^ 0x1e, 0x01000193);
+      state[1] = Math.imul(state[1] ^ 0x1e, 0x85ebca6b);
+    }
+    h1 = state[0];
+    h2 = state[1];
+
+    f64[0] = item.lat === 0 ? 0 : item.lat;
+    h1 = Math.imul(h1 ^ u32[0], 0x01000193);
+    h1 = Math.imul(h1 ^ u32[1], 0x01000193);
+    h2 = Math.imul(h2 ^ u32[1], 0x85ebca6b);
+    h2 = Math.imul(h2 ^ u32[0], 0x85ebca6b);
+
+    f64[0] = item.lon === 0 ? 0 : item.lon;
+    h1 = Math.imul(h1 ^ u32[0], 0x01000193);
+    h1 = Math.imul(h1 ^ u32[1], 0x01000193);
+    h2 = Math.imul(h2 ^ u32[1], 0x85ebca6b);
+    h2 = Math.imul(h2 ^ u32[0], 0x85ebca6b);
+
+    const c = item.coords;
+    for (let d = 0; d < G25_DIMENSIONS; d++) {
+      const v = c[d];
+      f64[0] = v === 0 ? 0 : v;
+      const lo = u32[0];
+      const hi = u32[1];
+      h1 = Math.imul(h1 ^ lo, 0x01000193);
+      h1 = Math.imul(h1 ^ hi, 0x01000193);
+      h2 = Math.imul(h2 ^ hi, 0x85ebca6b);
+      h2 = Math.imul(h2 ^ lo, 0x85ebca6b);
+    }
+  }
+  return `${len}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
+}
+
+function cloneMapAncestryPiePoints(
+  pts: readonly MapAncestryPiePoint[],
+): MapAncestryPiePoint[] {
+  const out = new Array<MapAncestryPiePoint>(pts.length);
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    const srcSlices = p.slices;
+    const slices = new Array<{ readonly key: string; readonly share: number }>(srcSlices.length);
+    for (let j = 0; j < srcSlices.length; j++) {
+      const s = srcSlices[j];
+      slices[j] = { key: s.key, share: s.share };
+    }
+    const coords = p.coords.slice() as unknown as G25Vector;
+    out[i] = p.yHaplogroups
+      ? { ...p, coords, yHaplogroups: p.yHaplogroups.slice(), slices }
+      : { ...p, coords, slices };
+  }
+  return out;
+}
+
+function canonicalStringListKey(
+  items: ReadonlySet<string> | readonly string[] | undefined,
+): string {
+  if (!items) return '';
+  const list = Array.isArray(items) ? items.slice() : Array.from(items);
+  if (list.length === 0) return '';
+  list.sort();
+  return list.join('\u001f');
+}
+
 /**
  * Compute deterministic ancestry pie breakdowns for every visible geographic point in any
  * of the 5 map epochs (`modern`, `medieval`, `migration`, `iron_age`, `copper_bronze`),
  * decomposed against any chosen reference epoch (supporting parent/subgroup granularity on Modern too).
- * Uses group centroids + deterministic 4-run simplex optimization so 100+ points run in <80 ms.
+ * Uses precomputed-Gram exact deterministic simplex QP (`prepareCentroidSimplex` + `solveCentroidSimplex`)
+ * with a bounded 24-entry LRU cache so 3,000+ shard points run in tens of milliseconds.
  */
 export function computeMapAncestryPies(
   mapEpoch: MapEpoch,
@@ -1228,6 +2434,32 @@ export function computeMapAncestryPies(
   const granularity = options.granularity ?? 'parent';
   const adcPenalty = options.adcPenalty ?? 0;
   const resolvedScope = options.worldScope ?? inferRegionalScopeFromMapRegion(safeRegion);
+  const includePeriphery = Boolean(options.includePeriphery);
+
+  const lruKey = [
+    mapEpoch,
+    sourceBasis,
+    safeRegion,
+    granularity,
+    options.presetId ?? '',
+    resolvedScope ?? '',
+    includePeriphery ? '1' : '0',
+    String(adcPenalty),
+    canonicalStringListKey(options.excludedGroups),
+    canonicalStringListKey(options.addedGroups),
+    getArrayCacheSignature(cohorts),
+    getArrayCacheSignature(modern),
+    getArrayCacheSignature(options.extraAncient),
+    getArrayCacheSignature(options.extraModern),
+  ].join('|');
+
+  const cached = PIES_LRU_CACHE.get(lruKey);
+  if (cached) {
+    PIES_LRU_CACHE.delete(lruKey);
+    PIES_LRU_CACHE.set(lruKey, cached);
+    return cloneMapAncestryPiePoints(cached);
+  }
+
   const effectiveModern =
     options.extraModern && options.extraModern.length > 0
       ? [...modern, ...options.extraModern]
@@ -1245,7 +2477,7 @@ export function computeMapAncestryPies(
         options.presetId ??
         (sourceBasis === 'modern' ? undefined : epochToPresetId(sourceBasis, resolvedScope ?? 'europe')),
       worldScope: resolvedScope,
-      includePeriphery: options.includePeriphery,
+      includePeriphery,
       excludedGroups: options.excludedGroups,
       addedGroups: options.addedGroups,
     },
@@ -1254,37 +2486,33 @@ export function computeMapAncestryPies(
   );
   if (centroids.length === 0) return [];
 
-  const fastFit = (target: G25Vector): { distance: number; slices: readonly { key: string; share: number }[] } => {
-    const runs = 4;
-    const avgW = new Float64Array(centroids.length);
-    const baseSeed = hashTargetSeed(target, adcPenalty);
-    for (let run = 0; run < runs; run++) {
-      const rng = createSeededRng((baseSeed + Math.imul(run + 1, 2654435761)) >>> 0);
-      const rw = runSingleSlotSimplex(centroids, target, adcPenalty, rng);
-      for (let i = 0; i < centroids.length; i++) avgW[i] += rw[i] / runs;
-    }
-    let wSum = 0;
-    for (let i = 0; i < avgW.length; i++) wSum += avgW[i];
-    const fitted = new Array<number>(G25_DIMENSIONS).fill(0);
+  const prepared = prepareCentroidSimplex(centroids);
+  const centroidGroups = centroids.map(c => c.group);
+
+  const fastFit = (
+    target: G25Vector,
+  ): { readonly distance: number; readonly slices: readonly { readonly key: string; readonly share: number }[] } => {
+    const solved = solveCentroidSimplex(prepared, target, adcPenalty);
+    const weights = solved.weights;
     const slices: { key: string; share: number }[] = [];
-    for (let i = 0; i < centroids.length; i++) {
-      const share = wSum > 0 ? avgW[i] / wSum : 0;
-      if (share > 0) {
-        for (let k = 0; k < G25_DIMENSIONS; k++) fitted[k] += share * centroids[i].coords[k];
+    for (let i = 0; i < weights.length; i++) {
+      const share = weights[i];
+      if (share >= 0.005) {
+        slices.push({ key: centroidGroups[i], share });
       }
-      if (share >= 0.005) slices.push({ key: centroids[i].group, share });
     }
-    slices.sort((a, b) => b.share - a.share);
-    return { distance: euclideanDistance(fitted, target), slices };
+    slices.sort((a, b) => b.share - a.share || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    return { distance: solved.distance, slices };
   };
 
   const inBounds = (lon: number, lat: number): boolean =>
     safeRegion === 'world' ||
     (lon >= bounds.minLon && lon <= bounds.maxLon && lat >= bounds.minLat && lat <= bounds.maxLat);
 
+  const out: MapAncestryPiePoint[] = [];
   if (mapEpoch === 'modern') {
-    const out: MapAncestryPiePoint[] = [];
-    for (const m of effectiveModern) {
+    for (let i = 0; i < effectiveModern.length; i++) {
+      const m = effectiveModern[i];
       if (!inBounds(m.lon, m.lat)) continue;
       const res = fastFit(m.coords);
       out.push({
@@ -1301,33 +2529,39 @@ export function computeMapAncestryPies(
         slices: res.slices,
       });
     }
-    return out;
+  } else {
+    // Historical epoch map points: select cohorts tagged for the requested archaeological era
+    for (let i = 0; i < effectiveCohorts.length; i++) {
+      const c = effectiveCohorts[i];
+      if (!cohortMatchesEpoch(c, mapEpoch)) continue;
+      if (!inBounds(c.lon, c.lat)) continue;
+      const res = fastFit(c.coords);
+      out.push({
+        id: c.id,
+        display: c.display,
+        country: c.region,
+        lat: c.lat,
+        lon: c.lon,
+        rawKey: c.rawKey,
+        coords: c.coords,
+        n: c.n,
+        groupLabel: granularity === 'parent' ? c.parentGroup : c.subgroup,
+        dateRange: c.dateRange,
+        citationId: c.citationId,
+        yHaplogroups: c.yHaplogroups,
+        distance: res.distance,
+        slices: res.slices,
+      });
+    }
   }
 
-  // Historical epoch map points: select cohorts tagged for the requested archaeological era
-  const eraCohorts = effectiveCohorts.filter(c => cohortMatchesEpoch(c, mapEpoch));
-  const out: MapAncestryPiePoint[] = [];
-  for (const c of eraCohorts) {
-    if (!inBounds(c.lon, c.lat)) continue;
-    const res = fastFit(c.coords);
-    out.push({
-      id: c.id,
-      display: c.display,
-      country: c.region,
-      lat: c.lat,
-      lon: c.lon,
-      rawKey: c.rawKey,
-      coords: c.coords,
-      n: c.n,
-      groupLabel: granularity === 'parent' ? c.parentGroup : c.subgroup,
-      dateRange: c.dateRange,
-      citationId: c.citationId,
-      yHaplogroups: c.yHaplogroups,
-      distance: res.distance,
-      slices: res.slices,
-    });
+  if (PIES_LRU_CACHE.size >= MAX_PIES_LRU) {
+    const oldest = PIES_LRU_CACHE.keys().next().value;
+    if (oldest !== undefined) PIES_LRU_CACHE.delete(oldest);
   }
-  return out;
+  const stored = cloneMapAncestryPiePoints(out);
+  PIES_LRU_CACHE.set(lruKey, stored);
+  return cloneMapAncestryPiePoints(stored);
 }
 
 /** Serialize preset sources into editable Vahaduo-compatible CSV text. */

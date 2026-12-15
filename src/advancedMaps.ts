@@ -23,9 +23,9 @@ import {
 } from './haplogroups.js';
 import {
   collapseCoLocatedAnchors,
-  solveScalarKrigingGrid,
+  solveMultiChannelKrigingGrids,
   type CoLocatedAnchorAnnotation,
-  type ScalarAnchorPoint,
+  type MultiChannelAnchor,
 } from './kriging.js';
 import { cohortMatchesEpoch, computeMapAncestryPies, listEpochGroups } from './solver.js';
 import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
@@ -52,7 +52,6 @@ export const CHRONOLOGICAL_EPOCHS: readonly MapEpoch[] = [
 const DEFAULT_MAP_GRID = { cols: 144, rows: 92 } as const;
 const DEFAULT_ATLAS_GRID = { cols: 120, rows: 76 } as const;
 const DEFAULT_CLUSTER_RADIUS_DEG = 0.55;
-const FAST_MULTICHANNEL_THRESHOLD = 20;
 const MAX_INBOUNDS_NNLS_SITES = 720;
 
 export const RGB_BLEND_METHODOLOGY_NOTE =
@@ -814,71 +813,13 @@ function buildParentGroupMap(
 }
 
 /**
- * Interpolate a single positive [0, 1] scalar channel via Net Greater (max) co-location
- * collapse followed by declustered Ordinary Kriging clipped to Natural Earth 1:50m land.
+ * Shared-LU multi-channel Net Greater (max) declustered Ordinary Kriging helper for
+ * positive [0, 1] ancestry and Y-DNA surfaces over Natural Earth 1:50m land polygons.
  * Ocean cells are set to 0 so all typed arrays remain strictly finite with zero NaNs.
+ * Falls back to single-pass IDW inside `solveMultiChannelKrigingGrids` only when N < 4 or singular.
  */
-function interpolateSingleChannelKriging<
+function interpolateChannelsSharedKriging<
   T extends {
-    readonly id: string;
-    readonly display: string;
-    readonly lat: number;
-    readonly lon: number;
-    readonly n?: number;
-  },
->(
-  points: readonly T[],
-  getValue: (pt: T) => number,
-  safeRegion: MapRegionId,
-  gridSize: { readonly cols: number; readonly rows: number },
-  clusterRadiusDeg: number,
-  worldScope: WorldScopeId,
-): {
-  readonly grid: Float32Array;
-  readonly landMask: Uint8Array;
-  readonly bounds: GeoBounds;
-  readonly cols: number;
-  readonly rows: number;
-} {
-  const { surfaceAnchors } = collapseCoLocatedAnchors(points, getValue, 'max', clusterRadiusDeg);
-  const scalarAnchors: ScalarAnchorPoint[] = surfaceAnchors.map(a => ({
-    lon: a.lon,
-    lat: a.lat,
-    value: clamp01(getValue(a)),
-    weight: Math.sqrt(Math.max(1, typeof a.n === 'number' && Number.isFinite(a.n) ? a.n : 1)),
-  }));
-
-  const solved = solveScalarKrigingGrid(scalarAnchors, safeRegion, {
-    maxScale: 1,
-    clampMax: 1,
-    gridSize,
-    contourStepOverride: 0.1,
-    worldScope,
-  });
-
-  const totalCells = solved.cols * solved.rows;
-  const grid = new Float32Array(totalCells);
-  for (let i = 0; i < totalCells; i++) {
-    grid[i] = solved.landMask[i] ? clamp01(solved.values[i]) : 0;
-  }
-
-  return {
-    grid,
-    landMask: solved.landMask,
-    bounds: solved.bounds,
-    cols: solved.cols,
-    rows: solved.rows,
-  };
-}
-
-/**
- * High-speed single-pass Net Greater Gaussian/IDW multi-channel evaluator for dense maps
- * with > 20 simultaneous channels (such as Global 54-subgroup or Global deep subclade views).
- */
-function interpolateManyChannelsNetGreater<
-  T extends {
-    readonly id: string;
-    readonly display: string;
     readonly lat: number;
     readonly lon: number;
     readonly n?: number;
@@ -886,10 +827,11 @@ function interpolateManyChannelsNetGreater<
 >(
   points: readonly T[],
   channelCount: number,
-  getChannelValue: (pt: T, chIdx: number) => number,
+  getValues: (pt: T, index: number) => readonly number[] | Float32Array | Float64Array,
   safeRegion: MapRegionId,
   gridSize: { readonly cols: number; readonly rows: number },
   clusterRadiusDeg: number,
+  worldScope: WorldScopeId,
 ): {
   readonly channelGrids: readonly Float32Array[];
   readonly landMask: Uint8Array;
@@ -897,105 +839,32 @@ function interpolateManyChannelsNetGreater<
   readonly cols: number;
   readonly rows: number;
 } {
-  const bounds = MAP_REGION_BOUNDS[safeRegion];
-  const { cols, rows } = gridSize;
-  const landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds).slice();
-  const totalCells = cols * rows;
-  const channelGrids: Float32Array[] = Array.from(
-    { length: channelCount },
-    () => new Float32Array(totalCells),
-  );
-  if (points.length === 0 || channelCount === 0) {
-    return { channelGrids, landMask, bounds, cols, rows };
-  }
-
-  // Collapse co-located points into spatial grid buckets taking Net Greater max per channel.
-  const bucketDeg = Math.max(0.4, finiteOr(clusterRadiusDeg, DEFAULT_CLUSTER_RADIUS_DEG));
-  const buckets = new Map<
-    string,
-    { lonSum: number; latSum: number; wSum: number; maxVals: Float64Array }
-  >();
+  const anchors: MultiChannelAnchor[] = new Array(points.length);
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
-    if (!Number.isFinite(p.lon) || !Number.isFinite(p.lat)) continue;
-    const key = `${Math.round(p.lon / bucketDeg)},${Math.round(p.lat / bucketDeg)}`;
-    const w = Math.sqrt(Math.max(1, typeof p.n === 'number' && Number.isFinite(p.n) ? p.n : 1));
-    let bucket = buckets.get(key);
-    if (!bucket) {
-      bucket = { lonSum: 0, latSum: 0, wSum: 0, maxVals: new Float64Array(channelCount) };
-      buckets.set(key, bucket);
-    }
-    bucket.lonSum += p.lon * w;
-    bucket.latSum += p.lat * w;
-    bucket.wSum += w;
-    for (let k = 0; k < channelCount; k++) {
-      const v = clamp01(getChannelValue(p, k));
-      if (v > bucket.maxVals[k]) bucket.maxVals[k] = v;
-    }
+    anchors[i] = {
+      lon: p.lon,
+      lat: p.lat,
+      values: getValues(p, i),
+      weight: Math.sqrt(Math.max(1, typeof p.n === 'number' && Number.isFinite(p.n) ? p.n : 1)),
+    };
   }
-
-  const anchors = Array.from(buckets.values()).map(b => ({
-    lon: b.lonSum / b.wSum,
-    lat: b.latSum / b.wSum,
-    weight: Math.min(4, Math.sqrt(b.wSum)),
-    vals: b.maxVals,
-  }));
-  const n = anchors.length;
-  const anchorLons = new Float64Array(n);
-  const anchorLats = new Float64Array(n);
-  const anchorWeights = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    anchorLons[i] = anchors[i].lon;
-    anchorLats[i] = anchors[i].lat;
-    anchorWeights[i] = anchors[i].weight;
-  }
-
-  const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
-  const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
-  const diag = Math.hypot((bounds.maxLon - bounds.minLon) * cosMidLat, bounds.maxLat - bounds.minLat);
-  const sigma = safeRegion === 'world' ? 7.5 : Math.max(1.8, diag * 0.065);
-  const invTwoSigmaSq = 1 / (2 * sigma * sigma);
-  const colLons = new Float64Array(cols);
-  for (let c = 0; c < cols; c++) {
-    colLons[c] = bounds.minLon + (cols > 1 ? c / (cols - 1) : 0) * (bounds.maxLon - bounds.minLon);
-  }
-  const dySqRow = new Float64Array(n);
-  const chAcc = new Float64Array(channelCount);
-
-  for (let r = 0; r < rows; r++) {
-    const lat = bounds.maxLat - (rows > 1 ? r / (rows - 1) : 0) * (bounds.maxLat - bounds.minLat);
-    for (let i = 0; i < n; i++) {
-      const dy = lat - anchorLats[i];
-      dySqRow[i] = dy * dy;
-    }
-    const rowOff = r * cols;
-    for (let c = 0; c < cols; c++) {
-      const cellIdx = rowOff + c;
-      if (!landMask[cellIdx]) continue;
-      const lon = colLons[c];
-      chAcc.fill(0);
-      let wTotal = 0;
-
-      for (let i = 0; i < n; i++) {
-        const dx = (lon - anchorLons[i]) * cosMidLat;
-        const dSq = dx * dx + dySqRow[i];
-        const kVal = anchorWeights[i] * (Math.exp(-dSq * invTwoSigmaSq) + 1e-5 / (1 + dSq));
-        wTotal += kVal;
-        const vals = anchors[i].vals;
-        for (let ch = 0; ch < channelCount; ch++) {
-          if (vals[ch] > 0) chAcc[ch] += kVal * vals[ch];
-        }
-      }
-      if (wTotal > 1e-12) {
-        const invW = 1 / wTotal;
-        for (let ch = 0; ch < channelCount; ch++) {
-          channelGrids[ch][cellIdx] = clamp01(chAcc[ch] * invW);
-        }
-      }
-    }
-  }
-
-  return { channelGrids, landMask, bounds, cols, rows };
+  const solved = solveMultiChannelKrigingGrids(anchors, channelCount, safeRegion, {
+    gridSize,
+    clampMin: 0,
+    clampMax: 1,
+    oceanValue: 0,
+    worldScope,
+    aggregation: 'max',
+    clusterRadiusDeg,
+  });
+  return {
+    channelGrids: solved.channelGrids,
+    landMask: solved.landMask,
+    bounds: solved.bounds,
+    cols: solved.cols,
+    rows: solved.rows,
+  };
 }
 
 /**
@@ -1366,21 +1235,17 @@ export function computeRgbBlendMap(
   const bounds = MAP_REGION_BOUNDS[safeRegion];
   const { cols, rows } = gridSize;
   const totalCells = cols * rows;
-  const channelGrids: Float32Array[] = [];
-  let landMask: Uint8Array = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds).slice();
-
-  for (let k = 0; k < activeKeys.length; k++) {
-    const ch = interpolateSingleChannelKriging(
-      rawPoints,
-      pt => pt.channelShares[k],
-      safeRegion,
-      gridSize,
-      clusterRadiusDeg,
-      resolvedScope,
-    );
-    channelGrids.push(ch.grid);
-    if (k === 0) landMask = ch.landMask;
-  }
+  const solvedMulti = interpolateChannelsSharedKriging(
+    rawPoints,
+    activeKeys.length,
+    pt => pt.channelShares,
+    safeRegion,
+    gridSize,
+    clusterRadiusDeg,
+    resolvedScope,
+  );
+  const channelGrids: Float32Array[] = solvedMulti.channelGrids.map(g => g);
+  const landMask: Uint8Array = solvedMulti.landMask;
 
   const totalWeightGrid = new Float32Array(totalCells);
   for (let i = 0; i < totalCells; i++) {
@@ -1573,39 +1438,17 @@ export function computeHybridTerritoryMap(
     return arr;
   });
 
-  let channelGrids: readonly Float32Array[];
-  let landMask: Uint8Array;
-
-  if (activeKeys.length <= FAST_MULTICHANNEL_THRESHOLD) {
-    const grids: Float32Array[] = [];
-    landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds).slice();
-    const indexedPies = pies.map((p, pi) => ({ ...p, __pi: pi }));
-    for (let k = 0; k < activeKeys.length; k++) {
-      const ch = interpolateSingleChannelKriging(
-        indexedPies,
-        pt => shareMatrix[pt.__pi][k],
-        safeRegion,
-        gridSize,
-        clusterRadiusDeg,
-        resolvedScope,
-      );
-      grids.push(ch.grid);
-      if (k === 0) landMask = ch.landMask;
-    }
-    channelGrids = grids;
-  } else {
-    const indexedPies = pies.map((p, pi) => ({ ...p, __pi: pi }));
-    const fast = interpolateManyChannelsNetGreater(
-      indexedPies,
-      activeKeys.length,
-      (pt, chIdx) => shareMatrix[pt.__pi][chIdx],
-      safeRegion,
-      gridSize,
-      clusterRadiusDeg,
-    );
-    channelGrids = fast.channelGrids;
-    landMask = fast.landMask;
-  }
+  const solvedMulti = interpolateChannelsSharedKriging(
+    pies,
+    activeKeys.length,
+    (_pt, pi) => shareMatrix[pi],
+    safeRegion,
+    gridSize,
+    clusterRadiusDeg,
+    resolvedScope,
+  );
+  const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
+  const landMask: Uint8Array = solvedMulti.landMask;
 
   const gCount = activeKeys.length;
   const solidCounts = new Int32Array(gCount);
@@ -1963,38 +1806,17 @@ export function computePredominantYdnaMap(
     return arr;
   });
 
-  let channelGrids: readonly Float32Array[];
-  let landMask: Uint8Array;
-  const indexedPts = activePoints.map((pt, pi) => ({ ...pt, __pi: pi }));
-
-  if (cladeKeys.length <= 26) {
-    const grids: Float32Array[] = [];
-    landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds).slice();
-    for (let k = 0; k < cladeKeys.length; k++) {
-      const ch = interpolateSingleChannelKriging(
-        indexedPts,
-        pt => freqMatrix[pt.__pi][k],
-        safeRegion,
-        gridSize,
-        clusterRadiusDeg,
-        resolvedScope,
-      );
-      grids.push(ch.grid);
-      if (k === 0) landMask = ch.landMask;
-    }
-    channelGrids = grids;
-  } else {
-    const fast = interpolateManyChannelsNetGreater(
-      indexedPts,
-      cladeKeys.length,
-      (pt, chIdx) => freqMatrix[pt.__pi][chIdx],
-      safeRegion,
-      gridSize,
-      clusterRadiusDeg,
-    );
-    channelGrids = fast.channelGrids;
-    landMask = fast.landMask;
-  }
+  const solvedMulti = interpolateChannelsSharedKriging(
+    activePoints,
+    cladeKeys.length,
+    (_pt, pi) => freqMatrix[pi],
+    safeRegion,
+    gridSize,
+    clusterRadiusDeg,
+    resolvedScope,
+  );
+  const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
+  const landMask: Uint8Array = solvedMulti.landMask;
 
   const cCount = cladeKeys.length;
   const solidCounts = new Int32Array(cCount);
@@ -2679,6 +2501,93 @@ export function computeMultiEpochMigrationAtlas(
   const sparseDecayStartDeg = safeRegion === 'world' ? 24 : 11;
   const sparseDecaySpanDeg = safeRegion === 'world' ? 20 : 10;
 
+  // Shared-LU multi-channel Ordinary Kriging once per epoch across all activeKeys.
+  const preSolvedGridsByKeyEpoch = new Map<string, Map<MapEpoch, Float32Array>>();
+  for (let ki = 0; ki < activeKeys.length; ki++) {
+    preSolvedGridsByKeyEpoch.set(activeKeys[ki], new Map());
+  }
+  for (let ei = 0; ei < activeEpochs.length; ei++) {
+    const ep = activeEpochs[ei];
+    if (activeKeys.length === 0) continue;
+    const perKeySamples: (readonly AtlasSiteSample[])[] = activeKeys.map(
+      k => samplesByKeyEpoch.get(k)?.get(ep) ?? [],
+    );
+    const refSamples = perKeySamples.find(arr => arr.length > 0);
+    if (!refSamples || refSamples.length === 0) continue;
+
+    let aligned = true;
+    for (let ki = 0; ki < activeKeys.length; ki++) {
+      const arr = perKeySamples[ki];
+      if (
+        arr.length !== refSamples.length ||
+        (arr.length > 0 &&
+          (arr[0].id !== refSamples[0].id ||
+            arr[arr.length - 1].id !== refSamples[refSamples.length - 1].id))
+      ) {
+        aligned = false;
+        break;
+      }
+    }
+
+    let epochSolved: readonly Float32Array[];
+    if (aligned) {
+      const solved = interpolateChannelsSharedKriging(
+        refSamples,
+        activeKeys.length,
+        (_pt, si) => {
+          const vec = new Float32Array(activeKeys.length);
+          for (let ki = 0; ki < activeKeys.length; ki++) vec[ki] = perKeySamples[ki][si].share;
+          return vec;
+        },
+        safeRegion,
+        gridSize,
+        clusterRadiusDeg,
+        resolvedScope,
+      );
+      epochSolved = solved.channelGrids;
+    } else {
+      // Align heterogeneous site sets by ID before a single shared-LU multi-channel solve.
+      const siteById = new Map<string, { lon: number; lat: number; n: number; vals: Float32Array }>();
+      for (let ki = 0; ki < activeKeys.length; ki++) {
+        const arr = perKeySamples[ki];
+        for (let si = 0; si < arr.length; si++) {
+          const s = arr[si];
+          let rec = siteById.get(s.id);
+          if (!rec) {
+            rec = { lon: s.lon, lat: s.lat, n: s.n, vals: new Float32Array(activeKeys.length) };
+            siteById.set(s.id, rec);
+          }
+          rec.vals[ki] = s.share;
+        }
+      }
+      const mergedSites = Array.from(siteById.values());
+      const solved = interpolateChannelsSharedKriging(
+        mergedSites,
+        activeKeys.length,
+        pt => pt.vals,
+        safeRegion,
+        gridSize,
+        clusterRadiusDeg,
+        resolvedScope,
+      );
+      epochSolved = solved.channelGrids;
+    }
+
+    for (let ki = 0; ki < activeKeys.length; ki++) {
+      if (perKeySamples[ki].length === 0) continue;
+      const grid = epochSolved[ki];
+      preSolvedGridsByKeyEpoch.get(activeKeys[ki])!.set(ep, grid);
+      for (let cell = 0; cell < totalCells; cell++) {
+        if (!landMask[cell]) continue;
+        const v = grid[cell];
+        if (v > bgValues[cell]) {
+          bgValues[cell] = v;
+          dominantKeyIdx[cell] = v >= 0.05 ? ki : -1;
+        }
+      }
+    }
+  }
+
   for (let ki = 0; ki < activeKeys.length; ki++) {
     const key = activeKeys[ki];
     const label = labelByKey.get(key) ?? key;
@@ -2688,7 +2597,7 @@ export function computeMultiEpochMigrationAtlas(
     const epSamples = samplesByKeyEpoch.get(key);
     if (!epSamples) continue;
 
-    const gridsByEpoch = new Map<MapEpoch, Float32Array>();
+    const gridsByEpoch = preSolvedGridsByKeyEpoch.get(key) ?? new Map<MapEpoch, Float32Array>();
     const coresByEpoch = new Map<MapEpoch, readonly AtlasEpochCore[]>();
 
     for (let ei = 0; ei < activeEpochs.length; ei++) {
@@ -2696,27 +2605,6 @@ export function computeMultiEpochMigrationAtlas(
       const samples = epSamples.get(ep) ?? [];
       const cores = buildSpatialPeakCores(samples, ep, bounds, safeRegion, fallbackCit);
       coresByEpoch.set(ep, cores);
-
-      if (samples.length > 0) {
-        const ch = interpolateSingleChannelKriging(
-          samples,
-          s => s.share,
-          safeRegion,
-          gridSize,
-          clusterRadiusDeg,
-          resolvedScope,
-        );
-        gridsByEpoch.set(ep, ch.grid);
-
-        for (let cell = 0; cell < totalCells; cell++) {
-          if (!landMask[cell]) continue;
-          const v = ch.grid[cell];
-          if (v > bgValues[cell]) {
-            bgValues[cell] = v;
-            dominantKeyIdx[cell] = v >= 0.05 ? ki : -1;
-          }
-        }
-      }
     }
 
     // Verified earliest-epoch homeland origin directly from dated cohorts (preferring peakShare >= 0.22).
