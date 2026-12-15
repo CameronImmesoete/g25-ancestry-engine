@@ -5,11 +5,12 @@
  * Note: stdout is strictly reserved for JSON-RPC frames; never log to stdout.
  */
 
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import * as g25 from '../dist/index.js';
+import { PathJailError, readLocalFileJailed } from './path-jail.mjs';
 import {
   loadExtendedCorpus,
   loadExtendedCorpusForRegion,
@@ -20,7 +21,7 @@ import {
 export const PROTOCOL_VERSION = '2024-11-05';
 export const SERVER_INFO = Object.freeze({
   name: 'g25-ancestry-engine',
-  version: '1.8.0',
+  version: '1.9.0',
 });
 
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
@@ -65,6 +66,9 @@ const TRAIT_CATEGORY_LIST = [
   'pharmacogenomics',
   'health_awareness',
 ];
+const ATLAS_MODE_LIST = ['migration_atlas', 'hybrid_territory', 'rgb_blend', 'predominant_ydna'];
+const ATLAS_KIND_LIST = ['autosomal', 'ydna'];
+const ATLAS_STEP_MODE_LIST = ['full_chain', 'single_step'];
 
 const VALID_EPOCHS = new Set(EPOCH_LIST);
 const VALID_SCOPES = new Set(SCOPE_LIST);
@@ -75,6 +79,9 @@ const VALID_ADC = new Set(ADC_LIST);
 const VALID_PERIODS = new Set(PERIOD_LIST);
 const VALID_DEMO_PROFILES = new Set(DEMO_PROFILE_LIST);
 const VALID_TRAIT_CATEGORIES = new Set(TRAIT_CATEGORY_LIST);
+const VALID_ATLAS_MODES = new Set(ATLAS_MODE_LIST);
+const VALID_ATLAS_KINDS = new Set(ATLAS_KIND_LIST);
+const VALID_ATLAS_STEP_MODES = new Set(ATLAS_STEP_MODE_LIST);
 
 function getPresetIds() {
   return g25.G25_MODEL_PRESETS.map(p => p.id);
@@ -648,6 +655,264 @@ export const MCP_TOOLS = Object.freeze([
       },
     },
   },
+  {
+    name: 'g25_identifiability',
+    description:
+      'Audit G25 source-panel identifiability: Gram matrix condition number kappa(A), eigenvalues, collinear source pairs, 5-point ADC sensitivity sparkline, 16-run ensemble spread, Frank-Wolfe missing-ghost candidates, and a reproducible ADMIXTOOLS 2 qpAdm R verification script.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['target'],
+      properties: {
+        target: {
+          type: 'string',
+          description: 'Modern/ancient/historical population ID or 25D Global25 CSV line.',
+        },
+        scope: {
+          type: 'string',
+          enum: SCOPE_LIST,
+          description: 'Optional WorldScopeId used to select the default regional preset when preset is omitted.',
+        },
+        preset: {
+          type: 'string',
+          enum: getPresetIds(),
+          description: 'Reference model preset ID (default: scope default or "european_iron_age").',
+        },
+        granularity: {
+          type: 'string',
+          enum: GRANULARITY_LIST,
+          description: 'Comparison grouping granularity (default: "parent").',
+        },
+        adc: {
+          type: 'number',
+          enum: ADC_LIST,
+          description: 'Base distance penalty regularization factor (default: 0).',
+        },
+        excludedGroups: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional group names to exclude from the preset.',
+        },
+        addedGroups: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional additional cited ancient groups to add to the preset.',
+        },
+        includePeriphery: {
+          type: 'boolean',
+          description: 'When true, append adjacent regional periphery source groups onto the preset.',
+        },
+        maxGhostSuggestions: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 20,
+          description: 'Maximum Frank-Wolfe missing-ghost suggestions to return (default: 5).',
+        },
+        rightOutgroups: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional custom ADMIXTOOLS 2 qpAdm right-outgroup list.',
+        },
+        extended: {
+          type: 'boolean',
+          description: 'When true, expand the Frank-Wolfe candidate pool with extended AADR ancient cohorts.',
+        },
+      },
+    },
+  },
+  {
+    name: 'g25_chronology',
+    description:
+      'Query a continuous IntCal20 radiocarbon burial window (-4500 to 1600 CE) with a 61-bin 100-year density histogram and Urnfield/Hallstatt taphonomic notes, plus an optional 12-bin 500-year closest ancient burial timeline for a target G25 profile.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        centerYearCe: {
+          type: 'integer',
+          minimum: -4500,
+          maximum: 1600,
+          description: 'Center calendar year in BCE/CE notation (negative for BCE, default: -500).',
+        },
+        halfWindowYears: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 4000,
+          description: 'Half-width of the radiocarbon window in years (default: 250).',
+        },
+        target: {
+          type: 'string',
+          description: 'Optional population ID or 25D G25 CSV line to compute the 12-bin closest ancient burial timeline.',
+        },
+        topK: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 20,
+          description: 'Closest ancient matches per 500-year timeline bin when target is provided (default: 3).',
+        },
+        scope: {
+          type: 'string',
+          enum: SCOPE_LIST,
+          description: 'WorldScopeId filter (default: "global").',
+        },
+        region: {
+          type: 'string',
+          enum: REGION_LIST,
+          description: 'Optional MapRegionId bounding box filter for the radiocarbon window.',
+        },
+        includePeriphery: {
+          type: 'boolean',
+          description: 'When true, include adjacent regional periphery burials for regional scopes.',
+        },
+        extended: {
+          type: 'boolean',
+          description: 'When true, include regional-sharded AADR ancient cohorts lazily.',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 500,
+          description: 'Maximum matched radiocarbon site entries returned in the window list (default: 50).',
+        },
+      },
+    },
+  },
+  {
+    name: 'g25_duo_phase',
+    description:
+      'Run 100% local two-genome KING kinship, contiguous IBS >= 1 shared segments (>= 7 cM), Mendelian duo phasing with simulated parental G25 ghosts, PhyloTree Build 17 mtDNA macro-clade calling, admixture clock dating, and sex-biased admixture index. Respects G25_ALLOWED_ROOT path jail.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        primaryFilePath: {
+          type: 'string',
+          description: 'Local raw DNA file path for primary individual (max 40 MB, subject to G25_ALLOWED_ROOT).',
+        },
+        relativeFilePath: {
+          type: 'string',
+          description: 'Local raw DNA file path for relative individual (max 40 MB, subject to G25_ALLOWED_ROOT).',
+        },
+        primaryDemoProfile: {
+          type: 'string',
+          enum: DEMO_PROFILE_LIST,
+          description: 'Synthetic demo genome profile for primary individual (mutually exclusive with primaryFilePath).',
+        },
+        relativeDemoProfile: {
+          type: 'string',
+          enum: DEMO_PROFILE_LIST,
+          description: 'Synthetic demo genome profile for relative individual (mutually exclusive with relativeFilePath).',
+        },
+        primaryLabel: {
+          type: 'string',
+          description: 'Optional display label for primary individual (default: "Primary").',
+        },
+        relativeLabel: {
+          type: 'string',
+          description: 'Optional display label for relative individual (default: "Relative").',
+        },
+      },
+    },
+  },
+  {
+    name: 'g25_migration_atlas',
+    description:
+      'Compute a multi-epoch autosomal or Y-DNA migration arrow atlas (verified homelands, curved Bezier expansion arrows, and land-clipped peak background surface) or a Hybrid Territory, RGB Blend, or Predominant Y-DNA cartographic summary.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        mode: {
+          type: 'string',
+          enum: ATLAS_MODE_LIST,
+          description: 'Cartographic engine mode (default: "migration_atlas").',
+        },
+        kind: {
+          type: 'string',
+          enum: ATLAS_KIND_LIST,
+          description: 'Lineage kind when mode is "migration_atlas" (default: "autosomal").',
+        },
+        stepMode: {
+          type: 'string',
+          enum: ATLAS_STEP_MODE_LIST,
+          description: 'Epoch chaining mode for "migration_atlas" (default: "full_chain").',
+        },
+        fromEpoch: {
+          type: 'string',
+          enum: EPOCH_LIST,
+          description: 'Source epoch when stepMode is "single_step".',
+        },
+        toEpoch: {
+          type: 'string',
+          enum: EPOCH_LIST,
+          description: 'Destination epoch when stepMode is "single_step".',
+        },
+        epoch: {
+          type: 'string',
+          enum: EPOCH_LIST,
+          description: 'Target map epoch for hybrid_territory, rgb_blend, or predominant_ydna modes.',
+        },
+        sourceBasis: {
+          type: 'string',
+          enum: EPOCH_LIST,
+          description: 'Source basis epoch for autosomal atlas, hybrid_territory, or rgb_blend.',
+        },
+        keys: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional autosomal group names or Y-DNA clade IDs to track (auto-selected when omitted).',
+        },
+        granularity: {
+          type: 'string',
+          enum: ['parent', 'subgroup', 'macro', 'subclade'],
+          description: 'Granularity for autosomal (parent|subgroup) or Y-DNA (macro|subclade) modes.',
+        },
+        region: {
+          type: 'string',
+          enum: REGION_LIST,
+          description: 'Geographic map viewport (default: scope default or "europe").',
+        },
+        scope: {
+          type: 'string',
+          enum: SCOPE_LIST,
+          description: 'Optional WorldScopeId for regional defaults.',
+        },
+        adc: {
+          type: 'number',
+          enum: ADC_LIST,
+          description: 'Optional ADC distance penalty for autosomal modes (default: 0).',
+        },
+        excludedGroups: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional groups or clades to exclude in hybrid_territory or predominant_ydna modes.',
+        },
+        addedGroups: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional groups to add in hybrid_territory mode.',
+        },
+        maxArrows: {
+          type: 'integer',
+          minimum: 4,
+          maximum: 60,
+          description: 'Maximum migration arrows returned in migration_atlas mode (default: 28).',
+        },
+        includePeriphery: {
+          type: 'boolean',
+          description: 'When true, include adjacent regional periphery cohorts/anchors.',
+        },
+        includePrehistoric: {
+          type: 'boolean',
+          description: 'When true, include prehistoric anchors for Y-DNA modes.',
+        },
+        extended: {
+          type: 'boolean',
+          description: 'When true, lazily load regional-sharded extended corpus cohorts.',
+        },
+      },
+    },
+  },
 ]);
 
 const TOOL_BY_NAME = new Map(MCP_TOOLS.map(t => [t.name, t]));
@@ -831,21 +1096,51 @@ function inferHaploGranularity(cladeIds, explicit) {
   return cladeIds.every(raw => macroIds.has(resolveId(raw))) ? 'macro' : 'subclade';
 }
 
-function validateCladeIds(cladeIds, granularity) {
+function validateCladeIds(cladeIds, granularity, allowMacroExpansion = false) {
   const allowed = new Set(g25.getHaplogroupKey(granularity, 'global').map(k => k.id));
+  const macroAllowed =
+    allowMacroExpansion && granularity === 'subclade'
+      ? new Set(g25.getHaplogroupKey('macro', 'global').map(k => k.id))
+      : null;
+  const allSubs = macroAllowed ? g25.getHaplogroupKey('subclade', 'global') : null;
   const normalized = [];
   const invalid = [];
   for (const raw of cladeIds) {
     const canonical = g25.getHaplogroupEntry(raw)?.id ?? raw;
-    if (allowed.has(canonical)) normalized.push(canonical);
-    else invalid.push(raw);
+    if (allowed.has(canonical)) {
+      normalized.push(canonical);
+    } else if (macroAllowed && macroAllowed.has(canonical) && allSubs) {
+      for (const sub of allSubs) {
+        if (sub.macroGroup === canonical) normalized.push(sub.id);
+      }
+    } else {
+      invalid.push(raw);
+    }
   }
   if (invalid.length > 0) {
     throw new Error(
       `Unknown ${granularity} Y-DNA clade(s): ${invalid.join(', ')}.`,
     );
   }
-  return normalized;
+  return [...new Set(normalized)];
+}
+
+function validateAutosomalKeys(keys, granularity, epochsToCheck, ancientPool, modernPool) {
+  if (!keys || keys.length === 0) return [];
+  const validGroups = new Set();
+  for (const ep of epochsToCheck) {
+    for (const entry of g25.listEpochGroups(ep, granularity, ancientPool, modernPool, 'global', false)) {
+      validGroups.add(entry.group);
+    }
+  }
+  const invalid = keys.filter(k => !validGroups.has(k));
+  if (invalid.length > 0) {
+    const epochLabel = epochsToCheck.length === 1 ? `epoch "${epochsToCheck[0]}"` : 'any epoch';
+    throw new Error(
+      `Unknown ${granularity} autosomal group(s) for ${epochLabel}: ${invalid.join(', ')}.`,
+    );
+  }
+  return keys;
 }
 
 function summarizeGridField(values, landMask) {
@@ -863,34 +1158,11 @@ function summarizeGridField(values, landMask) {
   };
 }
 
-function readLocalGenomeFile(filePath) {
+function readLocalGenomeFile(filePath, label = 'raw genome') {
   if (typeof filePath !== 'string' || !filePath.trim()) {
     throw new Error('"filePath" must be a non-empty local file path.');
   }
-  if (filePath.includes('\0')) {
-    throw new Error('"filePath" must not contain NUL bytes.');
-  }
-  const resolved = path.resolve(filePath);
-  let stats;
-  try {
-    stats = statSync(resolved);
-  } catch {
-    throw new Error(`Local genome file not found or unreadable: "${path.basename(resolved)}".`);
-  }
-  if (!stats.isFile()) {
-    throw new Error('Target path is not a regular file.');
-  }
-  if (stats.size > MAX_GENOME_FILE_BYTES) {
-    const actualMb = (stats.size / (1024 * 1024)).toFixed(2);
-    throw new Error(
-      `Raw genome file (${actualMb} MB) exceeds the 40 MB local safety cap.`,
-    );
-  }
-  return {
-    fileName: path.basename(resolved),
-    sizeBytes: stats.size,
-    text: readFileSync(resolved, 'utf8'),
-  };
+  return readLocalFileJailed(filePath, MAX_GENOME_FILE_BYTES, label);
 }
 
 async function executeTool(name, rawArgs) {
@@ -1758,6 +2030,560 @@ async function executeTool(name, rawArgs) {
       return { source, ...analysis };
     }
 
+    case 'g25_identifiability': {
+      const computeSourceIdentifiability = requireEngineExport('computeSourceIdentifiability');
+      const buildQpAdmRScript = requireEngineExport('buildQpAdmRScript');
+
+      const extended = validateOptionalBoolean(args.extended, 'extended');
+      const scope = validateOptionalScope(args.scope);
+      const ext = extended ? await loadExtendedCorpus(scope) : null;
+      const target = resolveTarget(args.target, ext);
+      const preset = validatePreset(args.preset, scope);
+      const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
+      const adc = validateAdc(args.adc);
+      const excludedGroups = validateStringArray(args.excludedGroups, 'excludedGroups');
+      const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
+      const explicitAdded = validateStringArray(args.addedGroups, 'addedGroups');
+      const peripheryAdded = includePeriphery
+        ? resolvePeripheryAddedGroups(preset, granularity, scope, excludedGroups)
+        : [];
+      const addedGroups = [...new Set([...explicitAdded, ...peripheryAdded])];
+      const maxGhostSuggestions = validateIntRange(args.maxGhostSuggestions, 5, 0, 20, 'maxGhostSuggestions');
+      const rightOutgroups = validateStringArray(args.rightOutgroups, 'rightOutgroups');
+
+      const bundle = g25.buildCustomPresetSources(preset, granularity, {
+        excludedGroups,
+        addedGroups,
+      });
+      if (bundle.sources.length === 0) {
+        throw new Error('No source cohorts remain after applying excludedGroups/addedGroups.');
+      }
+
+      const candidatePool = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
+      const res = computeSourceIdentifiability(bundle.sources, target.coords, {
+        adcPenalty: adc,
+        candidatePool,
+        maxGhostSuggestions,
+        targetLabel: target.label,
+      });
+
+      const activeLeft = res.baseFit.shares
+        .filter(s => s.share >= 0.01)
+        .sort((a, b) => b.share - a.share)
+        .map(s => s.group);
+      const leftPopulations =
+        activeLeft.length > 0 ? activeLeft : res.baseFit.shares.slice(0, 6).map(s => s.group);
+      const qpAdmRScript = buildQpAdmRScript(
+        target.label,
+        leftPopulations,
+        rightOutgroups.length > 0 ? rightOutgroups : undefined,
+      );
+
+      return {
+        target: {
+          label: target.label,
+          sourceKind: target.sourceKind,
+          id: target.id,
+          looksUnscaled: target.looksUnscaled,
+        },
+        preset,
+        granularity,
+        adc,
+        includePeriphery,
+        extended,
+        conditionNumber: Number(res.conditionNumber.toFixed(4)),
+        effectiveRank: res.effectiveRank,
+        sourceCount: res.sourceCount,
+        riskTier: res.riskTier,
+        eigenvalues: res.eigenvalues.map(v => Number(v.toFixed(8))),
+        collinearPairs: res.collinearPairs,
+        adcSparkline: res.adcSparkline.map(pt => ({
+          adcPenalty: pt.adcPenalty,
+          distance: Number(pt.distance.toFixed(6)),
+          topGroup: pt.topGroup,
+          topGroupShare: Number(pt.topGroupShare.toFixed(6)),
+          activeGroupCount: pt.activeGroupCount,
+          maxShareShiftFromBase: Number(pt.maxShareShiftFromBase.toFixed(6)),
+        })),
+        topGroupStable: res.topGroupStable,
+        maxShareShiftAcrossAdc: Number(res.maxShareShiftAcrossAdc.toFixed(6)),
+        residualDistance: Number(res.residualDistance.toFixed(6)),
+        convexHullContained: res.convexHullContained,
+        ensembleSpread: (res.baseFit.ensembleSpread ?? []).map(sp => ({
+          group: sp.group,
+          mean: Number(sp.mean.toFixed(6)),
+          min: Number(sp.min.toFixed(6)),
+          max: Number(sp.max.toFixed(6)),
+          std: Number(sp.std.toFixed(6)),
+        })),
+        missingGhostCandidates: res.missingGhostCandidates.map(g => ({
+          id: g.id,
+          display: g.display,
+          parentGroup: g.parentGroup,
+          subgroup: g.subgroup,
+          region: g.region,
+          dateRange: g.dateRange,
+          optimalAlpha: Number(g.optimalAlpha.toFixed(6)),
+          frankWolfeGradient: Number(g.frankWolfeGradient.toFixed(8)),
+          projectedDistance: Number(g.projectedDistance.toFixed(6)),
+          deltaDist: Number(g.deltaDist.toFixed(6)),
+          relativeReductionPct: g.relativeReductionPct,
+        })),
+        qpAdmRScript,
+        diagnosticNote: res.diagnosticNote,
+      };
+    }
+
+    case 'g25_chronology': {
+      const computeRadiocarbonWindow = requireEngineExport('computeRadiocarbonWindow');
+      const computeClosestAncientTimeline = requireEngineExport('computeClosestAncientTimeline');
+
+      const centerYearCe = validateIntRange(args.centerYearCe, -500, -4500, 1600, 'centerYearCe');
+      const halfWindowYears = validateIntRange(args.halfWindowYears, 250, 0, 4000, 'halfWindowYears');
+      const scope = validateOptionalScope(args.scope) ?? 'global';
+      const rawRegion = validateOptionalString(args.region, 'region');
+      const region = rawRegion !== undefined ? validateEnum(rawRegion, VALID_REGIONS, 'region') : undefined;
+      const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
+      const extended = validateOptionalBoolean(args.extended, 'extended');
+      const limit = validateIntRange(args.limit, 50, 1, 500, 'limit');
+      const topK = validateIntRange(args.topK, 3, 1, 20, 'topK');
+      const rawTarget = validateOptionalString(args.target, 'target');
+      const ext = extended ? await loadExtendedCorpus(scope, includePeriphery) : null;
+
+      const win = computeRadiocarbonWindow(centerYearCe, halfWindowYears, scope, {
+        includePeriphery,
+        ...(region ? { region } : {}),
+        ...(ext ? { extraAncient: ext.EXTENDED_ANCIENT_COHORTS } : {}),
+      });
+
+      let timeline = null;
+      let resolvedTarget = null;
+      if (rawTarget !== undefined && rawTarget.trim().length > 0) {
+        resolvedTarget = resolveTarget(rawTarget, ext);
+        timeline = computeClosestAncientTimeline(resolvedTarget.coords, {
+          topK,
+          worldScope: scope,
+          includePeriphery,
+          ...(ext ? { extraAncient: ext.EXTENDED_ANCIENT_COHORTS } : {}),
+        });
+      }
+
+      return {
+        worldScope: scope,
+        ...(region ? { region } : {}),
+        includePeriphery,
+        extended,
+        radiocarbonWindow: {
+          centerYearCe: win.centerYearCe,
+          halfWindowYears: win.halfWindowYears,
+          windowStartCe: win.windowStartCe,
+          windowEndCe: win.windowEndCe,
+          calibrationCurve: win.calibrationCurve,
+          totalSitesInWindow: win.sites.length,
+          returnedSites: Math.min(limit, win.sites.length),
+          sites: win.sites.slice(0, limit),
+          densityHistogram: win.densityHistogram,
+          taphonomicNotes: win.taphonomicNotes,
+          totalScopedSites: win.totalScopedSites,
+          totalScopedIndividuals: win.totalScopedIndividuals,
+          elapsedMs: win.elapsedMs,
+        },
+        closestAncientTimeline: timeline
+          ? {
+              target: {
+                label: resolvedTarget.label,
+                sourceKind: resolvedTarget.sourceKind,
+                id: resolvedTarget.id,
+              },
+              topK: timeline.topK,
+              worldScope: timeline.worldScope,
+              totalEvaluatedSites: timeline.totalEvaluatedSites,
+              overallClosest: timeline.overallClosest
+                ? {
+                    ...timeline.overallClosest,
+                    distance: Number(timeline.overallClosest.distance.toFixed(6)),
+                  }
+                : null,
+              bins: timeline.bins.map(b => ({
+                ...b,
+                matches: b.matches.map(m => ({ ...m, distance: Number(m.distance.toFixed(6)) })),
+              })),
+              scientificDisclosure: timeline.scientificDisclosure,
+              elapsedMs: timeline.elapsedMs,
+            }
+          : null,
+      };
+    }
+
+    case 'g25_duo_phase': {
+      const analyzeDuoGenomes = requireEngineExport('analyzeDuoGenomes');
+      const callMtDnaMacroFromGenome = requireEngineExport('callMtDnaMacroFromGenome');
+      const analyzeFullGenomeText = requireEngineExport('analyzeFullGenomeText');
+      const estimateAdmixtureClock = requireEngineExport('estimateAdmixtureClock');
+      const computeSexBiasedAdmixtureIndex = requireEngineExport('computeSexBiasedAdmixtureIndex');
+      const generateSyntheticDemoGenome = requireEngineExport('generateSyntheticDemoGenome');
+
+      const primaryFilePath = validateOptionalString(args.primaryFilePath, 'primaryFilePath');
+      const primaryDemoProfile = validateOptionalString(args.primaryDemoProfile, 'primaryDemoProfile');
+      const hasPrimaryFile = typeof primaryFilePath === 'string' && primaryFilePath.trim().length > 0;
+      const hasPrimaryDemo = typeof primaryDemoProfile === 'string' && primaryDemoProfile.trim().length > 0;
+      if ((hasPrimaryFile && hasPrimaryDemo) || (!hasPrimaryFile && !hasPrimaryDemo)) {
+        throw new Error('Provide exactly one of "primaryFilePath" or "primaryDemoProfile".');
+      }
+
+      const relativeFilePath = validateOptionalString(args.relativeFilePath, 'relativeFilePath');
+      const relativeDemoProfile = validateOptionalString(args.relativeDemoProfile, 'relativeDemoProfile');
+      const hasRelFile = typeof relativeFilePath === 'string' && relativeFilePath.trim().length > 0;
+      const hasRelDemo = typeof relativeDemoProfile === 'string' && relativeDemoProfile.trim().length > 0;
+      if ((hasRelFile && hasRelDemo) || (!hasRelFile && !hasRelDemo)) {
+        throw new Error('Provide exactly one of "relativeFilePath" or "relativeDemoProfile".');
+      }
+
+      let primaryText;
+      let primarySource;
+      if (hasPrimaryDemo) {
+        const profile = validateEnum(primaryDemoProfile, VALID_DEMO_PROFILES, 'primaryDemoProfile');
+        const demoOut = generateSyntheticDemoGenome(profile);
+        primaryText = typeof demoOut === 'string' ? demoOut : demoOut?.text ?? '';
+        primarySource = { kind: 'demo', profile };
+      } else {
+        const loaded = readLocalGenomeFile(primaryFilePath, 'primary genome');
+        primaryText = loaded.text;
+        primarySource = { kind: 'file', fileName: loaded.fileName, sizeBytes: loaded.sizeBytes };
+      }
+
+      let relativeText;
+      let relativeSource;
+      if (hasRelDemo) {
+        const profile = validateEnum(relativeDemoProfile, VALID_DEMO_PROFILES, 'relativeDemoProfile');
+        const demoOut = generateSyntheticDemoGenome(profile);
+        relativeText = typeof demoOut === 'string' ? demoOut : demoOut?.text ?? '';
+        relativeSource = { kind: 'demo', profile };
+      } else {
+        const loaded = readLocalGenomeFile(relativeFilePath, 'relative genome');
+        relativeText = loaded.text;
+        relativeSource = { kind: 'file', fileName: loaded.fileName, sizeBytes: loaded.sizeBytes };
+      }
+
+      const rawPLabel = validateOptionalString(args.primaryLabel, 'primaryLabel');
+      const rawRLabel = validateOptionalString(args.relativeLabel, 'relativeLabel');
+      const primaryLabel = rawPLabel && rawPLabel.trim() ? rawPLabel.trim() : 'Primary';
+      const relativeLabel = rawRLabel && rawRLabel.trim() ? rawRLabel.trim() : 'Relative';
+
+      const duo = analyzeDuoGenomes(primaryText, relativeText, { primaryLabel, relativeLabel });
+      const primaryMtDna = callMtDnaMacroFromGenome(primaryText);
+      const relativeMtDna = callMtDnaMacroFromGenome(relativeText);
+      const primaryFull = analyzeFullGenomeText(primaryText);
+      const primaryAdmixtureClock = estimateAdmixtureClock(primaryFull.painting.chromosomes);
+      const primarySexBiasedAdmixture = computeSexBiasedAdmixtureIndex(
+        primaryFull.painting.genomeWideShares,
+        primaryFull.ydna.deepestCladeId,
+        primaryMtDna.macroClade,
+      );
+
+      return {
+        sources: { primary: primarySource, relative: relativeSource },
+        ...duo,
+        primaryMtDna,
+        relativeMtDna,
+        primaryAdmixtureClock,
+        primarySexBiasedAdmixture,
+      };
+    }
+
+    case 'g25_migration_atlas': {
+      const computeMultiEpochMigrationAtlas = requireEngineExport('computeMultiEpochMigrationAtlas');
+      const computeHybridTerritoryMap = requireEngineExport('computeHybridTerritoryMap');
+      const computeRgbBlendMap = requireEngineExport('computeRgbBlendMap');
+      const computePredominantYdnaMap = requireEngineExport('computePredominantYdnaMap');
+
+      const mode = validateEnum(args.mode ?? 'migration_atlas', VALID_ATLAS_MODES, 'mode');
+      const scope = validateOptionalScope(args.scope);
+      const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
+      const region = validateEnum(args.region ?? defaultRegion, VALID_REGIONS, 'region');
+      const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
+      const includePrehistoric = validateOptionalBoolean(args.includePrehistoric, 'includePrehistoric');
+      const extended = validateOptionalBoolean(args.extended, 'extended');
+      const ext = extended ? await loadExtendedCorpusForRegion(region, scope, includePeriphery) : null;
+      const extraCorpus = ext
+        ? { extraModern: ext.EXTENDED_MODERN_POPULATIONS, extraAncient: ext.EXTENDED_ANCIENT_COHORTS }
+        : {};
+      const ancientPool = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
+      const modernPool = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
+      const gridSize = { cols: 72, rows: 46 };
+
+      if (mode === 'migration_atlas') {
+        const kind = validateEnum(args.kind ?? 'autosomal', VALID_ATLAS_KINDS, 'kind');
+        const stepMode = validateEnum(args.stepMode ?? 'full_chain', VALID_ATLAS_STEP_MODES, 'stepMode');
+        const rawFrom = validateOptionalString(args.fromEpoch, 'fromEpoch');
+        const rawTo = validateOptionalString(args.toEpoch, 'toEpoch');
+        const rawBasis = validateOptionalString(args.sourceBasis, 'sourceBasis');
+        const fromEpoch = rawFrom !== undefined ? validateEnum(rawFrom, VALID_EPOCHS, 'fromEpoch') : undefined;
+        const toEpoch = rawTo !== undefined ? validateEnum(rawTo, VALID_EPOCHS, 'toEpoch') : undefined;
+        if (stepMode === 'single_step') {
+          const effectiveFrom = fromEpoch ?? 'iron_age';
+          const effectiveTo = toEpoch ?? 'modern';
+          const fIdx = g25.CHRONOLOGICAL_EPOCHS.indexOf(effectiveFrom);
+          const tIdx = g25.CHRONOLOGICAL_EPOCHS.indexOf(effectiveTo);
+          if (effectiveFrom === effectiveTo || fIdx < 0 || tIdx < 0 || fIdx >= tIdx) {
+            throw new Error(
+              `Invalid fromEpoch "${effectiveFrom}" and toEpoch "${effectiveTo}" for stepMode "single_step": fromEpoch must strictly precede toEpoch in chronological order (${g25.CHRONOLOGICAL_EPOCHS.join(' -> ')}).`,
+            );
+          }
+        }
+        const sourceBasis = rawBasis !== undefined ? validateEnum(rawBasis, VALID_EPOCHS, 'sourceBasis') : undefined;
+        const maxArrows = validateIntRange(args.maxArrows, 28, 4, 60, 'maxArrows');
+        const adc = validateAdc(args.adc);
+        const rawKeys = validateStringArray(args.keys, 'keys');
+
+        let granularity;
+        let selectedKeys = rawKeys;
+        if (kind === 'ydna') {
+          granularity =
+            args.granularity !== undefined && args.granularity !== null
+              ? validateEnum(args.granularity, VALID_HAPLO_GRANULARITIES, 'granularity')
+              : rawKeys.length > 0
+                ? inferHaploGranularity(rawKeys, undefined)
+                : 'subclade';
+          if (rawKeys.length > 0) {
+            selectedKeys = validateCladeIds(rawKeys, granularity);
+          }
+        } else {
+          granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
+          if (rawKeys.length > 0) {
+            const epochsToCheck = sourceBasis ? [sourceBasis] : g25.CHRONOLOGICAL_EPOCHS;
+            selectedKeys = validateAutosomalKeys(rawKeys, granularity, epochsToCheck, ancientPool, modernPool);
+          }
+        }
+
+        const res = computeMultiEpochMigrationAtlas(kind, selectedKeys, region, {
+          stepMode,
+          ...(fromEpoch ? { fromEpoch } : {}),
+          ...(toEpoch ? { toEpoch } : {}),
+          granularity,
+          ...(sourceBasis ? { sourceBasis } : {}),
+          ...(scope ? { worldScope: scope } : {}),
+          includePeriphery,
+          includePrehistoric,
+          adcPenalty: adc,
+          maxArrows,
+          gridSize,
+          ...extraCorpus,
+        });
+        const bgStats = summarizeGridField(res.backgroundSurface.values, res.backgroundSurface.landMask);
+
+        return {
+          mode,
+          kind: res.kind,
+          stepMode: res.stepMode,
+          granularity: res.granularity,
+          region: res.region,
+          worldScope: res.worldScope,
+          extended,
+          includePeriphery,
+          bounds: res.bounds,
+          epochs: res.epochs,
+          selectedKeys: res.selectedKeys,
+          keyColors: res.keyColors,
+          homelandCount: res.homelands.length,
+          homelands: res.homelands.map(h => ({
+            ...h,
+            meanFreq: Number(h.meanFreq.toFixed(4)),
+            peakFreq: Number(h.peakFreq.toFixed(4)),
+          })),
+          arrowCount: res.arrows.length,
+          arrows: res.arrows.map(a => ({
+            ...a,
+            deltaGain: Number(a.deltaGain.toFixed(4)),
+            destShare: Number(a.destShare.toFixed(4)),
+            sourceShare: Number(a.sourceShare.toFixed(4)),
+          })),
+          backgroundSummary: {
+            cols: res.backgroundSurface.cols,
+            rows: res.backgroundSurface.rows,
+            landCells: bgStats.landCells,
+            minValue: Number(res.backgroundSurface.minValue.toFixed(4)),
+            maxValue: Number(res.backgroundSurface.maxValue.toFixed(4)),
+            meanLandValue: bgStats.meanLandValue,
+          },
+          caveatNote: res.caveatNote,
+          elapsedMs: res.elapsedMs,
+        };
+      }
+
+      if (mode === 'hybrid_territory') {
+        const epoch = validateEnum(args.epoch ?? 'iron_age', VALID_EPOCHS, 'epoch');
+        const sourceBasis = validateEnum(args.sourceBasis ?? epoch, VALID_EPOCHS, 'sourceBasis');
+        const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
+        const adc = validateAdc(args.adc);
+        const excludedGroups = validateStringArray(args.excludedGroups, 'excludedGroups');
+        const addedGroups = validateStringArray(args.addedGroups, 'addedGroups');
+
+        const res = computeHybridTerritoryMap(epoch, sourceBasis, region, {
+          granularity,
+          ...(scope ? { worldScope: scope } : {}),
+          includePeriphery,
+          excludedGroups,
+          addedGroups,
+          adcPenalty: adc,
+          gridSize,
+          ...extraCorpus,
+        });
+
+        let hybridCells = 0;
+        let solidCells = 0;
+        for (let i = 0; i < res.landMask.length; i++) {
+          if (!res.landMask[i] || res.primaryIdx[i] < 0) continue;
+          if (res.isHybridGrid[i]) hybridCells++;
+          else solidCells++;
+        }
+
+        return {
+          mode,
+          epoch: res.epoch,
+          sourceBasis: res.sourceBasis,
+          granularity: res.granularity,
+          region: res.region,
+          worldScope: res.worldScope,
+          extended,
+          bounds: res.bounds,
+          cols: res.cols,
+          rows: res.rows,
+          solidCellCount: solidCells,
+          hybridCellCount: hybridCells,
+          groupKeys: res.groupKeys,
+          groups: res.groups.map(g => ({ ...g, meanShare: Number(g.meanShare.toFixed(4)) })),
+          hybridZones: res.hybridZones.map(z => ({
+            ...z,
+            meanPrimaryShare: Number(z.meanPrimaryShare.toFixed(4)),
+            meanSecondaryShare: Number(z.meanSecondaryShare.toFixed(4)),
+          })),
+          labels: res.labels.map(l => ({
+            ...l,
+            lat: Number(l.lat.toFixed(3)),
+            lon: Number(l.lon.toFixed(3)),
+            meanShare: Number(l.meanShare.toFixed(4)),
+          })),
+          pointCount: res.points.length,
+          hybridThresholds: res.hybridThresholds,
+          methodologyNote: res.methodologyNote,
+          elapsedMs: res.elapsedMs,
+        };
+      }
+
+      if (mode === 'rgb_blend') {
+        const epoch = validateEnum(args.epoch ?? 'modern', VALID_EPOCHS, 'epoch');
+        const sourceBasis = validateEnum(args.sourceBasis ?? 'iron_age', VALID_EPOCHS, 'sourceBasis');
+        const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
+        const adc = validateAdc(args.adc);
+        const rawGroupKeys = validateStringArray(args.keys, 'keys');
+        const groupKeys =
+          rawGroupKeys.length > 0
+            ? validateAutosomalKeys(rawGroupKeys, granularity, [sourceBasis], ancientPool, modernPool)
+            : [];
+
+        const res = computeRgbBlendMap(epoch, sourceBasis, region, groupKeys, {
+          granularity,
+          ...(scope ? { worldScope: scope } : {}),
+          includePeriphery,
+          adcPenalty: adc,
+          gridSize,
+          ...extraCorpus,
+        });
+        const totalStats = summarizeGridField(res.totalWeightGrid, res.landMask);
+        const channels = res.groupKeys.map((key, idx) => {
+          const chStats = summarizeGridField(res.channelGrids[idx], res.landMask);
+          let maxVal = 0;
+          for (let i = 0; i < res.channelGrids[idx].length; i++) {
+            if (res.landMask[i] && res.channelGrids[idx][i] > maxVal) maxVal = res.channelGrids[idx][i];
+          }
+          return {
+            key,
+            defaultColor: res.defaultColors[idx],
+            meanLandShare: chStats.meanLandValue,
+            maxLandShare: Number(maxVal.toFixed(4)),
+          };
+        });
+
+        return {
+          mode,
+          epoch: res.epoch,
+          sourceBasis: res.sourceBasis,
+          granularity: res.granularity,
+          region: res.region,
+          worldScope: res.worldScope,
+          extended,
+          bounds: res.bounds,
+          cols: res.cols,
+          rows: res.rows,
+          landCells: totalStats.landCells,
+          meanTotalWeight: totalStats.meanLandValue,
+          groupKeys: res.groupKeys,
+          defaultColors: res.defaultColors,
+          channels,
+          pointCount: res.points.length,
+          methodologyNote: res.methodologyNote,
+          elapsedMs: res.elapsedMs,
+        };
+      }
+
+      // mode === 'predominant_ydna'
+      const epoch = validateEnum(args.epoch ?? 'modern', VALID_EPOCHS, 'epoch');
+      const granularity = validateEnum(args.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, 'granularity');
+      const rawExcludedClades = validateStringArray(args.excludedGroups, 'excludedGroups');
+      const excludedClades =
+        rawExcludedClades.length > 0 ? validateCladeIds(rawExcludedClades, granularity, true) : [];
+
+      const res = computePredominantYdnaMap(epoch, region, {
+        granularity,
+        ...(scope ? { worldScope: scope } : {}),
+        includePeriphery,
+        includePrehistoric,
+        excludedClades,
+        gridSize,
+        ...extraCorpus,
+      });
+
+      let transitionCells = 0;
+      let solidCells = 0;
+      for (let i = 0; i < res.landMask.length; i++) {
+        if (!res.landMask[i] || res.primaryIdx[i] < 0) continue;
+        if (res.isTransitionGrid[i]) transitionCells++;
+        else solidCells++;
+      }
+
+      return {
+        mode,
+        epoch: res.epoch,
+        granularity: res.granularity,
+        region: res.region,
+        worldScope: res.worldScope,
+        extended,
+        bounds: res.bounds,
+        cols: res.cols,
+        rows: res.rows,
+        solidCellCount: solidCells,
+        transitionCellCount: transitionCells,
+        cladeKeys: res.cladeKeys,
+        clades: res.clades.map(c => ({ ...c, meanShare: Number(c.meanShare.toFixed(4)) })),
+        transitionZones: res.transitionZones.map(z => ({
+          ...z,
+          meanPrimaryShare: Number(z.meanPrimaryShare.toFixed(4)),
+          meanSecondaryShare: Number(z.meanSecondaryShare.toFixed(4)),
+        })),
+        labels: res.labels.map(l => ({
+          ...l,
+          lat: Number(l.lat.toFixed(3)),
+          lon: Number(l.lon.toFixed(3)),
+          meanShare: Number(l.meanShare.toFixed(4)),
+        })),
+        pointCount: res.points.length,
+        caveatNote: res.caveatNote,
+        methodologyNote: res.methodologyNote,
+        elapsedMs: res.elapsedMs,
+      };
+    }
+
     default:
       throw new Error(`Unknown tool: "${name}". Call "tools/list" to inspect available tools.`);
   }
@@ -1831,8 +2657,10 @@ export async function handleMcpMessage(msg) {
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
+        const code = err instanceof PathJailError ? err.code : undefined;
+        const payload = code ? { error: message, code } : { error: message };
         return makeResult(id, {
-          content: [{ type: 'text', text: JSON.stringify({ error: message }, null, 2) }],
+          content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
           isError: true,
         });
       }

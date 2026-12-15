@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -37,8 +37,8 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     );
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.8.0');
-    assert.equal(pkg.version, '1.8.0');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.9.0');
+    assert.equal(pkg.version, '1.9.0');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.doi, '10.7910/DVN/FFIDCW');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.md5, '548b011b4adbcd46f0ff66b957c59c3f');
     assert.equal(pkg.bin['g25-engine'], './bin/g25-cli.mjs');
@@ -64,6 +64,10 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
       './shardSoutheastAsia',
       './shardSubSaharanAfrica',
       './shardAmericas',
+      './advancedMaps',
+      './chronology',
+      './identifiability',
+      './duoPhasing',
     ]) {
       assert.ok(pkg.exports[reqSubpath], `package.json must export ${reqSubpath} subpath`);
     }
@@ -1107,15 +1111,19 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     assert.ok(emptyRes.painting.genomeWideShares.every(s => Number.isFinite(s.share)));
   });
 
-  it('verifies all 19 CLI commands (runCli) and all 13 STDIO MCP tools (handleMcpMessage)', async () => {
+  it('verifies all 23 CLI commands (runCli) and all 17 STDIO MCP tools (handleMcpMessage)', async () => {
     const helpJson = await runCli(['help', '--json']);
     assert.equal(helpJson.exitCode, 0);
-    assert.equal(helpJson.data.commands.length, 19);
+    assert.equal(helpJson.data.commands.length, 23);
     assert.ok(helpJson.data.commands.includes('catalog'));
     assert.ok(helpJson.data.commands.includes('list-historical'));
     assert.ok(helpJson.data.commands.includes('territories'));
     assert.ok(helpJson.data.commands.includes('trait-map'));
     assert.ok(helpJson.data.commands.includes('estimate-ancestry'));
+    assert.ok(helpJson.data.commands.includes('identifiability'));
+    assert.ok(helpJson.data.commands.includes('chronology'));
+    assert.ok(helpJson.data.commands.includes('duo-phase'));
+    assert.ok(helpJson.data.commands.includes('atlas'));
 
     const cliCases = [
       ['help'],
@@ -1193,15 +1201,15 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     const badCli = await runCli(['unknown-subcommand', '--json']);
     assert.equal(badCli.exitCode, 1);
 
-    // MCP JSON-RPC 2.0 protocol + all 13 tools
+    // MCP JSON-RPC 2.0 protocol + all 17 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'g25-ancestry-engine');
-    assert.equal(initResp.result.serverInfo.version, '1.8.0');
+    assert.equal(initResp.result.serverInfo.version, '1.9.0');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
     const listResp = await handleMcpMessage({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
-    assert.equal(listResp.result.tools.length, 13);
+    assert.equal(listResp.result.tools.length, 17);
 
     const mcpToolCalls = [
       { name: 'g25_catalog', arguments: { kind: 'epochs' } },
@@ -3320,5 +3328,1368 @@ describe('v1.8.0 180 Traits, 15 Trait Maps, Migration & Iron Age Refinements, Ne
       gridSize: { cols: 24, rows: 16 },
     });
     assert.equal(antiSurf.envelopeAnchorCount, 1, 'antimeridian co-located pair must collapse to 1 Net Greater envelope anchor');
+  });
+});
+
+describe('v1.9.0 Holy Grail Cartography, Radiocarbon Chronology, Identifiability, 10-Axis PCA & Prim MST, Duo Phasing, mtDNA, Admixture Clock, Sex-Bias Index, and Path Jail', () => {
+  it('validates advancedMaps.ts: RGB Blend (Parent/Subgroup, 2 & 3 groups, Europe & East Asia), Hybrid Territory (solid/hybrid stripes & labels), Predominant Y-DNA (Macro & Subclade), and Multi-Epoch Migration Atlas (autosomal & ydna, full_chain & single_step)', () => {
+    assert.equal(g25.formatHybridLabel('Germanic', 'Celtic'), 'Germanic / Celtic');
+    assert.equal(g25.CHRONOLOGICAL_EPOCHS.length, 5);
+
+    // 1. computeRgbBlendMap: Parent & Subgroup, 2 & 3 groups, Europe & East Asia, plus auto-fill (< 2 keys)
+    const rgbEu3 = g25.computeRgbBlendMap('modern', 'iron_age', 'europe', ['Germanic', 'Celtic', 'Slavic'], {
+      granularity: 'parent',
+      gridSize: { cols: 36, rows: 24 },
+    });
+    assert.deepEqual(rgbEu3.groupKeys, ['Germanic', 'Celtic', 'Slavic']);
+    assert.equal(rgbEu3.defaultColors.length, 3);
+    assert.equal(rgbEu3.channelGrids.length, 3);
+    assert.equal(rgbEu3.totalWeightGrid.length, 36 * 24);
+    assert.ok(rgbEu3.points.length >= 20);
+    let rgbLand = 0;
+    let rgbNonZero = 0;
+    for (let i = 0; i < rgbEu3.landMask.length; i++) {
+      if (rgbEu3.landMask[i]) {
+        rgbLand++;
+        assert.ok(Number.isFinite(rgbEu3.totalWeightGrid[i]) && rgbEu3.totalWeightGrid[i] >= 0 && rgbEu3.totalWeightGrid[i] <= 1.0001);
+        if (rgbEu3.totalWeightGrid[i] > 0.1) rgbNonZero++;
+        for (const ch of rgbEu3.channelGrids) {
+          assert.ok(Number.isFinite(ch[i]) && ch[i] >= 0 && ch[i] <= 1.0001);
+        }
+      } else {
+        assert.equal(rgbEu3.totalWeightGrid[i], 0);
+        for (const ch of rgbEu3.channelGrids) assert.equal(ch[i], 0);
+      }
+    }
+    assert.ok(rgbLand > 100 && rgbNonZero > 50);
+
+    const rgbEuSub2 = g25.computeRgbBlendMap(
+      'modern',
+      'iron_age',
+      'europe',
+      ['North Germanic', 'Gaulish (La Tene)'],
+      { granularity: 'subgroup', gridSize: { cols: 28, rows: 20 } },
+    );
+    assert.equal(rgbEuSub2.groupKeys.length, 2);
+    assert.equal(rgbEuSub2.granularity, 'subgroup');
+    assert.equal(rgbEuSub2.channelGrids.length, 2);
+
+    const rgbEas = g25.computeRgbBlendMap(
+      'modern',
+      'iron_age',
+      'east_asia',
+      ['Han & Warring States', 'Yayoi & Taiwan IA', 'Xiongnu & Eastern Steppe IA'],
+      { granularity: 'parent', worldScope: 'east_asia', gridSize: { cols: 28, rows: 20 } },
+    );
+    assert.equal(rgbEas.region, 'east_asia');
+    assert.equal(rgbEas.groupKeys.length, 3);
+    assert.ok(rgbEas.points.length >= 3);
+
+    const rgbAutoFill = g25.computeRgbBlendMap('modern', 'iron_age', 'europe', ['Germanic'], {
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.ok(rgbAutoFill.groupKeys.length >= 2 && rgbAutoFill.groupKeys.length <= 3);
+
+    // 2. computeHybridTerritoryMap: Parent + Subgroup, Europe + Global (>20 channels fast path), hybrid stripes & labels
+    const hybEuParent = g25.computeHybridTerritoryMap('modern', 'iron_age', 'europe', {
+      granularity: 'parent',
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.ok(hybEuParent.groups.length >= 4);
+    assert.ok(hybEuParent.labels.length >= 3, 'Hybrid territory map must emit non-empty contiguous cluster labels');
+    assert.ok(hybEuParent.points.length >= 20);
+    let solidCnt = 0;
+    let hybridCnt = 0;
+    for (let i = 0; i < hybEuParent.landMask.length; i++) {
+      if (!hybEuParent.landMask[i] || hybEuParent.primaryIdx[i] < 0) continue;
+      if (hybEuParent.isHybridGrid[i]) {
+        hybridCnt++;
+        assert.ok(hybEuParent.secondaryIdx[i] >= 0 && hybEuParent.secondaryIdx[i] !== hybEuParent.primaryIdx[i]);
+        assert.ok(hybEuParent.secondaryShare[i] >= hybEuParent.hybridThresholds.minSecondaryShare - 1e-6);
+        assert.ok(hybEuParent.primaryShare[i] - hybEuParent.secondaryShare[i] < hybEuParent.hybridThresholds.maxLeadGap + 1e-6);
+      } else {
+        solidCnt++;
+        assert.equal(hybEuParent.secondaryIdx[i], -1);
+      }
+    }
+    assert.ok(solidCnt > 50, `expected > 50 solid cells, got ${solidCnt}`);
+    assert.ok(hybridCnt > 0, 'Europe modern-on-IA territory map must identify striped hybrid contact zones');
+    assert.ok(hybEuParent.hybridZones.length > 0);
+    for (const lbl of hybEuParent.labels) {
+      assert.ok(Number.isFinite(lbl.lat) && Number.isFinite(lbl.lon) && lbl.cellCount >= 2);
+      if (lbl.isHybrid) assert.ok(lbl.label.includes(' / ') && lbl.secondaryKey !== null);
+    }
+
+    const hybSub = g25.computeHybridTerritoryMap('iron_age', 'iron_age', 'europe', {
+      granularity: 'subgroup',
+      gridSize: { cols: 36, rows: 24 },
+    });
+    assert.equal(hybSub.granularity, 'subgroup');
+    assert.ok(hybSub.labels.length >= 2);
+
+    // Exercise fast multi-channel evaluator (>20 active groups on global modern subgroup)
+    const hybWorldSub = g25.computeHybridTerritoryMap('modern', 'modern', 'world', {
+      granularity: 'subgroup',
+      worldScope: 'global',
+      gridSize: { cols: 40, rows: 24 },
+    });
+    assert.ok(hybWorldSub.groupKeys.length > 20, `expected > 20 global subgroups, got ${hybWorldSub.groupKeys.length}`);
+    assert.ok(hybWorldSub.labels.length >= 5);
+
+    // Empty fallback guard
+    const hybEmpty = g25.computeHybridTerritoryMap('modern', 'iron_age', 'europe', {
+      populations: [],
+      cohorts: [],
+      gridSize: { cols: 16, rows: 12 },
+    });
+    assert.equal(hybEmpty.groups.length, 0);
+    assert.equal(hybEmpty.labels.length, 0);
+
+    // 3. computePredominantYdnaMap: Macro + Subclade + Global >26 fast path
+    const yMacro = g25.computePredominantYdnaMap('modern', 'europe', {
+      granularity: 'macro',
+      gridSize: { cols: 42, rows: 28 },
+    });
+    assert.equal(yMacro.granularity, 'macro');
+    assert.ok(yMacro.clades.length >= 4);
+    assert.ok(yMacro.labels.length >= 2);
+    assert.ok(yMacro.caveatNote.length > 20);
+
+    const ySub = g25.computePredominantYdnaMap('modern', 'europe', {
+      granularity: 'subclade',
+      excludedClades: ['Other'],
+      gridSize: { cols: 36, rows: 24 },
+    });
+    assert.equal(ySub.granularity, 'subclade');
+    assert.ok(ySub.clades.length >= 6);
+    assert.ok(ySub.labels.length >= 2);
+
+    const yWorldSub = g25.computePredominantYdnaMap('modern', 'world', {
+      granularity: 'subclade',
+      worldScope: 'global',
+      gridSize: { cols: 40, rows: 24 },
+    });
+    assert.ok(yWorldSub.cladeKeys.length > 26, `expected > 26 global subclades for fast path, got ${yWorldSub.cladeKeys.length}`);
+    assert.ok(yWorldSub.labels.length >= 4);
+
+    // 4. computeMultiEpochMigrationAtlas: autosomal + ydna, full_chain + single_step
+    const atlasAutoFull = g25.computeMultiEpochMigrationAtlas('autosomal', ['Germanic', 'Slavic'], 'europe', {
+      stepMode: 'full_chain',
+      granularity: 'parent',
+      sourceBasis: 'iron_age',
+      gridSize: { cols: 36, rows: 24 },
+    });
+    assert.equal(atlasAutoFull.kind, 'autosomal');
+    assert.equal(atlasAutoFull.stepMode, 'full_chain');
+    assert.equal(atlasAutoFull.epochs.length, 5);
+    assert.ok(atlasAutoFull.homelands.length >= 2);
+    assert.ok(atlasAutoFull.arrows.length >= 1);
+    for (const arrow of atlasAutoFull.arrows) {
+      assert.ok(
+        Number.isFinite(arrow.fromLat) &&
+          Number.isFinite(arrow.fromLon) &&
+          Number.isFinite(arrow.toLat) &&
+          Number.isFinite(arrow.toLon) &&
+          Number.isFinite(arrow.ctrlLat) &&
+          Number.isFinite(arrow.ctrlLon),
+      );
+      assert.ok(arrow.distanceKm >= 120);
+      assert.ok(arrow.dateCallout.includes('->'));
+    }
+    assert.ok(atlasAutoFull.backgroundSurface.maxValue > 0);
+
+    const atlasAutoSingle = g25.computeMultiEpochMigrationAtlas('autosomal', [], 'europe', {
+      stepMode: 'single_step',
+      fromEpoch: 'iron_age',
+      toEpoch: 'modern',
+      granularity: 'subgroup',
+      gridSize: { cols: 28, rows: 20 },
+    });
+    assert.deepEqual(atlasAutoSingle.epochs, ['iron_age', 'modern']);
+    assert.ok(atlasAutoSingle.selectedKeys.length >= 1);
+    assert.ok(atlasAutoSingle.homelands.length >= 1);
+
+    const atlasYdnaFull = g25.computeMultiEpochMigrationAtlas('ydna', ['I1-M253', 'R1b-U106'], 'europe', {
+      stepMode: 'full_chain',
+      granularity: 'subclade',
+      gridSize: { cols: 36, rows: 24 },
+    });
+    assert.equal(atlasYdnaFull.kind, 'ydna');
+    assert.ok(atlasYdnaFull.homelands.length >= 2);
+    assert.ok(atlasYdnaFull.arrows.length >= 1);
+
+    const atlasYdnaSingle = g25.computeMultiEpochMigrationAtlas('ydna', [], 'east_asia', {
+      stepMode: 'single_step',
+      fromEpoch: 'copper_bronze',
+      toEpoch: 'modern',
+      granularity: 'macro',
+      worldScope: 'east_asia',
+      gridSize: { cols: 28, rows: 20 },
+    });
+    assert.equal(atlasYdnaSingle.region, 'east_asia');
+    assert.ok(atlasYdnaSingle.selectedKeys.length >= 1);
+    assert.ok(atlasYdnaSingle.homelands.length >= 1);
+  });
+
+  it('validates chronology.ts: parseDateRangeMidpointCe edge formats, 61-bin IntCal20 radiocarbon window with Urnfield/Hallstatt notes, and 12-bin closest ancient timeline', () => {
+    assert.deepEqual(g25.parseDateRangeMidpointCe('2500 to 1800 BCE'), { midCe: -2150, minCe: -2500, maxCe: -1800 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('450 to 50 BCE'), { midCe: -250, minCe: -450, maxCe: -50 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('50 BCE to 150 CE'), { midCe: 50, minCe: -50, maxCe: 150 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('400 to 650 CE'), { midCe: 525, minCe: 400, maxCe: 650 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('1348 CE'), { midCe: 1348, minCe: 1348, maxCe: 1348 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('409 BCE'), { midCe: -409, minCe: -409, maxCe: -409 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('~500 CE'), { midCe: 500, minCe: 500, maxCe: 500 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('ca. AD 500'), { midCe: 500, minCe: 500, maxCe: 500 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('2500 BP'), { midCe: -550, minCe: -550, maxCe: -550 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('c. 1200-800 BC'), { midCe: -1000, minCe: -1200, maxCe: -800 });
+    assert.equal(g25.parseDateRangeMidpointCe(''), null);
+    assert.equal(g25.parseDateRangeMidpointCe('1200 to 800'), null);
+    assert.equal(g25.parseDateRangeMidpointCe('Iron Age'), null);
+    assert.equal(g25.parseDateRangeMidpointCe('99999 BCE'), null);
+
+    // Every core ancient cohort dateRange must parse cleanly
+    for (const c of g25.ANCIENT_COHORTS) {
+      const parsed = g25.parseDateRangeMidpointCe(c.dateRange);
+      assert.ok(parsed !== null, `Failed to parse core cohort dateRange "${c.dateRange}" on ${c.id}`);
+    }
+
+    // Radiocarbon window overlapping both Urnfield (-1300..-800) and Hallstatt (-800..-400)
+    const winBoth = g25.computeRadiocarbonWindow(-800, 300, 'europe');
+    assert.equal(winBoth.calibrationCurve, 'IntCal20');
+    assert.equal(winBoth.densityHistogram.length, 61);
+    assert.equal(winBoth.densityHistogram[0].startCe, -4500);
+    assert.equal(winBoth.densityHistogram[60].endCe, 1600);
+    const urnfieldBoth = winBoth.taphonomicNotes.find(n => n.id === 'urnfield_cremation_gap');
+    const hallstattBoth = winBoth.taphonomicNotes.find(n => n.id === 'hallstatt_calibration_plateau');
+    assert.equal(urnfieldBoth?.activeInWindow, true);
+    assert.equal(hallstattBoth?.activeInWindow, true);
+    assert.ok(winBoth.totalScopedSites >= 300);
+
+    // Medieval window: neither Urnfield nor Hallstatt active
+    const winMed = g25.computeRadiocarbonWindow(1000, 200, 'global', { region: 'europe' });
+    assert.ok(winMed.sites.length > 0);
+    assert.ok(winMed.sites.every(s => s.midCe >= 800 && s.midCe <= 1200));
+    assert.ok(winMed.taphonomicNotes.every(n => !n.activeInWindow));
+
+    // Closest ancient burial timeline: 12 500-year bins (-4500..1500 CE) + disclosure
+    const target = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_de_ni').coords;
+    const timeline = g25.computeClosestAncientTimeline(target, { topK: 3, worldScope: 'europe' });
+    assert.equal(timeline.bins.length, 12);
+    assert.equal(timeline.bins[0].startCe, -4500);
+    assert.equal(timeline.bins[11].endCe, 1500);
+    assert.equal(timeline.scientificDisclosure, g25.CLOSEST_ANCIENT_TIMELINE_DISCLOSURE);
+    assert.ok(timeline.overallClosest !== null);
+    assert.ok(timeline.totalEvaluatedSites >= 300);
+    let minBinDist = Infinity;
+    for (const bin of timeline.bins) {
+      assert.ok(bin.matches.length <= 3);
+      for (let i = 1; i < bin.matches.length; i++) {
+        assert.ok(bin.matches[i].distance >= bin.matches[i - 1].distance - 1e-12);
+      }
+      if (bin.matches.length > 0 && bin.matches[0].distance < minBinDist) {
+        minBinDist = bin.matches[0].distance;
+      }
+    }
+    assert.ok(Math.abs(timeline.overallClosest.distance - minBinDist) < 1e-12);
+  });
+
+  it('validates identifiability.ts & solver.ts ensembleSpread: Gram kappa(A), collinear pairs, 5-pt ADC sparkline, synthetic Frank-Wolfe missing-ghost recovery, and qpAdm R script escaping', () => {
+    // 1. Well-conditioned orthogonal synthetic sources -> low riskTier & kappa ~ 1
+    const e0 = new Array(25).fill(0); e0[0] = 0.2;
+    const e1 = new Array(25).fill(0); e1[1] = 0.2;
+    const e2 = new Array(25).fill(0); e2[2] = 0.2;
+    const orthSources = [
+      { id: 's0', group: 'OrthA', coords: e0 },
+      { id: 's1', group: 'OrthB', coords: e1 },
+      { id: 's2', group: 'OrthC', coords: e2 },
+    ];
+    const orthTarget = new Array(25).fill(0);
+    orthTarget[0] = 0.1; orthTarget[1] = 0.06; orthTarget[2] = 0.04;
+    const orthId = g25.computeSourceIdentifiability(orthSources, orthTarget);
+    assert.equal(orthId.riskTier, 'low');
+    assert.ok(Math.abs(orthId.conditionNumber - 1) < 1e-6);
+    assert.equal(orthId.collinearPairs.length, 0);
+    assert.equal(orthId.effectiveRank, 3);
+    assert.equal(orthId.adcSparkline.length, 5);
+    assert.deepEqual(orthId.adcSparkline.map(p => p.adcPenalty), [...g25.ADC_SENSITIVITY_LEVELS]);
+    assert.equal(orthId.convexHullContained, true);
+
+    // 2. Real preset identifiability + collinearity + ensembleSpread invariants
+    const target = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_de_ni').coords;
+    const { sources } = g25.buildPresetSources('european_iron_age', 'subgroup');
+    const idRes = g25.computeSourceIdentifiability(sources, target, {
+      adcPenalty: 0,
+      candidatePool: g25.ANCIENT_COHORTS,
+      maxGhostSuggestions: 5,
+      targetLabel: 'German (Lower Saxony)',
+    });
+    assert.ok(idRes.conditionNumber >= 1 && Number.isFinite(idRes.conditionNumber));
+    assert.ok(idRes.collinearPairs.length >= 1, 'Iron Age subgroups contain closely related collinear pairs');
+    for (let i = 1; i < idRes.eigenvalues.length; i++) {
+      assert.ok(idRes.eigenvalues[i] <= idRes.eigenvalues[i - 1] + 1e-12);
+    }
+    assert.ok(Array.isArray(idRes.baseFit.ensembleSpread) && idRes.baseFit.ensembleSpread.length === idRes.baseFit.shares.length);
+    for (let i = 0; i < idRes.baseFit.shares.length; i++) {
+      const sh = idRes.baseFit.shares[i];
+      const sp = idRes.baseFit.ensembleSpread[i];
+      assert.equal(sp.group, sh.group);
+      assert.ok(sp.min >= 0 && sp.min <= sp.mean + 1e-12 && sp.mean <= sp.max + 1e-12 && sp.max <= 1 + 1e-12);
+      assert.ok(sp.std >= 0 && Number.isFinite(sp.std));
+      assert.ok(Math.abs(sp.mean - sh.share) < 1e-9);
+    }
+
+    // 3. Synthetic missing-ghost recovery via Frank-Wolfe
+    const srcA = g25.ANCIENT_COHORTS.find(c => c.id === 'ger_n_dk_zealand');
+    const srcB = g25.ANCIENT_COHORTS.find(c => c.id === 'cel_g_fr_grandest_i');
+    const missingGhost = g25.ANCIENT_COHORTS.find(c => c.id === 'eas_ia_han_linzi');
+    assert.ok(srcA && srcB && missingGhost);
+    const mixedTarget = srcA.coords.map((v, k) => 0.45 * v + 0.20 * srcB.coords[k] + 0.35 * missingGhost.coords[k]);
+    const missId = g25.computeSourceIdentifiability(
+      [
+        { id: srcA.id, group: srcA.parentGroup, coords: srcA.coords },
+        { id: srcB.id, group: srcB.parentGroup, coords: srcB.coords },
+      ],
+      mixedTarget,
+      { candidatePool: [srcA, srcB, missingGhost, ...g25.ANCIENT_COHORTS.slice(0, 30)], maxGhostSuggestions: 5 },
+    );
+    assert.equal(missId.convexHullContained, false);
+    assert.ok(missId.missingGhostCandidates.length >= 1);
+    assert.equal(missId.missingGhostCandidates[0].id, missingGhost.id, 'Frank-Wolfe must recover the exact missing ghost #1');
+    assert.ok(
+      Math.abs(missId.missingGhostCandidates[0].optimalAlpha - 0.35) < 0.08,
+      `Expected optimalAlpha near 0.35, got ${missId.missingGhostCandidates[0].optimalAlpha}`,
+    );
+    assert.ok(missId.missingGhostCandidates[0].deltaDist > 0.05);
+    assert.ok(missId.missingGhostCandidates[0].projectedDistance < missId.residualDistance);
+
+    // Zero residual & maxSuggestions=0 guards + empty sources throws
+    assert.deepEqual(g25.findMissingGhostCandidates(e0, e0, g25.ANCIENT_COHORTS), []);
+    assert.deepEqual(g25.findMissingGhostCandidates(mixedTarget, srcA.coords, g25.ANCIENT_COHORTS, { maxSuggestions: 0 }), []);
+    assert.throws(() => g25.computeSourceIdentifiability([], mixedTarget), Error);
+
+    // 4. buildQpAdmRScript escaping + scientific comments + fallbacks
+    const rScript = g25.buildQpAdmRScript('Sample "One"\n\\Injected\tTab', ['Germanic "IA"', 'Celtic\\Gaul'], ['Mbuti.DG', 'Han.DG']);
+    assert.ok(rScript.includes('library(admixtools)'));
+    assert.ok(rScript.includes('admixtools::qpadm('));
+    assert.ok(rScript.includes('target_pop <- "Sample \\"One\\" \\\\Injected Tab"'));
+    assert.ok(rScript.includes('"Germanic \\"IA\\""'));
+    assert.ok(rScript.includes('"Celtic\\\\Gaul"'));
+    assert.ok(rScript.includes('f4-statistics'));
+    const rFallback = g25.buildQpAdmRScript('', []);
+    assert.ok(rFallback.includes('Target_Pop') && rFallback.includes('Mbuti.DG'));
+  });
+
+  it('validates duoPhasing.ts: KING kinship (Parent-Offspring ~0.25, Self ~0.50, Full Sibling, Unrelated ~0), >95% Mendelian AIM phasing & parental G25 ghosts, admixture clock (L_min >= 15 cM, t <= 12 cap), mtDNA caller + AncestryDNA 0-chrMT warning, and sex-biased index', () => {
+    // Deterministic seeded PRNG for synthetic Mendelian trio & unrelated genotypes
+    let seed = 0x5eed1234;
+    const nextRand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const drawAllele = (pAlt, ref, alt) => (nextRand() < pAlt ? alt : ref);
+    const parent1Lines = ['# This data file generated by 23andMe', '# rsid\tchromosome\tposition\tgenotype'];
+    const parent2Lines = ['# This data file generated by 23andMe', '# rsid\tchromosome\tposition\tgenotype'];
+    const childLines = ['# This data file generated by 23andMe', '# rsid\tchromosome\tposition\tgenotype'];
+    const sibLines = ['# This data file generated by 23andMe', '# rsid\tchromosome\tposition\tgenotype'];
+    const unrelatedLines = ['# This data file generated by 23andMe', '# rsid\tchromosome\tposition\tgenotype'];
+
+    // 2,400 autosomal background SNPs across chr1..chr4 (600 SNPs/chrom, 40 kb spacing = 24 Mb/chrom -> >= 7 cM segments)
+    const pairs = [['A', 'G'], ['C', 'T'], ['A', 'C'], ['G', 'T']];
+    for (let chrom = 1; chrom <= 4; chrom++) {
+      for (let idx = 0; idx < 600; idx++) {
+        const bp = 1_000_000 + idx * 40_000;
+        const rsid = `rs${chrom}00${String(idx).padStart(4, '0')}`;
+        const [ref, alt] = pairs[(chrom + idx) % pairs.length];
+        const p = 0.25 + 0.5 * ((idx * 37) % 100) / 100;
+        const p1a = drawAllele(p, ref, alt);
+        const p1b = drawAllele(p, ref, alt);
+        const p2a = drawAllele(p, ref, alt);
+        const p2b = drawAllele(p, ref, alt);
+        const c1 = nextRand() < 0.5 ? p1a : p1b;
+        const c2 = nextRand() < 0.5 ? p2a : p2b;
+        const s1 = nextRand() < 0.5 ? p1a : p1b;
+        const s2 = nextRand() < 0.5 ? p2a : p2b;
+        const u1 = drawAllele(p, ref, alt);
+        const u2 = drawAllele(p, ref, alt);
+
+        parent1Lines.push(`${rsid}\t${chrom}\t${bp}\t${p1a}${p1b}`);
+        parent2Lines.push(`${rsid}\t${chrom}\t${bp}\t${p2a}${p2b}`);
+        childLines.push(`${rsid}\t${chrom}\t${bp}\t${c1}${c2}`);
+        sibLines.push(`${rsid}\t${chrom}\t${bp}\t${s1}${s2}`);
+        unrelatedLines.push(`${rsid}\t${chrom}\t${bp}\t${u1}${u2}`);
+      }
+    }
+
+    // Add all 93 AIM markers: Parent 1 = pure EUR_NFE allele draws, Parent 2 = pure EAS allele draws
+    let expectedInformativeHet = 0;
+    let expectedHomPrimary = 0;
+    for (const aim of g25.AIM_PANEL) {
+      const fEur = aim.af.EUR_NFE;
+      const fEas = aim.af.EAS;
+      const p1a = fEur >= 0.5 ? aim.alt : aim.ref;
+      const p1b = fEur >= 0.5 ? aim.alt : aim.ref;
+      const p2a = fEas >= 0.5 ? aim.alt : aim.ref;
+      const p2b = fEas >= 0.5 ? aim.alt : aim.ref;
+      const c1 = p1a;
+      const c2 = p2a;
+      if (c1 === c2) expectedHomPrimary++;
+      else expectedInformativeHet++;
+
+      parent1Lines.push(`${aim.rsid}\t${aim.chrom}\t${aim.posHg19}\t${p1a}${p1b}`);
+      parent2Lines.push(`${aim.rsid}\t${aim.chrom}\t${aim.posHg19}\t${p2a}${p2b}`);
+      childLines.push(`${aim.rsid}\t${aim.chrom}\t${aim.posHg19}\t${c1}${c2}`);
+      sibLines.push(`${aim.rsid}\t${aim.chrom}\t${aim.posHg19}\t${c1}${c2}`);
+      unrelatedLines.push(`${aim.rsid}\t${aim.chrom}\t${aim.posHg19}\t${p2a}${p2b}`);
+    }
+
+    const p1Text = parent1Lines.join('\n');
+    const childText = childLines.join('\n');
+    const sibText = sibLines.join('\n');
+    const unrelatedText = unrelatedLines.join('\n');
+
+    // A. Parent-Offspring duo
+    const poRes = g25.analyzeDuoGenomes(childText, p1Text, { primaryLabel: 'Child', relativeLabel: 'ParentEUR' });
+    assert.equal(poRes.kinship.relationshipClass, 'Parent-Offspring');
+    assert.ok(poRes.kinship.kinshipPhi >= 0.18 && poRes.kinship.kinshipPhi <= 0.33, `expected PO phi ~0.25, got ${poRes.kinship.kinshipPhi}`);
+    assert.equal(poRes.kinship.ibs0Count, 0);
+    assert.ok(poRes.segmentCount >= 4 && poRes.totalSharedCm >= 80, `expected >= 4 shared segments across 4 chroms, got ${poRes.segmentCount} (${poRes.totalSharedCm} cM)`);
+    assert.equal(poRes.duoPhasing.applicable, true);
+    assert.equal(poRes.duoPhasing.overlappingAimCount, g25.AIM_PANEL.length);
+    assert.equal(poRes.duoPhasing.mendelianErrorCount, 0);
+    assert.equal(poRes.duoPhasing.hetPhasedByHomozygousParentCount, expectedInformativeHet);
+    assert.equal(poRes.duoPhasing.homozygousPrimaryPhasedCount, expectedHomPrimary);
+    assert.ok(poRes.duoPhasing.phasedFraction > 0.95, `expected >95% Mendelian phase accuracy on informative AIMs, got ${poRes.duoPhasing.phasedFraction}`);
+    assert.equal(poRes.duoPhasing.sharedParentShares[0].ancestry, 'EUR_NFE');
+    assert.equal(poRes.duoPhasing.otherParentShares[0].ancestry, 'EAS');
+    assert.ok(poRes.duoPhasing.sharedParentG25 !== null && poRes.duoPhasing.sharedParentG25.isSimulatedG25 === true);
+    assert.ok(poRes.duoPhasing.otherParentG25 !== null && poRes.duoPhasing.otherParentG25.isSimulatedG25 === true);
+    assert.equal(poRes.duoPhasing.sharedParentG25.coords.length, 25);
+    assert.ok(poRes.duoPhasing.sharedParentG25.coords.every(Number.isFinite));
+    assert.ok(poRes.duoPhasing.otherParentG25.coords.every(Number.isFinite));
+    // Verify zero raw rsIDs leak in return value
+    assert.equal(JSON.stringify(poRes).includes('rs1000001'), false);
+
+    // B. Self / Identical Twin -> phi ~ 0.50
+    const selfRes = g25.analyzeDuoGenomes(childText, childText);
+    assert.equal(selfRes.kinship.relationshipClass, 'Self / Identical Twin');
+    assert.ok(Math.abs(selfRes.kinship.kinshipPhi - 0.5) < 0.02, `expected Self phi ~0.50, got ${selfRes.kinship.kinshipPhi}`);
+    assert.equal(selfRes.duoPhasing.applicable, false);
+
+    // C. Full Sibling -> phi ~ 0.25 with IBS0 > 0.002
+    const sibRes = g25.analyzeDuoGenomes(childText, sibText);
+    assert.equal(sibRes.kinship.relationshipClass, 'Full Sibling');
+    assert.ok(sibRes.kinship.kinshipPhi >= 0.177 && sibRes.kinship.ibs0Fraction >= 0.002);
+
+    // D. Unrelated -> phi ~ 0
+    const unRes = g25.analyzeDuoGenomes(childText, unrelatedText);
+    assert.equal(unRes.kinship.relationshipClass, 'Distant / Unrelated');
+    assert.ok(Math.abs(unRes.kinship.kinshipPhi) < 0.08, `expected unrelated phi ~0, got ${unRes.kinship.kinshipPhi}`);
+    assert.equal(unRes.segmentCount, 0);
+
+    // E. AncestryDNA 5-column + MyHeritage CSV + opposite-strand complementation + empty input
+    const anc5 = [
+      '#AncestryDNA raw data download',
+      'rsid\tchromosome\tposition\tallele1\tallele2',
+      'rs1000000\t1\t1000000\tA\tG',
+      'rs1000001\t1\t1040000\tC\tT',
+    ].join('\n');
+    const mhCsv = [
+      'RSID,CHROMOSOME,POSITION,RESULT',
+      '"rs1000000","1","1000000","TC"', // complement of AG -> TC (same het)
+      '"rs1000001","1","1040000","GA"', // complement of CT -> GA (same het)
+    ].join('\n');
+    const crossVendor = g25.analyzeDuoGenomes(anc5, mhCsv);
+    assert.equal(crossVendor.primaryQc.vendor, 'ancestrydna');
+    assert.equal(crossVendor.relativeQc.vendor, 'myheritage_ftdna');
+    assert.equal(crossVendor.kinship.overlapSnps, 2);
+    assert.equal(crossVendor.kinship.n11, 2);
+    assert.equal(g25.analyzeDuoGenomes('', '').kinship.overlapSnps, 0);
+
+    // F. estimateAdmixtureClock: L_min >= 15 cM filtering, t <= 12 hard cap, unadmixed
+    const unadmixedChroms = [{ chrom: 1, lengthBp: 200_000_000, segments: [{ startBp: 0, endBp: 200_000_000, ancestry: 'EUR_NFE', posterior: 0.99 }], markerCount: 10 }];
+    const clockUnadmixed = g25.estimateAdmixtureClock(unadmixedChroms);
+    assert.equal(clockUnadmixed.admixed, false);
+    assert.equal(clockUnadmixed.estimatedGenerations, null);
+
+    const recentAdmixed = [
+      {
+        chrom: 1,
+        lengthBp: 108_000_000,
+        segments: [
+          { startBp: 0, endBp: 25_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
+          { startBp: 25_000_000, endBp: 33_000_000, ancestry: 'EAS', posterior: 0.9 }, // 8 cM < 15 cM -> filtered!
+          { startBp: 33_000_000, endBp: 58_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
+          { startBp: 58_000_000, endBp: 83_000_000, ancestry: 'EAS', posterior: 0.95 },
+          { startBp: 83_000_000, endBp: 108_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
+        ],
+        markerCount: 12,
+      },
+    ];
+    const clockRecent = g25.estimateAdmixtureClock(recentAdmixed);
+    assert.equal(clockRecent.admixed, true);
+    assert.equal(clockRecent.minTractCm, 15);
+    assert.equal(clockRecent.filteredShortTractCount, 1);
+    assert.equal(clockRecent.qualifyingTractCount, 4);
+    assert.equal(clockRecent.meanTractCm, 25);
+    assert.equal(clockRecent.rawGenerations, 4);
+    assert.equal(clockRecent.truncatedMleGenerations, 10);
+    assert.equal(clockRecent.estimatedGenerations, 10);
+    assert.equal(clockRecent.withinReliableHorizon, true);
+    assert.equal(clockRecent.exceededMaxHorizon, false);
+    assert.ok(clockRecent.confidenceInterval95 !== null && clockRecent.confidenceInterval95[0] < 10 && clockRecent.confidenceInterval95[1] <= 12);
+    assert.equal(clockRecent.approxYearsAgo, 280);
+
+    // Ancient short tracts exceeding t <= 12 cap (mean 5 cM -> raw 20 gen > 12 -> null!)
+    const oldAdmixed = [
+      {
+        chrom: 2,
+        lengthBp: 20_000_000,
+        segments: [
+          { startBp: 0, endBp: 5_000_000, ancestry: 'EUR_NFE', posterior: 0.9 },
+          { startBp: 5_000_000, endBp: 10_000_000, ancestry: 'AFR', posterior: 0.9 },
+          { startBp: 10_000_000, endBp: 15_000_000, ancestry: 'EUR_NFE', posterior: 0.9 },
+          { startBp: 15_000_000, endBp: 20_000_000, ancestry: 'AFR', posterior: 0.9 },
+        ],
+        markerCount: 8,
+      },
+    ];
+    const clockCapped = g25.estimateAdmixtureClock(oldAdmixed, { minTractCm: 4 });
+    assert.equal(clockCapped.exceededMaxHorizon, true);
+    assert.equal(clockCapped.estimatedGenerations, null);
+    assert.equal(clockCapped.withinReliableHorizon, false);
+    assert.ok(clockCapped.rawGenerations > 12);
+    const clockAllFiltered = g25.estimateAdmixtureClock(oldAdmixed); // default L_min=15 filters all 5 cM tracts
+    assert.equal(clockAllFiltered.qualifyingTractCount, 0);
+    assert.equal(clockAllFiltered.exceededMaxHorizon, true);
+
+    // G. callMtDnaMacroFromGenome: synthetic chrMT for H, K, L2, D + zero-chrMT AncestryDNA warning
+    const makeMtGenome = (cladeId, vendor = '23andme') => {
+      const def = g25.MTDNA_MACRO_CLADE_TABLE.find(c => c.id === cladeId);
+      assert.ok(def);
+      const header = vendor === 'ancestrydna'
+        ? ['#AncestryDNA', 'rsid\tchromosome\tposition\tallele1\tallele2']
+        : ['# 23andMe', '# rsid\tchromosome\tposition\tgenotype'];
+      for (const m of def.markers) {
+        header.push(vendor === 'ancestrydna' ? `mt${m.pos}\t26\t${m.pos}\t${m.derived}\t${m.derived}` : `mt${m.pos}\tMT\t${m.pos}\t${m.derived}`);
+      }
+      return header.join('\n');
+    };
+    for (const cid of ['H', 'K', 'U', 'L2', 'D', 'A', 'J', 'T', 'V']) {
+      const mtRes = g25.callMtDnaMacroFromGenome(makeMtGenome(cid));
+      assert.equal(mtRes.detected, true, `Expected mtDNA detection for ${cid}`);
+      assert.equal(mtRes.macroClade, cid);
+      assert.equal(mtRes.ancestryDnaNoMtWarning, false);
+      assert.ok(mtRes.confidence >= 0.7);
+    }
+    const mt5Col = g25.callMtDnaMacroFromGenome(makeMtGenome('H', 'ancestrydna'));
+    assert.equal(mt5Col.detected, true);
+    assert.equal(mt5Col.macroClade, 'H');
+
+    const zeroMtAncestry = g25.callMtDnaMacroFromGenome(anc5);
+    assert.equal(zeroMtAncestry.detected, false);
+    assert.equal(zeroMtAncestry.vendor, 'ancestrydna');
+    assert.equal(zeroMtAncestry.mtLinesScanned, 0);
+    assert.equal(zeroMtAncestry.ancestryDnaNoMtWarning, true);
+    assert.match(zeroMtAncestry.note, /AncestryDNA/i);
+
+    const noDiagMt = g25.callMtDnaMacroFromGenome('# 23andMe\nmt100\tMT\t100\tA\nmt101\tMT\t101\t--');
+    assert.equal(noDiagMt.detected, false);
+    assert.equal(noDiagMt.ancestryDnaNoMtWarning, false);
+
+    // H. computeSexBiasedAdmixtureIndex
+    const conc = g25.computeSexBiasedAdmixtureIndex({ EUR_NFE: 0.95, EAS: 0.05 }, 'R1b-U106', 'H');
+    assert.equal(conc.classification, 'concordant');
+    assert.equal(conc.uniparentalHorizonsMatch, true);
+    assert.equal(conc.coverage, 'both');
+
+    const biased = g25.computeSexBiasedAdmixtureIndex(
+      [{ ancestry: 'EUR_NFE', share: 0.42 }, { ancestry: 'AMR', share: 0.58 }],
+      'R1b-DF27',
+      'A',
+    );
+    assert.equal(biased.paternalHorizon, 'West Eurasian');
+    assert.equal(biased.maternalHorizon, 'Indigenous Americas');
+    assert.equal(biased.uniparentalHorizonsMatch, false);
+    assert.equal(biased.classification, 'strong_sex_bias_signal');
+
+    const yOnly = g25.computeSexBiasedAdmixtureIndex([{ group: 'Germanic', share: 0.9, sampleCount: 5 }], 'I1-M253', null);
+    assert.equal(yOnly.coverage, 'y_only');
+    assert.equal(yOnly.classification, 'concordant');
+
+    const mtOnly = g25.computeSexBiasedAdmixtureIndex({ AFR: 0.92, EUR_NFE: 0.08 }, null, 'L2');
+    assert.equal(mtOnly.coverage, 'mt_only');
+    assert.equal(mtOnly.maternalHorizon, 'Sub-Saharan African');
+
+    const noneIdx = g25.computeSexBiasedAdmixtureIndex({ EUR_NFE: 1 }, null, null);
+    assert.equal(noneIdx.coverage, 'none');
+    assert.equal(noneIdx.classification, 'insufficient_uniparental_data');
+  });
+
+  it('validates pca.ts v1.9.0: PC1..PC10 orthonormality & monotonic variance, computePcaPlaneDiagnostics (dHidden, Stress-1, Spearman rho), and computePrimMst (N-1 connected non-negative tree)', () => {
+    const { model, points } = g25.buildPcaPoints({ worldScope: 'global', includeAncient: false });
+    assert.equal(model.components10.length, 10);
+    assert.equal(model.varianceExplained10.length, 10);
+    assert.equal(model.variancePct10.length, 10);
+    assert.equal(model.cumulativeVariance10.length, 10);
+    assert.equal(model.eigenvalues10.length, 10);
+
+    // PC1..PC10 orthonormality & monotonic descending variance
+    for (let i = 0; i < 10; i++) {
+      if (i > 0) {
+        assert.ok(model.eigenvalues10[i] <= model.eigenvalues10[i - 1] + 1e-12);
+        assert.ok(model.varianceExplained10[i] <= model.varianceExplained10[i - 1] + 1e-12);
+        assert.ok(model.cumulativeVariance10[i] >= model.cumulativeVariance10[i - 1] - 1e-12);
+      }
+      assert.ok(model.cumulativeVariance10[i] <= 1 + 1e-12);
+      for (let j = i; j < 10; j++) {
+        let dot = 0;
+        for (let k = 0; k < 25; k++) dot += model.components10[i][k] * model.components10[j][k];
+        const expected = i === j ? 1 : 0;
+        assert.ok(Math.abs(dot - expected) < 1e-10, `PC${i + 1}.PC${j + 1} = ${dot} (expected ${expected})`);
+      }
+    }
+
+    // projectG25ToPca10 works on both PcaModel10 and legacy 4-axis PcaModel
+    const proj10 = g25.projectG25ToPca10(g25.MODERN_POPULATIONS[0].coords, model);
+    assert.equal(proj10.length, 10);
+    const legacyModel = { mean: model.mean, components: model.components, variancePct: model.variancePct };
+    assert.equal(g25.projectG25ToPca10(g25.MODERN_POPULATIONS[0].coords, legacyModel).length, 4);
+
+    // computePcaPlaneDiagnostics: PC1 vs PC2 must have higher Spearman rho and lower Stress-1 than PC8 vs PC9
+    const diag12 = g25.computePcaPlaneDiagnostics(points, 0, 1);
+    const diag89 = g25.computePcaPlaneDiagnostics(points, 7, 8, { maxPairwisePoints: 80 });
+    assert.equal(diag12.pointCount, points.length);
+    assert.equal(diag12.perPoint.length, points.length);
+    assert.ok(diag12.kruskalStress1 >= 0 && diag12.kruskalStress1 < diag89.kruskalStress1);
+    assert.ok(diag12.spearmanRho > 0.7 && diag12.spearmanRho > diag89.spearmanRho);
+    assert.ok(diag12.meanHiddenDistance >= 0 && diag12.maxHiddenDistance >= diag12.meanHiddenDistance);
+    assert.ok(diag12.maxHiddenPointId !== null);
+    for (const pp of diag12.perPoint) {
+      assert.ok(pp.dHidden >= 0 && Number.isFinite(pp.dHidden));
+      assert.ok(pp.hiddenVarianceFraction >= 0 && pp.hiddenVarianceFraction <= 1 + 1e-12);
+    }
+
+    // Edge cases & validation (including legacy 4-axis PcaModel & projected-only diagnostics without coords)
+    const legacyBuilt = g25.buildPcaPoints({ model: legacyModel, worldScope: 'europe', includeAncient: false });
+    assert.equal(legacyBuilt.model.components10.length, 4);
+    const projectedOnlyPts = points.slice(0, 12).map(p => ({ id: p.id, projected: p.projected }));
+    const diagProjOnly = g25.computePcaPlaneDiagnostics(projectedOnlyPts, 0, 1);
+    assert.equal(diagProjOnly.pointCount, 12);
+    assert.ok(diagProjOnly.kruskalStress1 >= 0 && Number.isFinite(diagProjOnly.spearmanRho));
+    const coordsNoNormPts = points.slice(0, 12).map(p => ({ id: p.id, coords10: p.coords10, coords: p.coords }));
+    const diagFallbackMean = g25.computePcaPlaneDiagnostics(coordsNoNormPts, 0, 1);
+    assert.equal(diagFallbackMean.pointCount, 12);
+    assert.equal(g25.computePcaPlaneDiagnostics([], 0, 1).pointCount, 0);
+    assert.equal(g25.computePcaPlaneDiagnostics([points[0]], 0, 1).sampledPairCount, 0);
+    assert.throws(() => g25.computePcaPlaneDiagnostics(points, 1, 1), RangeError);
+    assert.throws(() => g25.computePcaPlaneDiagnostics(points, -1, 0), RangeError);
+    assert.throws(() => g25.computePcaPlaneDiagnostics(points, 0, 12), RangeError);
+
+    // computePrimMst: exact N-1 edges, connected spanning tree, non-negative weights
+    const subset = points.slice(0, 45).map(p => ({ id: p.id, coords: p.coords }));
+    const mstEdges = g25.computePrimMst(subset);
+    assert.equal(mstEdges.length, subset.length - 1);
+    const adj = new Map(subset.map(p => [p.id, []]));
+    for (const e of mstEdges) {
+      assert.ok(e.distance25d >= 0 && Number.isFinite(e.distance25d));
+      assert.notEqual(e.fromId, e.toId);
+      adj.get(e.fromId).push(e.toId);
+      adj.get(e.toId).push(e.fromId);
+    }
+    const visited = new Set([subset[0].id]);
+    const bfs = [subset[0].id];
+    while (bfs.length > 0) {
+      const u = bfs.shift();
+      for (const v of adj.get(u)) {
+        if (!visited.has(v)) {
+          visited.add(v);
+          bfs.push(v);
+        }
+      }
+    }
+    assert.equal(visited.size, subset.length, 'Prim MST must form a single connected spanning tree');
+    assert.deepEqual(g25.computePrimMst([]), []);
+    assert.deepEqual(g25.computePrimMst([subset[0]]), []);
+  });
+
+  it('validates v1.9.0 CLI commands, MCP tools, fail-closed validation, and Windows-safe realpathSync.native G25_ALLOWED_ROOT path jail', async () => {
+    // 1. All 4 new CLI commands in JSON & text mode
+    const v19CliCases = [
+      ['identifiability', '--target', 'mod_de_ni', '--preset', 'european_iron_age', '--granularity', 'parent', '--max-ghosts', '3', '--json'],
+      ['identifiability', '--target', 'mod_de_ni'],
+      ['chronology', '--center-year', '-800', '--half-window', '300', '--scope', 'europe', '--target', 'mod_de_ni', '--top-k', '2', '--json'],
+      ['chronology', '--center-year', '500', '--half-window', '250'],
+      ['duo-phase', '--primary-demo', 'nw_european_m223', '--relative-demo', 'nw_european_m223', '--json'],
+      ['duo-phase', '--primary-demo', 'nw_european_m223', '--relative-demo', 'balkan_ev13'],
+      ['atlas', '--mode', 'migration_atlas', '--kind', 'autosomal', '--keys', 'Germanic,Slavic', '--region', 'europe', '--json'],
+      ['atlas', '--mode', 'migration_atlas', '--kind', 'ydna', '--step-mode', 'single_step', '--from', 'copper_bronze', '--to', 'modern', '--keys', 'I1-M253', '--region', 'europe'],
+      ['atlas', '--mode', 'hybrid_territory', '--epoch', 'modern', '--basis', 'iron_age', '--region', 'europe', '--json'],
+      ['atlas', '--mode', 'rgb_blend', '--epoch', 'modern', '--basis', 'iron_age', '--keys', 'Germanic,Celtic,Slavic', '--region', 'europe', '--json'],
+      ['atlas', '--mode', 'predominant_ydna', '--epoch', 'modern', '--granularity', 'macro', '--region', 'europe', '--json'],
+    ];
+    for (const argv of v19CliCases) {
+      const res = await runCli(argv);
+      assert.equal(res.exitCode, 0, `v1.9 CLI failed for ${argv.join(' ')}: ${res.stderr}`);
+    }
+
+    // Fail-closed CLI validation on new commands
+    assert.equal((await runCli(['identifiability', '--json'])).exitCode, 1);
+    assert.equal((await runCli(['chronology', '--center-year', '9999', '--json'])).exitCode, 1);
+    assert.equal((await runCli(['duo-phase', '--primary-demo', 'nw_european_m223', '--json'])).exitCode, 1);
+    assert.equal((await runCli(['atlas', '--mode', 'bogus', '--json'])).exitCode, 1);
+
+    // 2. All 4 new MCP tools + fail-closed unknown prop check
+    const v19McpCalls = [
+      { name: 'g25_identifiability', arguments: { target: 'mod_de_ni', preset: 'european_iron_age', maxGhostSuggestions: 3 } },
+      { name: 'g25_chronology', arguments: { centerYearCe: -800, halfWindowYears: 300, scope: 'europe', target: 'mod_de_ni', topK: 2 } },
+      { name: 'g25_duo_phase', arguments: { primaryDemoProfile: 'nw_european_m223', relativeDemoProfile: 'nw_european_m223', primaryLabel: 'SelfA', relativeLabel: 'SelfB' } },
+      { name: 'g25_migration_atlas', arguments: { mode: 'migration_atlas', kind: 'autosomal', keys: ['Germanic', 'Slavic'], region: 'europe' } },
+      { name: 'g25_migration_atlas', arguments: { mode: 'hybrid_territory', epoch: 'modern', sourceBasis: 'iron_age', region: 'europe' } },
+      { name: 'g25_migration_atlas', arguments: { mode: 'rgb_blend', epoch: 'modern', sourceBasis: 'iron_age', keys: ['Germanic', 'Celtic'], region: 'europe' } },
+      { name: 'g25_migration_atlas', arguments: { mode: 'predominant_ydna', epoch: 'modern', granularity: 'macro', region: 'europe' } },
+    ];
+    let rid = 1900;
+    for (const tc of v19McpCalls) {
+      const resp = await handleMcpMessage({ jsonrpc: '2.0', id: rid++, method: 'tools/call', params: tc });
+      assert.equal(resp.result.isError, false, `v1.9 MCP ${tc.name} failed: ${resp.result.content[0].text}`);
+    }
+    const mcpBadArg = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 1990,
+      method: 'tools/call',
+      params: { name: 'g25_identifiability', arguments: { target: 'mod_de_ni', unknownExtra: true } },
+    });
+    assert.equal(mcpBadArg.result.isError, true);
+
+    // 3. Windows-safe realpathSync.native G25_ALLOWED_ROOT / --allowed-root Path Jail (G5-C)
+    const sandboxBase = path.join(REPO_ROOT, `.test-path-jail-${process.pid}`);
+    const allowedDir = path.join(sandboxBase, 'jail');
+    const siblingPrefixDir = path.join(sandboxBase, 'jail-evil');
+    const outsideDir = path.join(sandboxBase, 'outside');
+    const prevEnvRoot = process.env.G25_ALLOWED_ROOT;
+
+    try {
+      mkdirSync(allowedDir, { recursive: true });
+      mkdirSync(siblingPrefixDir, { recursive: true });
+      mkdirSync(outsideDir, { recursive: true });
+
+      const sampleGenome = g25.generateSyntheticDemoGenome('nw_european_m223');
+      const insideFile = path.join(allowedDir, 'inside.txt');
+      const siblingFile = path.join(siblingPrefixDir, 'sibling.txt');
+      const outsideExisting = path.join(outsideDir, 'secret-exists.txt');
+      const outsideMissing = path.join(outsideDir, 'secret-does-not-exist-98765.txt');
+      writeFileSync(insideFile, sampleGenome);
+      writeFileSync(siblingFile, sampleGenome);
+      writeFileSync(outsideExisting, sampleGenome);
+
+      // Inside allowed root succeeds via CLI --allowed-root
+      const okInsideCli = await runCli(['genome', '--file', insideFile, '--allowed-root', allowedDir, '--json']);
+      assert.equal(okInsideCli.exitCode, 0, okInsideCli.stderr);
+
+      // Inside allowed root succeeds for duo-phase
+      const okDuoCli = await runCli([
+        'duo-phase',
+        '--primary', insideFile,
+        '--relative', insideFile,
+        '--allowed-root', allowedDir,
+        '--json',
+      ]);
+      assert.equal(okDuoCli.exitCode, 0, okDuoCli.stderr);
+      assert.equal(okDuoCli.data.kinship.relationshipClass, 'Self / Identical Twin');
+
+      // Traversal outside to EXISTING vs NON-EXISTENT file must produce identical PATH_OUTSIDE_ALLOWED_ROOT error (zero existence oracle)
+      const escExist = await runCli([
+        'genome',
+        '--file', path.join(allowedDir, '..', 'outside', 'secret-exists.txt'),
+        '--allowed-root', allowedDir,
+        '--json',
+      ]);
+      const escMissing = await runCli([
+        'genome',
+        '--file', path.join(allowedDir, '..', 'outside', 'secret-does-not-exist-98765.txt'),
+        '--allowed-root', allowedDir,
+        '--json',
+      ]);
+      assert.equal(escExist.exitCode, 1);
+      assert.equal(escMissing.exitCode, 1);
+      assert.equal(escExist.data.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+      assert.equal(escMissing.data.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+      assert.equal(escExist.data.error, escMissing.data.error, 'Outside existing vs missing error text must be identical to avoid existence leaks');
+
+      // Prefix-sibling bypass (<allowedRoot>-evil) must fail closed with PATH_OUTSIDE_ALLOWED_ROOT
+      const escSibling = await runCli(['genome', '--file', siblingFile, '--allowed-root', allowedDir, '--json']);
+      assert.equal(escSibling.exitCode, 1);
+      assert.equal(escSibling.data.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+
+      // Invalid/non-existent --allowed-root, empty --allowed-root, file-as-root, missing inside jail, dir inside jail, and NUL path
+      const badRoot = await runCli(['genome', '--file', insideFile, '--allowed-root', path.join(sandboxBase, 'no-such-root'), '--json']);
+      assert.equal(badRoot.exitCode, 1);
+      assert.equal(badRoot.data.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+
+      const emptyRoot = await runCli(['genome', '--file', insideFile, '--allowed-root', '', '--json']);
+      assert.equal(emptyRoot.exitCode, 1);
+      assert.equal(emptyRoot.data.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+
+      const fileAsRoot = await runCli(['genome', '--file', insideFile, '--allowed-root', insideFile, '--json']);
+      assert.equal(fileAsRoot.exitCode, 1);
+      assert.equal(fileAsRoot.data.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+
+      const missingInside = await runCli(['genome', '--file', path.join(allowedDir, 'missing-inside.txt'), '--allowed-root', allowedDir, '--json']);
+      assert.equal(missingInside.exitCode, 1);
+      assert.equal(missingInside.data.code, 'FILE_NOT_FOUND');
+
+      const dirInside = await runCli(['genome', '--file', allowedDir, '--allowed-root', allowedDir, '--json']);
+      assert.equal(dirInside.exitCode, 1);
+      assert.equal(dirInside.data.code, 'NOT_A_FILE');
+
+      const nulPath = await runCli(['genome', '--file', `${insideFile}\0.txt`, '--allowed-root', allowedDir, '--json']);
+      assert.equal(nulPath.exitCode, 1);
+      assert.equal(nulPath.data.code, 'INVALID_PATH');
+
+      // gedmatch --file also respects --allowed-root
+      const gedInsideFile = path.join(allowedDir, 'k13.txt');
+      writeFileSync(gedInsideFile, 'A123,45,25,12,8,5,1,1,1,1,1,0,0,0');
+      const okGed = await runCli(['gedmatch', '--file', gedInsideFile, '--allowed-root', allowedDir, '--json']);
+      assert.equal(okGed.exitCode, 0);
+      const escGed = await runCli(['gedmatch', '--file', outsideExisting, '--allowed-root', allowedDir, '--json']);
+      assert.equal(escGed.exitCode, 1);
+      assert.equal(escGed.data.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+
+      // Directory junction (Windows) or symlink (POSIX) inside jail escaping to outsideDir must be blocked by realpathSync.native
+      const escapeLinkDir = path.join(allowedDir, 'escape-link');
+      let linkCreated = false;
+      try {
+        symlinkSync(outsideDir, escapeLinkDir, process.platform === 'win32' ? 'junction' : 'dir');
+        linkCreated = true;
+      } catch {
+        linkCreated = false;
+      }
+      if (linkCreated) {
+        const escLinkExist = await runCli([
+          'genome',
+          '--file', path.join(escapeLinkDir, 'secret-exists.txt'),
+          '--allowed-root', allowedDir,
+          '--json',
+        ]);
+        const escLinkMissing = await runCli([
+          'genome',
+          '--file', path.join(escapeLinkDir, 'no-such-secret.txt'),
+          '--allowed-root', allowedDir,
+          '--json',
+        ]);
+        assert.equal(escLinkExist.exitCode, 1);
+        assert.equal(escLinkMissing.exitCode, 1);
+        assert.equal(escLinkExist.data.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+        assert.equal(escLinkMissing.data.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+        assert.equal(escLinkExist.data.error, escLinkMissing.data.error);
+      }
+
+      // MCP G25_ALLOWED_ROOT enforcement on both g25_analyze_raw_genome and g25_duo_phase
+      process.env.G25_ALLOWED_ROOT = allowedDir;
+      const mcpInside = await handleMcpMessage({
+        jsonrpc: '2.0',
+        id: 1991,
+        method: 'tools/call',
+        params: { name: 'g25_analyze_raw_genome', arguments: { filePath: insideFile } },
+      });
+      assert.equal(mcpInside.result.isError, false, mcpInside.result.content[0].text);
+
+      const mcpEscExist = await handleMcpMessage({
+        jsonrpc: '2.0',
+        id: 1992,
+        method: 'tools/call',
+        params: { name: 'g25_analyze_raw_genome', arguments: { filePath: outsideExisting } },
+      });
+      const mcpEscMissing = await handleMcpMessage({
+        jsonrpc: '2.0',
+        id: 1993,
+        method: 'tools/call',
+        params: { name: 'g25_analyze_raw_genome', arguments: { filePath: outsideMissing } },
+      });
+      assert.equal(mcpEscExist.result.isError, true);
+      assert.equal(mcpEscMissing.result.isError, true);
+      const pExist = JSON.parse(mcpEscExist.result.content[0].text);
+      const pMissing = JSON.parse(mcpEscMissing.result.content[0].text);
+      assert.equal(pExist.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+      assert.equal(pMissing.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+      assert.equal(pExist.error, pMissing.error);
+
+      const mcpDuoEsc = await handleMcpMessage({
+        jsonrpc: '2.0',
+        id: 1994,
+        method: 'tools/call',
+        params: { name: 'g25_duo_phase', arguments: { primaryFilePath: insideFile, relativeFilePath: outsideExisting } },
+      });
+      assert.equal(mcpDuoEsc.result.isError, true);
+      assert.equal(JSON.parse(mcpDuoEsc.result.content[0].text).code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+    } finally {
+      if (prevEnvRoot === undefined) delete process.env.G25_ALLOWED_ROOT;
+      else process.env.G25_ALLOWED_ROOT = prevEnvRoot;
+      rmSync(sandboxBase, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces all 11 review-engine-v19 regressions (mtDNA B4a/B4b/B2/B5 & L3 15301A, left-truncated admixture clock MLE, antimeridian atlas clustering & Pacific Bezier, zero-share homelands & reversed single_step epochs, cal/signed date parsing, CLI/MCP fail-closed validation, NaN option guards, all-zero Gram kappa, trailing-tab 4-col TSV, dense Prim MST, and control-byte R escaping)', async () => {
+    // #1: Realistic full-panel mtDNA B4a, B4b/B2, B5 all cleanly call macroClade: 'B', and L3 uses G15301A
+    const buildFullPanelMt = overrides => {
+      const alleles = new Map();
+      for (const clade of g25.MTDNA_MACRO_CLADE_TABLE) {
+        for (const m of clade.markers) {
+          if (!alleles.has(m.pos)) alleles.set(m.pos, m.ancestral);
+        }
+      }
+      for (const [pos, base] of Object.entries(overrides)) {
+        alleles.set(Number(pos), base);
+      }
+      const lines = ['# 23andMe', '# rsid\tchromosome\tposition\tgenotype'];
+      for (const [pos, base] of alleles.entries()) {
+        lines.push(`mt${pos}\tMT\t${pos}\t${base}`);
+      }
+      return lines.join('\n');
+    };
+
+    const rBackbone = { 3594: 'C', 10400: 'C', 8701: 'A', 9540: 'T', 10873: 'T', 12705: 'C', 15301: 'G' };
+    const mtB4a = g25.callMtDnaMacroFromGenome(
+      buildFullPanelMt({ ...rBackbone, 16189: 'C', 16217: 'C', 827: 'A', 15535: 'C', 8584: 'G' }),
+    );
+    assert.equal(mtB4a.detected, true);
+    assert.equal(mtB4a.macroClade, 'B', `Expected B4a full-panel genome to call B, got ${mtB4a.macroClade}`);
+
+    const mtB4bB2 = g25.callMtDnaMacroFromGenome(
+      buildFullPanelMt({ ...rBackbone, 16189: 'C', 16217: 'C', 827: 'G', 15535: 'T', 8584: 'G' }),
+    );
+    assert.equal(mtB4bB2.detected, true);
+    assert.equal(mtB4bB2.macroClade, 'B', `Expected B4b/B2 full-panel genome to call B, got ${mtB4bB2.macroClade}`);
+    assert.ok(mtB4bB2.evidence.some(e => e.posRcrs === 827 && e.status === 'derived'));
+    assert.ok(mtB4bB2.evidence.some(e => e.posRcrs === 15535 && e.status === 'derived'));
+
+    const mtB5 = g25.callMtDnaMacroFromGenome(
+      buildFullPanelMt({ ...rBackbone, 16189: 'C', 8584: 'A', 16217: 'T', 827: 'A', 15535: 'C' }),
+    );
+    assert.equal(mtB5.detected, true);
+    assert.equal(mtB5.macroClade, 'B', `Expected B5 full-panel genome to call B, got ${mtB5.macroClade}`);
+
+    const mtBasalR = g25.callMtDnaMacroFromGenome(
+      buildFullPanelMt({ ...rBackbone, 16189: 'T', 16217: 'T', 827: 'A', 15535: 'C', 8584: 'G' }),
+    );
+    assert.equal(mtBasalR.detected, true);
+    assert.equal(mtBasalR.macroClade, 'R');
+
+    const mtL3 = g25.callMtDnaMacroFromGenome(
+      buildFullPanelMt({ 3594: 'C', 10873: 'C', 10400: 'C', 8701: 'G', 15301: 'A', 9540: 'C', 12705: 'T' }),
+    );
+    assert.equal(mtL3.detected, true);
+    assert.equal(mtL3.macroClade, 'L3');
+    const ev15301 = mtL3.evidence.find(e => e.posRcrs === 15301);
+    assert.ok(ev15301, 'L3 evidence must include rCRS position 15301');
+    assert.equal(ev15301.expectedDerived, 'A');
+    assert.equal(ev15301.status, 'derived');
+
+    // #2: Unbiased left-truncated exponential MLE 100 / (meanTractCm - minTractCm)
+    const makeTractChroms = tractCm => [
+      {
+        chrom: 1,
+        lengthBp: tractCm * 4_000_000,
+        segments: [
+          { startBp: 0, endBp: tractCm * 1_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
+          { startBp: tractCm * 1_000_000, endBp: tractCm * 2_000_000, ancestry: 'EAS', posterior: 0.95 },
+          { startBp: tractCm * 2_000_000, endBp: tractCm * 3_000_000, ancestry: 'EUR_NFE', posterior: 0.95 },
+          { startBp: tractCm * 3_000_000, endBp: tractCm * 4_000_000, ancestry: 'EAS', posterior: 0.95 },
+        ],
+        markerCount: 16,
+      },
+    ];
+    const clock16 = g25.estimateAdmixtureClock(makeTractChroms(16));
+    assert.equal(clock16.meanTractCm, 16);
+    assert.equal(clock16.rawGenerations, 6.25);
+    assert.equal(clock16.truncatedMleGenerations, 100);
+    assert.equal(clock16.withinReliableHorizon, false);
+    assert.equal(clock16.exceededMaxHorizon, true);
+    assert.equal(clock16.estimatedGenerations, null);
+    assert.equal(clock16.confidenceInterval95, null);
+
+    const clockFloor15 = g25.estimateAdmixtureClock(makeTractChroms(15));
+    assert.equal(clockFloor15.truncatedMleGenerations, null);
+    assert.equal(clockFloor15.withinReliableHorizon, false);
+    assert.equal(clockFloor15.exceededMaxHorizon, true);
+    assert.equal(clockFloor15.estimatedGenerations, null);
+
+    const clock35 = g25.estimateAdmixtureClock(makeTractChroms(35));
+    assert.equal(clock35.meanTractCm, 35);
+    assert.equal(clock35.estimatedGenerations, 5);
+    assert.equal(clock35.truncatedMleGenerations, 5);
+    assert.equal(clock35.withinReliableHorizon, true);
+    assert.equal(clock35.exceededMaxHorizon, false);
+    assert.equal(clock35.approxYearsAgo, 140);
+    assert.ok(clock35.confidenceInterval95 !== null && clock35.confidenceInterval95[0] < 5 && clock35.confidenceInterval95[1] > 5);
+
+    const clockZeroMin = g25.estimateAdmixtureClock(makeTractChroms(20), { minTractCm: 0 });
+    assert.equal(clockZeroMin.estimatedGenerations, 5);
+    assert.equal(clockZeroMin.withinReliableHorizon, true);
+
+    // #3: Antimeridian wraparound in computeMultiEpochMigrationAtlas (Bering clustering + Pacific Bezier)
+    const sampleCoords = g25.MODERN_POPULATIONS[0].coords;
+    const beringCohorts = [
+      {
+        id: 'bering_west',
+        rawKey: 'Bering_West',
+        display: 'Chukotka (178E)',
+        country: 'Russia',
+        epoch: 'copper_bronze',
+        dateRange: '2200 to 1800 BCE',
+        parentGroup: 'Paleo-Siberian',
+        subgroup: 'Paleo-Siberian BA',
+        worldScope: 'east_asia',
+        lat: 65.5,
+        lon: 178.0,
+        n: 20,
+        models: ['east_asia_bronze'],
+        citationId: 'karmin2015',
+        ySubcladeShares: { 'Q-M3': 0.9, Other: 0.1 },
+        coords: sampleCoords,
+      },
+      {
+        id: 'bering_east',
+        rawKey: 'Bering_East',
+        display: 'Seward Peninsula (-178W)',
+        country: 'United States',
+        epoch: 'copper_bronze',
+        dateRange: '2200 to 1800 BCE',
+        parentGroup: 'Paleo-Siberian',
+        subgroup: 'Paleo-Siberian BA',
+        worldScope: 'americas',
+        lat: 65.5,
+        lon: -178.0,
+        n: 20,
+        models: ['americas_ancient'],
+        citationId: 'karmin2015',
+        ySubcladeShares: { 'Q-M3': 0.9, Other: 0.1 },
+        coords: sampleCoords,
+      },
+    ];
+    const beringAtlas = g25.computeMultiEpochMigrationAtlas('ydna', ['Q-M3'], 'world', {
+      stepMode: 'single_step',
+      fromEpoch: 'copper_bronze',
+      toEpoch: 'modern',
+      granularity: 'subclade',
+      worldScope: 'global',
+      cohorts: beringCohorts,
+      populations: [],
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.equal(beringAtlas.homelands.length, 1);
+    assert.ok(
+      Math.abs(beringAtlas.homelands[0].lon) > 175,
+      `Antimeridian cluster (178, -178) centroid must stay near +/-180, got lon=${beringAtlas.homelands[0].lon}`,
+    );
+
+    const wallaceaToSamoaCohorts = [
+      {
+        id: 'wallacea_ba',
+        rawKey: 'Wallacea_BA',
+        display: 'Wallacea (128.4E)',
+        country: 'Indonesia',
+        epoch: 'copper_bronze',
+        dateRange: '2000 to 1500 BCE',
+        parentGroup: 'Austronesian',
+        subgroup: 'Austronesian BA',
+        worldScope: 'southeast_asia',
+        lat: 2.4,
+        lon: 128.4,
+        n: 25,
+        models: ['southeast_asia_ancient'],
+        citationId: 'karmin2015',
+        ySubcladeShares: { 'O1a-M119': 0.85, Other: 0.15 },
+        coords: sampleCoords,
+      },
+    ];
+    const samoaModern = [
+      {
+        id: 'samoa_mod',
+        rawKey: 'Samoa_Mod',
+        display: 'Samoa (-172.1W)',
+        country: 'Samoa',
+        macroGroup: 'Oceanian & Papuan',
+        subgroup: 'Polynesian & Micronesian',
+        worldScope: 'southeast_asia',
+        lat: -13.8,
+        lon: -172.1,
+        n: 30,
+        citationId: 'karmin2015',
+        ySubcladeShares: { 'O1a-M119': 0.85, Other: 0.15 },
+        coords: sampleCoords,
+      },
+    ];
+    const pacificAtlas = g25.computeMultiEpochMigrationAtlas('ydna', ['O1a-M119'], 'world', {
+      stepMode: 'single_step',
+      fromEpoch: 'copper_bronze',
+      toEpoch: 'modern',
+      granularity: 'subclade',
+      worldScope: 'global',
+      cohorts: wallaceaToSamoaCohorts,
+      populations: samoaModern,
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.equal(pacificAtlas.arrows.length, 1);
+    const pacArrow = pacificAtlas.arrows[0];
+    assert.ok(
+      Math.abs(pacArrow.ctrlLon) > 120,
+      `Wallacea (128.4E) -> Samoa (-172.1W) Bezier ctrlLon must stay in the Pacific (|ctrlLon| > 120), got ${pacArrow.ctrlLon}`,
+    );
+
+    // #4: Zero-frequency keys produce 0 homelands & reversed/equal single_step epochs fail closed
+    const qm3Europe = g25.computeMultiEpochMigrationAtlas('ydna', ['Q-M3'], 'europe', {
+      granularity: 'subclade',
+      gridSize: { cols: 20, rows: 14 },
+    });
+    assert.equal(qm3Europe.homelands.length, 0, 'Q-M3 in europe must not fabricate a 0% homeland');
+    const bogusKeyAtlas = g25.computeMultiEpochMigrationAtlas('autosomal', ['NONEXISTENT_KEY_XYZ'], 'europe', {
+      granularity: 'parent',
+      gridSize: { cols: 20, rows: 14 },
+    });
+    assert.equal(bogusKeyAtlas.homelands.length, 0, 'Unknown autosomal key must not fabricate a 0% homeland');
+
+    assert.throws(
+      () =>
+        g25.computeMultiEpochMigrationAtlas('autosomal', ['Germanic'], 'europe', {
+          stepMode: 'single_step',
+          fromEpoch: 'modern',
+          toEpoch: 'iron_age',
+          gridSize: { cols: 16, rows: 12 },
+        }),
+      RangeError,
+    );
+    assert.throws(
+      () =>
+        g25.computeMultiEpochMigrationAtlas('autosomal', ['Germanic'], 'europe', {
+          stepMode: 'single_step',
+          fromEpoch: 'iron_age',
+          toEpoch: 'iron_age',
+          gridSize: { cols: 16, rows: 12 },
+        }),
+      RangeError,
+    );
+
+    const cliRevAtlas = await runCli([
+      'atlas', '--mode', 'migration_atlas', '--kind', 'autosomal', '--step-mode', 'single_step',
+      '--from', 'modern', '--to', 'iron_age', '--region', 'europe', '--json',
+    ]);
+    assert.equal(cliRevAtlas.exitCode, 1);
+    assert.equal(cliRevAtlas.data.code, 'INVALID_EPOCH_ORDER');
+    const cliEqAtlas = await runCli([
+      'atlas', '--mode', 'migration_atlas', '--kind', 'autosomal', '--step-mode', 'single_step',
+      '--from', 'iron_age', '--to', 'iron_age', '--region', 'europe', '--json',
+    ]);
+    assert.equal(cliEqAtlas.exitCode, 1);
+    assert.equal(cliEqAtlas.data.code, 'INVALID_EPOCH_ORDER');
+
+    const mcpRevAtlas = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 1995,
+      method: 'tools/call',
+      params: {
+        name: 'g25_migration_atlas',
+        arguments: { mode: 'migration_atlas', stepMode: 'single_step', fromEpoch: 'modern', toEpoch: 'iron_age', region: 'europe' },
+      },
+    });
+    assert.equal(mcpRevAtlas.result.isError, true);
+
+    // #5: parseDateRangeMidpointCe calibrated & signed astronomical formats (all 8 formats + negatives)
+    assert.deepEqual(g25.parseDateRangeMidpointCe('2500-2000 calBCE'), { midCe: -2250, minCe: -2500, maxCe: -2000 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('2500 cal BCE'), { midCe: -2500, minCe: -2500, maxCe: -2500 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('1200 calCE'), { midCe: 1200, minCe: 1200, maxCe: 1200 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('2500 calBP'), { midCe: -550, minCe: -550, maxCe: -550 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('2500 cal. BCE to 1800 cal. BCE'), { midCe: -2150, minCe: -2500, maxCe: -1800 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('-2500 to -1800'), { midCe: -2150, minCe: -2500, maxCe: -1800 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('-500'), { midCe: -500, minCe: -500, maxCe: -500 });
+    assert.deepEqual(g25.parseDateRangeMidpointCe('-500 to 200'), { midCe: -150, minCe: -500, maxCe: 200 });
+    assert.equal(g25.parseDateRangeMidpointCe('-500 BCE'), null);
+    assert.equal(g25.parseDateRangeMidpointCe('-99999'), null);
+    assert.equal(g25.parseDateRangeMidpointCe('1200-800'), null);
+
+    // #6: CLI/MCP fail-closed validation (predominant_ydna excludedClades, autosomal keys, whitespace int)
+    const ySubExclI1 = g25.computePredominantYdnaMap('modern', 'europe', {
+      granularity: 'subclade',
+      excludedClades: ['I1', 'J1-M267'],
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.equal(ySubExclI1.cladeKeys.includes('I1-M253'), false, 'excludedClades: ["I1"] must exclude I1-M253');
+    assert.equal(ySubExclI1.cladeKeys.includes('J1'), false, 'excludedClades: ["J1-M267"] must canonicalize and exclude J1');
+
+    const cliExclI1 = await runCli([
+      'atlas', '--mode', 'predominant_ydna', '--epoch', 'modern', '--granularity', 'subclade',
+      '--region', 'europe', '--exclude', 'I1', '--json',
+    ]);
+    assert.equal(cliExclI1.exitCode, 0, cliExclI1.stderr);
+    assert.equal(cliExclI1.data.cladeKeys.includes('I1-M253'), false);
+
+    const cliExclBogus = await runCli([
+      'atlas', '--mode', 'predominant_ydna', '--epoch', 'modern', '--region', 'europe',
+      '--exclude', 'BOGUS_CLADE', '--json',
+    ]);
+    assert.equal(cliExclBogus.exitCode, 1);
+    assert.equal(cliExclBogus.data.code, 'INVALID_CLADE');
+
+    const mcpExclI1 = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 1996,
+      method: 'tools/call',
+      params: {
+        name: 'g25_migration_atlas',
+        arguments: { mode: 'predominant_ydna', epoch: 'modern', granularity: 'subclade', region: 'europe', excludedGroups: ['I1'] },
+      },
+    });
+    assert.equal(mcpExclI1.result.isError, false, mcpExclI1.result.content[0].text);
+    assert.equal(JSON.parse(mcpExclI1.result.content[0].text).cladeKeys.includes('I1-M253'), false);
+
+    const mcpExclBogus = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 1997,
+      method: 'tools/call',
+      params: {
+        name: 'g25_migration_atlas',
+        arguments: { mode: 'predominant_ydna', epoch: 'modern', region: 'europe', excludedGroups: ['BOGUS_CLADE'] },
+      },
+    });
+    assert.equal(mcpExclBogus.result.isError, true);
+
+    const cliBadAtlasKey = await runCli([
+      'atlas', '--mode', 'migration_atlas', '--kind', 'autosomal', '--keys', 'BOGUS_GROUP', '--region', 'europe', '--json',
+    ]);
+    assert.equal(cliBadAtlasKey.exitCode, 1);
+    assert.equal(cliBadAtlasKey.data.code, 'INVALID_GROUP');
+
+    const cliBadRgbKey = await runCli([
+      'atlas', '--mode', 'rgb_blend', '--epoch', 'modern', '--basis', 'iron_age', '--keys', 'Germanic,BOGUS_GROUP', '--region', 'europe', '--json',
+    ]);
+    assert.equal(cliBadRgbKey.exitCode, 1);
+    assert.equal(cliBadRgbKey.data.code, 'INVALID_GROUP');
+
+    const mcpBadAtlasKey = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 1998,
+      method: 'tools/call',
+      params: {
+        name: 'g25_migration_atlas',
+        arguments: { mode: 'migration_atlas', kind: 'autosomal', keys: ['BOGUS_GROUP'], region: 'europe' },
+      },
+    });
+    assert.equal(mcpBadAtlasKey.result.isError, true);
+
+    const mcpBadRgbKey = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 1999,
+      method: 'tools/call',
+      params: {
+        name: 'g25_migration_atlas',
+        arguments: { mode: 'rgb_blend', epoch: 'modern', sourceBasis: 'iron_age', keys: ['Germanic', 'BOGUS_GROUP'], region: 'europe' },
+      },
+    });
+    assert.equal(mcpBadRgbKey.result.isError, true);
+
+    const cliWsCenterYear = await runCli(['chronology', '--center-year', '   ', '--json']);
+    assert.equal(cliWsCenterYear.exitCode, 1);
+    assert.equal(cliWsCenterYear.data.code, 'INVALID_NUMBER');
+    const cliEmptyCenterYear = await runCli(['chronology', '--center-year', '', '--json']);
+    assert.equal(cliEmptyCenterYear.exitCode, 1);
+    assert.equal(cliEmptyCenterYear.data.code, 'INVALID_NUMBER');
+
+    // #7: Number.isFinite guards on NaN options across advancedMaps & pca
+    const hybNan = g25.computeHybridTerritoryMap('modern', 'iron_age', 'europe', {
+      clusterRadiusDeg: Number.NaN,
+      hybridMinSecondaryShare: Number.NaN,
+      hybridMaxLeadGap: Number.NaN,
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.equal(hybNan.hybridThresholds.minSecondaryShare, 0.22);
+    assert.equal(hybNan.hybridThresholds.maxLeadGap, 0.16);
+    assert.ok(hybNan.groups.length >= 4);
+
+    const yNan = g25.computePredominantYdnaMap('modern', 'world', {
+      granularity: 'subclade',
+      worldScope: 'global',
+      clusterRadiusDeg: Number.NaN,
+      transitionMinSecondary: Number.NaN,
+      transitionMaxLeadGap: Number.NaN,
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.equal(yNan.transitionThresholds.minSecondaryShare, 0.20);
+    assert.equal(yNan.transitionThresholds.maxLeadGap, 0.15);
+    assert.ok(yNan.clades.length >= 10);
+
+    const atlasNan = g25.computeMultiEpochMigrationAtlas('autosomal', ['Germanic', 'Slavic'], 'europe', {
+      clusterRadiusDeg: Number.NaN,
+      maxArrows: Number.NaN,
+      minDeltaGain: Number.NaN,
+      minExpansionKm: Number.NaN,
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.ok(atlasNan.homelands.length >= 2);
+    assert.ok(atlasNan.arrows.length >= 1 && atlasNan.arrows.length <= 28);
+
+    const pcaBuilt = g25.buildPcaPoints({ worldScope: 'europe', includeAncient: false });
+    const pcaDiagNan = g25.computePcaPlaneDiagnostics(pcaBuilt.points, 0, 1, { maxPairwisePoints: Number.NaN });
+    assert.ok(pcaDiagNan.sampledPairCount > 0);
+    assert.ok(Number.isFinite(pcaDiagNan.kruskalStress1) && Number.isFinite(pcaDiagNan.spearmanRho));
+
+    // #8: All-zero Gram matrix returns large finite JSON-safe singular conditionNumber & high riskTier
+    const zeroVec = new Array(25).fill(0);
+    const zeroId = g25.computeSourceIdentifiability(
+      [
+        { id: 'z1', group: 'ZeroA', coords: zeroVec },
+        { id: 'z2', group: 'ZeroB', coords: zeroVec },
+      ],
+      zeroVec,
+    );
+    assert.equal(zeroId.conditionNumber, 1e12);
+    assert.equal(zeroId.riskTier, 'high');
+    assert.equal(zeroId.effectiveRank, 0);
+    assert.equal(JSON.parse(JSON.stringify(zeroId)).conditionNumber, 1e12);
+
+    // #9: Trailing-tab 4-column TSV genomes parse as 4-column (never misread as 5-column AncestryDNA)
+    const trailingTabGenome = [
+      '# This data file generated by 23andMe',
+      '# rsid\tchromosome\tposition\tgenotype\t',
+      'rs1000000\t1\t1000000\tAG\t',
+      'rs1000001\t1\t1040000\tCC\t   ',
+      'mt2706\tMT\t2706\tA\t',
+      'mt7028\tMT\t7028\tC\t  ',
+      'mt14766\tMT\t14766\tC\t',
+      'mt12705\tMT\t12705\tC\t',
+    ].join('\n');
+    const ttDuo = g25.analyzeDuoGenomes(trailingTabGenome, trailingTabGenome);
+    assert.equal(ttDuo.primaryQc.vendor, '23andme');
+    assert.equal(ttDuo.primaryQc.autosomalCalledSnps, 2);
+    assert.equal(ttDuo.kinship.overlapSnps, 2);
+    const ttMt = g25.callMtDnaMacroFromGenome(trailingTabGenome);
+    assert.equal(ttMt.detected, true);
+    assert.equal(ttMt.macroClade, 'H');
+
+    // #10: computePrimMst returns a dense (non-sparse) array even when a point has NaN coordinates
+    const nanCoords = sampleCoords.slice();
+    nanCoords[0] = Number.NaN;
+    const mstWithNan = g25.computePrimMst([
+      { id: 'p0', coords: g25.MODERN_POPULATIONS[0].coords },
+      { id: 'p1', coords: g25.MODERN_POPULATIONS[1].coords },
+      { id: 'p2', coords: g25.MODERN_POPULATIONS[2].coords },
+      { id: 'p_nan', coords: nanCoords },
+    ]);
+    assert.equal(mstWithNan.length, 2);
+    for (let i = 0; i < mstWithNan.length; i++) {
+      assert.equal(i in mstWithNan, true, `Prim MST edge array must not have sparse hole at index ${i}`);
+      assert.ok(mstWithNan[i] && Number.isFinite(mstWithNan[i].distance25d));
+    }
+
+    // #11: escapeRString strips NUL (\0) and ASCII control bytes from qpAdm R scripts
+    const ctrlScript = g25.buildQpAdmRScript(
+      'Target\0Null\x07Bell\x1bEsc\x7fDel\nLine',
+      ['Left\0One\x01Ctrl'],
+      ['Out\0Two\x08Bs'],
+    );
+    assert.equal(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(ctrlScript), false, 'qpAdm R script must contain zero NUL or ASCII control bytes');
+    assert.ok(ctrlScript.includes('target_pop <- "TargetNullBellEscDel Line"'));
+    assert.ok(ctrlScript.includes('"LeftOneCtrl"'));
+    assert.ok(ctrlScript.includes('"OutTwoBs"'));
   });
 });

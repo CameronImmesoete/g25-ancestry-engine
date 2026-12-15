@@ -31,7 +31,7 @@ export interface G25EngineManifest {
 
 export const G25_ENGINE_MANIFEST: G25EngineManifest = {
   packageName: 'g25-ancestry-engine',
-  version: '1.8.0',
+  version: '1.9.0',
   mode: 'external-package',
   targetRepositorySlug: 'CameronImmesoete/g25-ancestry-engine',
   targetRepositoryUrl: 'https://github.com/CameronImmesoete/g25-ancestry-engine',
