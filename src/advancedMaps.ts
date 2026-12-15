@@ -27,7 +27,7 @@ import {
   type CoLocatedAnchorAnnotation,
   type ScalarAnchorPoint,
 } from './kriging.js';
-import { computeMapAncestryPies, listEpochGroups } from './solver.js';
+import { cohortMatchesEpoch, computeMapAncestryPies, listEpochGroups } from './solver.js';
 import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
 import {
   filterAncientByScope,
@@ -53,7 +53,7 @@ const DEFAULT_MAP_GRID = { cols: 144, rows: 92 } as const;
 const DEFAULT_ATLAS_GRID = { cols: 120, rows: 76 } as const;
 const DEFAULT_CLUSTER_RADIUS_DEG = 0.55;
 const FAST_MULTICHANNEL_THRESHOLD = 20;
-const MAX_INBOUNDS_NNLS_SITES = 320;
+const MAX_INBOUNDS_NNLS_SITES = 720;
 
 export const RGB_BLEND_METHODOLOGY_NOTE =
   'Per-site NNLS ancestry shares are collapsed across co-located sites with a Net Greater (max) envelope and interpolated per channel via declustered Ordinary Kriging over Natural Earth 1:50m land polygons. Total channel weight indicates combined representation of the selected groups at each coordinate.';
@@ -608,12 +608,27 @@ function combineUniqueById<T extends { readonly id: string }>(
   return out;
 }
 
+function isCoordInViewport(
+  lon: number,
+  lat: number,
+  bounds: GeoBounds,
+  safeRegion: MapRegionId,
+): boolean {
+  return (
+    safeRegion === 'world' ||
+    (lon >= bounds.minLon && lon <= bounds.maxLon && lat >= bounds.minLat && lat <= bounds.maxLat)
+  );
+}
+
 /**
- * Bound in-viewport extra shard targets for NNLS pie fitting so full 18k-row shards stay responsive,
- * while always keeping 100% of core records intact.
+ * Bound in-viewport extra shard targets for NNLS pie fitting so full regional shards stay
+ * responsive, while keeping 100% of core records intact and declustering strictly within
+ * the active chronological epoch.
  */
-function capExtraTargetsForViewport<T extends { readonly id: string; readonly lat: number; readonly lon: number; readonly n?: number }>(
-  coreCount: number,
+function capExtraTargetsForViewport<
+  T extends { readonly id: string; readonly lat: number; readonly lon: number; readonly n?: number },
+>(
+  inBoundsCoreCount: number,
   extra: readonly T[] | undefined,
   bounds: GeoBounds,
   safeRegion: MapRegionId,
@@ -622,34 +637,30 @@ function capExtraTargetsForViewport<T extends { readonly id: string; readonly la
   const inBoundsExtra: T[] = [];
   for (let i = 0; i < extra.length; i++) {
     const item = extra[i];
-    if (
-      safeRegion === 'world' ||
-      (item.lon >= bounds.minLon &&
-        item.lon <= bounds.maxLon &&
-        item.lat >= bounds.minLat &&
-        item.lat <= bounds.maxLat)
-    ) {
+    if (isCoordInViewport(item.lon, item.lat, bounds, safeRegion)) {
       inBoundsExtra.push(item);
     }
   }
-  const budget = Math.max(40, MAX_INBOUNDS_NNLS_SITES - Math.min(coreCount, 200));
+  const budget = Math.max(120, MAX_INBOUNDS_NNLS_SITES - Math.min(inBoundsCoreCount, 300));
   if (inBoundsExtra.length <= budget) return extra;
 
-  const cellDeg = safeRegion === 'world' ? 4.0 : 1.1;
+  const cellDeg = safeRegion === 'world' ? 4.0 : 0.65;
   const buckets = new Map<string, T>();
   for (let i = 0; i < inBoundsExtra.length; i++) {
     const item = inBoundsExtra[i];
     const k = `${Math.round(item.lon / cellDeg)},${Math.round(item.lat / cellDeg)}`;
     const prev = buckets.get(k);
     const nCur = item.n ?? 1;
-    const nPrev = prev?.n ?? 0;
+    const nPrev = prev ? (prev.n ?? 1) : 0;
     if (!prev || nCur > nPrev || (nCur === nPrev && item.id < prev.id)) {
       buckets.set(k, item);
     }
   }
   const representatives = Array.from(buckets.values());
+  representatives.sort(
+    (a, b) => (b.n ?? 1) - (a.n ?? 1) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
   if (representatives.length <= budget) return representatives;
-  representatives.sort((a, b) => (b.n ?? 1) - (a.n ?? 1) || (a.id < b.id ? -1 : 1));
   return representatives.slice(0, budget);
 }
 
@@ -672,14 +683,63 @@ function computePiesWithSparseFallback(
   },
 ): readonly MapAncestryPiePoint[] {
   const bounds = MAP_REGION_BOUNDS[safeRegion];
-  const cappedExtraMod =
-    epoch === 'modern'
-      ? capExtraTargetsForViewport(options.populations.length, options.extraModern, bounds, safeRegion)
-      : options.extraModern;
-  const cappedExtraAnc =
-    epoch !== 'modern'
-      ? capExtraTargetsForViewport(options.cohorts.length, options.extraAncient, bounds, safeRegion)
-      : options.extraAncient;
+  let cappedExtraMod: readonly ModernPopulation[] | undefined = options.extraModern;
+  if (epoch === 'modern') {
+    let inBoundsCoreModCount = 0;
+    for (let i = 0; i < options.populations.length; i++) {
+      const pop = options.populations[i];
+      if (isCoordInViewport(pop.lon, pop.lat, bounds, safeRegion)) {
+        inBoundsCoreModCount += 1;
+      }
+    }
+    cappedExtraMod = capExtraTargetsForViewport(
+      inBoundsCoreModCount,
+      options.extraModern,
+      bounds,
+      safeRegion,
+    );
+  }
+
+  let cappedExtraAnc: readonly AncientCohort[] | undefined = options.extraAncient;
+  if (epoch !== 'modern') {
+    // Filter both core cohorts and extraAncient by the active epoch BEFORE computing
+    // inBoundsCoreCount and spatial bucketing so epochs never collide inside shared cells.
+    let inBoundsCoreAncCount = 0;
+    for (let i = 0; i < options.cohorts.length; i++) {
+      const c = options.cohorts[i];
+      if (cohortMatchesEpoch(c, epoch) && isCoordInViewport(c.lon, c.lat, bounds, safeRegion)) {
+        inBoundsCoreAncCount += 1;
+      }
+    }
+    const epochExtraAnc =
+      options.extraAncient && options.extraAncient.length > 0
+        ? options.extraAncient.filter(c => cohortMatchesEpoch(c, epoch))
+        : options.extraAncient;
+    const cappedEpochExtraAnc = capExtraTargetsForViewport(
+      inBoundsCoreAncCount,
+      epochExtraAnc,
+      bounds,
+      safeRegion,
+    );
+    if (
+      sourceBasis !== 'modern' &&
+      sourceBasis !== epoch &&
+      options.extraAncient &&
+      options.extraAncient.length > 0
+    ) {
+      // Preserve disjoint sourceBasis cohorts strictly for group-centroid synthesis in
+      // computeMapAncestryPies without adding target sites to the active epoch.
+      const basisExtraAnc = options.extraAncient.filter(
+        c => !cohortMatchesEpoch(c, epoch) && cohortMatchesEpoch(c, sourceBasis),
+      );
+      cappedExtraAnc =
+        basisExtraAnc.length > 0
+          ? [...(cappedEpochExtraAnc ?? []), ...basisExtraAnc]
+          : cappedEpochExtraAnc;
+    } else {
+      cappedExtraAnc = cappedEpochExtraAnc;
+    }
+  }
 
   const direct = computeMapAncestryPies(
     epoch,
@@ -1217,6 +1277,9 @@ export function computeRgbBlendMap(
   groupKeys: readonly string[],
   options: RgbBlendMapOptions = {},
 ): RgbBlendMapResult {
+  if (!Array.isArray(groupKeys)) {
+    throw new TypeError('groupKeys must be an array of group names.');
+  }
   const t0 = nowMs();
   const safeRegion = resolveSafeRegion(region);
   const resolvedScope = inferScopeFromRegion(safeRegion, options.worldScope);

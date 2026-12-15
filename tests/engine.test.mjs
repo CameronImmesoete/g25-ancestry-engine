@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 import * as g25 from '../dist/index.js';
 import * as extCorpus from '../dist/extendedCorpus.js';
@@ -37,8 +38,8 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     );
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.9.0');
-    assert.equal(pkg.version, '1.9.0');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.10.0');
+    assert.equal(pkg.version, '1.10.0');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.doi, '10.7910/DVN/FFIDCW');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.md5, '548b011b4adbcd46f0ff66b957c59c3f');
     assert.equal(pkg.bin['g25-engine'], './bin/g25-cli.mjs');
@@ -58,6 +59,11 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
       './traitMaps',
       './corpusShards',
       './shardEurope',
+      './shardEuropeCopperBronze',
+      './shardEuropeIronAge',
+      './shardEuropeMigration',
+      './shardEuropeMedieval',
+      './shardEuropeModern',
       './shardMena',
       './shardSouthAsia',
       './shardEastAsia',
@@ -172,7 +178,7 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     }
 
     const definedCitations = Object.keys(g25.G25_CITATIONS);
-    assert.equal(definedCitations.length, 269);
+    assert.equal(definedCitations.length, 308);
     assert.deepEqual([...usedCitations].sort(), [...definedCitations].sort(), 'zero orphan G25_CITATIONS');
 
     // People Groups territorial horizons across all 5 epochs in parent & subgroup modes + non-erasure & WCAG AA >= 4.5:1
@@ -1204,7 +1210,7 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     // MCP JSON-RPC 2.0 protocol + all 17 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'g25-ancestry-engine');
-    assert.equal(initResp.result.serverInfo.version, '1.9.0');
+    assert.equal(initResp.result.serverInfo.version, '1.10.0');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
@@ -1399,7 +1405,7 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
       /low_res|contaminated|questionable|uncertain|idiosyncratic|(?:^|[_\(\s])o\d*(?:$|[_\)\s])|outlier|mixed_profile|relative|simulated|unknown|unprovenanced|(?:^|_)dup(?:$|_)|(?:^|_)(?:brother|sister|son|daughter|mother|father|child)(?:$|_)/i;
     const spanLeakRe = /(?:^|_)LBIA(?:$|_)|Early-Late_Medieval/i;
 
-    // Deduplicated unique DOI total across all 5 exported citation tables (including TRAIT_MAP_CITATIONS) must equal 378 (v1.8.0)
+    // Deduplicated unique DOI total across all 5 exported citation tables (including TRAIT_MAP_CITATIONS) must equal 417 (v1.10.0)
     const allUniqueDois = new Set(
       [
         ...Object.values(g25.G25_CITATIONS),
@@ -1409,7 +1415,7 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
         ...Object.values(g25.HISTORICAL_FIGURE_CITATIONS),
       ].map(c => c.doi.toLowerCase()),
     );
-    assert.equal(allUniqueDois.size, 378, `expected 378 deduplicated unique DOIs across 5 tables, got ${allUniqueDois.size}`);
+    assert.equal(allUniqueDois.size, 417, `expected 417 deduplicated unique DOIs across 5 tables, got ${allUniqueDois.size}`);
     const usedTraitMapCits = new Set(g25.TRAIT_MAP_CATALOG.flatMap(t => t.citationIds));
     for (const cid of Object.keys(g25.TRAIT_MAP_CITATIONS)) {
       assert.ok(usedTraitMapCits.has(cid), `orphan citation in TRAIT_MAP_CITATIONS: ${cid}`);
@@ -1618,10 +1624,22 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
     assert.equal(closestExt.length, 15);
     assert.ok(closestExt[0].distance <= closestExt[14].distance);
 
-    const customBundle = g25.buildCustomPresetSources('european_iron_age', 'parent', {
+    const coreIronAge = g25.buildPresetSources('european_iron_age', 'parent');
+    const coreCount = coreIronAge.sources.length;
+    const customDefault = g25.buildCustomPresetSources('european_iron_age', 'parent', {
       extraAncient: extCorpus.EXTENDED_ANCIENT_COHORTS,
     });
+    assert.equal(customDefault.sources.length, coreCount);
+    assert.ok(customDefault.sources.length <= g25.MAX_SOLVER_SOURCES);
+
+    const customBundle = g25.buildCustomPresetSources('european_iron_age', 'parent', {
+      extraAncient: extCorpus.EXTENDED_ANCIENT_COHORTS,
+      includeExtendedForActiveGroups: true,
+    });
     assert.ok(customBundle.sources.length > 200);
+    assert.ok(customBundle.sources.length > coreCount);
+    assert.ok(customBundle.sources.length <= g25.MAX_SOLVER_SOURCES);
+    assert.equal(new Set(customBundle.sources.map(s => s.id)).size, customBundle.sources.length);
 
     const pies = g25.computeMapAncestryPies('iron_age', 'iron_age', 'world', {
       extraAncient: sampleAnc,
@@ -2174,6 +2192,11 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
   ];
   const shardDistFiles = [
     'shardEurope.js',
+    'shardEuropeCopperBronze.js',
+    'shardEuropeIronAge.js',
+    'shardEuropeMigration.js',
+    'shardEuropeMedieval.js',
+    'shardEuropeModern.js',
     'shardMena.js',
     'shardSouthAsia.js',
     'shardEastAsia.js',
@@ -2182,24 +2205,34 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     'shardAmericas.js',
   ];
 
-  it('enforces compiled 7-shard byte budgets (<= 2.35 MB combined, Europe <= 1.25 MB) and manifest parity via loadRegionShard()', async () => {
+  it('enforces compiled 12-shard byte budgets (every shard < 500 KB raw, <= 3.00 MiB combined raw / <= 1.50 MiB gz) and manifest parity via loadRegionShard()', async () => {
     let totalBytes = 0;
+    let totalGzipBytes = 0;
     for (const file of shardDistFiles) {
-      const sz = statSync(path.join(REPO_ROOT, 'dist', file)).size;
+      const buf = readFileSync(path.join(REPO_ROOT, 'dist', file));
+      const sz = buf.length;
       totalBytes += sz;
+      totalGzipBytes += gzipSync(buf, { level: 9 }).length;
+      assert.ok(
+        sz < 500_000,
+        `dist/${file} is ${sz} bytes (tightened v1.10.0 per-shard ceiling < 500,000 bytes / 500 KB)`,
+      );
       if (file === 'shardEurope.js') {
-        assert.ok(sz <= 1_310_720, `dist/shardEurope.js is ${sz} bytes (ceiling 1,310,720 / 1.25 MB)`);
+        assert.ok(sz < 4_096, `dist/shardEurope.js thin aggregator is ${sz} bytes (ceiling < 4,096 bytes)`);
       }
     }
-    assert.ok(totalBytes <= 2_464_153, `Combined dist/shard*.js is ${totalBytes} bytes (ceiling 2,464,153 / 2.35 MB)`);
+    assert.ok(totalBytes <= 3_145_728, `Combined 12 dist/shard*.js is ${totalBytes} bytes (ceiling 3,145,728 / 3.00 MiB)`);
+    assert.ok(totalGzipBytes <= 1_572_864, `Combined gzipped 12 dist/shard*.js is ${totalGzipBytes} bytes (ceiling 1,572,864 / 1.50 MiB)`);
 
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '1.8.0');
+    assert.equal(manifest.version, '1.10.0');
     assert.equal(manifest.totalCoreCount, 668);
+    assert.equal(manifest.totalShardCount, 24_604);
     assert.equal(manifest.totalCombinedCount, extCorpus.EXTENDED_CORPUS_STATS.totalCombinedCount);
-    assert.ok(manifest.totalCombinedCount >= 18_500);
-    assert.ok(manifest.totalIndividuals >= 50_000);
-    assert.ok(manifest.totalYDnaEnrichedAncient >= 3_700);
+    assert.equal(manifest.totalCombinedCount, 25_272);
+    assert.equal(manifest.totalIndividuals, 57_067);
+    assert.equal(manifest.totalYDnaEnrichedAncient, 3_806);
+    assert.equal(manifest.uniqueCitationCount, 308);
 
     const validSubclades = new Set(g25.HAPLOGROUP_SUBCLADE_KEY.map(k => k.id));
     const validParents = new Set(g25.MODERN_PARENT_GROUP_ORDER);
@@ -2347,8 +2380,8 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     // Scope-targeted shard loading in CLI and MCP
     const cliStats = await runCli(['catalog', '--kind', 'stats', '--json']);
     assert.equal(cliStats.exitCode, 0);
-    assert.equal(cliStats.data.manifest.version, '1.8.0');
-    assert.ok(cliStats.data.stats.totalCombinedCount >= 18_500);
+    assert.equal(cliStats.data.manifest.version, '1.10.0');
+    assert.equal(cliStats.data.stats.totalCombinedCount, 25_272);
 
     const cliScopesExt = await runCli(['catalog', '--kind', 'scopes', '--extended', '--json']);
     assert.equal(cliScopesExt.exitCode, 0);
@@ -2569,11 +2602,13 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     assert.ok(mcpMedData.totalAnchors > 1200);
     assert.ok(mcpMedData.nearestAnchors.some(a => a.id.startsWith('xmod_lebanese') || a.id.startsWith('m17_israel')));
 
-    // Fix #10: MCP tools/list descriptions reflect the 18,500+ regional-sharded corpus
+    // Fix #10: MCP tools/list descriptions reflect the 25,272 regional-sharded corpus
     const mcpToolsResp = await handleMcpMessage({ jsonrpc: '2.0', id: 961, method: 'tools/list', params: {} });
     const toolsByName = new Map(mcpToolsResp.result.tools.map(t => [t.name, t]));
-    assert.match(toolsByName.get('g25_catalog').inputSchema.properties.extended.description, /18,500\+/);
-    assert.match(toolsByName.get('g25_closest').inputSchema.properties.extended.description, /18,500\+/);
+    assert.match(toolsByName.get('g25_catalog').inputSchema.properties.extended.description, /25,272/);
+    assert.match(toolsByName.get('g25_closest').inputSchema.properties.extended.description, /25,272/);
+    assert.doesNotMatch(toolsByName.get('g25_catalog').inputSchema.properties.extended.description, /18,500/);
+    assert.doesNotMatch(toolsByName.get('g25_closest').inputSchema.properties.extended.description, /18,500/);
     assert.doesNotMatch(toolsByName.get('g25_catalog').inputSchema.properties.extended.description, /4,800/);
     assert.doesNotMatch(toolsByName.get('g25_closest').inputSchema.properties.extended.description, /4,800/);
   });
@@ -3010,18 +3045,18 @@ describe('v1.8.0 180 Traits, 15 Trait Maps, Migration & Iron Age Refinements, Ne
     assert.equal(yJ1.points.find(p => p.id === 'mod_polish')?.isClusterWinner, false);
   });
 
-  it('verifies v1.8.0 massive all-epoch all-region scale-up across all 35 cells with zero orphans and <= 2.35 MB TSV shards', () => {
+  it('verifies v1.10.0 massive all-epoch all-region scale-up across all 35 cells with zero orphans and < 500 KB per-shard TSV ceiling', () => {
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '1.8.0');
-    assert.ok(manifest.totalCombinedCount >= 18_500, `expected >= 18,500 combined cohorts, got ${manifest.totalCombinedCount}`);
-    assert.ok(manifest.totalIndividuals >= 50_000, `expected >= 50,000 individuals, got ${manifest.totalIndividuals}`);
+    assert.equal(manifest.version, '1.10.0');
+    assert.equal(manifest.totalCombinedCount, 25_272, `expected 25,272 combined cohorts, got ${manifest.totalCombinedCount}`);
+    assert.equal(manifest.totalIndividuals, 57_067, `expected 57,067 individuals, got ${manifest.totalIndividuals}`);
     assert.ok(manifest.regions.europe.totalByEpoch.copper_bronze >= 2_500);
-    assert.ok(manifest.regions.europe.totalByEpoch.migration >= 1_450);
-    assert.ok(manifest.regions.europe.totalByEpoch.medieval >= 1_500);
-    assert.ok(manifest.regions.europe.totalByEpoch.modern >= 2_300);
-    assert.ok(manifest.regions.mena.totalByEpoch.copper_bronze >= 500);
-    assert.ok(manifest.regions.east_asia.totalByEpoch.copper_bronze >= 520);
-    assert.ok(manifest.regions.americas.totalByEpoch.medieval >= 500);
+    assert.ok(manifest.regions.europe.totalByEpoch.migration >= 2_200);
+    assert.ok(manifest.regions.europe.totalByEpoch.medieval >= 1_600);
+    assert.ok(manifest.regions.europe.totalByEpoch.modern >= 3_300);
+    assert.ok(manifest.regions.mena.totalByEpoch.copper_bronze >= 550);
+    assert.ok(manifest.regions.east_asia.totalByEpoch.copper_bronze >= 820);
+    assert.ok(manifest.regions.americas.totalByEpoch.medieval >= 720);
 
     let nonEmptyCells = 0;
     for (const scope of regionalScopes) {
@@ -3033,11 +3068,11 @@ describe('v1.8.0 180 Traits, 15 Trait Maps, Migration & Iron Age Refinements, Ne
   });
 
   it('enforces all review-engine-v18 regressions (shard canary IDs, GRCh37 trait polarities, CLI/MCP world scope & empty trait guards, group breakdown clipping, core-vs-shard dedup, Kamchatka taxonomy, trait notability, high-lat & antimeridian clustering)', async () => {
-    // 1. Every compiled dist/shard*.js preserves explicit canary IDs verbatim
+    // 1. Every compiled regional modern dist/shard*.js preserves explicit canary IDs verbatim
     const canaryRe =
       /\b(?:xmod_xegwi|xmod_afrikaner|xmod_abazin|xmod_adiyan_kerala|xmod_altai_kizhi|xmod_aeta|xmod_algonquin_european_mixed|x(?:mod|anc)_[a-z0-9_]+|a17_[a-z0-9_]+)\b/;
     const expectedShardCanaries = [
-      ['shardEurope.js', 'xmod_afrikaner'],
+      ['shardEuropeModern.js', 'xmod_afrikaner'],
       ['shardMena.js', 'xmod_abazin'],
       ['shardSouthAsia.js', 'xmod_adiyan_kerala'],
       ['shardEastAsia.js', 'xmod_altai_kizhi'],
@@ -4910,3 +4945,495 @@ describe('v1.9.0 Holy Grail Cartography, Radiocarbon Chronology, Identifiability
     assert.ok(ctrlScript.includes('"OutTwoBs"'));
   });
 });
+
+describe('v1.10.0 Europe Epoch Sub-Shards, Epoch-Filtered Viewport Bucketing, Stratified Preset Enrichment, & 25,272-Cohort Scale-Up', () => {
+  it('validates loadRegionShard Europe 5-epoch sub-sharding, full Europe merge parity, and RangeError on invalid epochs', async () => {
+    const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
+    const euEntry = manifest.regions.europe;
+    assert.deepEqual(Object.keys(euEntry.epochSubpaths).sort(), [
+      'copper_bronze',
+      'iron_age',
+      'medieval',
+      'migration',
+      'modern',
+    ]);
+
+    const [cb, ia, mig, med, mod, merged] = await Promise.all([
+      corpusShards.loadRegionShard('europe', 'copper_bronze'),
+      corpusShards.loadRegionShard('europe', 'iron_age'),
+      corpusShards.loadRegionShard('europe', 'migration'),
+      corpusShards.loadRegionShard('europe', 'medieval'),
+      corpusShards.loadRegionShard('europe', 'modern'),
+      corpusShards.loadRegionShard('europe'),
+    ]);
+
+    // Strictly requested epoch sub-shard returned for medieval & migration (plus copper_bronze, iron_age, modern)
+    assert.equal(med.scope, 'europe');
+    assert.equal(med.epoch, 'medieval');
+    assert.equal(med.modernPopulations.length, 0);
+    assert.equal(med.ancientCohorts.length, euEntry.byEpoch.medieval);
+    assert.equal(med.ancientCohorts.length, 1_562);
+    assert.equal(med.stats.byEpoch.medieval, 1_562);
+    assert.equal(med.stats.byEpoch.migration, 0);
+    assert.equal(med.stats.byEpoch.iron_age, 0);
+    assert.equal(med.stats.byEpoch.copper_bronze, 0);
+    assert.equal(med.stats.byEpoch.modern, 0);
+    for (const c of med.ancientCohorts) {
+      assert.equal(c.epoch, 'medieval', `europe/medieval sub-shard leaked non-medieval cohort ${c.id} (${c.epoch})`);
+      assert.equal(c.worldScope, 'europe');
+    }
+
+    assert.equal(mig.scope, 'europe');
+    assert.equal(mig.epoch, 'migration');
+    assert.equal(mig.modernPopulations.length, 0);
+    assert.equal(mig.ancientCohorts.length, euEntry.byEpoch.migration);
+    assert.equal(mig.ancientCohorts.length, 2_147);
+    assert.equal(mig.stats.byEpoch.migration, 2_147);
+    assert.equal(mig.stats.byEpoch.medieval, 0);
+    assert.equal(mig.stats.byEpoch.iron_age, 0);
+    assert.equal(mig.stats.byEpoch.copper_bronze, 0);
+    assert.equal(mig.stats.byEpoch.modern, 0);
+    for (const c of mig.ancientCohorts) {
+      assert.equal(c.epoch, 'migration', `europe/migration sub-shard leaked non-migration cohort ${c.id} (${c.epoch})`);
+      assert.equal(c.worldScope, 'europe');
+    }
+
+    assert.equal(cb.modernPopulations.length, 0);
+    assert.equal(cb.ancientCohorts.length, euEntry.byEpoch.copper_bronze);
+    assert.ok(cb.ancientCohorts.every(c => c.epoch === 'copper_bronze'));
+    assert.equal(ia.modernPopulations.length, 0);
+    assert.equal(ia.ancientCohorts.length, euEntry.byEpoch.iron_age);
+    assert.ok(ia.ancientCohorts.every(c => c.epoch === 'iron_age'));
+    assert.equal(mod.ancientCohorts.length, 0);
+    assert.equal(mod.modernPopulations.length, euEntry.byEpoch.modern);
+    assert.equal(mod.modernPopulations.length, 3_225);
+    assert.ok(mod.modernPopulations.some(m => m.id === 'xmod_afrikaner'));
+
+    // loadRegionShard('europe') merges all 5 sub-shards cleanly with exact parity against shardEurope.js aggregator
+    const europeAgg = await import(pathToFileURL(path.join(REPO_ROOT, 'dist', 'shardEurope.js')).href);
+    assert.equal(merged.scope, 'europe');
+    assert.equal(merged.epoch, undefined);
+    assert.equal(merged.modernPopulations.length, mod.modernPopulations.length);
+    assert.equal(
+      merged.ancientCohorts.length,
+      cb.ancientCohorts.length + ia.ancientCohorts.length + mig.ancientCohorts.length + med.ancientCohorts.length,
+    );
+    assert.equal(merged.ancientCohorts.length, euEntry.shardAncientCount);
+    assert.deepEqual(
+      merged.modernPopulations.map(m => m.id),
+      europeAgg.SHARD_MODERN_POPULATIONS.map(m => m.id),
+    );
+    assert.deepEqual(
+      merged.ancientCohorts.map(c => c.id),
+      [
+        ...cb.ancientCohorts.map(c => c.id),
+        ...ia.ancientCohorts.map(c => c.id),
+        ...mig.ancientCohorts.map(c => c.id),
+        ...med.ancientCohorts.map(c => c.id),
+      ],
+    );
+    assert.deepEqual(
+      merged.ancientCohorts.map(c => c.id),
+      europeAgg.SHARD_ANCIENT_COHORTS.map(c => c.id),
+    );
+    assert.equal(
+      new Set([...merged.modernPopulations.map(m => m.id), ...merged.ancientCohorts.map(c => c.id)]).size,
+      euEntry.shardModernCount + euEntry.shardAncientCount,
+    );
+
+    // Epoch filtering also works cleanly on non-Europe regions and global, returning epoch-filtered stats
+    const menaMed = await corpusShards.loadRegionShard('mena', 'medieval');
+    assert.equal(menaMed.epoch, 'medieval');
+    assert.equal(menaMed.modernPopulations.length, 0);
+    assert.equal(menaMed.ancientCohorts.length, manifest.regions.mena.byEpoch.medieval);
+    assert.ok(menaMed.ancientCohorts.every(c => c.epoch === 'medieval'));
+    assert.equal(menaMed.stats.modernCount, 0);
+    assert.equal(menaMed.stats.ancientCount, menaMed.ancientCohorts.length);
+    assert.equal(menaMed.stats.totalCount, menaMed.ancientCohorts.length);
+    assert.equal(menaMed.stats.byEpoch.medieval, menaMed.ancientCohorts.length);
+    assert.equal(menaMed.stats.byEpoch.modern, 0);
+    assert.equal(menaMed.stats.byEpoch.copper_bronze, 0);
+    assert.equal(menaMed.stats.byEpoch.iron_age, 0);
+    assert.equal(menaMed.stats.byEpoch.migration, 0);
+
+    const globalMed = await corpusShards.loadRegionShard('global', 'medieval');
+    assert.equal(globalMed.scope, 'global');
+    assert.equal(globalMed.epoch, 'medieval');
+    assert.equal(globalMed.modernPopulations.length, 0);
+    assert.equal(globalMed.ancientCohorts.length, extCorpus.EXTENDED_CORPUS_STATS.byEpoch.medieval.extended);
+    assert.ok(globalMed.ancientCohorts.every(c => c.epoch === 'medieval'));
+    assert.equal(globalMed.stats.coreModernCount, 0);
+    assert.equal(globalMed.stats.extendedModernCount, 0);
+    assert.equal(globalMed.stats.totalModernCount, 0);
+    assert.equal(globalMed.stats.coreAncientCount, extCorpus.EXTENDED_CORPUS_STATS.byEpoch.medieval.core);
+    assert.equal(globalMed.stats.extendedAncientCount, globalMed.ancientCohorts.length);
+    assert.equal(
+      globalMed.stats.totalAncientCount,
+      extCorpus.EXTENDED_CORPUS_STATS.byEpoch.medieval.core + globalMed.ancientCohorts.length,
+    );
+    assert.equal(globalMed.stats.totalCombinedCount, globalMed.stats.totalAncientCount);
+    assert.deepEqual(globalMed.stats.byEpoch.medieval, {
+      core: extCorpus.EXTENDED_CORPUS_STATS.byEpoch.medieval.core,
+      extended: globalMed.ancientCohorts.length,
+      total: extCorpus.EXTENDED_CORPUS_STATS.byEpoch.medieval.core + globalMed.ancientCohorts.length,
+    });
+    for (const zeroEp of ['modern', 'copper_bronze', 'iron_age', 'migration']) {
+      assert.deepEqual(globalMed.stats.byEpoch[zeroEp], { core: 0, extended: 0, total: 0 });
+    }
+    assert.equal(
+      globalMed.stats.totalIndividuals,
+      globalMed.ancientCohorts.reduce((acc, c) => acc + c.n, 0),
+    );
+    assert.equal(
+      globalMed.stats.yDnaEnrichedAncientCount,
+      globalMed.ancientCohorts.filter(c => Boolean(c.ySubcladeShares)).length,
+    );
+    assert.equal(
+      globalMed.stats.uniqueCitationCount,
+      new Set(globalMed.ancientCohorts.map(c => c.citationId)).size,
+    );
+
+    // Zero modern shard rows across all 7 regional shards may cite aadr_v66
+    const globalMod = await corpusShards.loadRegionShard('global', 'modern');
+    assert.equal(globalMod.ancientCohorts.length, 0);
+    assert.equal(globalMod.modernPopulations.length, extCorpus.EXTENDED_CORPUS_STATS.extendedModernCount);
+    assert.equal(
+      globalMod.modernPopulations.filter(m => m.citationId === 'aadr_v66').length,
+      0,
+      'Zero modern shard rows may cite aadr_v66',
+    );
+
+    // Invalid epoch throws RangeError across europe, non-europe, and global scopes
+    for (const badEpoch of ['neolithic', '', 'constructor', '__proto__']) {
+      await assert.rejects(() => corpusShards.loadRegionShard('europe', badEpoch), RangeError);
+      await assert.rejects(() => corpusShards.loadRegionShard('mena', badEpoch), RangeError);
+      await assert.rejects(() => corpusShards.loadRegionShard('global', badEpoch), RangeError);
+    }
+  });
+
+  it('validates advancedMaps.ts capExtraTargetsForViewport epoch pre-filtering (500 copper_bronze vs 80 medieval cohorts retained without collision/eviction)', async () => {
+    const templateMed = g25.ANCIENT_COHORTS.find(c => c.models.includes('medieval_europe'));
+    const templateCb = g25.ANCIENT_COHORTS.find(c => c.models.includes('copper_bronze_europe'));
+    assert.ok(templateMed && templateCb);
+
+    // 80 synthetic medieval sites (n = 2) spaced > 0.65 deg apart inside Europe
+    const synthMedieval = Array.from({ length: 80 }, (_, idx) => {
+      const row = Math.floor(idx / 10);
+      const col = idx % 10;
+      return {
+        id: `synth_v110_med_${String(idx).padStart(3, '0')}`,
+        rawKey: `Synth_V110_Med_${idx}`,
+        display: `Synth Medieval ${idx}`,
+        region: 'Germany',
+        period: 'Medieval',
+        epoch: 'medieval',
+        dateRange: '1000 to 1300 CE',
+        parentGroup: 'Medieval Central Euro',
+        subgroup: 'Medieval German',
+        worldScope: 'europe',
+        lat: Number((46.0 + row * 1.0).toFixed(3)),
+        lon: Number((2.0 + col * 1.8).toFixed(3)),
+        n: 2,
+        models: ['medieval_europe'],
+        yHaplogroups: [],
+        citationId: templateMed.citationId,
+        coords: templateMed.coords,
+      };
+    });
+
+    // 500 synthetic copper_bronze sites with huge n = 500: the first 80 sit at the EXACT same
+    // (lat, lon) coordinates as the 80 medieval sites, and 420 more fill Europe so unfiltered
+    // bucketing would collide and evict every n = 2 medieval cohort.
+    const synthCopperBronze = Array.from({ length: 500 }, (_, idx) => {
+      const lat = idx < 80 ? synthMedieval[idx].lat : Number((44.2 + (Math.floor((idx - 80) / 21) * 0.62)).toFixed(3));
+      const lon = idx < 80 ? synthMedieval[idx].lon : Number((-4.0 + (((idx - 80) % 21) * 1.45)).toFixed(3));
+      return {
+        id: `synth_v110_cb_${String(idx).padStart(3, '0')}`,
+        rawKey: `Synth_V110_CB_${idx}`,
+        display: `Synth CopperBronze ${idx}`,
+        region: 'Germany',
+        period: 'Copper & Bronze Age',
+        epoch: 'copper_bronze',
+        dateRange: '2400 to 1900 BCE',
+        parentGroup: 'Bell Beaker',
+        subgroup: 'Bell Beaker Central',
+        worldScope: 'europe',
+        lat,
+        lon,
+        n: 500,
+        models: ['copper_bronze_europe'],
+        yHaplogroups: [],
+        citationId: templateCb.citationId,
+        coords: templateCb.coords,
+      };
+    });
+
+    const mixedExtraAncient = [...synthCopperBronze, ...synthMedieval];
+
+    const hyb = g25.computeHybridTerritoryMap('medieval', 'iron_age', 'europe', {
+      extraAncient: mixedExtraAncient,
+      gridSize: { cols: 36, rows: 24 },
+    });
+    const hybMedIds = new Set(hyb.points.filter(p => p.id.startsWith('synth_v110_med_')).map(p => p.id));
+    const hybCbIds = hyb.points.filter(p => p.id.startsWith('synth_v110_cb_'));
+    assert.equal(hybCbIds.length, 0, 'copper_bronze cohorts must never leak into medieval Hybrid Territory points');
+    assert.equal(
+      hybMedIds.size,
+      80,
+      `Expected all 80 synthetic medieval sites retained in Hybrid Territory map, got ${hybMedIds.size}`,
+    );
+
+    const rgb = g25.computeRgbBlendMap('medieval', 'iron_age', 'europe', ['Germanic', 'Celtic', 'Slavic'], {
+      extraAncient: mixedExtraAncient,
+      gridSize: { cols: 36, rows: 24 },
+    });
+    assert.deepEqual(rgb.groupKeys, ['Germanic', 'Celtic', 'Slavic']);
+    assert.equal(rgb.channelGrids.length, 3);
+    for (let k = 0; k < rgb.channelGrids.length; k++) {
+      let chMax = 0;
+      for (let i = 0; i < rgb.channelGrids[k].length; i++) {
+        if (rgb.channelGrids[k][i] > chMax) chMax = rgb.channelGrids[k][i];
+      }
+      assert.ok(chMax > 0, `Expected non-zero RGB channel weight for ${rgb.groupKeys[k]}, got ${chMax}`);
+    }
+    assert.ok(rgb.totalWeightGrid.some(v => v > 0), 'Expected non-zero totalWeightGrid for medieval RGB Blend');
+    const rgbMedIds = new Set(rgb.points.filter(p => p.id.startsWith('synth_v110_med_')).map(p => p.id));
+    const rgbCbIds = rgb.points.filter(p => p.id.startsWith('synth_v110_cb_'));
+    assert.equal(rgbCbIds.length, 0, 'copper_bronze cohorts must never leak into medieval RGB Blend points');
+    assert.equal(
+      rgbMedIds.size,
+      80,
+      `Expected all 80 synthetic medieval sites retained in RGB Blend map, got ${rgbMedIds.size}`,
+    );
+
+    // Calling computeRgbBlendMap with a non-array string for groupKeys must fail closed with TypeError
+    assert.throws(
+      () => g25.computeRgbBlendMap('medieval', 'iron_age', ['Germanic', 'Celtic', 'Slavic'], 'europe'),
+      TypeError,
+    );
+    assert.throws(
+      () => g25.computeRgbBlendMap('medieval', 'iron_age', 'europe', 'Germanic'),
+      TypeError,
+    );
+
+    // Full real 8,020-cohort Europe shard across all 4 ancient epochs retains dense medieval & migration coverage
+    const fullEu = await corpusShards.loadRegionShard('europe');
+    const medFull = g25.computeHybridTerritoryMap('medieval', 'iron_age', 'europe', {
+      extraAncient: fullEu.ancientCohorts,
+      gridSize: { cols: 36, rows: 24 },
+    });
+    assert.ok(
+      medFull.points.length >= 250,
+      `Expected >= 250 medieval European sites with full shard loaded (no epoch starvation), got ${medFull.points.length}`,
+    );
+
+    const migFull = g25.computeRgbBlendMap('migration', 'iron_age', 'europe', ['Germanic', 'Celtic', 'Slavic'], {
+      extraAncient: fullEu.ancientCohorts,
+      gridSize: { cols: 36, rows: 24 },
+    });
+    assert.deepEqual(migFull.groupKeys, ['Germanic', 'Celtic', 'Slavic']);
+    assert.equal(migFull.channelGrids.length, 3);
+    for (let k = 0; k < migFull.channelGrids.length; k++) {
+      let chMax = 0;
+      for (let i = 0; i < migFull.channelGrids[k].length; i++) {
+        if (migFull.channelGrids[k][i] > chMax) chMax = migFull.channelGrids[k][i];
+      }
+      assert.ok(chMax > 0, `Expected non-zero RGB channel weight for migration ${migFull.groupKeys[k]}, got ${chMax}`);
+    }
+    assert.ok(
+      migFull.points.length >= 250,
+      `Expected >= 250 migration European sites with full shard loaded (no epoch starvation), got ${migFull.points.length}`,
+    );
+
+    // Determinism regression: computeHybridTerritoryMap modern viewport selection is 100% input-order invariant
+    const euMod = fullEu.modernPopulations;
+    const hybModFwd = g25.computeHybridTerritoryMap('modern', 'iron_age', 'europe', {
+      extraModern: euMod,
+      gridSize: { cols: 36, rows: 24 },
+    });
+    const hybModRev = g25.computeHybridTerritoryMap('modern', 'iron_age', 'europe', {
+      extraModern: [...euMod].reverse(),
+      gridSize: { cols: 36, rows: 24 },
+    });
+    assert.ok(hybModFwd.points.length >= 200);
+    assert.deepEqual(
+      hybModFwd.points.map(p => p.id),
+      hybModRev.points.map(p => p.id),
+      'computeHybridTerritoryMap modern point IDs must be identical for euMod vs [...euMod].reverse()',
+    );
+  });
+
+  it('validates solver.ts MAX_SOLVER_SOURCES = 1000, canonical MAP_EPOCH_METADATA, and buildCustomPresetSources stratified enrichment vs bit-identical default parity', async () => {
+    assert.equal(g25.MAX_SOLVER_SOURCES, 1_000);
+
+    const metaById = new Map(g25.MAP_EPOCH_METADATA.map(m => [m.id, m]));
+    assert.equal(metaById.get('copper_bronze')?.approxDate, '3600 to 800 BCE (Chalcolithic 4500 to 3600 BCE)');
+    assert.equal(metaById.get('iron_age')?.approxDate, '800 BCE to 250 CE');
+    assert.equal(metaById.get('migration')?.approxDate, '250 to 850 CE');
+    assert.equal(metaById.get('medieval')?.approxDate, '850 to 1600 CE');
+    assert.equal(metaById.get('modern')?.approxDate, '~2000 CE');
+
+    const target = g25.MODERN_POPULATIONS.find(p => p.id === 'mod_de_ni').coords;
+    const basePreset = g25.buildPresetSources('medieval_europe', 'parent');
+    const customDefault = g25.buildCustomPresetSources('medieval_europe', 'parent');
+    const customFalse = g25.buildCustomPresetSources('medieval_europe', 'parent', {
+      includeExtendedForActiveGroups: false,
+    });
+
+    // Unpromoted synthetic extra cohorts (models: []) for an active group + wrong-epoch decoys
+    const templateMed = g25.ANCIENT_COHORTS.find(c => c.models.includes('medieval_europe') && c.parentGroup === 'Medieval Central Euro');
+    assert.ok(templateMed);
+    const unpromotedExtra = [
+      ...Array.from({ length: 6 }, (_, i) => ({
+        ...templateMed,
+        id: `synth_enrich_med_${i}`,
+        rawKey: `Synth_Enrich_Med_${i}`,
+        display: `Synth Enrich Med ${i}`,
+        epoch: 'medieval',
+        models: [],
+        n: (i + 1) * 10,
+      })),
+      ...Array.from({ length: 3 }, (_, i) => ({
+        ...templateMed,
+        id: `synth_enrich_wrong_cb_${i}`,
+        rawKey: `Synth_Enrich_Wrong_CB_${i}`,
+        display: `Synth Enrich Wrong CB ${i}`,
+        epoch: 'copper_bronze',
+        models: [],
+        n: 999,
+      })),
+    ];
+
+    // Default / includeExtendedForActiveGroups: false stays bit-identical to core preset output
+    const customFalseWithExtra = g25.buildCustomPresetSources('medieval_europe', 'parent', {
+      includeExtendedForActiveGroups: false,
+      extraAncient: unpromotedExtra,
+    });
+    assert.deepEqual(customDefault.sources, basePreset.sources);
+    assert.deepEqual(customDefault.groupOrder, basePreset.groupOrder);
+    assert.deepEqual(customFalse.sources, basePreset.sources);
+    assert.deepEqual(customFalse.groupOrder, basePreset.groupOrder);
+    assert.deepEqual(customFalseWithExtra.sources, basePreset.sources);
+    assert.deepEqual(customFalseWithExtra.groupOrder, basePreset.groupOrder);
+
+    const fitBase = g25.fitAdmixture(basePreset.sources, target, 'DE_NI', 0, basePreset.groupOrder);
+    const fitFalse = g25.fitAdmixture(customFalseWithExtra.sources, target, 'DE_NI', 0, customFalseWithExtra.groupOrder);
+    assert.deepEqual(fitFalse, fitBase, 'includeExtendedForActiveGroups: false must preserve bit-identical admixture output');
+
+    // includeExtendedForActiveGroups: true enriches active group with strictly top-3 highest-n medieval cohorts (zero wrong-epoch leakage)
+    const enrichedSynth = g25.buildCustomPresetSources('medieval_europe', 'parent', {
+      includeExtendedForActiveGroups: true,
+      extraAncient: unpromotedExtra,
+      maxExtraPerGroup: 3,
+    });
+    assert.equal(enrichedSynth.sources.length, basePreset.sources.length + 3);
+    const addedSynthIds = enrichedSynth.sources
+      .map(s => s.id)
+      .filter(id => id.startsWith('synth_enrich_'));
+    assert.deepEqual(addedSynthIds, ['synth_enrich_med_5', 'synth_enrich_med_4', 'synth_enrich_med_3']);
+
+    // Excluded groups are never enriched
+    const enrichedExcl = g25.buildCustomPresetSources('medieval_europe', 'parent', {
+      excludedGroups: ['Medieval Central Euro'],
+      includeExtendedForActiveGroups: true,
+      extraAncient: unpromotedExtra,
+      maxExtraPerGroup: 3,
+    });
+    assert.equal(enrichedExcl.sources.some(s => s.group === 'Medieval Central Euro'), false);
+
+    // Real Europe medieval sub-shard enrichment stays stratified, deduplicated, and <= MAX_SOLVER_SOURCES
+    const medShard = await corpusShards.loadRegionShard('europe', 'medieval');
+    const enrichedReal12 = g25.buildCustomPresetSources('medieval_europe', 'parent', {
+      includeExtendedForActiveGroups: true,
+      extraAncient: medShard.ancientCohorts,
+    });
+    const enrichedReal5 = g25.buildCustomPresetSources('medieval_europe', 'parent', {
+      includeExtendedForActiveGroups: true,
+      extraAncient: medShard.ancientCohorts,
+      maxExtraPerGroup: 5,
+    });
+    assert.ok(enrichedReal12.sources.length > basePreset.sources.length);
+    assert.ok(enrichedReal5.sources.length > basePreset.sources.length);
+    assert.ok(enrichedReal5.sources.length < enrichedReal12.sources.length);
+    assert.ok(enrichedReal12.sources.length <= g25.MAX_SOLVER_SOURCES);
+    assert.equal(new Set(enrichedReal12.sources.map(s => s.id)).size, enrichedReal12.sources.length);
+
+    const fitEnriched = g25.fitAdmixture(enrichedReal12.sources, target, 'DE_NI', 0, enrichedReal12.groupOrder);
+    assert.ok(Number.isFinite(fitEnriched.distance) && fitEnriched.distance >= 0);
+    const shareSum = fitEnriched.shares.reduce((acc, s) => acc + s.share, 0);
+    assert.ok(Math.abs(shareSum - 1) < 1e-6);
+
+    // Full-corpus monotonicity, deduplication, and multi-epoch germanic_celtic_contact subgroup enrichment
+    const gcCore = g25.buildPresetSources('germanic_celtic_contact', 'subgroup');
+    const gcCoreCount = gcCore.sources.length;
+    const gcCoreIds = new Set(gcCore.sources.map(s => s.id));
+    const gcCoreNorthSeaCount = gcCore.sources.filter(s => s.group === 'West Germanic (North Sea)').length;
+
+    const gcDefaultWithExtra = g25.buildCustomPresetSources('germanic_celtic_contact', 'subgroup', {
+      extraAncient: extCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    const gcFalseWithExtra = g25.buildCustomPresetSources('germanic_celtic_contact', 'subgroup', {
+      includeExtendedForActiveGroups: false,
+      extraAncient: extCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(gcDefaultWithExtra.sources.length, gcCoreCount);
+    assert.equal(gcFalseWithExtra.sources.length, gcCoreCount);
+    assert.ok(gcDefaultWithExtra.sources.length <= g25.MAX_SOLVER_SOURCES);
+    assert.deepEqual(gcDefaultWithExtra.sources, gcCore.sources);
+    assert.deepEqual(gcFalseWithExtra.sources, gcCore.sources);
+
+    // Duplicate IDs across both base cohorts and extraAncient must be strictly deduplicated
+    const dupBaseCohorts = [...g25.ANCIENT_COHORTS, ...g25.ANCIENT_COHORTS.slice(0, 25)];
+    const dupExtraAncient = [
+      ...extCorpus.EXTENDED_ANCIENT_COHORTS,
+      ...extCorpus.EXTENDED_ANCIENT_COHORTS.slice(0, 100),
+      ...g25.ANCIENT_COHORTS.slice(0, 25),
+    ];
+    const gcEnriched = g25.buildCustomPresetSources(
+      'germanic_celtic_contact',
+      'subgroup',
+      {
+        includeExtendedForActiveGroups: true,
+        extraAncient: dupExtraAncient,
+      },
+      dupBaseCohorts,
+    );
+    const gcEnrichedIds = new Set(gcEnriched.sources.map(s => s.id));
+    assert.equal(gcEnrichedIds.size, gcEnriched.sources.length, 'buildCustomPresetSources must deduplicate duplicate cohort IDs');
+    assert.ok(gcEnriched.sources.length > gcCoreCount, 'includeExtendedForActiveGroups: true must enrich germanic_celtic_contact');
+    assert.ok(gcEnriched.sources.length <= g25.MAX_SOLVER_SOURCES, 'Enriched source count must never exceed MAX_SOLVER_SOURCES = 1000');
+    for (const cid of gcCoreIds) {
+      assert.ok(gcEnrichedIds.has(cid), `Enriched superset must retain core cohort ${cid}`);
+    }
+    const gcEnrichedNorthSeaCount = gcEnriched.sources.filter(
+      s => s.group === 'West Germanic (North Sea)',
+    ).length;
+    assert.ok(
+      gcEnrichedNorthSeaCount > gcCoreNorthSeaCount,
+      `Expected enriched 'West Germanic (North Sea)' count > ${gcCoreNorthSeaCount}, got ${gcEnrichedNorthSeaCount}`,
+    );
+  });
+
+  it('verifies all 7 explicit xmod_* canary IDs across compiled regional shards and decoded modern sub-shards', async () => {
+    const canaries = [
+      ['europe', 'shardEuropeModern.js', 'xmod_afrikaner'],
+      ['mena', 'shardMena.js', 'xmod_abazin'],
+      ['south_asia', 'shardSouthAsia.js', 'xmod_adiyan_kerala'],
+      ['east_asia', 'shardEastAsia.js', 'xmod_altai_kizhi'],
+      ['southeast_asia', 'shardSoutheastAsia.js', 'xmod_aeta'],
+      ['sub_saharan_africa', 'shardSubSaharanAfrica.js', 'xmod_xegwi'],
+      ['americas', 'shardAmericas.js', 'xmod_algonquin_european_mixed'],
+    ];
+    for (const [scope, file, canaryId] of canaries) {
+      const text = readFileSync(path.join(REPO_ROOT, 'dist', file), 'utf8');
+      assert.ok(text.includes(canaryId), `dist/${file} must include explicit canary ID ${canaryId}`);
+      const loaded = await corpusShards.loadRegionShard(scope, 'modern');
+      const match = loaded.modernPopulations.find(m => m.id === canaryId);
+      assert.ok(match, `loadRegionShard('${scope}', 'modern') must decode canary ${canaryId}`);
+      assert.equal(match.worldScope, scope);
+      assert.equal(match.coords.length, g25.G25_DIMENSIONS);
+      assert.ok(match.coords.every(Number.isFinite));
+    }
+  });
+});
+

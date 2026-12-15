@@ -31,7 +31,7 @@ export interface G25EngineManifest {
 
 export const G25_ENGINE_MANIFEST: G25EngineManifest = {
   packageName: 'g25-ancestry-engine',
-  version: '1.9.0',
+  version: '1.10.0',
   mode: 'external-package',
   targetRepositorySlug: 'CameronImmesoete/g25-ancestry-engine',
   targetRepositoryUrl: 'https://github.com/CameronImmesoete/g25-ancestry-engine',
@@ -54,11 +54,11 @@ export const G25_ENGINE_MANIFEST: G25EngineManifest = {
     md5: '548b011b4adbcd46f0ff66b957c59c3f',
     coordinateSources: [
       'v66.p1_HO.aadr.PUB.anno (Harvard Reich Lab AADR v66.p1 metadata, dates, QC, Y-DNA, DOIs)',
-      'Global25_PCA_ancient_scaled.txt (Davidski Official G25 scaled ancients)',
-      'G25-Ancients-Ajeje.txt (Ajeje/ilabv G25 scaled ancients joined strictly to AADR v66.p1)',
-      'Global25_PCA_modern_scaled.txt (Davidski Official G25 scaled moderns joined to AADR v66.p1 HO)',
+      'Global25_PCA_ancient_scaled.txt (Davidski Official G25 scaled ancients joined to AADR v66.p1 or audited Track 2 primary study DOIs)',
+      'G25-Ancients-Ajeje.txt (Ajeje/ilabv G25 scaled ancients joined to AADR v66.p1 and audited Track 2 peer-reviewed 2025-2026 studies)',
+      'Global25_PCA_modern_scaled.txt (Davidski Official G25 scaled moderns joined to AADR v66.p1 HO, plus Track 2 academic moderns citing their respective primary population-genomics reference panels including HGDP, SGDP, Human Origins, and Estonian Biocentre alongside AADR v66.p1 HO)',
     ],
     shardArchitecture:
-      '7 regional compact TSV + Int16 Base64 fixed-point shards (scale 40,000, max quantization error 1.25e-5, integer-scaled 1e-3 deg coordinates)',
+      '7 regional scopes with 5 Europe epoch sub-shards (compact TSV + Int16 Base64 fixed-point), scale 40,000, max quantization error 1.25e-5, integer-scaled 1e-3 deg coordinates',
   },
 } as const;
