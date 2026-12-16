@@ -2415,8 +2415,7 @@ export function buildGroupCentroids(
       const gk = granularity === 'parent' ? c.parentGroup : c.subgroup;
       if (excludedSet.has(gk) || excludedSet.has(c.parentGroup)) continue;
       const isAdded = addedSet.has(gk) || addedSet.has(c.parentGroup);
-      const inRegionalEpoch =
-        c.models.length === 0 || c.models.some(m => regionalPresetIds.has(m));
+      const inRegionalEpoch = c.models.some(m => regionalPresetIds.has(m));
       if (!inRegionalEpoch && !isAdded) continue;
       seenCohortIds.add(c.id);
       const list = grouped.get(gk);

@@ -13,12 +13,19 @@ GitHub Actions is disabled for this personal repository; all local gates on Node
 - [ ] `npm run lint` (`scripts/check-code-hygiene.mjs`: zero framework/DOM/network/eval/any/cycle violations, valid `.js` ESM specifiers)
 - [ ] `npm run typecheck` (`tsc --noEmit` clean in strict `NodeNext` mode)
 - [ ] `npm run build` (`dist/*.js` and `dist/*.d.ts` emitted cleanly with zero source maps)
-- [ ] `npm run test:coverage` (unit, integration, empirical benchmark, schema/contract, property/fuzz, performance budgets, determinism, mutation, and `>= 85%` coverage thresholds)
-- [ ] `npm run check:policy` (governance files, YAML frontmatter, writing style, safe-if-public doc rules, anti-license posture, zero runtime dependencies, `check:all` ratchet)
+- [ ] `npm run test:coverage` (unit, integration, empirical benchmark, schema/contract, `tests/mapMatrixAudit.test.mjs` every-map matrix invariants, property/fuzz, performance budgets, determinism, mutation, and `>= 85%` coverage thresholds)
+- [ ] `npm run check:policy` (governance files, YAML frontmatter, writing style, safe-if-public doc rules, Apache-2.0/NOTICE/CITATION parity, zero runtime dependencies, `check:all` ratchet)
 - [ ] `npm run check:leaks` (tracked and untracked repo files, zero secrets/OS paths/personal emails/source maps, `100%` `https://registry.npmjs.org/` lockfile provenance with integrity hashes)
 - [ ] `gitleaks protect --staged --no-banner` (`0` findings)
 
 <!-- Paste measured command outputs, test counts, coverage percentages, and latency timings here. -->
+
+## Mandatory Multi-Pass Every-Map Matrix Inspection Gate (`m20-9`)
+
+Required whenever a PR touches datasets, shards, presets, pinning (`src/knownGroupPinning.ts`), territories (`src/territories.ts`), advanced maps (`src/advancedMaps.ts`), centroid solvers (`src/solver.ts`), or demographic eras (`src/alternativeModernEras.ts`):
+
+- [ ] `tests/mapMatrixAudit.test.mjs` passed across all `8` scopes x `4` ancient epochs x `2` granularities x `3` modern eras (`0` cross-epoch leaks, `0` `models: []` global admissions, `0` dead/stale `availSet` pins, `0` `NaN`/empty land cells, authentic regional geocoding, MENA `modern_1900` Anatolia/Pontus retained)
+- [ ] Multi-pass redundant downstream visual inspection completed across rendered map views with `0` unaddressed cartographic anomalies
 
 ## Feature-Expansion and Ratchet Confirmation
 

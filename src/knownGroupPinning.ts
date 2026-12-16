@@ -109,6 +109,7 @@ function isGermanic(ctx: NormalizedTargetCtx): boolean {
 
 function isCeltic(ctx: NormalizedTargetCtx): boolean {
   return (
+    ctx.macroGroup === 'Celtic & Insular' ||
     ctx.macroGroup === 'Insular Celtic' ||
     ctx.subgroup === 'Gaelic (Irish & Scottish)' ||
     ctx.subgroup === 'Brittonic (Welsh, Cornish & Breton)' ||
@@ -312,7 +313,6 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
       medieval: {
         parent: [p('Medieval Insular', 0.50, 'Medieval Insular Brythonic continuity')],
         subgroup: [p('Medieval Welsh & Breton', 0.45, 'Direct Medieval Welsh and Breton Insular continuity (Margaryan 2020; Patterson 2022)')],
-        fallbackSubgroup: [p('Medieval Insular', 0.45, 'Parent Medieval Insular fallback when subgroup absent')],
       },
       copper_bronze: {
         parent: [p('Bell Beaker', 0.55, 'Atlantic / British Bell Beaker core')],
@@ -339,7 +339,6 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
       medieval: {
         parent: [p('Medieval Insular', 0.45, 'Medieval Scottish and Pictish Insular continuity')],
         subgroup: [p('Medieval Scottish & Pictish', 0.45, 'Direct Medieval Scottish and Orkney Insular continuity (Margaryan 2020; Morez 2023)')],
-        fallbackSubgroup: [p('Medieval Insular', 0.45, 'Parent Medieval Insular fallback when subgroup absent')],
       },
       copper_bronze: {
         parent: [p('Bell Beaker', 0.55, 'British Bell Beaker core')],
@@ -866,7 +865,6 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     medieval: {
       parent: [p('Medieval Insular', 0.50, 'Medieval Insular Brythonic continuity')],
       subgroup: [p('Medieval Welsh & Breton', 0.45, 'Medieval Welsh and Breton continuity')],
-      fallbackSubgroup: [p('Medieval Insular', 0.45, 'Parent Medieval Insular fallback when subgroup absent')],
     },
     copper_bronze: { parent: [p('Bell Beaker', 0.55, 'British Bell Beaker core')], subgroup: [p('Bell Beaker (North Sea / Britain)', 0.50, 'British Bell Beaker core')] },
   },
@@ -1275,13 +1273,23 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   'Kra-Dai & Hmong-Mien': {
     migration: { parent: [p('Mainland SEA Ancient', 0.55, 'Mainland SEA Kra-Dai continuity')], subgroup: [p('Iron Age Thailand (Log Coffin)', 0.50, 'Mainland SEA continuity')] },
     iron_age: { parent: [p('Mainland SEA Ancient', 0.55, 'Iron Age Mainland SEA continuity')], subgroup: [p('Iron Age Thailand (Log Coffin)', 0.50, 'Iron Age Thailand continuity')] },
-    medieval: { parent: [p('Mainland SEA Ancient', 0.50, 'Mainland SEA continuity')], subgroup: [p('Malay Peninsula LN', 0.40, 'Mainland SEA continuity')] },
+    medieval: {
+      parent: [p('Mainland SEA Ancient', 0.50, 'Mainland SEA continuity')],
+      subgroup: [p('Malay Peninsula LN', 0.40, 'Mainland SEA continuity')],
+      fallbackParent: [p('Island SEA & Taiwan Ancient', 0.35, 'Southeast Asian regional floor when Mainland SEA medieval core absent')],
+      fallbackSubgroup: [p('Medieval Majapahit Indonesia', 0.35, 'Medieval Southeast Asian regional floor when Mainland SEA medieval core absent')],
+    },
     copper_bronze: { parent: [p('Mainland SEA Ancient', 0.55, 'Bronze Age Mainland SEA continuity')], subgroup: [p('Ancient Vietnam & Laos BA', 0.50, 'Vietnam & Laos BA continuity')] },
   },
   'Tibeto-Burman (Mainland SEA)': {
     migration: { parent: [p('Mainland SEA Ancient', 0.50, 'Mainland SEA Highland continuity')], subgroup: [p('Iron Age Thailand (Log Coffin)', 0.45, 'Mainland SEA continuity')] },
     iron_age: { parent: [p('Mainland SEA Ancient', 0.50, 'Mainland SEA IA continuity')], subgroup: [p('Iron Age Thailand (Log Coffin)', 0.45, 'Mainland SEA IA continuity')] },
-    medieval: { parent: [p('Mainland SEA Ancient', 0.45, 'Mainland SEA continuity')], subgroup: [p('Malay Peninsula LN', 0.35, 'Mainland SEA baseline')] },
+    medieval: {
+      parent: [p('Mainland SEA Ancient', 0.45, 'Mainland SEA continuity')],
+      subgroup: [p('Malay Peninsula LN', 0.35, 'Mainland SEA baseline')],
+      fallbackParent: [p('Island SEA & Taiwan Ancient', 0.35, 'Southeast Asian regional floor when Mainland SEA medieval core absent')],
+      fallbackSubgroup: [p('Medieval Majapahit Indonesia', 0.35, 'Medieval Southeast Asian regional floor when Mainland SEA medieval core absent')],
+    },
     copper_bronze: { parent: [p('Mainland SEA Ancient', 0.50, 'Bronze Age Mainland SEA continuity')], subgroup: [p('Ancient Vietnam & Laos BA', 0.45, 'Vietnam & Laos BA continuity')] },
   },
   'Austronesian (Taiwan & Island SEA)': {
@@ -1408,7 +1416,15 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   'Americas Post-1492 Admixed': {
     migration: {
       parent: [p('Iberian', 0.25, 'Documented European colonial component'), p('Mesoamerican & Caribbean Ancient', 0.20, 'Documented Indigenous American component')],
-      subgroup: [p('Iberian', 0.25, 'European colonial component'), p('Ancient Maya & Mesoamerica', 0.20, 'Indigenous American component')],
+      subgroup: [
+        p('Southern & Atlantic Hispano-Roman (Baetica / Lusitania)', 0.25, 'European colonial component'),
+        p('Ancient Maya & Mesoamerica', 0.20, 'Indigenous American component'),
+      ],
+      fallbackSubgroup: [
+        p('Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)', 0.15, 'NE Iberian colonial fallback when Southern Iberia excluded'),
+        p('Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)', 0.15, 'Northern Iberian colonial fallback when Southern Iberia excluded'),
+        p('Ancient Maya & Mesoamerica', 0.20, 'Indigenous American component'),
+      ],
     },
     iron_age: { parent: [p('Mesoamerican & Caribbean Ancient', 0.25, 'Indigenous American component')], subgroup: [p('Ancient Maya & Mesoamerica', 0.25, 'Indigenous American component')] },
     medieval: { parent: [p('Mesoamerican & Caribbean Ancient', 0.25, 'Indigenous American component')], subgroup: [p('Ancient Maya & Mesoamerica', 0.25, 'Indigenous American component')] },

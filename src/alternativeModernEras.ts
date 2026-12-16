@@ -165,12 +165,6 @@ export const PRIMARY_STATISTICAL_SOURCES = {
     url: 'https://www.doria.fi/handle/10024/67152',
     surveyYear: 1900,
   },
-  it_1901: {
-    id: 'it_1901',
-    name: 'ISTAT, IV Censimento Generale della Popolazione del Regno d-Italia (1901)',
-    url: 'https://ebiblio.istat.it/',
-    surveyYear: 1901,
-  },
   de_2025: {
     id: 'de_2025',
     name: 'Destatis Mikrozensus 2025 (PD26_128_125 & GENESIS 12211-0202)',
@@ -829,7 +823,7 @@ const MODERN_1900_SPECS: readonly CompactRegionSpec[] = [
     id: 'm1900_eu_istria_trieste', rawKey: 'Istria_Trieste_Littoral_1900_Composite',
     display: 'Trieste, Istria & Dalmatian Littoral (1900)', country: 'Austria-Hungary',
     macroGroup: 'Romance', subgroup: 'Italo-Romance & Sardinian', worldScope: 'europe',
-    lat: 45.65, lon: 13.78, sourceKey: 'it_1901',
+    lat: 45.65, lon: 13.78, sourceKey: 'at_hu_1900',
     constituents: [
       ['mod_it_ven', 'Venetian-Adriatic Italian', 0.30],
       ['mod_it_fvg', 'Friulian & Julian Italian', 0.16],
@@ -853,7 +847,7 @@ const MODERN_1900_SPECS: readonly CompactRegionSpec[] = [
   {
     id: 'm1900_eu_smyrna_ionia', rawKey: 'Smyrna_Ionia_1900_Composite',
     display: 'Smyrna & Western Anatolia (Ionia, 1900)', country: 'Ottoman Empire',
-    macroGroup: 'Hellenic & Paleo-Balkan', subgroup: 'Hellenic (Greek & Aegean)', worldScope: 'europe',
+    macroGroup: 'Hellenic & Paleo-Balkan', subgroup: 'Hellenic (Greek & Aegean)', worldScope: 'mena',
     lat: 38.42, lon: 27.14, sourceKey: 'ott_1906', replacesBaseIds: ['mod_tr_ayd'],
     constituents: [
       ['mod_gr_rho', 'Ionian & East Aegean Greek', 0.30],
@@ -866,7 +860,7 @@ const MODERN_1900_SPECS: readonly CompactRegionSpec[] = [
   {
     id: 'm1900_eu_pontus_trabzon', rawKey: 'Pontus_Trabzon_1900_Composite',
     display: 'Pontus & Trebizond (Trabzon, 1900)', country: 'Ottoman Empire',
-    macroGroup: 'Anatolian & Turkic', subgroup: 'Anatolian Turkish', worldScope: 'europe',
+    macroGroup: 'Anatolian & Turkic', subgroup: 'Anatolian Turkish', worldScope: 'mena',
     lat: 41.00, lon: 39.72, sourceKey: 'ott_1906', replacesBaseIds: ['mod_tr_trb'],
     constituents: [
       ['mod_tr_trb', 'Eastern Black Sea Turkish & Laz', 0.58],
@@ -1545,8 +1539,8 @@ export const ALTERNATIVE_MODERN_ERA_MAINTENANCE_MANIFEST: readonly AlternativeEr
     ['m1900_eu_karelia_viipuri'],
   ),
   makeMaintenanceEntry(
-    'm1900_adriatic_littoral', 'modern_1900', 'Trieste, Istria & Dalmatian Littoral (1900-1901)', 'europe', 'it_1901',
-    'Historical benchmark combining 1900 Adriatic Littoral and 1901 ISTAT census tables prior to post-1945 population transfers.',
+    'm1900_adriatic_littoral', 'modern_1900', 'Trieste, Istria & Dalmatian Littoral (1900)', 'europe', 'at_hu_1900',
+    'Historical benchmark anchored to the 1900 Austro-Hungarian Cisleithanian Adriatic Littoral census prior to post-1945 population transfers.',
     ['m1900_eu_istria_trieste'],
   ),
   makeMaintenanceEntry(

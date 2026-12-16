@@ -345,7 +345,13 @@ describe('Module 3: Alternative Modern Eras modern_1900 & modern_2026 (src/alter
     const pop1900 = altEras.buildAlternativeModernPopulations('modern_1900', datasets.MODERN_POPULATIONS);
     const byId = new Map(pop1900.map(p => [p.id, p]));
     const euComps = pop1900.filter(p => altEras.isAlternativeModernComposite(p) && p.worldScope === 'europe');
-    assert.equal(euComps.length, 23);
+    const menaComps = pop1900.filter(p => altEras.isAlternativeModernComposite(p) && p.worldScope === 'mena');
+    assert.equal(euComps.length, 21);
+    assert.equal(menaComps.length, 2);
+    assert.equal(altEras.ALTERNATIVE_MODERN_ERA_COUNTS.primarySources, 38);
+    assert.equal(Object.hasOwn(altEras.PRIMARY_STATISTICAL_SOURCES, 'it_1901'), false);
+    const trieste = byId.get('m1900_eu_istria_trieste');
+    assert.ok(trieste && trieste.primarySourceName.includes('Austro-Hungarian'));
 
     // Pre-1945 German-majority eastern provinces & Sudetenland
     for (const id of [

@@ -3042,6 +3042,82 @@ function overrideModernGeo(groupPart, countryRaw, latRaw, lonRaw) {
   if (/^alsatian_haut_rhin/i.test(gl)) return { country: 'France', lat: 47.85, lon: 7.33 };
   if (/^belgian_luxembourg/i.test(gl)) return { country: 'Belgium', lat: 49.95, lon: 5.55 };
 
+  // Regional-label-at-generic-country-centroid overrides (m20-9 Europe modern geocoding truth)
+  if (/^french_alsace/i.test(gl)) return { country: 'France', lat: 48.58, lon: 7.75 };
+  if (/^english_cornwall/i.test(gl)) return { country: 'United Kingdom', lat: 50.30, lon: -4.90 };
+  if (/^french_brittany/i.test(gl) && (!Number.isFinite(lat) || lat < 47.0 || lon > 0)) {
+    return { country: 'France', lat: 48.11, lon: -1.68 };
+  }
+  if (/^french_corsica/i.test(gl)) return { country: 'France', lat: 42.15, lon: 9.10 };
+  if (/^french_nord/i.test(gl) && (!Number.isFinite(lat) || lat < 49.0)) {
+    return { country: 'France', lat: 50.63, lon: 3.06 };
+  }
+  if (/^french_paris/i.test(gl) && (!Number.isFinite(lat) || lat < 47.5)) {
+    return { country: 'France', lat: 48.86, lon: 2.35 };
+  }
+  if (/^french_provence/i.test(gl) && (!Number.isFinite(lat) || lat > 45.0)) {
+    return { country: 'France', lat: 43.53, lon: 5.45 };
+  }
+  if (/^french_occitanie/i.test(gl) && (!Number.isFinite(lat) || lat > 45.0)) {
+    return { country: 'France', lat: 43.60, lon: 1.44 };
+  }
+  if (/^french_bearn/i.test(gl) && (!Number.isFinite(lat) || lat > 44.5)) {
+    return { country: 'France', lat: 43.30, lon: -0.37 };
+  }
+  if (/^french_bigorre/i.test(gl) && (!Number.isFinite(lat) || lat > 44.5)) {
+    return { country: 'France', lat: 43.23, lon: 0.08 };
+  }
+  if (/^french_chalosse/i.test(gl) && (!Number.isFinite(lat) || lat > 44.5)) {
+    return { country: 'France', lat: 43.70, lon: -0.75 };
+  }
+  if (/^italian_/i.test(gl)) {
+    if (/^italian_campania/i.test(gl) && (!Number.isFinite(lat) || lat > 43.0)) return { country: 'Italy', lat: 40.85, lon: 14.27 };
+    if (/^italian_apulia/i.test(gl) && (!Number.isFinite(lat) || lat > 43.0)) return { country: 'Italy', lat: 41.00, lon: 16.50 };
+    if (/^italian_basilicata/i.test(gl) && (!Number.isFinite(lat) || lat > 43.0)) return { country: 'Italy', lat: 40.64, lon: 15.80 };
+    if (/^italian_calabria/i.test(gl) && (!Number.isFinite(lat) || lat > 43.0)) return { country: 'Italy', lat: 38.91, lon: 16.59 };
+    if (/^italian_abruzzo/i.test(gl) && (!Number.isFinite(lat) || lat > 44.0)) return { country: 'Italy', lat: 42.35, lon: 13.40 };
+    if (/^italian_molise/i.test(gl) && (!Number.isFinite(lat) || lat > 44.0)) return { country: 'Italy', lat: 41.60, lon: 14.60 };
+    if (/^italian_lazio/i.test(gl) && (!Number.isFinite(lat) || lat > 44.0)) return { country: 'Italy', lat: 41.90, lon: 12.50 };
+    if (/^italian_marche/i.test(gl) && (!Number.isFinite(lat) || lat > 45.0)) return { country: 'Italy', lat: 43.30, lon: 13.20 };
+    if (/^italian_umbria/i.test(gl) && (!Number.isFinite(lat) || lat > 45.0)) return { country: 'Italy', lat: 43.11, lon: 12.39 };
+    if (/^italian_tuscany/i.test(gl) && (!Number.isFinite(lat) || lat > 45.0 || lat < 42.0)) return { country: 'Italy', lat: 43.77, lon: 11.25 };
+    if (/^italian_aosta/i.test(gl) && (!Number.isFinite(lon) || lon > 9.0)) return { country: 'Italy', lat: 45.74, lon: 7.32 };
+    if (/^italian_piedmont/i.test(gl) && (!Number.isFinite(lon) || lon > 9.5)) return { country: 'Italy', lat: 45.07, lon: 7.69 };
+    if (/^italian_liguria/i.test(gl) && (!Number.isFinite(lat) || lat > 45.5)) return { country: 'Italy', lat: 44.50, lon: 8.95 };
+    if (/^italian_veneto/i.test(gl) && (!Number.isFinite(lon) || lon < 10.5)) return { country: 'Italy', lat: 45.55, lon: 11.55 };
+    if (/^italian_northeast/i.test(gl) && (!Number.isFinite(lon) || lon < 11.0)) return { country: 'Italy', lat: 46.07, lon: 13.23 };
+  }
+  if (/^spanish_/i.test(gl)) {
+    if (/^spanish_canar/i.test(gl) && (!Number.isFinite(lat) || lat > 32.0)) return { country: 'Spain', lat: 28.29, lon: -16.63 };
+    if (/^spanish_andalucia/i.test(gl) && (!Number.isFinite(lat) || lat > 39.5)) return { country: 'Spain', lat: 37.40, lon: -6.00 };
+    if (/^spanish_galicia/i.test(gl) && (!Number.isFinite(lon) || lon > -6.5)) return { country: 'Spain', lat: 42.50, lon: -8.10 };
+    if (/^spanish_aragon/i.test(gl) && (!Number.isFinite(lon) || lon < -2.5)) return { country: 'Spain', lat: 41.65, lon: -0.88 };
+    if (/^spanish_navarra/i.test(gl) && (!Number.isFinite(lon) || lon < -3.0)) return { country: 'Spain', lat: 42.82, lon: -1.64 };
+    if (/^spanish_biscay/i.test(gl) && (!Number.isFinite(lat) || lat < 42.0)) return { country: 'Spain', lat: 43.26, lon: -2.93 };
+  }
+  if (/^greek_/i.test(gl)) {
+    if (/^greek_crete/i.test(gl) && (!Number.isFinite(lat) || lat > 36.5)) return { country: 'Greece', lat: 35.17, lon: 25.17 };
+    if (/^greek_dodecanese/i.test(gl) && (!Number.isFinite(lon) || lon < 25.5)) return { country: 'Greece', lat: 36.18, lon: 27.95 };
+    if (/^greek_.*macedonia/i.test(gl) && (!Number.isFinite(lat) || lat < 39.5)) return { country: 'Greece', lat: 40.64, lon: 22.94 };
+  }
+  if (/^russian_/i.test(gl)) {
+    if (/^russian_smolensk/i.test(gl) && (!Number.isFinite(lat) || lat > 58.0)) return { country: 'Russia', lat: 53.95, lon: 32.87 };
+    if (/^russian_orel/i.test(gl) && (!Number.isFinite(lat) || lat > 58.0)) return { country: 'Russia', lat: 53.45, lon: 36.00 };
+    if (/^russian_kursk/i.test(gl) && (!Number.isFinite(lat) || lat > 58.0)) return { country: 'Russia', lat: 51.89, lon: 37.25 };
+    if (/^russian_voronez/i.test(gl) && (!Number.isFinite(lat) || lat > 58.0)) return { country: 'Russia', lat: 51.67, lon: 39.20 };
+    if (/^russian_tver/i.test(gl) && (!Number.isFinite(lat) || lat > 59.5)) return { country: 'Russia', lat: 57.36, lon: 37.61 };
+    if (/^russian_kostroma/i.test(gl) && (!Number.isFinite(lat) || lat > 60.0)) return { country: 'Russia', lat: 57.77, lon: 40.93 };
+  }
+  if (/^ukrainian_/i.test(gl)) {
+    if (/^ukrainian_zakarpattia/i.test(gl) && (!Number.isFinite(lon) || lon > 28.0)) return { country: 'Ukraine', lat: 48.62, lon: 22.30 };
+    if (/^ukrainian_lviv/i.test(gl) && (!Number.isFinite(lon) || lon > 28.0)) return { country: 'Ukraine', lat: 49.84, lon: 24.03 };
+    if (/^ukrainian_rivne/i.test(gl) && (!Number.isFinite(lon) || lon > 30.0)) return { country: 'Ukraine', lat: 50.62, lon: 26.25 };
+    if (/^ukrainian_zhytomyr/i.test(gl) && (!Number.isFinite(lon) || lon > 31.0)) return { country: 'Ukraine', lat: 50.25, lon: 28.66 };
+    if (/^ukrainian_dnipro/i.test(gl) && (!Number.isFinite(lat) || lat > 49.8)) return { country: 'Ukraine', lat: 48.46, lon: 35.05 };
+  }
+  if (/^polish_kashubian/i.test(gl) && (!Number.isFinite(lat) || lat < 53.5)) return { country: 'Poland', lat: 54.35, lon: 18.20 };
+  if (/^polish_silesian/i.test(gl) && (!Number.isFinite(lat) || lat > 51.5)) return { country: 'Poland', lat: 50.26, lon: 19.02 };
+
   // Assyrian Mardin/Hakkari mis-tagged Armenia; Kurd_USSR mis-geocoded in Krasnodar Russia; Ezid Armenia bbox fix
   if (/^assyrian_mardin/i.test(g)) return { country: 'Turkey', lat: 37.31, lon: 40.74 };
   if (/^assyrian_hakkari/i.test(g)) return { country: 'Turkey', lat: 37.57, lon: 43.74 };
