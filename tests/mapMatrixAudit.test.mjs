@@ -23,6 +23,9 @@ const worldScopes = await importDist('worldScopes.js');
 const worldGeo = await importDist('worldGeo.js');
 const extendedCorpus = await importDist('extendedCorpus.js');
 const shardEuropeModern = await importDist('shardEuropeModern.js');
+const kriging = await importDist('kriging.js');
+const haplogroups = await importDist('haplogroups.js');
+const corpusShards = await importDist('corpusShards.js');
 
 const ALL_SCOPES = [
   'europe',
@@ -374,40 +377,29 @@ describe('m20-9: Permanent Every-Map Matrix Audit (8 scopes x 4 ancient epochs x
 
   it('enforces authentic regional geocoding for French Alsace, English Cornwall, and European modern centroids plus MENA 1900 Anatolia retention', () => {
     const euModern = shardEuropeModern.SHARD_MODERN_POPULATIONS;
-    const byId = new Map(euModern.map(p => [p.id, p]));
 
-    // Exact m17_france_eu_944..983 Alsace verification
-    for (let idx = 944; idx <= 983; idx++) {
-      const id = `m17_france_eu_${idx}`;
-      const row = byId.get(id);
-      assert.ok(row, `missing ${id} in shardEuropeModern`);
-      assert.ok(
-        row.lat >= 47.4 && row.lat <= 49.2 && row.lon >= 6.8 && row.lon <= 8.3,
-        `${id} (${row.rawKey}) must sit in Alsace, got (${row.lat}, ${row.lon})`,
-      );
-    }
-
-    // All French_Alsace cohorts in Alsace
+    // All French_Alsace cohorts sit in Alsace with folded individual count >= 38
     const allAlsace = euModern.filter(p => /^french_alsace/i.test(p.rawKey));
-    assert.ok(allAlsace.length >= 40, `expected >= 40 French_Alsace cohorts, got ${allAlsace.length}`);
+    assert.ok(allAlsace.length >= 1, `expected >= 1 folded French_Alsace cohort, got ${allAlsace.length}`);
+    const alsaceIndivs = allAlsace.reduce((acc, r) => acc + (r.n ?? 1), 0);
+    assert.ok(alsaceIndivs >= 38, `expected >= 38 French_Alsace individuals, got ${alsaceIndivs}`);
     for (const row of allAlsace) {
       assert.ok(
-        row.lat >= 47.4 && row.lon >= 6.8,
+        row.lat >= 47.4 && row.lat <= 49.2 && row.lon >= 6.8 && row.lon <= 8.3,
         `French_Alsace ${row.id} (${row.rawKey}) misplaced at (${row.lat}, ${row.lon})`,
       );
     }
 
-    // Exact m17_united_kingdom_eu_856 + all English_Cornwall cohorts in Cornwall
-    const corn856 = byId.get('m17_united_kingdom_eu_856');
-    assert.ok(corn856, 'missing m17_united_kingdom_eu_856 in shardEuropeModern');
-    assert.ok(
-      corn856.lon <= -4.0 && corn856.lat >= 49.9 && corn856.lat <= 50.9,
-      `m17_united_kingdom_eu_856 (${corn856.rawKey}) must sit in Cornwall, got (${corn856.lat}, ${corn856.lon})`,
-    );
+    // All English_Cornwall cohorts sit in Cornwall with folded individual count >= 13
     const allCornwall = euModern.filter(p => /^english_cornwall/i.test(p.rawKey));
-    assert.ok(allCornwall.length >= 13);
+    assert.ok(allCornwall.length >= 1, `expected >= 1 folded English_Cornwall cohort, got ${allCornwall.length}`);
+    const cornwallIndivs = allCornwall.reduce((acc, r) => acc + (r.n ?? 1), 0);
+    assert.ok(cornwallIndivs >= 13, `expected >= 13 English_Cornwall individuals, got ${cornwallIndivs}`);
     for (const row of allCornwall) {
-      assert.ok(row.lon <= -4.0, `English_Cornwall ${row.id} misplaced at (${row.lat}, ${row.lon})`);
+      assert.ok(
+        row.lon <= -4.0 && row.lat >= 49.9 && row.lat <= 50.9,
+        `English_Cornwall ${row.id} (${row.rawKey}) misplaced at (${row.lat}, ${row.lon})`,
+      );
     }
 
     // Verify other audited regional-label-at-centroid collisions are resolved
@@ -961,4 +953,279 @@ describe('v1.12.1 Blind Visual Scientific & Cartographic Regression Audit (All 1
     assert.equal(sampleHybridPrimary(globIa, 15.0, -4.0), 'West & Central African Forager', 'Global IA Mali');
   });
 });
+
+describe('m20-10: Systemic Elimination of n=1 Modern Individual Heatmap Spikes & Extreme Modern Subgroup Outliers Across All 7 World Regions', () => {
+  function sampleScalarGrid(res, lat, lon) {
+    const { bounds, cols, rows, values } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    return values[r * cols + c];
+  }
+
+  function sampleHybridPrimary(res, lat, lon) {
+    const { bounds, cols, rows, primaryIdx, groupKeys } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const p = primaryIdx[r * cols + c];
+    return p >= 0 ? groupKeys[p] : 'NONE';
+  }
+
+  it('purges or properly reclassifies all extreme n <= 2 (d > 0.12, z > 4.5) modern subgroup outliers across all 7 shards', async () => {
+    const dist25 = (a, b) => {
+      let s = 0;
+      for (let i = 0; i < 25; i++) {
+        const d = a[i] - b[i];
+        s += d * d;
+      }
+      return Math.sqrt(s);
+    };
+    const mean25 = arr => {
+      const out = new Array(25).fill(0);
+      for (const p of arr) for (let i = 0; i < 25; i++) out[i] += p.coords[i];
+      return out.map(v => v / arr.length);
+    };
+
+    const remainingExtreme = [];
+    const allExtMod = [];
+    for (const sc of REGIONAL_SCOPES) {
+      const sh = await corpusShards.loadRegionShard(sc);
+      allExtMod.push(...sh.modernPopulations);
+      const scopedAll = [
+        ...datasets.MODERN_POPULATIONS.filter(p => (p.worldScope || 'europe') === sc),
+        ...sh.modernPopulations,
+      ];
+      const bySub = new Map();
+      for (const p of scopedAll) {
+        if (!bySub.has(p.subgroup)) bySub.set(p.subgroup, []);
+        bySub.get(p.subgroup).push(p);
+      }
+      for (const [sub, arr] of bySub.entries()) {
+        if (arr.length < 5) continue;
+        const m = mean25(arr);
+        const ds = arr.map(p => dist25(p.coords, m));
+        const sorted = [...ds].sort((a, b) => a - b);
+        const med = sorted[Math.floor(sorted.length / 2)];
+        const mad = [...ds].map(d => Math.abs(d - med)).sort((a, b) => a - b)[Math.floor(sorted.length / 2)] || 0.005;
+        for (let i = 0; i < arr.length; i++) {
+          const p = arr[i];
+          const d = ds[i];
+          const z = (d - med) / (1.4826 * mad);
+          if ((p.n ?? 1) <= 2 && d > 0.12 && z > 4.5 && !p.id.startsWith('mod_')) {
+            remainingExtreme.push(`${sc}|${sub}|${p.id}|${p.display}|n=${p.n}|d=${d.toFixed(4)}|z=${z.toFixed(1)}`);
+          }
+        }
+      }
+    }
+
+    assert.deepEqual(
+      remainingExtreme,
+      [],
+      `Found extreme n <= 2 modern subgroup outliers (d > 0.12, z > 4.5):\n${remainingExtreme.join('\n')}`,
+    );
+
+    // Explicit purge & reclassification spot checks
+    const byId = new Map(allExtMod.map(p => [p.id, p]));
+    assert.equal(byId.has('xmod_kom'), false, 'Corrupted cross-continent xmod_kom must be purged');
+    assert.equal(byId.has('xmod_reunionese_creole'), false, 'Extreme n=1 outlier xmod_reunionese_creole must be purged');
+    assert.equal(byId.has('xmod_afro_yemeni_shabwah'), false, 'Extreme n=2 outlier xmod_afro_yemeni_shabwah must be purged');
+    assert.equal(
+      allExtMod.some(p => /HG01527|HG01791/i.test(`${p.rawKey} ${p.display}`)),
+      false,
+      'Solo 1000G individuals HG01527 and HG01791 must be folded out of raw shards',
+    );
+    const euroArg = byId.get('xmod_euro_argentine');
+    assert.ok(euroArg, 'xmod_euro_argentine should be preserved cleanly after reclassification');
+    assert.equal(euroArg.subgroup, 'Americas Post-1492 Admixed');
+    const nicMest = byId.get('xmod_nicaraguan_mestizo');
+    assert.ok(nicMest, 'xmod_nicaraguan_mestizo should be preserved cleanly after reclassification');
+    assert.equal(nicMest.subgroup, 'Americas Post-1492 Admixed');
+    const baltiRows = allExtMod.filter(p => /^Balti\b/i.test(p.display));
+    assert.ok(baltiRows.length >= 1, 'Balti folded cohort must exist in South Asia');
+    for (const b of baltiRows) {
+      assert.equal(b.worldScope, 'south_asia');
+      assert.equal(b.subgroup, 'Northwest Indo-Aryan & Dardic');
+    }
+  });
+
+  it('guarantees neither Spanish Extremadura HG01527 nor English HG01791 warps Distance Heatmap, Mix Heatmap, Hybrid Territories, or Y-DNA Heatmap even if synthetically injected', () => {
+    const modById = new Map(datasets.MODERN_POPULATIONS.map(p => [p.id, p]));
+    const dutch = modById.get('mod_dutch');
+    const spanish = modById.get('mod_spanish');
+    const yoruba = modById.get('mod_yoruba');
+    assert.ok(dutch && spanish && yoruba);
+
+    // Construct hostile synthetic n=1 HG01527 (at 39.0, -6.0) and HG01791 (at 51.5, -1.0) with extreme
+    // divergent coordinates and 100% single-clade Y-DNA spikes right next to clean regional averages.
+    const syntheticHg1527 = {
+      id: 'm17_spain_eu_2884',
+      rawKey: 'Spanish_Extremadura_HG01527',
+      display: 'Spanish Extremadura HG01527',
+      country: 'Spain',
+      macroGroup: 'Romance',
+      subgroup: 'Ibero-Romance',
+      worldScope: 'europe',
+      lat: 39.0,
+      lon: -6.0,
+      n: 1,
+      citationId: 'aadr_v66',
+      ySubcladeShares: { 'I2a2a-M223': 1.0 },
+      coords: yoruba.coords,
+    };
+    const syntheticHg1791 = {
+      id: 'm17_united_kingdom_eu_880',
+      rawKey: 'English_HG01791',
+      display: 'English HG01791',
+      country: 'United Kingdom',
+      macroGroup: 'Germanic',
+      subgroup: 'Northwest Germanic (North Sea)',
+      worldScope: 'europe',
+      lat: 51.5,
+      lon: -1.0,
+      n: 1,
+      citationId: 'aadr_v66',
+      ySubcladeShares: { 'R1b-DF27': 1.0 },
+      coords: yoruba.coords,
+    };
+
+    const euExt = shardEuropeModern.SHARD_MODERN_POPULATIONS;
+    const euWithSpikes = [...euExt, syntheticHg1527, syntheticHg1791];
+    const gridSize = { cols: 64, rows: 44 };
+
+    // 1. Distance Heatmap & Mix Heatmap (Dutch, Spanish, and 50/50 Dutch+Spanish composite mix)
+    const mixVec = dutch.coords.map((v, i) => 0.5 * (v + spanish.coords[i]));
+    for (const [label, targetVec] of [
+      ['Dutch', dutch.coords],
+      ['Spanish', spanish.coords],
+      ['Dutch+Spanish Mix', mixVec],
+    ]) {
+      const cleanGrid = kriging.computeEpochKrigingHeatmap(targetVec, 'modern', 'europe', 0.12, {
+        extraModern: euExt,
+        gridSize,
+      });
+      const spikedGrid = kriging.computeEpochKrigingHeatmap(targetVec, 'modern', 'europe', 0.12, {
+        extraModern: euWithSpikes,
+        gridSize,
+      });
+      const extClean = sampleScalarGrid(cleanGrid, 39.0, -6.0);
+      const extSpiked = sampleScalarGrid(spikedGrid, 39.0, -6.0);
+      const engClean = sampleScalarGrid(cleanGrid, 51.5, -1.0);
+      const engSpiked = sampleScalarGrid(spikedGrid, 51.5, -1.0);
+      assert.ok(
+        Math.abs(extSpiked - extClean) < 1e-4,
+        `${label} Extremadura (39.0,-6.0) warped by synthetic HG01527: clean=${extClean}, spiked=${extSpiked}`,
+      );
+      assert.ok(
+        Math.abs(engSpiked - engClean) < 1e-4,
+        `${label} Southern England (51.5,-1.0) warped by synthetic HG01791: clean=${engClean}, spiked=${engSpiked}`,
+      );
+      // Verify true local distance smoothness on Extremadura and Southern England
+      if (label === 'Dutch') {
+        assert.ok(engClean < 0.025, `Dutch target must remain close to Southern England (< 0.025), got ${engClean}`);
+        assert.ok(extClean > 0.05 && extClean < 0.095, `Dutch target Extremadura distance must stay smooth (~0.075), got ${extClean}`);
+      } else if (label === 'Spanish') {
+        assert.ok(extClean < 0.028, `Spanish target must remain close to Extremadura (< 0.028), got ${extClean}`);
+        assert.ok(engClean > 0.05 && engClean < 0.09, `Spanish target Southern England distance must stay smooth (~0.068), got ${engClean}`);
+      }
+    }
+
+    // 2. Hybrid Territories (Modern over Migration & Modern over Modern): Extremadura & Southern England unwarped by HG01527/HG01791
+    const hybClean = advancedMaps.computeHybridTerritoryMap('modern', 'migration', 'europe', {
+      granularity: 'parent',
+      adcPenalty: 0.25,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      extraModern: euExt,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    const hybSpiked = advancedMaps.computeHybridTerritoryMap('modern', 'migration', 'europe', {
+      granularity: 'parent',
+      adcPenalty: 0.25,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      extraModern: euWithSpikes,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.equal(sampleHybridPrimary(hybClean, 39.0, -6.0), 'Iberian');
+    assert.equal(sampleHybridPrimary(hybSpiked, 39.0, -6.0), 'Iberian');
+    assert.equal(sampleHybridPrimary(hybClean, 51.5, -1.0), 'Germanic');
+    assert.equal(sampleHybridPrimary(hybSpiked, 51.5, -1.0), 'Germanic');
+
+    const hybModClean = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'europe', {
+      granularity: 'parent',
+      extraModern: euExt,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    const hybModSpiked = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'europe', {
+      granularity: 'parent',
+      extraModern: euWithSpikes,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.equal(sampleHybridPrimary(hybModClean, 39.0, -6.0), 'Romance');
+    assert.equal(sampleHybridPrimary(hybModSpiked, 39.0, -6.0), 'Romance');
+    assert.equal(sampleHybridPrimary(hybModSpiked, 51.5, -1.0), sampleHybridPrimary(hybModClean, 51.5, -1.0));
+    assert.equal(sampleHybridPrimary(hybModClean, 52.6, 1.3), 'Germanic');
+    assert.equal(sampleHybridPrimary(hybModSpiked, 52.6, 1.3), 'Germanic');
+
+    // 3. Y-DNA Frequency Heatmap: 100% single-clade spikes on HG01527 (I2a2a-M223) and HG01791 (R1b-DF27) must be suppressed
+    const yI2Spiked = haplogroups.computeMultiHaplogroupKriging(['I2a2a-M223'], 'modern', 'subclade', 'europe', {
+      extraModern: euWithSpikes,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    const extI2 = sampleScalarGrid(yI2Spiked, 39.0, -6.0);
+    assert.ok(extI2 < 0.15, `Extremadura I2a2a-M223 must not spike from HG01527 (got ${extI2})`);
+
+    const yDf27Spiked = haplogroups.computeMultiHaplogroupKriging(['R1b-DF27'], 'modern', 'subclade', 'europe', {
+      extraModern: euWithSpikes,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    const engDf27 = sampleScalarGrid(yDf27Spiked, 51.5, -1.0);
+    assert.ok(engDf27 < 0.22, `Southern England R1b-DF27 must not spike from HG01791 (got ${engDf27})`);
+  });
+
+  it('verifies collapseCoLocatedAnchors and filterModernSurfaceAnchors resist synthetic n=1 extreme outliers', () => {
+    const anchors = [
+      { id: 'norm_1', display: 'Normal 1', lat: 51.50, lon: -1.00, n: 15, val: 0.050 },
+      { id: 'norm_2', display: 'Normal 2', lat: 51.52, lon: -1.02, n: 15, val: 0.052 },
+      { id: 'norm_3', display: 'Normal 3', lat: 51.48, lon: -0.98, n: 15, val: 0.048 },
+      { id: 'outlier_min', display: 'Solo Min Outlier', lat: 51.51, lon: -1.01, n: 1, val: 0.0005 },
+    ];
+    const minRes = kriging.collapseCoLocatedAnchors(anchors, a => a.val, 'min', 0.55);
+    assert.equal(minRes.surfaceAnchors.length, 1);
+    assert.notEqual(minRes.surfaceAnchors[0].id, 'outlier_min', 'n=1 extreme outlier must never win cluster over n=15 anchors');
+    assert.ok(
+      Math.abs(minRes.surfaceAnchors[0].surfaceValue - 0.05) < 0.003,
+      `trimmed mean surfaceValue must resist n=1 min outlier, got ${minRes.surfaceAnchors[0].surfaceValue}`,
+    );
+
+    const maxAnchors = [
+      { id: 'norm_1', display: 'Normal 1', lat: 39.00, lon: -6.00, n: 15, val: 0.050 },
+      { id: 'norm_2', display: 'Normal 2', lat: 39.02, lon: -6.02, n: 15, val: 0.054 },
+      { id: 'norm_3', display: 'Normal 3', lat: 38.98, lon: -5.98, n: 15, val: 0.046 },
+      { id: 'outlier_max', display: 'Solo Max Outlier', lat: 39.01, lon: -6.01, n: 1, val: 0.99 },
+    ];
+    const maxRes = kriging.collapseCoLocatedAnchors(maxAnchors, a => a.val, 'max', 0.55);
+    assert.equal(maxRes.surfaceAnchors.length, 1);
+    assert.notEqual(maxRes.surfaceAnchors[0].id, 'outlier_max', 'n=1 extreme outlier must never win max cluster over n=15 anchors');
+    assert.ok(
+      Math.abs(maxRes.surfaceAnchors[0].surfaceValue - 0.05) < 0.003,
+      `trimmed mean surfaceValue must resist n=1 max outlier, got ${maxRes.surfaceAnchors[0].surfaceValue}`,
+    );
+
+    // Direct unit check on filterModernSurfaceAnchors K=6 geographic-neighbor MAD screen (isolated n=1 outlier far from multi-sample averages)
+    const normalVec = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_dutch').coords;
+    const farVec = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_yoruba').coords;
+    const isolatedTest = [
+      { id: 'mod_n1', lat: 45.0, lon: 5.0, n: 20, country: 'France', macroGroup: 'Romance', coords: normalVec },
+      { id: 'mod_n2', lat: 45.0, lon: 9.0, n: 20, country: 'Italy', macroGroup: 'Romance', coords: normalVec },
+      { id: 'mod_n3', lat: 48.0, lon: 5.0, n: 20, country: 'France', macroGroup: 'Romance', coords: normalVec },
+      { id: 'mod_n4', lat: 48.0, lon: 9.0, n: 20, country: 'Germany', macroGroup: 'Germanic', coords: normalVec },
+      { id: 'mod_n5', lat: 43.0, lon: 7.0, n: 20, country: 'France', macroGroup: 'Romance', coords: normalVec },
+      { id: 'mod_n6', lat: 50.0, lon: 7.0, n: 20, country: 'Germany', macroGroup: 'Germanic', coords: normalVec },
+      { id: 'm17_isolated_outlier', lat: 46.5, lon: 7.0, n: 1, country: 'Switzerland', macroGroup: 'Germanic', coords: farVec },
+      { id: 'm17_isolated_normal', lat: 46.6, lon: 7.1, n: 1, country: 'Switzerland', macroGroup: 'Germanic', coords: normalVec },
+    ];
+    const filtered = kriging.filterModernSurfaceAnchors(isolatedTest);
+    assert.equal(filtered.some(a => a.id === 'm17_isolated_outlier'), false, 'K=6 geographic MAD screen must drop isolated n=1 extreme outlier');
+    assert.equal(filtered.some(a => a.id === 'm17_isolated_normal'), true, 'K=6 geographic MAD screen must retain normal isolated n=1 anchor');
+  });
+});
+
 

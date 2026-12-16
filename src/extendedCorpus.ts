@@ -48,17 +48,17 @@ export const ALL_ANCIENT_COHORTS: readonly AncientCohort[] = [
 
 export const EXTENDED_CORPUS_STATS: ExtendedCorpusStats = {
   "coreModernCount": 190,
-  "extendedModernCount": 12502,
-  "totalModernCount": 12692,
+  "extendedModernCount": 3222,
+  "totalModernCount": 3412,
   "coreAncientCount": 511,
   "extendedAncientCount": 14077,
   "totalAncientCount": 14588,
-  "totalCombinedCount": 27280,
+  "totalCombinedCount": 18000,
   "byEpoch": {
     "modern": {
       "core": 190,
-      "extended": 12502,
-      "total": 12692
+      "extended": 3222,
+      "total": 3412
     },
     "copper_bronze": {
       "core": 109,
@@ -81,14 +81,14 @@ export const EXTENDED_CORPUS_STATS: ExtendedCorpusStats = {
       "total": 3555
     }
   },
-  "totalIndividuals": 63730,
+  "totalIndividuals": 63366,
   "rejectedQuality": 6108,
   "rejectedEpoch": 4221,
-  "rejectedDedup": 10768,
+  "rejectedDedup": 10767,
   "rejectedGeocode": 214,
-  "rejectedOutliers": 1112,
+  "rejectedOutliers": 1436,
   "citationCoveragePct": 100,
   "yDnaEnrichedAncientCount": 4433,
-  "yDnaEnrichedModernCount": 1633,
+  "yDnaEnrichedModernCount": 311,
   "uniqueCitationCount": 333
 } as const;

@@ -142,7 +142,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         extended: {
           type: 'boolean',
-          description: 'When true, lazily load the optional regional-sharded extended corpus (27,268 modern & ancient populations).',
+          description: 'When true, lazily load the optional regional-sharded extended corpus (18,000 modern & ancient cohorts, 63,366 individuals).',
         },
       },
     },
@@ -282,7 +282,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         extended: {
           type: 'boolean',
-          description: 'When true, search across core + regional-sharded extended corpus (27,268 populations).',
+          description: 'When true, search across core + regional-sharded extended corpus (18,000 cohorts, 63,366 individuals).',
         },
       },
     },

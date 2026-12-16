@@ -1870,6 +1870,54 @@ export interface CoLocatedAnchorAnnotation {
   readonly isClusterWinner: boolean;
   readonly clusterRank: number;
   readonly coLocatedSiblings?: readonly CoLocatedSibling[];
+  /** Sample-size-weighted trimmed mean surface value resisting lone n=1 extreme outliers. */
+  readonly surfaceValue?: number;
+  /** Effective sample-size weight of the collapsed cell for Kriging declustering. */
+  readonly surfaceWeight?: number;
+}
+
+export interface ModernSurfaceFilterAnchor {
+  readonly id: string;
+  readonly lat: number;
+  readonly lon: number;
+  readonly n?: number;
+  readonly macroGroup?: string;
+  readonly group?: string;
+  readonly groupLabel?: string;
+  readonly country?: string;
+  readonly coords?: readonly number[];
+  readonly value?: number;
+}
+
+function isCuratedMultiSampleId(a: { readonly id?: string; readonly n?: number }): boolean {
+  const id = a.id ?? '';
+  if (id.startsWith('mod_') || id.startsWith('m1900_') || id.startsWith('m2026_')) return true;
+  if (id.startsWith('xmod_') && (typeof a.n !== 'number' || !Number.isFinite(a.n) || a.n >= 3)) {
+    return true;
+  }
+  return false;
+}
+
+/** Resolve effective sample size without fabricating corpus metadata: curated multi-sample population averages with n=undefined get weight-equivalent 2 (strictly > n=1, while never outweighing larger explicit-n cohorts). */
+export function effectiveAnchorN(a: { readonly id?: string; readonly n?: number }): number {
+  if (typeof a.n === 'number' && Number.isFinite(a.n) && a.n >= 1) return a.n;
+  if (isCuratedMultiSampleId(a)) {
+    return 2;
+  }
+  return 1;
+}
+
+function normalizeBaseCountry(country?: string): string {
+  if (!country) return '';
+  return country.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
+}
+
+function medianOfNumbers(vals: readonly number[]): number {
+  const n = vals.length;
+  if (n === 0) return 0;
+  const sorted = vals.slice().sort((a, b) => a - b);
+  const mid = n >> 1;
+  return n % 2 === 1 ? sorted[mid] : 0.5 * (sorted[mid - 1] + sorted[mid]);
 }
 
 function coLocatedDistanceDeg(lon1: number, lat1: number, lon2: number, lat2: number): number {
@@ -1883,11 +1931,231 @@ function coLocatedDistanceDeg(lon1: number, lat1: number, lon2: number, lat2: nu
 }
 
 /**
- * Deterministic Net Greater spatial envelope collapse for co-located anchors.
- * Clusters anchors within `clusterRadiusDeg` (~61 km at 0.55 deg) around the best-scoring
- * anchor first (zero single-linkage chaining), returning one Net Greater winner per cluster
- * in `surfaceAnchors` for Ordinary Kriging plus every anchor annotated with winner status,
- * cluster rank, and co-located siblings in `annotatedAnchors`.
+ * Modern surface singleton suppression and geographic-neighbor robust MAD screen (m20-10).
+ * 1. Excludes any solo n=1 modern individual (`id.startsWith('m17_')` and `(n ?? 1) === 1`)
+ *    sitting within `proximityDeg` (default 1.0 deg, ~80-110 km) of a multi-sample modern
+ *    population average (`mod_*`, `xmod_*`, or cohort with `n >= 3`) in the same macroGroup
+ *    or country.
+ * 2. Applies a K-nearest geographic-neighbor (K = 6) robust MAD screen to any remaining solo
+ *    n=1 modern individual: excludes it when it deviates > 3.5 MAD and > 0.045 G25 distance
+ *    (or > 0.045 scalar value) from its 6 nearest geographic neighbors.
+ */
+export function filterModernSurfaceAnchors<T extends ModernSurfaceFilterAnchor>(
+  anchors: readonly T[],
+  options: {
+    readonly proximityDeg?: number;
+    readonly neighborK?: number;
+    readonly madZ?: number;
+    readonly minDistanceDelta?: number;
+  } = {},
+): readonly T[] {
+  const count = anchors.length;
+  if (count === 0) return anchors;
+
+  const isSolo = (a: ModernSurfaceFilterAnchor): boolean =>
+    a.id.startsWith('m17_') &&
+    (typeof a.n !== 'number' || !Number.isFinite(a.n) || a.n <= 1);
+
+  let hasSolo = false;
+  for (let i = 0; i < count; i++) {
+    if (isSolo(anchors[i])) {
+      hasSolo = true;
+      break;
+    }
+  }
+  if (!hasSolo) return anchors;
+
+  const proximityDeg = options.proximityDeg ?? 1.0;
+  const neighborK = Math.max(3, Math.floor(options.neighborK ?? 6));
+  const madZ = options.madZ ?? 3.5;
+  const minDelta = options.minDistanceDelta ?? 0.045;
+
+  const isMultiAvg = (a: ModernSurfaceFilterAnchor): boolean =>
+    a.id.startsWith('mod_') ||
+    a.id.startsWith('m1900_') ||
+    a.id.startsWith('m2026_') ||
+    (a.id.startsWith('xmod_') && (typeof a.n !== 'number' || !Number.isFinite(a.n) || a.n >= 3)) ||
+    (typeof a.n === 'number' && Number.isFinite(a.n) && a.n >= 3);
+
+  const multiAnchors: T[] = [];
+  const multiCountries: string[] = [];
+  const multiGroups: string[] = [];
+  const nonSoloAnchors: T[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const a = anchors[i];
+    if (!Number.isFinite(a.lat) || !Number.isFinite(a.lon)) continue;
+    if (!isSolo(a)) nonSoloAnchors.push(a);
+    if (isMultiAvg(a)) {
+      multiAnchors.push(a);
+      multiCountries.push(normalizeBaseCountry(a.country));
+      multiGroups.push((a.macroGroup ?? a.group ?? a.groupLabel ?? '').toLowerCase());
+    }
+  }
+
+  const neighborPool: readonly T[] =
+    nonSoloAnchors.length >= neighborK ? nonSoloAnchors : anchors;
+
+  const kept: T[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = anchors[i];
+    if (!isSolo(a)) {
+      kept.push(a);
+      continue;
+    }
+    if (!Number.isFinite(a.lat) || !Number.isFinite(a.lon)) continue;
+
+    // Rule 1: Proximity suppression within 1.0 deg of any multi-sample average in same macroGroup/country
+    const aCountry = normalizeBaseCountry(a.country);
+    const aGroup = (a.macroGroup ?? a.group ?? a.groupLabel ?? '').toLowerCase();
+    let suppressed = false;
+    for (let j = 0; j < multiAnchors.length; j++) {
+      const m = multiAnchors[j];
+      const sameGrp = aGroup.length > 0 && multiGroups[j].length > 0 && aGroup === multiGroups[j];
+      const sameCtry = aCountry.length > 0 && multiCountries[j].length > 0 && aCountry === multiCountries[j];
+      if (!sameGrp && !sameCtry) continue;
+      if (coLocatedDistanceDeg(a.lon, a.lat, m.lon, m.lat) <= proximityDeg) {
+        suppressed = true;
+        break;
+      }
+    }
+    if (suppressed) continue;
+
+    // Rule 2: Geographic-neighbor K=6 robust MAD screen (25D G25 coords when available, else scalar value)
+    if (neighborPool.length >= neighborK) {
+      const nearest: { readonly item: T; readonly d: number }[] = [];
+      for (let j = 0; j < neighborPool.length; j++) {
+        const nb = neighborPool[j];
+        if (nb === a || !Number.isFinite(nb.lat) || !Number.isFinite(nb.lon)) continue;
+        const gd = coLocatedDistanceDeg(a.lon, a.lat, nb.lon, nb.lat);
+        if (nearest.length < neighborK) {
+          nearest.push({ item: nb, d: gd });
+          if (nearest.length === neighborK) nearest.sort((x, y) => x.d - y.d);
+        } else if (gd < nearest[neighborK - 1].d) {
+          nearest[neighborK - 1] = { item: nb, d: gd };
+          for (let pos = neighborK - 1; pos > 0 && nearest[pos].d < nearest[pos - 1].d; pos--) {
+            const tmp = nearest[pos - 1];
+            nearest[pos - 1] = nearest[pos];
+            nearest[pos] = tmp;
+          }
+        }
+      }
+
+      if (nearest.length >= neighborK) {
+        const aCoords = a.coords;
+        const allHaveCoords =
+          Array.isArray(aCoords) &&
+          aCoords.length === 25 &&
+          nearest.every(nb => Array.isArray(nb.item.coords) && nb.item.coords.length === 25);
+
+        if (allHaveCoords) {
+          const medVec = new Array<number>(25);
+          for (let dim = 0; dim < 25; dim++) {
+            const col = new Array<number>(nearest.length);
+            for (let k = 0; k < nearest.length; k++) {
+              col[k] = nearest[k].item.coords![dim];
+            }
+            medVec[dim] = medianOfNumbers(col);
+          }
+          const nbDists = nearest.map(nb => euclideanDistance(nb.item.coords!, medVec));
+          const medD = medianOfNumbers(nbDists);
+          const mad = medianOfNumbers(nbDists.map(v => Math.abs(v - medD)));
+          const scale = Math.max(HUBER_MAD_SCALE * mad, 0.005);
+          const dSelf = euclideanDistance(aCoords, medVec);
+          if (dSelf > minDelta && dSelf > medD + madZ * scale) {
+            continue;
+          }
+        } else if (
+          typeof a.value === 'number' &&
+          Number.isFinite(a.value) &&
+          nearest.every(nb => typeof nb.item.value === 'number' && Number.isFinite(nb.item.value))
+        ) {
+          const nbVals = nearest.map(nb => nb.item.value!);
+          const medV = medianOfNumbers(nbVals);
+          const madV = medianOfNumbers(nbVals.map(v => Math.abs(v - medV)));
+          const scaleV = Math.max(HUBER_MAD_SCALE * madV, 0.005);
+          if (Math.abs(a.value - medV) > Math.max(minDelta, madZ * scaleV)) {
+            continue;
+          }
+        }
+      }
+    }
+
+    kept.push(a);
+  }
+
+  return kept.length >= Math.min(4, count) ? kept : anchors;
+}
+
+function computeClusterTrimmedMean(
+  members: readonly { readonly value: number; readonly effN: number }[],
+): { readonly surfaceValue: number; readonly surfaceWeight: number } {
+  const finite = members.filter(m => Number.isFinite(m.value));
+  if (finite.length === 0) {
+    return { surfaceValue: members[0]?.value ?? 0, surfaceWeight: 1 };
+  }
+  const hasMulti = finite.some(m => m.effN >= 3);
+  const pool = hasMulti ? finite.filter(m => m.effN >= 2) : finite;
+  const active = pool.length > 0 ? pool : finite;
+
+  if (active.length === 1) {
+    return {
+      surfaceValue: active[0].value,
+      surfaceWeight: Math.min(8, Math.sqrt(Math.max(1, active[0].effN))),
+    };
+  }
+
+  const weighted = active.map(m => ({
+    value: m.value,
+    effN: m.effN,
+    weight: Math.min(25, Math.max(1, m.effN)),
+  }));
+
+  let inliers = weighted;
+  if (weighted.length >= 3) {
+    const med = weightedMedian(weighted);
+    const absDevs = weighted.map(m => ({ value: Math.abs(m.value - med), weight: m.weight }));
+    const wMad = weightedMedian(absDevs);
+    const scale = Math.max(HUBER_MAD_SCALE * wMad, 1e-4);
+    const cutoff = 2.5 * scale;
+    const kept = weighted.filter(m => Math.abs(m.value - med) <= cutoff);
+    if (kept.length > 0) {
+      inliers = kept;
+    } else {
+      let closest = weighted[0];
+      let bestD = Math.abs(weighted[0].value - med);
+      for (let i = 1; i < weighted.length; i++) {
+        const d = Math.abs(weighted[i].value - med);
+        if (d < bestD) {
+          bestD = d;
+          closest = weighted[i];
+        }
+      }
+      inliers = [closest];
+    }
+  }
+
+  let valSum = 0;
+  let wSum = 0;
+  let nSum = 0;
+  for (let i = 0; i < inliers.length; i++) {
+    valSum += inliers[i].value * inliers[i].weight;
+    wSum += inliers[i].weight;
+    nSum += inliers[i].effN;
+  }
+  return {
+    surfaceValue: wSum > 0 ? valSum / wSum : inliers[0].value,
+    surfaceWeight: Math.min(8, Math.sqrt(Math.max(1, nSum))),
+  };
+}
+
+/**
+ * Deterministic outlier-resistant spatial collapse for co-located anchors.
+ * Prioritizes multi-sample cohorts (`n >= 3`) ahead of lone `n <= 2` individuals when seeding
+ * clusters within `clusterRadiusDeg` (~61 km at 0.55 deg), returning one representative per
+ * cluster in `surfaceAnchors` annotated with a sample-size-weighted trimmed mean `surfaceValue`
+ * (dropping `> 2.5 MAD` outliers when >= 3 anchors share a cell) and `surfaceWeight`, plus
+ * every anchor annotated with winner status, cluster rank, and co-located siblings.
  */
 export function collapseCoLocatedAnchors<
   T extends {
@@ -1919,7 +2187,8 @@ export function collapseCoLocatedAnchors<
   interface IndexedItem {
     readonly anchor: T;
     readonly value: number;
-    readonly n: number;
+    readonly effN: number;
+    readonly isMulti: number;
     readonly validGeo: boolean;
   }
 
@@ -1927,23 +2196,25 @@ export function collapseCoLocatedAnchors<
   for (let i = 0; i < count; i++) {
     const a = anchors[i];
     const v = getValue(a);
-    const nVal = typeof a.n === 'number' && Number.isFinite(a.n) ? a.n : 0;
+    const effN = effectiveAnchorN(a);
     items[i] = {
       anchor: a,
       value: Number.isFinite(v) ? v : mode === 'min' ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY,
-      n: nVal,
+      effN,
+      isMulti: effN >= 3 || isCuratedMultiSampleId(a) ? 1 : 0,
       validGeo: Number.isFinite(a.lat) && Number.isFinite(a.lon),
     };
   }
 
   items.sort((a, b) => {
+    if (b.isMulti !== a.isMulti) return b.isMulti - a.isMulti;
     const valDiff = mode === 'min' ? a.value - b.value : b.value - a.value;
     if (Math.abs(valDiff) > 1e-12 && Number.isFinite(valDiff)) return valDiff;
     if (a.value !== b.value) {
       if (mode === 'min') return a.value < b.value ? -1 : 1;
       return a.value > b.value ? -1 : 1;
     }
-    if (b.n !== a.n) return b.n - a.n;
+    if (b.effN !== a.effN) return b.effN - a.effN;
     if (a.anchor.id < b.anchor.id) return -1;
     if (a.anchor.id > b.anchor.id) return 1;
     return 0;
@@ -1954,6 +2225,8 @@ export function collapseCoLocatedAnchors<
       ...it.anchor,
       isClusterWinner: true,
       clusterRank: 0,
+      surfaceValue: it.value,
+      surfaceWeight: Math.min(8, Math.sqrt(Math.max(1, it.effN))),
     }));
     return { surfaceAnchors: out, annotatedAnchors: out };
   }
@@ -2054,6 +2327,10 @@ export function collapseCoLocatedAnchors<
           }))
         : undefined;
 
+    const { surfaceValue, surfaceWeight } = computeClusterTrimmedMean(
+      memberIndices.map(idx => ({ value: items[idx].value, effN: items[idx].effN })),
+    );
+
     for (let rank = 0; rank < memberIndices.length; rank++) {
       const idx = memberIndices[rank];
       const annotated: T & CoLocatedAnchorAnnotation = siblings
@@ -2062,11 +2339,14 @@ export function collapseCoLocatedAnchors<
             isClusterWinner: rank === 0,
             clusterRank: rank,
             coLocatedSiblings: siblings,
+            ...(rank === 0 ? { surfaceValue, surfaceWeight } : {}),
           }
         : {
             ...items[idx].anchor,
             isClusterWinner: true,
             clusterRank: 0,
+            surfaceValue,
+            surfaceWeight,
           };
       annotatedByOrder[idx] = annotated;
       if (rank === 0) surfaceAnchors.push(annotated);
@@ -2105,7 +2385,19 @@ function runDistanceKrigingFromAnchors(
     .slice()
     .sort((a, b) => a.distance - b.distance);
 
-  const { surfaceAnchors, annotatedAnchors } = collapseCoLocatedAnchors(
+  const surfacePool =
+    epoch === 'modern'
+      ? filterModernSurfaceAnchors(
+          active.map(a => ({ ...a, macroGroup: a.parentGroup ?? a.group, value: a.distance })),
+        )
+      : active;
+
+  const { surfaceAnchors } = collapseCoLocatedAnchors(
+    surfacePool,
+    a => a.distance,
+    'min',
+  );
+  const { annotatedAnchors } = collapseCoLocatedAnchors(
     active,
     a => a.distance,
     'min',
@@ -2115,8 +2407,11 @@ function runDistanceKrigingFromAnchors(
     surfaceAnchors.map(a => ({
       lon: a.lon,
       lat: a.lat,
-      value: a.distance,
-      weight: Math.sqrt(Math.max(1, typeof a.n === 'number' && Number.isFinite(a.n) ? a.n : 1)),
+      value: typeof a.surfaceValue === 'number' && Number.isFinite(a.surfaceValue) ? a.surfaceValue : a.distance,
+      weight:
+        typeof a.surfaceWeight === 'number' && Number.isFinite(a.surfaceWeight)
+          ? a.surfaceWeight
+          : Math.sqrt(effectiveAnchorN(a)),
     })),
     safeRegion,
     { maxScale: maxDistanceScale, gridSize, worldScope },
@@ -2168,6 +2463,8 @@ export function computeKrigingHeatmap(
     coords: p.coords,
     n: p.n,
     group: granularity === 'subgroup' ? (p.subgroup ?? p.macroGroup) : p.macroGroup,
+    parentGroup: p.macroGroup,
+    subgroup: p.subgroup,
   }));
   return runDistanceKrigingFromAnchors(allAnchors, region, 'modern', maxDistanceScale, gridSize, worldScope);
 }

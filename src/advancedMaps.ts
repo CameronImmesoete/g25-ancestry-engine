@@ -23,6 +23,8 @@ import {
 } from './haplogroups.js';
 import {
   collapseCoLocatedAnchors,
+  effectiveAnchorN,
+  filterModernSurfaceAnchors,
   solveMultiChannelKrigingGrids,
   type CoLocatedAnchorAnnotation,
   type MultiChannelAnchor,
@@ -757,18 +759,29 @@ function computePiesWithSparseFallback(
   },
 ): readonly MapAncestryPiePoint[] {
   const bounds = MAP_REGION_BOUNDS[safeRegion];
+  let filteredBaseMod: readonly ModernPopulation[] = options.populations;
   let cappedExtraMod: readonly ModernPopulation[] | undefined = options.extraModern;
   if (epoch === 'modern') {
+    const combinedMod =
+      options.extraModern && options.extraModern.length > 0
+        ? [...options.populations, ...options.extraModern]
+        : options.populations;
+    const screenedMod = filterModernSurfaceAnchors(combinedMod);
+    if (screenedMod !== combinedMod) {
+      const keptIds = new Set(screenedMod.map(m => m.id));
+      filteredBaseMod = options.populations.filter(m => keptIds.has(m.id));
+      cappedExtraMod = options.extraModern?.filter(m => keptIds.has(m.id));
+    }
     let inBoundsCoreModCount = 0;
-    for (let i = 0; i < options.populations.length; i++) {
-      const pop = options.populations[i];
+    for (let i = 0; i < filteredBaseMod.length; i++) {
+      const pop = filteredBaseMod[i];
       if (isCoordInViewport(pop.lon, pop.lat, bounds, safeRegion)) {
         inBoundsCoreModCount += 1;
       }
     }
     cappedExtraMod = capExtraTargetsForViewport(
       inBoundsCoreModCount,
-      options.extraModern,
+      cappedExtraMod,
       bounds,
       safeRegion,
     );
@@ -832,7 +845,7 @@ function computePiesWithSparseFallback(
       extraAncient: cappedExtraAnc,
     },
     options.cohorts,
-    options.populations,
+    filteredBaseMod,
   );
   if (direct.length >= 4 || safeRegion === 'world') return direct;
 
@@ -853,7 +866,7 @@ function computePiesWithSparseFallback(
       extraAncient: cappedExtraAnc,
     },
     options.cohorts,
-    options.populations,
+    filteredBaseMod,
   );
   const padLon = (bounds.maxLon - bounds.minLon) * 0.25;
   const padLat = (bounds.maxLat - bounds.minLat) * 0.25;
@@ -897,6 +910,7 @@ function buildParentGroupMap(
  */
 function interpolateChannelsSharedKriging<
   T extends {
+    readonly id?: string;
     readonly lat: number;
     readonly lon: number;
     readonly n?: number;
@@ -910,6 +924,7 @@ function interpolateChannelsSharedKriging<
   clusterRadiusDeg: number,
   worldScope: WorldScopeId,
   aggregation: 'max' | 'mean' = 'max',
+  linearWeight = false,
 ): {
   readonly channelGrids: readonly Float32Array[];
   readonly landMask: Uint8Array;
@@ -920,14 +935,15 @@ function interpolateChannelsSharedKriging<
   const anchors: MultiChannelAnchor[] = new Array(points.length);
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
+    const effN = effectiveAnchorN(p);
     anchors[i] = {
       lon: p.lon,
       lat: p.lat,
       values: getValues(p, i),
       weight:
-        aggregation === 'mean'
-          ? Math.max(1, typeof p.n === 'number' && Number.isFinite(p.n) ? p.n : 1)
-          : Math.sqrt(Math.max(1, typeof p.n === 'number' && Number.isFinite(p.n) ? p.n : 1)),
+        aggregation === 'mean' && linearWeight
+          ? Math.min(40, Math.max(1, effN))
+          : Math.min(5.5, Math.sqrt(Math.max(1, effN))),
     };
   }
   const solved = solveMultiChannelKrigingGrids(anchors, channelCount, safeRegion, {
@@ -1379,7 +1395,8 @@ export function computeRgbBlendMap(
     let sites: AffinitySite[] = [];
     if (epoch === 'modern') {
       const scoped = filterModernByScope(allModern, resolvedScope, true);
-      const pool = scoped.length > 0 ? scoped : allModern;
+      const rawPool = scoped.length > 0 ? scoped : allModern;
+      const pool = filterModernSurfaceAnchors(rawPool);
       for (let i = 0; i < pool.length; i++) {
         const m = pool[i];
         if (!Number.isFinite(m.lat) || !Number.isFinite(m.lon)) continue;
@@ -1583,6 +1600,7 @@ export function computeRgbBlendMap(
     gridSize,
     clusterRadiusDeg,
     resolvedScope,
+    epoch === 'modern' ? 'mean' : 'max',
   );
   const channelGrids: Float32Array[] = solvedMulti.channelGrids.map(g => g);
   const landMask: Uint8Array = solvedMulti.landMask;
@@ -2094,10 +2112,13 @@ export function computePredominantYdnaMap(
   const krigingPoints =
     epoch === 'modern'
       ? (() => {
-          const nonDiaspora = activePoints.filter(
+          const singletonScreened = filterModernSurfaceAnchors(
+            activePoints.map(pt => ({ ...pt, value: pt.dominantShare })),
+          );
+          const nonDiaspora = singletonScreened.filter(
             pt => !YDNA_DIASPORA_RE.test(`${pt.id} ${pt.display}`),
           );
-          const pool = nonDiaspora.length >= 2 ? nonDiaspora : activePoints;
+          const pool = nonDiaspora.length >= 2 ? nonDiaspora : singletonScreened;
           const wellSampled = pool.filter(
             pt => typeof pt.n === 'number' && Number.isFinite(pt.n) && pt.n >= 8,
           );
@@ -2210,8 +2231,8 @@ export function computePredominantYdnaMap(
     return arr;
   });
 
-  // Use sample-size weighted empirical frequency ('mean') across Y-DNA anchors so a single n=1 burial
-  // in a 15-male cemetery cannot inflate to 50% parity under per-channel 'max' aggregation.
+  // Use sample-size weighted empirical frequency ('mean' with capped linear n) across Y-DNA anchors
+  // so a single n=1 burial in a 15-male cemetery cannot inflate to 50% parity.
   const solvedMulti = interpolateChannelsSharedKriging(
     krigingPoints,
     cladeKeys.length,
@@ -2221,6 +2242,7 @@ export function computePredominantYdnaMap(
     clusterRadiusDeg,
     resolvedScope,
     'mean',
+    true,
   );
   const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
   const landMask: Uint8Array = solvedMulti.landMask;

@@ -10,7 +10,12 @@ import type {
 } from './types.js';
 import type { TraitParentDomain } from './traitsCatalog.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
-import { collapseCoLocatedAnchors, solveScalarKrigingGrid, type ScalarAnchorPoint } from './kriging.js';
+import {
+  collapseCoLocatedAnchors,
+  filterModernSurfaceAnchors,
+  solveScalarKrigingGrid,
+  type ScalarAnchorPoint,
+} from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
 import { MAP_REGION_BOUNDS } from './worldGeo.js';
 import {
@@ -1221,9 +1226,16 @@ export function computeTraitMapPoints(
 function buildNetGreaterEnvelopeAnchors(
   points: readonly TraitMapPoint[],
   envelopeCellDeg: number,
+  epoch: MapEpoch,
 ): readonly ScalarAnchorPoint[] {
+  const screened =
+    epoch === 'modern'
+      ? filterModernSurfaceAnchors(
+          points.map(pt => ({ ...pt, macroGroup: pt.parentGroup, value: pt.frequency })),
+        )
+      : points;
   const { surfaceAnchors } = collapseCoLocatedAnchors(
-    points,
+    screened,
     pt => pt.frequency,
     'max',
     envelopeCellDeg,
@@ -1231,8 +1243,15 @@ function buildNetGreaterEnvelopeAnchors(
   return surfaceAnchors.map(winner => ({
     lon: winner.lon,
     lat: winner.lat,
-    value: clampFreq(winner.frequency),
-    weight: Math.sqrt(Math.max(1, typeof winner.n === 'number' && Number.isFinite(winner.n) ? winner.n : 1)),
+    value: clampFreq(
+      typeof winner.surfaceValue === 'number' && Number.isFinite(winner.surfaceValue)
+        ? winner.surfaceValue
+        : winner.frequency,
+    ),
+    weight:
+      typeof winner.surfaceWeight === 'number' && Number.isFinite(winner.surfaceWeight)
+        ? winner.surfaceWeight
+        : Math.sqrt(Math.max(1, typeof winner.n === 'number' && Number.isFinite(winner.n) ? winner.n : 1)),
   }));
 }
 
@@ -1261,7 +1280,7 @@ export function computeTraitMapSurface(
   const activePoints = annotateNetGreaterColocation(globalRaw, cellDeg);
 
   const envelopeCellDeg = Math.max(cellDeg, 0.75);
-  const envelopeAnchors = buildNetGreaterEnvelopeAnchors(activePoints, envelopeCellDeg);
+  const envelopeAnchors = buildNetGreaterEnvelopeAnchors(activePoints, envelopeCellDeg, epoch);
 
   const maxObserved = envelopeAnchors.reduce((mx, a) => (a.value > mx ? a.value : mx), 0.1);
   const scaleCeil = Math.min(1, Math.max(0.25, Math.ceil(maxObserved * 10) / 10));

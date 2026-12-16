@@ -12,6 +12,7 @@ import type {
   WorldScopeId,
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
+import { filterModernSurfaceAnchors } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
 import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
 import { filterAncientByScope, filterModernByScope } from './worldScopes.js';
@@ -321,7 +322,7 @@ export function computePeopleGroupTerritories(
     m.subgroup === 'Levantine & Jewish Diaspora' ||
     m.subgroup === 'Romani (European Diaspora)';
   const nonDiasporaModern = modernWithAnatolia.filter(m => !isUrbanDiaspora(m));
-  const modern =
+  const modernUnscreened =
     epoch === 'modern' && nonDiasporaModern.length > 0
       ? modernWithAnatolia.filter(m => {
           if (!isUrbanDiaspora(m)) return true;
@@ -332,6 +333,7 @@ export function computePeopleGroupTerritories(
           return true;
         })
       : modernWithAnatolia;
+  const modern = epoch === 'modern' ? filterModernSurfaceAnchors(modernUnscreened) : modernUnscreened;
 
   const landMask = getTerritoryLandMask(safeRegion, cols, rows, bounds);
   const allPts = collectTerritoryPoints(epoch, granularity, cohorts, modern);

@@ -13,7 +13,7 @@ import type {
 } from './types.js';
 import { G25_CITATIONS } from './citations.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
-import { collapseCoLocatedAnchors, solveScalarKrigingGrid } from './kriging.js';
+import { collapseCoLocatedAnchors, filterModernSurfaceAnchors, solveScalarKrigingGrid } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
 import { MAP_REGION_BOUNDS } from './worldGeo.js';
 import { getPeripheryScopes } from './worldScopes.js';
@@ -1784,20 +1784,56 @@ export function computeMultiHaplogroupKriging(
   };
 
   // Keep co-located sibling annotations via collapseCoLocatedAnchors('max') for UI drawer;
-  // for ancient epochs, pool co-located n=1 male burials by sample-size weighted empirical frequency
-  // so 1 minority burial among 14 majority burials cannot inflate to 100% on the Kriging surface.
-  const { surfaceAnchors, annotatedAnchors } = collapseCoLocatedAnchors(
+  // for modern epochs, apply singleton suppression + small-sample (n < 8) / diaspora protection
+  // and sample-size-weighted trimmed mean so a lone n=1 male (e.g. HG01527 I2a2a or HG01791 DF27)
+  // never creates a 100% frequency bullseye; for ancient epochs, pool by sample-size empirical frequency.
+  const { annotatedAnchors } = collapseCoLocatedAnchors(
     active,
     getCombinedShare,
     'max',
   );
 
-  let scalarAnchors: { readonly lon: number; readonly lat: number; readonly value: number }[];
+  let scalarAnchors: { readonly lon: number; readonly lat: number; readonly value: number; readonly weight?: number }[];
   if (epoch === 'modern') {
+    const YDNA_DIASPORA_RE = /\b(?:ashkenazi|sephardic|mizrahi|jew(?:ish|s)?|romani|sinti|kalderash)\b/i;
+    const singletonScreened = filterModernSurfaceAnchors(
+      active.map(pt => ({ ...pt, value: getCombinedShare(pt) })),
+    );
+    const nonDiaspora = singletonScreened.filter(
+      pt => !YDNA_DIASPORA_RE.test(`${pt.id} ${pt.display}`),
+    );
+    const pool = nonDiaspora.length >= 2 ? nonDiaspora : singletonScreened;
+    const wellSampled = pool.filter(
+      pt => typeof pt.n === 'number' && Number.isFinite(pt.n) && pt.n >= 8,
+    );
+    const surfacePool =
+      wellSampled.length >= 2
+        ? (() => {
+            const filtered = pool.filter(pt => {
+              const nVal = typeof pt.n === 'number' && Number.isFinite(pt.n) ? pt.n : 0;
+              if (nVal >= 8) return true;
+              if (pt.id.startsWith('m17_') && nVal <= 2) return false;
+              for (let j = 0; j < wellSampled.length; j++) {
+                const o = wellSampled[j];
+                if (Math.hypot(o.lon - pt.lon, o.lat - pt.lat) <= 4.0) return false;
+              }
+              return true;
+            });
+            return filtered.length >= 2 ? filtered : pool;
+          })()
+        : pool;
+    const { surfaceAnchors } = collapseCoLocatedAnchors(surfacePool, getCombinedShare, 'max');
     scalarAnchors = surfaceAnchors.map(pt => ({
       lon: pt.lon,
       lat: pt.lat,
-      value: getCombinedShare(pt),
+      value:
+        typeof pt.surfaceValue === 'number' && Number.isFinite(pt.surfaceValue)
+          ? pt.surfaceValue
+          : getCombinedShare(pt),
+      weight:
+        typeof pt.surfaceWeight === 'number' && Number.isFinite(pt.surfaceWeight)
+          ? pt.surfaceWeight
+          : Math.sqrt(Math.max(1, typeof pt.n === 'number' && Number.isFinite(pt.n) ? pt.n : 1)),
     }));
   } else {
     const clusterDeg = 0.55;
@@ -1822,6 +1858,7 @@ export function computeMultiHaplogroupKriging(
       lon: b.lonSum / b.wSum,
       lat: b.latSum / b.wSum,
       value: b.valSum / b.wSum,
+      weight: Math.min(8, Math.sqrt(b.wSum)),
     }));
   }
 

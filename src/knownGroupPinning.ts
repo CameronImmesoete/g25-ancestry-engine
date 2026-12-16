@@ -944,7 +944,7 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   },
   'South Slavic': {
     migration: {
-      parent: [p('Slavic', 0.48, 'Early Medieval Slavic expansion into the Balkans (Olalde 2023)'), p('Balkan & Daco-Roman', 0.22, 'Late Antique Paleo-Balkan Roman substrate (Olalde 2023)')],
+      parent: [p('Slavic', 0.50, 'Early Medieval Slavic expansion into the Balkans (Olalde 2023)'), p('Balkan & Daco-Roman', 0.22, 'Late Antique Paleo-Balkan Roman substrate (Olalde 2023)')],
       subgroup: [p('Early Slavic', 0.48, 'Early Slavic ancestry in South Slavs (Olalde 2023)'), p('Balkan Roman', 0.20, 'Balkan Roman substrate (Olalde 2023)')],
     },
     iron_age: { parent: [p('Paleo-Balkan', 0.35, 'Iron Age Illyrian / Thracian substrate in the Balkans')], subgroup: [p('Illyrian', 0.30, 'Iron Age Western Balkan substrate')] },
@@ -1000,7 +1000,7 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Aegean BA', 0.45, 'Mycenaean and Minoan Bronze Age foundation (Lazaridis 2022)')], subgroup: [p('Minoan & Mycenaean BA', 0.45, 'Aegean Bronze Age continuity')] },
   },
   Albanian: {
-    migration: { parent: [p('Balkan & Daco-Roman', 0.45, 'Late Antique Illyrian / Balkan Roman continuity in Albanians (Lazaridis 2022; Olalde 2023)')], subgroup: [p('Balkan Roman', 0.40, 'Late Antique Balkan Roman continuity')] },
+    migration: { parent: [p('Balkan & Daco-Roman', 0.45, 'Late Antique Illyrian / Balkan Roman continuity in Albanians (Lazaridis 2022; Olalde 2023)')], subgroup: [p('Balkan Roman', 0.45, 'Late Antique Balkan Roman continuity')] },
     iron_age: { parent: [p('Paleo-Balkan', 0.55, 'Direct Iron Age Illyrian continuity in Albanians (Lazaridis 2022)')], subgroup: [p('Illyrian', 0.50, 'Iron Age Illyrian continuity')] },
     medieval: { parent: [p('Medieval Iberian & Med', 0.40, 'Medieval Albanian and Balkan Romance continuity')], subgroup: [p('Medieval Balkan Romance & Albanian', 0.40, 'Direct Medieval Albanian continuity (Lazaridis 2022)')] },
     copper_bronze: { parent: [p('Balkan & Carpathian BA', 0.50, 'Western Balkan Bronze Age Cetina continuity')], subgroup: [p('Carpathian-Balkan BA', 0.50, 'Balkan Bronze Age core')] },

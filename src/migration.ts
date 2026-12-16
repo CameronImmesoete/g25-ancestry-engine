@@ -10,7 +10,7 @@ import type {
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { computeHaplogroupMapPoints, getHaplogroupEntry } from './haplogroups.js';
-import { solveScalarKrigingGrid } from './kriging.js';
+import { filterModernSurfaceAnchors, solveScalarKrigingGrid } from './kriging.js';
 import { computeMapAncestryPies } from './solver.js';
 import { MAP_REGION_BOUNDS } from './worldGeo.js';
 
@@ -216,7 +216,21 @@ export function computeMigrationFlow(
   const gridSize = options.gridSize ?? { cols: 140, rows: 90 };
   const maxVectors = Math.max(3, Math.min(24, options.maxVectors ?? 12));
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
-  const baseModern = options.populations ?? MODERN_POPULATIONS;
+  const rawBaseModern = options.populations ?? MODERN_POPULATIONS;
+  let baseModern = rawBaseModern;
+  let screenedExtraModern = options.extraModern;
+  if (fromEpoch === 'modern' || toEpoch === 'modern') {
+    const combinedMod =
+      options.extraModern && options.extraModern.length > 0
+        ? [...rawBaseModern, ...options.extraModern]
+        : rawBaseModern;
+    const screened = filterModernSurfaceAnchors(combinedMod);
+    if (screened !== combinedMod) {
+      const keptIds = new Set(screened.map(m => m.id));
+      baseModern = rawBaseModern.filter(m => keptIds.has(m.id));
+      screenedExtraModern = options.extraModern?.filter(m => keptIds.has(m.id));
+    }
+  }
 
   const includePeriphery = Boolean(options.includePeriphery);
   const fromPts = collectEpochScalarPoints(
@@ -228,7 +242,7 @@ export function computeMigrationFlow(
     resolvedScope,
     includePeriphery,
     options.extraAncient,
-    options.extraModern,
+    screenedExtraModern,
     options.knownGroupPinning,
   );
   const toPts = collectEpochScalarPoints(
@@ -240,7 +254,7 @@ export function computeMigrationFlow(
     resolvedScope,
     includePeriphery,
     options.extraAncient,
-    options.extraModern,
+    screenedExtraModern,
     options.knownGroupPinning,
   );
 

@@ -624,7 +624,7 @@ function buildUsageText() {
     '  --allowed-root <dir>              Restrict local file reads to canonical directory via native realpath (overrides G25_ALLOWED_ROOT)',
     '  --scope <worldScope>              Filter or default region/preset to a WorldScopeId (europe|mena|south_asia|east_asia|southeast_asia|sub_saharan_africa|americas|global)',
     '  --include-periphery               Include adjacent regional periphery groups/clades/anchors where supported',
-    '  --extended                        Load optional regional shard or full extended corpus (27,268 populations) for catalog/closest/kriging/territories/ydna/trait-map',
+    '  --extended                        Load optional regional shard or full extended corpus (18,000 cohorts / 63,366 individuals) for catalog/closest/kriging/territories/ydna/trait-map',
     '  --help, -h                        Show usage help',
     '  --version, -v                     Show CLI version',
   ].join('\n');
