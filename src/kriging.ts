@@ -56,6 +56,51 @@ interface VariogramParams {
   readonly range: number;
 }
 
+/** Piecewise-linear latitude trace of the Great Himalayan Crest separating Tibetan/Trans-Himalayan highlands from the lowland Indian subcontinent. */
+function himalayanCrestLat(lon: number): number {
+  if (lon <= 76.5) return 32.8;
+  if (lon <= 78.5) return 32.8 + ((lon - 76.5) / 2.0) * (31.1 - 32.8);
+  if (lon <= 79.8) return 31.1 + ((lon - 78.5) / 1.3) * (30.5 - 31.1);
+  if (lon <= 83.5) return 30.5 + ((lon - 79.8) / 3.7) * (28.5 - 30.5);
+  if (lon <= 88.0) return 28.5 + ((lon - 83.5) / 4.5) * (27.6 - 28.5);
+  if (lon <= 95.0) return 27.6 + ((lon - 88.0) / 7.0) * (28.5 - 27.6);
+  return 29.2;
+}
+
+/** Return 1 for Trans-Himalayan / Tibetan / Tarim Highland, -1 for Lowland Indian Subcontinent, 0 elsewhere. */
+function himalayanBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (lon >= 76.5 && lon <= 104.0 && lat >= himalayanCrestLat(lon) && lat <= 45.5) {
+    return 1;
+  }
+  if (lon >= 66.0 && lon <= 93.0 && lat >= 5.0 && lat < himalayanCrestLat(lon)) {
+    return -1;
+  }
+  return 0;
+}
+
+/**
+ * Return 1 for Pleistocene Sahul (New Guinea + Australia + Tasmania) across Lydekker/Weber's Line,
+ * -1 for Sunda/Wallacea/Taiwan/Philippines/Micronesia north and west of the deep oceanic trenches,
+ * and 0 elsewhere (including Melanesia/Vanuatu east of 155E which connects directly to Sahul).
+ */
+function sahulBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (lon >= 112.0 && lon <= 155.0 && lat >= -45.0 && lat <= -0.5 && (lat <= -10.5 || lon >= 130.5)) {
+    return 1;
+  }
+  if (lon >= 92.0 && lon <= 152.0 && lat >= -10.5 && lat <= 28.0 && (lat > 0.5 || lon < 130.0)) {
+    return -1;
+  }
+  return 0;
+}
+
+/** Smooth cubic Hermite ramp from 0 at edge0 to 1 at edge1. */
+function smoothstep01(edge0: number, edge1: number, x: number): number {
+  if (x <= edge0) return 0;
+  if (x >= edge1) return 1;
+  const t = (x - edge0) / (edge1 - edge0);
+  return t * t * (3 - 2 * t);
+}
+
 /** Equirectangular metric distance scaled by mid-latitude cosine so longitude degrees match latitude. */
 function geoDistance(lon1: number, lat1: number, lon2: number, lat2: number, cosMidLat: number): number {
   const dx = (lon1 - lon2) * cosMidLat;
@@ -516,6 +561,12 @@ export interface MultiChannelKrigingOptions {
   readonly worldScope?: WorldScopeId;
   readonly aggregation?: 'mean' | 'max';
   readonly clusterRadiusDeg?: number;
+  /**
+   * Enable far-field K-nearest-neighbor local IDW blending plus Himalayan & Sahul physical
+   * biogeographic barriers to eliminate Ordinary Kriging global-mean reversion on sparse maps.
+   * Defaults to false so direct calls preserve exact primal Ordinary Kriging equivalence.
+   */
+  readonly farFieldIdw?: boolean;
 }
 
 export interface MultiChannelKrigingGridResult {
@@ -1144,9 +1195,10 @@ function buildMultiChannelKrigingKey(
   clampMax: number,
   oceanValue: number,
   aggregation: 'mean' | 'max',
+  farFieldIdw: boolean,
 ): string {
   const parts: string[] = [
-    `${worldScope ?? 'default'}|${region}|${cols}x${rows}|K=${channelCount}|${clampMin}|${clampMax}|${Number.isNaN(oceanValue) ? 'NaN' : oceanValue}|${aggregation}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
+    `${worldScope ?? 'default'}|${region}|${cols}x${rows}|K=${channelCount}|${clampMin}|${clampMax}|${Number.isNaN(oceanValue) ? 'NaN' : oceanValue}|${aggregation}|ff=${farFieldIdw ? 1 : 0}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
   ];
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
@@ -1383,6 +1435,7 @@ export function solveMultiChannelKrigingGrids(
     };
   }
 
+  const farFieldIdw = Boolean(options.farFieldIdw);
   const lruKey = buildMultiChannelKrigingKey(
     declustered,
     kCount,
@@ -1396,6 +1449,7 @@ export function solveMultiChannelKrigingGrids(
     clampMax,
     oceanValue,
     aggregation,
+    farFieldIdw,
   );
   const cached = MULTI_KRIGING_LRU.get(lruKey);
   if (cached) {
@@ -1457,17 +1511,29 @@ export function solveMultiChannelKrigingGrids(
   }
 
   // Normalized scale-invariant spherical variogram (sill = 1).
+  // Cap correlation range on global maps (~26 deg, ~2,900 km) so far-field cells never pull across
+  // oceans or continents toward the global mean.
   const spanLon = (bounds.maxLon - bounds.minLon) * cosMidLat;
   const spanLat = bounds.maxLat - bounds.minLat;
   const diag = Math.sqrt(spanLon * spanLon + spanLat * spanLat);
   const nugget = n >= 16 ? 0.1 : 0.04;
   const totalSill = 1 + nugget;
-  const range = Math.max(6, diag * 0.52);
+  const useHimalayanBarrier = farFieldIdw && (safeRegion === 'south_asia' || safeRegion === 'world');
+  const useSahulBarrier = farFieldIdw && (safeRegion === 'southeast_asia' || safeRegion === 'world');
+  const useLocalLatCos = farFieldIdw && safeRegion === 'world';
+  const range =
+    farFieldIdw && safeRegion === 'world'
+      ? Math.max(8, Math.min(26, diag * 0.52))
+      : Math.max(6, diag * 0.52);
   const rangeSq = range * range;
   const invRange = 1 / range;
+  const barrierPenaltyDeg = Math.max(range + 4, 28);
+  const barrierPenaltySq = barrierPenaltyDeg * barrierPenaltyDeg;
 
   const anchorLons = new Float64Array(n);
   const anchorLats = new Float64Array(n);
+  const anchorHimSide = new Int8Array(n);
+  const anchorSahulSide = new Int8Array(n);
   const m = n + 1;
   const mat = new Float64Array(m * m);
 
@@ -1475,19 +1541,39 @@ export function solveMultiChannelKrigingGrids(
     const ai = declustered[i];
     anchorLons[i] = ai.lon;
     anchorLats[i] = ai.lat;
+    anchorHimSide[i] = useHimalayanBarrier ? himalayanBarrierSide(ai.lon, ai.lat) : 0;
+    anchorSahulSide[i] = useSahulBarrier ? sahulBarrierSide(ai.lon, ai.lat) : 0;
+  }
+
+  for (let i = 0; i < n; i++) {
+    const ai = declustered[i];
+    const hSideI = anchorHimSide[i];
+    const sSideI = anchorSahulSide[i];
     mat[i * m + n] = 1;
     mat[n * m + i] = 1;
     mat[i * m + i] = totalSill + nugget * 0.25;
     for (let j = i + 1; j < n; j++) {
-      const h = geoDistance(ai.lon, ai.lat, declustered[j].lon, declustered[j].lat, cosMidLat);
+      const hSideJ = anchorHimSide[j];
+      const sSideJ = anchorSahulSide[j];
+      const crossesBarrier =
+        (hSideI !== 0 && hSideJ !== 0 && hSideI !== hSideJ) ||
+        (sSideI !== 0 && sSideJ !== 0 && sSideI !== sSideJ);
       let cov: number;
-      if (h >= range) {
+      if (crossesBarrier) {
         cov = 0;
-      } else if (h <= 0) {
-        cov = totalSill;
       } else {
-        const u = h * invRange;
-        cov = 1 - 1.5 * u + 0.5 * u * u * u;
+        const pairCos = useLocalLatCos
+          ? Math.max(0.25, Math.cos((((ai.lat + declustered[j].lat) * 0.5) * Math.PI) / 180))
+          : cosMidLat;
+        const h = geoDistance(ai.lon, ai.lat, declustered[j].lon, declustered[j].lat, pairCos);
+        if (h >= range) {
+          cov = 0;
+        } else if (h <= 0) {
+          cov = totalSill;
+        } else {
+          const u = h * invRange;
+          cov = 1 - 1.5 * u + 0.5 * u * u * u;
+        }
       }
       mat[i * m + j] = cov;
       mat[j * m + i] = cov;
@@ -1559,7 +1645,9 @@ export function solveMultiChannelKrigingGrids(
     return cloneMultiChannelKrigingResult(res);
   }
 
-  // Single geometric pass evaluating cov(cell, anchor_i) once per cell across all K channels.
+  // Single geometric pass evaluating cov(cell, anchor_i) once per cell across all K channels,
+  // with smooth far-field blending into local nearest-neighbor IDW (power p = 3.5) beyond the
+  // variogram near-field so unsampled far-field cells never revert to the global mean muByChannel.
   const channelGrids: Float32Array[] = Array.from(
     { length: kCount },
     () => new Float32Array(totalCells),
@@ -1567,19 +1655,39 @@ export function solveMultiChannelKrigingGrids(
   const minVals = new Array<number>(kCount).fill(Infinity);
   const maxVals = new Array<number>(kCount).fill(-Infinity);
   const dySqRow = new Float64Array(n);
+  const pairCosRow = new Float64Array(n);
   const colLons = new Float64Array(cols);
   const acc = new Float64Array(kCount);
+  const idwAcc = new Float64Array(kCount);
+  const effDistSqRow = new Float64Array(n);
+  const anchorFlatVals = new Float64Array(n * kCount);
+  for (let i = 0; i < n; i++) {
+    const vals = declustered[i].values;
+    const base = i * kCount;
+    for (let k = 0; k < kCount; k++) anchorFlatVals[base + k] = vals[k];
+  }
+
+  const blendStart = Math.min(range * 0.45, safeRegion === 'world' ? 9.5 : 10.5);
+  const blendEnd = Math.min(range * 0.9, safeRegion === 'world' ? 16.0 : 18.0);
+  const blendStartSq = blendStart * blendStart;
   const lonSpan = bounds.maxLon - bounds.minLon;
   const latSpan = bounds.maxLat - bounds.minLat;
   const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
   const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
   for (let c = 0; c < cols; c++) colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
 
+  const knnMax = Math.min(n, 5);
+  const knnIdx = new Int32Array(knnMax);
+  const knnDistSq = new Float64Array(knnMax);
+
   for (let r = 0; r < rows; r++) {
     const lat = bounds.maxLat - r * invRowsM1 * latSpan;
     for (let i = 0; i < n; i++) {
       const dy = lat - anchorLats[i];
       dySqRow[i] = dy * dy;
+      pairCosRow[i] = useLocalLatCos
+        ? Math.max(0.25, Math.cos((((lat + anchorLats[i]) * 0.5) * Math.PI) / 180))
+        : cosMidLat;
     }
     const rowOffset = r * cols;
     for (let c = 0; c < cols; c++) {
@@ -1591,20 +1699,134 @@ export function solveMultiChannelKrigingGrids(
       const lon = colLons[c];
       for (let k = 0; k < kCount; k++) acc[k] = muByChannel[k];
 
+      if (!farFieldIdw) {
+        for (let i = 0; i < n; i++) {
+          const dx = (lon - anchorLons[i]) * cosMidLat;
+          const distSq = dx * dx + dySqRow[i];
+          if (distSq >= rangeSq) continue;
+          let cov: number;
+          if (distSq <= 1e-18) {
+            cov = totalSill;
+          } else {
+            const u = Math.sqrt(distSq) * invRange;
+            cov = 1 - 1.5 * u + 0.5 * u * u * u;
+          }
+          const base = i * kCount;
+          for (let k = 0; k < kCount; k++) {
+            acc[k] += cov * alphaByAnchor[base + k];
+          }
+        }
+        for (let k = 0; k < kCount; k++) {
+          const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], acc[k]));
+          channelGrids[k][cellIdx] = clamped;
+          if (clamped < minVals[k]) minVals[k] = clamped;
+          if (clamped > maxVals[k]) maxVals[k] = clamped;
+        }
+        continue;
+      }
+
+      const cellHimSide = useHimalayanBarrier ? himalayanBarrierSide(lon, lat) : 0;
+      const cellSahulSide = useSahulBarrier ? sahulBarrierSide(lon, lat) : 0;
+      let minEffDistSq = Infinity;
+      let anyBlockedNear = false;
       for (let i = 0; i < n; i++) {
-        const dx = (lon - anchorLons[i]) * cosMidLat;
-        const distSq = dx * dx + dySqRow[i];
-        if (distSq >= rangeSq) continue;
+        const dx = (lon - anchorLons[i]) * pairCosRow[i];
+        const rawDistSq = dx * dx + dySqRow[i];
+        const hSideI = anchorHimSide[i];
+        const sSideI = anchorSahulSide[i];
+        const crosses =
+          (cellHimSide !== 0 && hSideI !== 0 && cellHimSide !== hSideI) ||
+          (cellSahulSide !== 0 && sSideI !== 0 && cellSahulSide !== sSideI);
+        if (crosses) {
+          const effSq = rawDistSq + barrierPenaltySq;
+          effDistSqRow[i] = effSq;
+          if (effSq < minEffDistSq) minEffDistSq = effSq;
+          if (rawDistSq < rangeSq) anyBlockedNear = true;
+          continue;
+        }
+        effDistSqRow[i] = rawDistSq;
+        if (rawDistSq < minEffDistSq) minEffDistSq = rawDistSq;
+        if (rawDistSq >= rangeSq) continue;
         let cov: number;
-        if (distSq <= 1e-18) {
+        if (rawDistSq <= 1e-18) {
           cov = totalSill;
         } else {
-          const u = Math.sqrt(distSq) * invRange;
+          const u = Math.sqrt(rawDistSq) * invRange;
           cov = 1 - 1.5 * u + 0.5 * u * u * u;
         }
         const base = i * kCount;
         for (let k = 0; k < kCount; k++) {
           acc[k] += cov * alphaByAnchor[base + k];
+        }
+      }
+
+      // Smoothly blend far-field (and cross-barrier-shadow) cells toward K-nearest-neighbor local IDW
+      // (K = 5, p = 4.0) using squared distances (zero Math.sqrt calls in far-field loop).
+      if (anyBlockedNear || minEffDistSq > blendStartSq) {
+        const minEffDist = Math.sqrt(minEffDistSq);
+        const idwBlend = anyBlockedNear
+          ? Math.max(smoothstep01(blendStart, blendEnd, minEffDist), smoothstep01(2.5, 7.5, minEffDist))
+          : smoothstep01(blendStart, blendEnd, minEffDist);
+        if (idwBlend > 0) {
+          idwAcc.fill(0);
+          let filled = 0;
+          let worstPos = 0;
+          let worstVal = -1;
+          for (let i = 0; i < n; i++) {
+            const dSq = effDistSqRow[i];
+            if (filled < knnMax) {
+              knnIdx[filled] = i;
+              knnDistSq[filled] = dSq;
+              if (dSq > worstVal) {
+                worstVal = dSq;
+                worstPos = filled;
+              }
+              filled += 1;
+            } else if (dSq < worstVal) {
+              knnIdx[worstPos] = i;
+              knnDistSq[worstPos] = dSq;
+              worstVal = knnDistSq[0];
+              worstPos = 0;
+              for (let mIdx = 1; mIdx < knnMax; mIdx++) {
+                if (knnDistSq[mIdx] > worstVal) {
+                  worstVal = knnDistSq[mIdx];
+                  worstPos = mIdx;
+                }
+              }
+            }
+          }
+          let wSum = 0;
+          let exactIdx = -1;
+          for (let mIdx = 0; mIdx < filled; mIdx++) {
+            const dSq = knnDistSq[mIdx];
+            if (dSq <= 1e-18) {
+              exactIdx = knnIdx[mIdx];
+              break;
+            }
+            const w = 1 / (dSq * dSq + 1e-12);
+            wSum += w;
+            const base = knnIdx[mIdx] * kCount;
+            for (let k = 0; k < kCount; k++) {
+              idwAcc[k] += w * anchorFlatVals[base + k];
+            }
+          }
+          if (exactIdx >= 0) {
+            const base = exactIdx * kCount;
+            for (let k = 0; k < kCount; k++) idwAcc[k] = anchorFlatVals[base + k];
+          } else if (wSum > 0) {
+            const invW = 1 / wSum;
+            for (let k = 0; k < kCount; k++) idwAcc[k] *= invW;
+          }
+          const krigBlend = 1 - idwBlend;
+          for (let k = 0; k < kCount; k++) {
+            const krigVal = Math.min(upperClamp[k], Math.max(lowerClamp[k], acc[k]));
+            const blended = krigBlend * krigVal + idwBlend * idwAcc[k];
+            const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], blended));
+            channelGrids[k][cellIdx] = clamped;
+            if (clamped < minVals[k]) minVals[k] = clamped;
+            if (clamped > maxVals[k]) maxVals[k] = clamped;
+          }
+          continue;
         }
       }
 

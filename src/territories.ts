@@ -55,6 +55,8 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   'Balkan & Daco-Roman': { color: '#7e22ce', ink: '#ffffff' },
   'Balkan Roman': { color: '#7e22ce', ink: '#ffffff' },
   'Daco-Roman & Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
+  'Late Antique Anatolia': { color: '#9f1239', ink: '#ffffff' },
+  'Byzantine Anatolia': { color: '#9f1239', ink: '#ffffff' },
   'Byzantine Anatolian': { color: '#9f1239', ink: '#ffffff' },
   'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
   // Italic / Roman / Med (terracotta / amber / burgundy)
@@ -285,10 +287,51 @@ export function computePeopleGroupTerritories(
     options.extraModern && options.extraModern.length > 0
       ? [...baseModern, ...options.extraModern]
       : baseModern;
-  const modern =
+  const scopedModernRaw =
     options.worldScope && options.worldScope !== 'global'
       ? filterModernByScope(combinedModern, options.worldScope, Boolean(options.includePeriphery))
       : combinedModern;
+  // Retain in-viewport Anatolian Turkish cohorts (Turkey sits inside MAP_REGION_BOUNDS.europe)
+  // and exclude urban non-territorial diaspora minority pins from hijacking regional majority KDE.
+  const modernWithAnatolia =
+    epoch === 'modern' &&
+    safeRegion === 'europe' &&
+    options.worldScope === 'europe' &&
+    !options.includePeriphery
+      ? (() => {
+          const seen = new Set(scopedModernRaw.map(m => m.id));
+          const merged = [...scopedModernRaw];
+          for (let i = 0; i < combinedModern.length; i++) {
+            const m = combinedModern[i];
+            if (
+              !seen.has(m.id) &&
+              (m.macroGroup === 'Anatolian & Turkic' ||
+                m.country === 'Turkey' ||
+                m.id.startsWith('m1900_eu_'))
+            ) {
+              seen.add(m.id);
+              merged.push(m);
+            }
+          }
+          return merged;
+        })()
+      : scopedModernRaw;
+  const isUrbanDiaspora = (m: ModernPopulation): boolean =>
+    m.subgroup === 'Jewish Diaspora' ||
+    m.subgroup === 'Levantine & Jewish Diaspora' ||
+    m.subgroup === 'Romani (European Diaspora)';
+  const nonDiasporaModern = modernWithAnatolia.filter(m => !isUrbanDiaspora(m));
+  const modern =
+    epoch === 'modern' && nonDiasporaModern.length > 0
+      ? modernWithAnatolia.filter(m => {
+          if (!isUrbanDiaspora(m)) return true;
+          for (let j = 0; j < nonDiasporaModern.length; j++) {
+            const o = nonDiasporaModern[j];
+            if (Math.hypot(o.lon - m.lon, o.lat - m.lat) <= 2.5) return false;
+          }
+          return true;
+        })
+      : modernWithAnatolia;
 
   const landMask = getTerritoryLandMask(safeRegion, cols, rows, bounds);
   const allPts = collectTerritoryPoints(epoch, granularity, cohorts, modern);

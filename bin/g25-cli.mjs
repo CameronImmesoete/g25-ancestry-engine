@@ -17,7 +17,7 @@ import {
   resolvePeripheryAddedGroups,
 } from './shard-loader.mjs';
 
-export const CLI_VERSION = '1.12.0';
+export const CLI_VERSION = '1.12.1';
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
 export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
 

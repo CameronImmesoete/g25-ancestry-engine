@@ -8,7 +8,7 @@ import { decodeCompressedShardPayload } from './shardDecode.js';
 
 /**
  * Regional Global25 corpus shard for world scope "south_asia" (RFC 1951 raw-DEFLATE binary TSV + ZigZag Int16).
- * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.0) using Harvard Reich Lab
+ * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.1) using Harvard Reich Lab
  * AADR v66.p1 (CC0-1.0), Poseidon 2023-2026 archives, Ajeje/ilabv G25-Ancients, Akbari 2026, Davidski G25, and preserved cohorts.
  */
 

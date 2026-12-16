@@ -9,7 +9,7 @@ import { decodeCompressedShardPayload } from './shardDecode.js';
 
 /**
  * Europe epoch sub-shard for "modern" (RFC 1951 raw-DEFLATE binary TSV + ZigZag Int16).
- * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.0).
+ * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.1).
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = "europe";

@@ -16,6 +16,13 @@ export interface KnownGroupPin {
   readonly rationale: string;
 }
 
+export interface KnownPinConstituent {
+  readonly sourceId: string;
+  readonly weight: number;
+  readonly macroGroup?: string;
+  readonly subgroup?: string;
+}
+
 export interface KnownPinTargetDescriptor {
   readonly id?: string;
   readonly display?: string;
@@ -25,6 +32,7 @@ export interface KnownPinTargetDescriptor {
   readonly parentGroup?: string;
   readonly targetEpoch?: MapEpoch;
   readonly isDemographicComposite?: boolean;
+  readonly constituents?: readonly KnownPinConstituent[];
 }
 
 type EpochPinSpec = Readonly<
@@ -328,8 +336,8 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
       /\b(?:scottish|scotland|orcadian|orkney|shetland|hebrides|western isles|grampian|northern ireland|mod_sc_|mod_ie_ni)/.test(ctx.idDisplay),
     pins: {
       migration: {
-        parent: [p('Insular Celtic', 0.45, 'Pictish and Gaelic Insular Celtic foundation in Scotland (Morez 2023)')],
-        subgroup: [p('Gaelic & Pictish (Scotland & Ireland)', 0.45, 'Gaelic and Pictish Insular Celtic baseline in Scotland')],
+        parent: [p('Insular Celtic', 0.52, 'Pictish and Gaelic Insular Celtic foundation in Scotland and Ulster (Morez 2023)')],
+        subgroup: [p('Gaelic & Pictish (Scotland & Ireland)', 0.52, 'Gaelic and Pictish Insular Celtic baseline in Scotland and Ulster')],
         fallbackSubgroup: [p('Brythonic (Britain & Wales)', 0.45, 'Insular Celtic fallback when core-only Migration shard is active')],
       },
       iron_age: {
@@ -419,8 +427,8 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
       /\b(?:dutch|netherlands|holland|flemish|flanders|belgi(?:an|um)\w*|rhineland|rheinland|westphal\w*|nordrhein|north rhine|nrw|hesse|hessen|palatinate|pfalz|saarland|luxembourg\w*|mod_nl_|mod_nl\b|mod_be_|mod_be\b|mod_de_nrw|mod_de_nw|mod_de_he|mod_de_rp|mod_de_sl)/.test(ctx.idDisplay),
     pins: {
       migration: {
-        parent: [p('Germanic', 0.58, 'Frankish / Weser-Rhine Germanic continuity across the Rhineland, Saarland, Luxembourg, and Low Countries (McColl 2026; Blocher 2026)')],
-        subgroup: [p('West Germanic (Weser-Rhine)', 0.56, 'Disambiguates Frankish Weser-Rhine Germanic from Elbe, North Sea, and Gallic drift')],
+        parent: [p('Germanic', 0.60, 'Frankish / Weser-Rhine Germanic continuity across the Rhineland, Saarland, Luxembourg, and Low Countries (McColl 2026; Blocher 2026)')],
+        subgroup: [p('West Germanic (Weser-Rhine)', 0.60, 'Disambiguates Frankish Weser-Rhine Germanic from Elbe, North Sea, and Gallic drift')],
       },
       iron_age: {
         parent: [p('Germanic', 0.45, 'Weser-Rhine Germanic continuity')],
@@ -526,11 +534,11 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
     match: ctx =>
       isNonDiaspora(ctx) &&
       isGalloRomance(ctx) &&
-      /\b(?:provenc\w*|occitani\w*|aquitain\w*|nouvelle|auvergne|languedoc|gascon\w*|corsic\w*|mod_fr_occ|mod_fr_naq|mod_fr_paca|mod_fr_ara|mod_fr_cor)/.test(ctx.idDisplay),
+      /\b(?:provenc\w*|occitani\w*|aquitain\w*|nouvelle|auvergne|languedoc|gascon\w*|gascogn\w*|corsic\w*|bearn|bigorre|chalosse|southfrench|french south|pyrenees|toulouse|bordeaux|limousin|perigord|charente|poitou|mod_fr_occ|mod_fr_naq|mod_fr_paca|mod_fr_ara|mod_fr_cor)/.test(ctx.idDisplay),
     pins: {
       migration: {
-        parent: [p('Gallic & Gallo-Roman', 0.45, 'Narbonensis and Aquitanian Gallo-Roman continuity (Fischer 2022; Alves 2024)')],
-        subgroup: [p('Southern Gallo-Romance (Narbonensis / Aquitania)', 0.45, 'Southern Gallo-Romance continuity')],
+        parent: [p('Gallic & Gallo-Roman', 0.55, 'Narbonensis and Aquitanian Gallo-Roman continuity (Fischer 2022; Alves 2024)')],
+        subgroup: [p('Southern Gallo-Romance (Narbonensis / Aquitania)', 0.55, 'Southern Gallo-Romance continuity preventing Iberian Vasconic overflow across Aquitaine and Occitanie')],
       },
       iron_age: {
         parent: [p('Continental Celtic', 0.45, 'Iron Age Gaulish continuity in Southern France')],
@@ -936,8 +944,8 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   },
   'South Slavic': {
     migration: {
-      parent: [p('Slavic', 0.35, 'Early Medieval Slavic expansion into the Balkans (Olalde 2023)'), p('Balkan & Daco-Roman', 0.25, 'Late Antique Paleo-Balkan Roman substrate (Olalde 2023)')],
-      subgroup: [p('Early Slavic', 0.35, 'Early Slavic ancestry in South Slavs (Olalde 2023)'), p('Balkan Roman', 0.20, 'Balkan Roman substrate (Olalde 2023)')],
+      parent: [p('Slavic', 0.48, 'Early Medieval Slavic expansion into the Balkans (Olalde 2023)'), p('Balkan & Daco-Roman', 0.22, 'Late Antique Paleo-Balkan Roman substrate (Olalde 2023)')],
+      subgroup: [p('Early Slavic', 0.48, 'Early Slavic ancestry in South Slavs (Olalde 2023)'), p('Balkan Roman', 0.20, 'Balkan Roman substrate (Olalde 2023)')],
     },
     iron_age: { parent: [p('Paleo-Balkan', 0.35, 'Iron Age Illyrian / Thracian substrate in the Balkans')], subgroup: [p('Illyrian', 0.30, 'Iron Age Western Balkan substrate')] },
     medieval: { parent: [p('Medieval Slavic & Rus', 0.50, 'Medieval South Slavic continuity')], subgroup: [p('Medieval South Slavic', 0.50, 'Medieval South Slavic continuity')] },
@@ -1006,31 +1014,46 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
 
   // ---- MENA ----
   'Anatolian Turkish': {
-    migration: { parent: [p('Late Antique Anatolia', 0.45, 'Byzantine Anatolian substrate in Turkey (Lazaridis 2022)')], subgroup: [p('Byzantine Anatolia', 0.40, 'Anatolian substrate alongside medieval Turkic input')] },
+    migration: { parent: [p('Late Antique Anatolia', 0.55, 'Byzantine Anatolian substrate in Turkey (Lazaridis 2022)')], subgroup: [p('Byzantine Anatolia', 0.55, 'Anatolian substrate alongside medieval Turkic input')] },
     iron_age: { parent: [p('Anatolian IA', 0.45, 'Iron Age Anatolian substrate')], subgroup: [p('Anatolian IA & Hellenistic', 0.40, 'Iron Age Anatolian substrate')] },
     medieval: { parent: [p('Medieval Anatolia', 0.55, 'Medieval Anatolian and Seljuk continuity')], subgroup: [p('Medieval Anatolian & Seljuk', 0.55, 'Medieval Anatolian & Seljuk continuity')] },
     copper_bronze: { parent: [p('Anatolian BA', 0.45, 'Bronze Age Anatolian substrate')], subgroup: [p('Anatolian Chalcolithic & EBA', 0.45, 'Anatolian BA substrate')] },
   },
   'Anatolian Turkish & Cypriot': {
-    migration: { parent: [p('Late Antique Anatolia', 0.45, 'Byzantine Anatolian / East Med continuity')], subgroup: [p('Byzantine Anatolia', 0.40, 'Byzantine Anatolian continuity')] },
+    migration: { parent: [p('Late Antique Anatolia', 0.55, 'Byzantine Anatolian / East Med continuity')], subgroup: [p('Byzantine Anatolia', 0.55, 'Byzantine Anatolian continuity')] },
     iron_age: { parent: [p('Anatolian IA', 0.45, 'Iron Age Anatolian continuity')], subgroup: [p('Anatolian IA & Hellenistic', 0.40, 'Iron Age Anatolian continuity')] },
     medieval: { parent: [p('Medieval Anatolia', 0.50, 'Medieval Anatolian continuity')], subgroup: [p('Medieval Anatolian & Seljuk', 0.50, 'Medieval Anatolian continuity')] },
     copper_bronze: { parent: [p('Anatolian BA', 0.45, 'Bronze Age Anatolian foundation')], subgroup: [p('Anatolian Chalcolithic & EBA', 0.45, 'Anatolian BA foundation')] },
   },
   'Azerbaijani & Caucasian Turkic': {
-    migration: { parent: [p('Late Antique Caucasus', 0.40, 'South Caucasus substrate in Azerbaijanis (Skourtanioti 2025)')], subgroup: [p('Chosroid & Arsacid South Caucasus', 0.35, 'South Caucasus substrate')] },
+    migration: {
+      parent: [p('Late Antique Caucasus', 0.40, 'South Caucasus substrate in Azerbaijanis (Skourtanioti 2025)')],
+      subgroup: [p('Chosroid & Arsacid South Caucasus', 0.35, 'South Caucasus substrate')],
+      fallbackParent: [p('Late Antique Anatolia', 0.55, 'Anatolian/East Med continuity when Caucasus periphery is off')],
+      fallbackSubgroup: [p('Byzantine Anatolia', 0.55, 'Anatolian continuity when Caucasus periphery is off')],
+    },
     iron_age: { parent: [p('Caucasian IA', 0.40, 'Iron Age Caucasus substrate')], subgroup: [p('Urartian & South Caucasus IA', 0.35, 'South Caucasus IA substrate')] },
     medieval: { parent: [p('Medieval Caucasus', 0.45, 'Medieval Caucasus continuity')], subgroup: [p('Medieval South Caucasus', 0.40, 'Medieval South Caucasus continuity')] },
     copper_bronze: { parent: [p('Caucasian BA', 0.40, 'Kura-Araxes South Caucasus BA substrate')], subgroup: [p('Kura-Araxes & South Caucasus BA', 0.40, 'Kura-Araxes BA substrate')] },
   },
   'South Caucasian (Kartvelian & Armenian)': {
-    migration: { parent: [p('Late Antique Caucasus', 0.60, 'Direct South Caucasus continuity (Skourtanioti 2025)')], subgroup: [p('Chosroid & Arsacid South Caucasus', 0.55, 'South Caucasus continuity')] },
+    migration: {
+      parent: [p('Late Antique Caucasus', 0.60, 'Direct South Caucasus continuity (Skourtanioti 2025)')],
+      subgroup: [p('Chosroid & Arsacid South Caucasus', 0.55, 'South Caucasus continuity')],
+      fallbackParent: [p('Late Antique Anatolia', 0.55, 'Anatolian/East Med substrate when Caucasus periphery is off (Lazaridis 2022)')],
+      fallbackSubgroup: [p('Byzantine Anatolia', 0.55, 'Anatolian substrate when Caucasus periphery is off (Lazaridis 2022)')],
+    },
     iron_age: { parent: [p('Caucasian IA', 0.60, 'Urartian & Classical Colchis/Iberia IA continuity')], subgroup: [p('Urartian & South Caucasus IA', 0.50, 'South Caucasus IA continuity')] },
     medieval: { parent: [p('Medieval Caucasus', 0.60, 'Medieval South Caucasus continuity')], subgroup: [p('Medieval South Caucasus', 0.55, 'Medieval South Caucasus continuity')] },
     copper_bronze: { parent: [p('Caucasian BA', 0.60, 'Kura-Araxes Bronze Age continuity (Lazaridis 2022)')], subgroup: [p('Kura-Araxes & South Caucasus BA', 0.60, 'Kura-Araxes BA continuity')] },
   },
   'North Caucasian': {
-    migration: { parent: [p('Late Antique Caucasus', 0.55, 'North Caucasus Alan / Koban continuity')], subgroup: [p('Alan North Caucasus', 0.50, 'North Caucasus continuity')] },
+    migration: {
+      parent: [p('Late Antique Caucasus', 0.55, 'North Caucasus Alan / Koban continuity')],
+      subgroup: [p('Alan North Caucasus', 0.50, 'North Caucasus continuity')],
+      fallbackParent: [p('Late Antique Anatolia', 0.45, 'Anatolian/Caucasus proxy when Caucasus periphery is off')],
+      fallbackSubgroup: [p('Byzantine Anatolia', 0.45, 'Anatolian/Caucasus proxy when Caucasus periphery is off')],
+    },
     iron_age: { parent: [p('Caucasian IA', 0.55, 'Iron Age Caucasus continuity')], subgroup: [p('Classical Colchis & Iberia IA', 0.40, 'Caucasus IA continuity')] },
     medieval: { parent: [p('Medieval Caucasus', 0.55, 'Medieval North Caucasus continuity')], subgroup: [p('Medieval North Caucasus & Khazar', 0.50, 'Medieval North Caucasus continuity')] },
     copper_bronze: { parent: [p('Caucasian BA', 0.55, 'Maykop / North Caucasus Bronze Age continuity')], subgroup: [p('Maykop & North Caucasus BA', 0.50, 'Maykop BA continuity')] },
@@ -1047,11 +1070,11 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
       subgroup: [p('Byzantine Levant', 0.25, 'Levantine founder share')],
       fallbackParent: [
         p('Italic Roman', 0.35, 'Documented Southern European Italic founder stratum in Ashkenazi/Sephardic diaspora when MENA periphery is off (Waldman 2022)'),
-        p('Byzantine Anatolian', 0.20, 'East Mediterranean proxy stratum when MENA periphery is off'),
+        p('Late Antique Anatolia', 0.20, 'East Mediterranean proxy stratum when MENA periphery is off'),
       ],
       fallbackSubgroup: [
         p('Italic Roman', 0.35, 'Documented Southern European Italic founder stratum when MENA periphery is off (Waldman 2022)'),
-        p('Byzantine Anatolian', 0.20, 'East Mediterranean proxy stratum when MENA periphery is off'),
+        p('Byzantine Anatolia', 0.20, 'East Mediterranean proxy stratum when MENA periphery is off'),
       ],
     },
     iron_age: {
@@ -1162,8 +1185,8 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     migration: {
       parent: [p('Late Antique South Asia', 0.25, 'Documented Northwestern South Asian founder origin of Romani (Font-Porterias 2020; Harney 2019)')],
       subgroup: [p('Late Antique South Asia (Swat Historical / Roopkund)', 0.25, 'Late Antique South Asian founder origin of Romani')],
-      fallbackParent: [p('Byzantine Anatolian', 0.20, 'Historical Anatolian-Balkan transit stratum when South Asian Migration cohort is absent')],
-      fallbackSubgroup: [p('Byzantine Anatolian', 0.20, 'Historical Anatolian-Balkan transit stratum when South Asian Migration cohort is absent')],
+      fallbackParent: [p('Late Antique Anatolia', 0.20, 'Historical Anatolian-Balkan transit stratum when South Asian Migration cohort is absent')],
+      fallbackSubgroup: [p('Byzantine Anatolia', 0.20, 'Historical Anatolian-Balkan transit stratum when South Asian Migration cohort is absent')],
     },
     iron_age: { parent: [p('Swat Valley IA', 0.30, 'Northwestern South Asian origin of Romani (Font-Porterias 2020)')], subgroup: [p('Swat Historical (Saidu Sharif / Butkara)', 0.25, 'South Asian founder share')] },
     medieval: { parent: [p('Medieval North India', 0.30, 'Medieval Northwestern Indian origin of Romani')], subgroup: [p('Medieval Himalayan India (Roopkund / Himachal)', 0.25, 'Medieval Indian founder share')] },
@@ -1497,7 +1520,7 @@ const ANCIENT_GROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     iron_age: { parent: [p('Paleo-Balkan', 0.50, 'Iron Age Illyrian, Dacian, and Thracian foundation of Balkan Roman cohorts')], subgroup: [p('Illyrian', 0.35, 'Paleo-Balkan foundation')] },
     copper_bronze: { parent: [p('Balkan & Carpathian BA', 0.45, 'Carpathian-Balkan Bronze Age foundation')], subgroup: [p('Carpathian-Balkan BA', 0.45, 'Carpathian-Balkan BA foundation')] },
   },
-  'Byzantine Anatolian': {
+  'Late Antique Anatolia': {
     iron_age: { parent: [p('Anatolian', 0.45, 'Iron Age Anatolian foundation')], subgroup: [p('Anatolian & East Med', 0.45, 'Iron Age Anatolian & East Med foundation')] },
     copper_bronze: { parent: [p('Anatolian & Levantine BA', 0.45, 'Bronze Age Anatolian foundation')], subgroup: [p('Anatolian & Levantine BA', 0.45, 'Bronze Age Anatolian foundation')] },
   },
@@ -1564,11 +1587,23 @@ function extractActivePins(
   return appliedPins.length > 0 ? { lowerBounds, appliedPins } : null;
 }
 
+const HIGH_FIDELITY_SELF_EPOCH_GROUPS = new Set<string>([
+  'Gaelic & Pictish (Scotland & Ireland)',
+  'Sahul & Melanesian',
+  'South American Lowland & Cone',
+  'Pampas & Patagonian Cone',
+  'Late Antique South Asia',
+  'Late Antique South Asia (Swat Historical / Roopkund)',
+  'Swat Valley IA',
+  'Medieval Japan',
+]);
+
 /**
  * Resolve conservative known-group lower-bound pins (`group -> minShare`) for ANY target
- * population (modern or ancient) and ANY historical source panel (`sourceBasis` x `granularity`).
- * Automatically abstains on multi-continental demographic composites (`modern_1900`, `modern_2026`),
- * explicitly `*-Mixed` admixed cohorts, and diaspora cohorts outside their dedicated diaspora subgroups.
+ * population (modern or ancient) and ANY historical or modern source panel (`sourceBasis` x `granularity`).
+ * Supports census-weighted constituent pins for demographic composites (`modern_1900`, `modern_2026`)
+ * when modeled on `sourceBasis === 'modern'`, conservative self-epoch pins on same-epoch ancient maps,
+ * and abstains on multi-continental demographic composites on ancient source bases and `*-Mixed` cohorts.
  */
 export function resolveKnownGroupPins(
   target: KnownPinTargetDescriptor,
@@ -1580,10 +1615,104 @@ export function resolveKnownGroupPins(
   readonly appliedPins: readonly KnownGroupPin[];
   readonly ruleId: string | null;
 } {
-  if (sourceBasis === 'modern' || availableGroups.length === 0) {
+  if (availableGroups.length === 0) {
     return { lowerBounds: {}, appliedPins: [], ruleId: null };
   }
   const ctx = normalizeCtx(target);
+  const availSet = new Set(availableGroups);
+
+  if (sourceBasis === 'modern') {
+    if (ctx.targetEpoch !== 'modern') {
+      return { lowerBounds: {}, appliedPins: [], ruleId: null };
+    }
+    if (ctx.isDemographicComposite) {
+      const weightsByGroup = new Map<string, number>();
+      if (target.constituents && target.constituents.length > 0) {
+        for (let i = 0; i < target.constituents.length; i++) {
+          const c = target.constituents[i];
+          if (!Number.isFinite(c.weight) || c.weight <= 0) continue;
+          const grp = granularity === 'subgroup' ? (c.subgroup || c.macroGroup || '') : (c.macroGroup || '');
+          if (!grp || !availSet.has(grp)) continue;
+          weightsByGroup.set(grp, (weightsByGroup.get(grp) ?? 0) + c.weight);
+        }
+      }
+      const rawPins: KnownGroupPin[] = [];
+      for (const [grp, w] of weightsByGroup.entries()) {
+        if (w < 0.15) continue;
+        const floor =
+          w >= 0.85
+            ? Math.min(0.75, Math.max(0.65, w * 0.76))
+            : w >= 0.65
+              ? Math.min(0.70, Math.max(0.55, w * 0.75))
+              : w * 0.72;
+        rawPins.push({
+          group: grp,
+          minShare: floor,
+          rationale: `Census-weighted modern demographic constituent floor (${Math.round(w * 100)}% share)`,
+        });
+      }
+      if (rawPins.length > 0) {
+        let sum = 0;
+        for (let i = 0; i < rawPins.length; i++) sum += rawPins[i].minShare;
+        const scale = sum > 0.9 ? 0.9 / sum : 1;
+        const lowerBounds: Record<string, number> = {};
+        const appliedPins: KnownGroupPin[] = [];
+        for (let i = 0; i < rawPins.length; i++) {
+          const floorVal = Number((rawPins[i].minShare * scale).toFixed(4));
+          if (floorVal <= 0) continue;
+          lowerBounds[rawPins[i].group] = floorVal;
+          appliedPins.push({
+            group: rawPins[i].group,
+            minShare: floorVal,
+            rationale: rawPins[i].rationale,
+          });
+        }
+        if (appliedPins.length > 0) {
+          return { lowerBounds, appliedPins, ruleId: `modern_composite:${ctx.id || 'composite'}` };
+        }
+      }
+      const selfGroup = granularity === 'subgroup' ? (ctx.subgroup || ctx.macroGroup) : ctx.macroGroup;
+      if (selfGroup && availSet.has(selfGroup)) {
+        const minShare = 0.55;
+        return {
+          lowerBounds: { [selfGroup]: minShare },
+          appliedPins: [
+            {
+              group: selfGroup,
+              minShare,
+              rationale: 'Canonical modern composite self-group continuity preventing coarse centroid drift',
+            },
+          ],
+          ruleId: `modern_composite_self:${selfGroup}`,
+        };
+      }
+      return { lowerBounds: {}, appliedPins: [], ruleId: null };
+    }
+
+    if (
+      EXCLUDE_ADMIXED_OR_COMPOSITE_RE.test(ctx.idDisplay) ||
+      (EXCLUDE_DIASPORA_RE.test(ctx.idDisplay) && !DEDICATED_DIASPORA_SUBGROUPS.has(ctx.subgroup))
+    ) {
+      return { lowerBounds: {}, appliedPins: [], ruleId: null };
+    }
+    const selfGroup = granularity === 'subgroup' ? (ctx.subgroup || ctx.macroGroup) : ctx.macroGroup;
+    if (selfGroup && availSet.has(selfGroup)) {
+      const minShare = 0.55;
+      return {
+        lowerBounds: { [selfGroup]: minShare },
+        appliedPins: [
+          {
+            group: selfGroup,
+            minShare,
+            rationale: 'Canonical modern macro-group/subgroup continuity preventing coarse centroid drift',
+          },
+        ],
+        ruleId: `modern_self:${selfGroup}`,
+      };
+    }
+    return { lowerBounds: {}, appliedPins: [], ruleId: null };
+  }
+
   if (
     ctx.isDemographicComposite ||
     EXCLUDE_ADMIXED_OR_COMPOSITE_RE.test(ctx.idDisplay) ||
@@ -1591,7 +1720,6 @@ export function resolveKnownGroupPins(
   ) {
     return { lowerBounds: {}, appliedPins: [], ruleId: null };
   }
-  const availSet = new Set(availableGroups);
 
   if (ctx.targetEpoch === 'modern') {
     for (let i = 0; i < REGIONAL_OVERRIDE_RULES.length; i++) {
@@ -1615,7 +1743,31 @@ export function resolveKnownGroupPins(
         return { ...resolved, ruleId: `subgroup:${ctx.subgroup}` };
       }
     }
-  } else if (ctx.targetEpoch !== sourceBasis) {
+  } else if (ctx.targetEpoch === sourceBasis) {
+    const selfGroup =
+      granularity === 'subgroup'
+        ? (ctx.subgroup || ctx.parentGroup || ctx.macroGroup)
+        : (ctx.parentGroup || ctx.macroGroup);
+    if (selfGroup && availSet.has(selfGroup)) {
+      const minShare =
+        granularity === 'subgroup'
+          ? 0.62
+          : HIGH_FIDELITY_SELF_EPOCH_GROUPS.has(selfGroup)
+            ? 0.58
+            : 0.55;
+      return {
+        lowerBounds: { [selfGroup]: minShare },
+        appliedPins: [
+          {
+            group: selfGroup,
+            minShare,
+            rationale: 'Conservative self-epoch group continuity preventing cross-region centroid jump',
+          },
+        ],
+        ruleId: `ancient_self:${selfGroup}`,
+      };
+    }
+  } else {
     const key = ctx.parentGroup || ctx.macroGroup;
     if (key && Object.hasOwn(ANCIENT_GROUP_PINS, key)) {
       const resolved = extractActivePins(ANCIENT_GROUP_PINS[key][sourceBasis], granularity, availSet);

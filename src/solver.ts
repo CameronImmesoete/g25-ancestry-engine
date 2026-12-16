@@ -29,6 +29,7 @@ import {
   DEFAULT_SOURCE_BASIS,
   resolveKnownGroupPins,
   type KnownGroupPin,
+  type KnownPinConstituent,
 } from './knownGroupPinning.js';
 import { averageVectors, foldSearchText, formatG25Line } from './parser.js';
 import { MAP_REGION_BOUNDS } from './worldGeo.js';
@@ -2826,6 +2827,24 @@ export function computeMapAncestryPies(
       ? [...cohorts, ...options.extraAncient]
       : cohorts;
 
+  const excludedSetForAdded = new Set<string>(
+    options.excludedGroups ? Array.from(options.excludedGroups) : [],
+  );
+  let effectiveAddedGroups: readonly string[] | undefined = options.addedGroups;
+  // Turkey sits completely inside MAP_REGION_BOUNDS.europe; retain Anatolian & Turkic on Europe
+  // Modern-basis maps (Modern ~2000, 1900 CE, 2026) unless explicitly excluded so Turkey never
+  // collapses into Hellenic & Paleo-Balkan.
+  if (safeRegion === 'europe' && sourceBasis === 'modern' && !includePeriphery) {
+    const anatolianGroup = granularity === 'subgroup' ? 'Anatolian Turkish' : 'Anatolian & Turkic';
+    if (!excludedSetForAdded.has(anatolianGroup)) {
+      const baseAdded = options.addedGroups ? [...options.addedGroups] : [];
+      if (!baseAdded.includes(anatolianGroup)) {
+        baseAdded.push(anatolianGroup);
+      }
+      effectiveAddedGroups = baseAdded;
+    }
+  }
+
   const centroids = buildGroupCentroids(
     sourceBasis,
     granularity,
@@ -2838,7 +2857,7 @@ export function computeMapAncestryPies(
       worldScope: resolvedScope,
       includePeriphery,
       excludedGroups: options.excludedGroups,
-      addedGroups: options.addedGroups,
+      addedGroups: effectiveAddedGroups,
     },
     effectiveCohorts,
     effectiveModern,
@@ -2847,6 +2866,44 @@ export function computeMapAncestryPies(
 
   const prepared = prepareCentroidSimplex(centroids);
   const centroidGroups = centroids.map(c => c.group);
+
+  // Build fast constituent metadata lookup for 1900 CE / 2026 demographic composites so
+  // resolveKnownGroupPins receives exact macroGroup / subgroup weights when sourceBasis === 'modern'.
+  let modernById: Map<string, ModernPopulation> | null = null;
+  const resolveCompositeConstituents = (
+    m: ModernPopulation,
+  ): readonly KnownPinConstituent[] | undefined => {
+    const raw = (
+      m as {
+        readonly constituents?: readonly {
+          readonly sourceId: string;
+          readonly weight: number;
+        }[];
+      }
+    ).constituents;
+    if (!Array.isArray(raw) || raw.length === 0) return undefined;
+    if (!modernById) {
+      modernById = new Map<string, ModernPopulation>();
+      for (let k = 0; k < MODERN_POPULATIONS.length; k++) {
+        modernById.set(MODERN_POPULATIONS[k].id, MODERN_POPULATIONS[k]);
+      }
+      for (let k = 0; k < effectiveModern.length; k++) {
+        modernById.set(effectiveModern[k].id, effectiveModern[k]);
+      }
+    }
+    const outConst: KnownPinConstituent[] = [];
+    for (let k = 0; k < raw.length; k++) {
+      const item = raw[k];
+      const ref = modernById.get(item.sourceId);
+      outConst.push({
+        sourceId: item.sourceId,
+        weight: item.weight,
+        macroGroup: ref?.macroGroup,
+        subgroup: ref?.subgroup,
+      });
+    }
+    return outConst;
+  };
 
   const fastFit = (
     target: G25Vector,
@@ -2858,6 +2915,7 @@ export function computeMapAncestryPies(
       readonly subgroup?: string;
       readonly parentGroup?: string;
       readonly isDemographicComposite?: boolean;
+      readonly constituents?: readonly KnownPinConstituent[];
     },
   ): {
     readonly distance: number;
@@ -2895,22 +2953,30 @@ export function computeMapAncestryPies(
     };
   };
 
+  const seaMinLatPad = safeRegion === 'southeast_asia' ? 16 : 0;
   const inBounds = (lon: number, lat: number): boolean =>
     safeRegion === 'world' ||
-    (lon >= bounds.minLon && lon <= bounds.maxLon && lat >= bounds.minLat && lat <= bounds.maxLat);
+    (lon >= bounds.minLon &&
+      lon <= bounds.maxLon &&
+      lat >= bounds.minLat - seaMinLatPad &&
+      lat <= bounds.maxLat);
 
   const out: MapAncestryPiePoint[] = [];
   if (mapEpoch === 'modern') {
     for (let i = 0; i < effectiveModern.length; i++) {
       const m = effectiveModern[i];
       if (!inBounds(m.lon, m.lat)) continue;
+      const isComposite = Boolean(
+        (m as { readonly isDemographicComposite?: boolean }).isDemographicComposite,
+      );
       const res = fastFit(m.coords, {
         id: m.id,
         display: m.display,
         country: m.country,
         macroGroup: m.macroGroup,
         subgroup: m.subgroup,
-        isDemographicComposite: (m as { readonly isDemographicComposite?: boolean }).isDemographicComposite,
+        isDemographicComposite: isComposite,
+        constituents: isComposite ? resolveCompositeConstituents(m) : undefined,
       });
       out.push({
         id: m.id,

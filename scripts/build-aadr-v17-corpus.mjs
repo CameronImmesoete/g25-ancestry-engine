@@ -1457,12 +1457,22 @@ function classifyEpochFromYearCe(yearCe, groupText = '', worldScope = null) {
     }
     return 'copper_bronze';
   }
-  // Iron Age: 800 BCE to 250 CE
+  // Strict chronological & cultural epoch guards (v1.12.1):
+  // - NO Viking / EarlyViking / Norse burials in migration (always medieval, >= 250 CE covers marine-reservoir offsets like VK203)
+  // - NO Anglo-Saxon burials in iron_age Britain (always migration <= 750 CE or medieval > 750 CE)
+  if (yearCe >= 250 && /(?:early)?viking|(?:^|[\s_\-.])norse(?:$|[\s_\-.])/i.test(groupText)) {
+    return yearCe <= 1550 ? 'medieval' : null;
+  }
+  if (yearCe >= 200 && /(?:anglo[-_]?saxon|early_?medieval_?saxon)/i.test(groupText)) {
+    if (yearCe <= 750) return 'migration';
+    return yearCe <= 1550 ? 'medieval' : null;
+  }
+  // Iron Age: 800 BCE to 250 CE (strictly <= 300 CE)
   if (yearCe >= -800 && yearCe < 250) return 'iron_age';
-  // Migration Period: 250 to 850 CE
-  if (yearCe >= 250 && yearCe < 850) return 'migration';
-  // Medieval: 850 to 1500 CE (cap strictly <= 1500 CE for Europe/MENA Ottoman/EarlyModern hygiene; <= 1550 non-colonial elsewhere)
-  if (yearCe >= 850 && yearCe <= 1550) {
+  // Migration Period: 250 to 750 CE (strictly <= 750 CE; post-750 CE moves cleanly to medieval)
+  if (yearCe >= 250 && yearCe <= 750) return 'migration';
+  // Medieval: 751 to 1500 CE (cap strictly <= 1500 CE for Europe/MENA Ottoman/EarlyModern hygiene; <= 1550 non-colonial elsewhere)
+  if (yearCe > 750 && yearCe <= 1550) {
     if (yearCe > 1500 && /\b(?:colonial|ottoman|earlymodern|postmedieval)\b|_colonial/i.test(groupText)) return null;
     return 'medieval';
   }
@@ -1947,8 +1957,11 @@ function classifyAncientAadr(rec, epoch, worldScope) {
       if (/\b(?:early_?slav|balto[_-]?slav|slavic|slavs)\b/i.test(text) && !/slavonia|south_?slav|central_?euro_?slav/i.test(text)) {
         return pickValidatedPreset('europe', epoch, 'Slavic', 'Early Slavic');
       }
-      if (country === 'Greece' || (country === 'Turkey' && /byzant|aegean|marmara|nicaea|iznik|mugla|stratonik|balikesir/i.test(text))) {
+      if (country === 'Greece') {
         return pickValidatedPreset('europe', epoch, 'Hellenic', 'Late Antique Greek');
+      }
+      if (country === 'Turkey') {
+        return pickValidatedPreset('europe', epoch, 'Late Antique Anatolia', 'Byzantine Anatolia');
       }
       if (country === 'Denmark' || country === 'Sweden' || country === 'Norway') {
         return pickValidatedPreset('europe', epoch, 'Germanic', 'North Germanic');
@@ -1966,11 +1979,12 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         return pickValidatedPreset('europe', epoch, 'Insular Celtic', 'Gaelic & Pictish (Scotland & Ireland)');
       }
       // Mandate 3 (m12-11): First-class Gallic & Gallo-Roman Parent Group (2 clean Subgroups!)
+      // Pays de la Loire / Angers / Normandy belong to Northern Gallic & Gallo-Roman; only
+      // Southern France (Narbonensis / Aquitania / Occitanie / Provence / Saint-Lupien Aquitania) maps Southern.
       if (country === 'France') {
         if (
           lat < 45.8 ||
-          (lat < 47.7 && lon < 1.5) ||
-          /provence|occitanie|aquitaine|narbonn|marseille|toulouse|bordeaux|paca|languedoc|nimes|arles|saint[_-]?lupien|chemere|pays[_-]?de[_-]?la[_-]?loire|west_med|vasconic/i.test(
+          /provence|occitanie|aquitaine|narbonn|marseille|toulouse|bordeaux|paca|languedoc|nimes|arles|saint[_-]?lupien|west_med|vasconic/i.test(
             text,
           )
         ) {
@@ -2433,7 +2447,7 @@ function classifyAncientAadr(rec, epoch, worldScope) {
     if (country === 'Papua New Guinea' && epoch === 'medieval') {
       return pickValidatedPreset('southeast_asia', epoch, 'Sahul & Melanesian', 'Medieval Papua New Guinea & Sahul');
     }
-    if (country === 'Papua New Guinea' && epoch === 'copper_bronze') {
+    if (country === 'Papua New Guinea') {
       return pickValidatedPreset('southeast_asia', epoch, 'Sahul & Melanesian', 'Sahul & Melanesian');
     }
     if (epoch === 'iron_age' && country === 'Vanuatu' && /2500bp|2300bp|tanna|aniwa|tan002|tan006|i4451|nak003/i.test(text)) {
@@ -2542,6 +2556,9 @@ function classifyAncientAadr(rec, epoch, worldScope) {
     (lat >= 2.0 || /muisca|checua|herrera|bogota|esperanza|tibanica|portalegre|candelaria|aguazuque|venado|cercado|delicias|terreros|marin/i.test(text))
   ) {
     return pickValidatedPreset('americas', epoch, 'Andean Ancient', 'Northern Andes (Colombia / Muisca)');
+  }
+  if (country === 'Chile' && (lat < -38.0 || /patagon|yamana|kaweskar|selknam|tierra_del_fuego|magallanes|ay[sz]en|chonos/i.test(text))) {
+    return pickValidatedPreset('americas', epoch, 'South American Lowland & Cone', 'Pampas & Patagonian Cone');
   }
   if (country === 'Peru' || country === 'Bolivia' || country === 'Chile' || country === 'Ecuador') {
     if (epoch === 'medieval') {
@@ -4681,7 +4698,6 @@ const CONTACT_ZONE_MIGRATION_OPTIONS = {
     ['Balkan & Daco-Roman', 'Balkan Roman'],
     ['Germanic', 'East Germanic'],
     ['Avar & Steppe', 'Avar Steppe'],
-    ['Hellenic', 'Late Antique Greek'],
   ],
   'Bosnia & Herzegovina': [
     ['Slavic', 'Early Slavic'],
@@ -4733,7 +4749,6 @@ const CONTACT_ZONE_MIGRATION_OPTIONS = {
   'Italy': [
     ['Italic Roman', 'Italic Roman'],
     ['Germanic', 'West Germanic (Elbe)'],
-    ['Hellenic', 'Late Antique Greek'],
   ],
   'Ukraine': [
     ['Slavic', 'Early Slavic'],
@@ -5662,7 +5677,7 @@ import { decodeCompressedShardPayload } from './shardDecode.js';
 
 /**
  * Regional Global25 corpus shard for world scope "${scope}" (RFC 1951 raw-DEFLATE binary TSV + ZigZag Int16).
- * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.0) using Harvard Reich Lab
+ * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.1) using Harvard Reich Lab
  * AADR v66.p1 (CC0-1.0), Poseidon 2023-2026 archives, Ajeje/ilabv G25-Ancients, Akbari 2026, Davidski G25, and preserved cohorts.
  */
 
@@ -5842,7 +5857,7 @@ import { decodeCompressedShardPayload } from './shardDecode.js';
 
 /**
  * Europe epoch sub-shard for "modern" (RFC 1951 raw-DEFLATE binary TSV + ZigZag Int16).
- * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.0).
+ * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.1).
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = "europe";
@@ -5927,7 +5942,7 @@ import { decodeCompressedShardPayload } from './shardDecode.js';
 
 /**
  * Europe epoch sub-shard for "${epoch}" (RFC 1951 raw-DEFLATE binary TSV + ZigZag Int16).
- * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.0).
+ * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.1).
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = "europe";
@@ -6084,7 +6099,7 @@ function renderCorpusShardsSource(shardStatsByScope, overallStats) {
   }
 
   const manifest = {
-    version: '1.12.0',
+    version: '1.12.1',
     aadrRelease: 'v66.p1 (10.7910/DVN/FFIDCW) + Poseidon 2023-2026 + Audited Wave 4 Studies (RFC 1951 Deflate Shards)',
     regions: regionManifest,
     totalCoreCount: overallStats.coreModernCount + overallStats.coreAncientCount,
@@ -6981,18 +6996,34 @@ async function main() {
     let parentGroup = c.parentGroup;
     let subgroup = c.subgroup;
     let models = [...c.models];
+    let lat = c.lat;
+    let lon = c.lon;
     const rawLower = c.rawKey.toLowerCase();
 
     if (worldScope === 'europe') {
       if (ep === 'iron_age') {
         if (parentGroup === 'Celtic') {
-          if (subgroup === 'Insular Celtic (Brittonic)') {
+          if (
+            subgroup === 'Insular Celtic (Brittonic)' ||
+            ['United Kingdom', 'England', 'Scotland', 'Wales', 'Ireland'].includes(c.region)
+          ) {
             parentGroup = 'Insular Celtic';
-            subgroup = /scotland|pict|orkney|ireland|gaelic/i.test(rawLower)
-              ? 'Gaelic & Pictish (Scotland & Ireland)'
-              : 'Brythonic (Britain & Wales)';
+            subgroup =
+              c.region === 'Ireland' ||
+              c.region === 'Scotland' ||
+              /scotland|orkney|hebrides|skye|pict|gael|ireland/i.test(rawLower) ||
+              c.lat >= 55.2
+                ? 'Gaelic & Pictish (Scotland & Ireland)'
+                : 'Brythonic (Britain & Wales)';
           } else {
             parentGroup = 'Continental Celtic';
+            if (
+              subgroup !== 'Gaulish (La Tene)' &&
+              subgroup !== 'Hallstatt & Central Celtic' &&
+              subgroup !== 'Celtiberian'
+            ) {
+              subgroup = c.region === 'France' ? 'Gaulish (La Tene)' : 'Hallstatt & Central Celtic';
+            }
           }
         }
         if (
@@ -7027,10 +7058,14 @@ async function main() {
             : 'Brythonic (Britain & Wales)';
         }
         if (parentGroup === 'Late Antique Roman & Med' || parentGroup === 'Italic & Roman') {
-          if (subgroup === 'Byzantine Anatolian') {
-            parentGroup = 'Byzantine Anatolian';
+          if (subgroup === 'Byzantine Anatolian' || subgroup === 'Byzantine Anatolia' || c.region === 'Turkey') {
+            parentGroup = 'Late Antique Anatolia';
+            subgroup = 'Byzantine Anatolia';
           } else if (subgroup === 'Balkan Roman' || subgroup === 'Daco-Roman & Paleo-Balkan') {
             parentGroup = 'Balkan & Daco-Roman';
+          } else if (c.region === 'Ukraine' || c.region === 'Moldova') {
+            parentGroup = 'Balkan & Daco-Roman';
+            subgroup = 'Daco-Roman & Paleo-Balkan';
           } else {
             parentGroup = 'Italic Roman';
           }
@@ -7068,20 +7103,30 @@ async function main() {
         } else if (c.region === 'France' && !/nordic|north_sea|east_germanic|crimean_greek/i.test(rawLower)) {
           parentGroup = 'Gallic & Gallo-Roman';
           subgroup =
-            c.lat < 45.8 || /saint[_-]?lupien|chemere|pays[_-]?de[_-]?la[_-]?loire|west_med|vasconic|provence|occitanie|aquitaine/i.test(rawLower)
+            c.lat < 45.8 ||
+            (/saint[_-]?lupien|provence|occitanie|aquitaine/i.test(rawLower) &&
+              !/western_euro_profile/i.test(rawLower))
               ? 'Southern Gallo-Romance (Narbonensis / Aquitania)'
               : 'Northern Gallic & Gallo-Roman';
+          if (/saint[_-]?lupien/i.test(rawLower) && Math.abs(lon - 2.375) < 0.2) {
+            // Re-anchor preserved Saint-Lupien Reze cohort from generic France centroid to verified Reze coordinates (Alves 2024)
+            lat = 47.19;
+            lon = -1.56;
+          }
         } else if (subgroup === 'Gallo-Romance') {
           parentGroup = 'Gallic & Gallo-Roman';
-          subgroup = /west_med|vasconic|saint[_-]?lupien/i.test(rawLower)
+          subgroup = /saint[_-]?lupien|provence|occitanie|aquitaine/i.test(rawLower) && !/western_euro_profile/i.test(rawLower)
             ? 'Southern Gallo-Romance (Narbonensis / Aquitania)'
             : 'Northern Gallic & Gallo-Roman';
-        } else if (
-          c.region === 'Greece' ||
-          (c.region === 'Turkey' && /aegean|marmara|iznik|nicaea|mugla|stratonik|balikesir|samantas/i.test(rawLower))
-        ) {
+        } else if (c.region === 'Turkey' && !/balto-slavic_profile|south_balkan_profile/i.test(rawLower)) {
+          parentGroup = 'Late Antique Anatolia';
+          subgroup = 'Byzantine Anatolia';
+        } else if (c.region === 'Greece') {
           parentGroup = 'Hellenic';
           subgroup = 'Late Antique Greek';
+        } else if ((c.region === 'Ukraine' || c.region === 'Moldova') && parentGroup === 'Italic Roman') {
+          parentGroup = 'Balkan & Daco-Roman';
+          subgroup = 'Daco-Roman & Paleo-Balkan';
         } else if (subgroup === 'Early Slavic') {
           if (/south_slavic_profile/i.test(rawLower)) {
             parentGroup = 'Balkan & Daco-Roman';
@@ -7100,8 +7145,9 @@ async function main() {
         } else if (c.region === 'Italy' && subgroup === 'Balkan Roman') {
           parentGroup = 'Italic Roman';
           subgroup = 'Italic Roman';
-        } else if (subgroup === 'Byzantine Anatolian') {
-          parentGroup = 'Byzantine Anatolian';
+        } else if (subgroup === 'Byzantine Anatolian' || parentGroup === 'Byzantine Anatolian') {
+          parentGroup = 'Late Antique Anatolia';
+          subgroup = 'Byzantine Anatolia';
         }
         if (models.length > 0 && !models.includes('migration_period_europe')) {
           models = ['migration_period_europe'];
@@ -7178,8 +7224,8 @@ async function main() {
       period: c.period,
       dateRange: c.dateRange,
       n: c.n,
-      lat: c.lat,
-      lon: c.lon,
+      lat,
+      lon,
       citationId: remappedCitIds.get(c.citationId) ?? c.citationId,
       epoch: ep,
       worldScope,
@@ -8748,7 +8794,7 @@ async function main() {
   };
 
   // ---- Print Audit Report ----
-  console.log('\n=== v1.12.0 7 Regions x 5 Epochs Matrix (Core + Shard = Total | Indivs | Y-DNA) ===');
+  console.log('\n=== v1.12.1 7 Regions x 5 Epochs Matrix (Core + Shard = Total | Indivs | Y-DNA) ===');
   for (const s of REGIONAL_SCOPES) {
     const st = renderedShards[s].stats;
     for (const ep of ALL_EPOCHS) {

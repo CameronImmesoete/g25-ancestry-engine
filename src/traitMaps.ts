@@ -196,7 +196,7 @@ const GROUP_PREV_LINEAGES: Readonly<Record<string, readonly string[]>> = {
   'Medieval Iberian & Med': ['Iberian', 'Italic Roman', 'Balkan & Daco-Roman'],
   'Medieval Baltic & Finnic': ['Baltic', 'Finnic'],
   'Medieval Steppe / Magyar': ['Avar & Steppe'],
-  'Medieval Byzantine & Greek': ['Hellenic', 'Byzantine Anatolian', 'Late Antique Anatolia'],
+  'Medieval Byzantine & Greek': ['Hellenic', 'Late Antique Anatolia'],
   'Medieval Japan': ['Three Kingdoms Korea & Kofun Japan'],
   'Tang & Song China': ['Sixteen Kingdoms & Northern Wei'],
   'Medieval Tibetan Empire': ['Tibetan Plateau IA'],

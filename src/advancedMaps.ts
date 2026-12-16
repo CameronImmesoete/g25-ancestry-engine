@@ -106,6 +106,8 @@ const NAMED_ADVANCED_SWATCHES: Readonly<Record<string, SwatchPair>> = {
   'Balkan & Daco-Roman': { color: '#7e22ce', ink: '#ffffff' },
   'Balkan Roman': { color: '#7e22ce', ink: '#ffffff' },
   'Daco-Roman & Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
+  'Late Antique Anatolia': { color: '#9f1239', ink: '#ffffff' },
+  'Byzantine Anatolia': { color: '#9f1239', ink: '#ffffff' },
   'Byzantine Anatolian': { color: '#9f1239', ink: '#ffffff' },
   'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
   Italic: { color: '#b45309', ink: '#ffffff' },
@@ -936,6 +938,7 @@ function interpolateChannelsSharedKriging<
     worldScope,
     aggregation,
     clusterRadiusDeg,
+    farFieldIdw: true,
   });
   return {
     channelGrids: solved.channelGrids,
@@ -2005,6 +2008,7 @@ export function computePredominantYdnaMap(
   const resolvedScope = inferScopeFromRegion(safeRegion, options.worldScope);
   const granularity: HaplogroupGranularity = options.granularity ?? 'macro';
   const includePeriphery = Boolean(options.includePeriphery ?? (safeRegion === 'mediterranean'));
+  const includeViewportPeriphery = includePeriphery || safeRegion !== 'world';
   const gridSize =
     options.gridSize ??
     (safeRegion === 'world' || resolvedScope === 'global' ? DEFAULT_GLOBAL_MAP_GRID : DEFAULT_MAP_GRID);
@@ -2040,14 +2044,17 @@ export function computePredominantYdnaMap(
     options.cohorts ?? ANCIENT_COHORTS,
     options.extraAncient,
   );
+  // Always retain adjacent-periphery anchors that fall inside the geographic viewport + padding
+  // (e.g. Anatolian Turkish and Maghrebi Y-DNA cohorts visible inside Europe's map bounds)
+  // so regional borderlands never inherit extrapolated neighbor clades like Greece E-V13 or Spain DF27.
   const scopedModern =
     resolvedScope === 'global'
       ? combinedModern
-      : filterModernByScope(combinedModern, resolvedScope, includePeriphery);
+      : filterModernByScope(combinedModern, resolvedScope, includeViewportPeriphery);
   const scopedCohorts =
     resolvedScope === 'global'
       ? combinedCohorts
-      : filterAncientByScope(combinedCohorts, resolvedScope, includePeriphery);
+      : filterAncientByScope(combinedCohorts, resolvedScope, includeViewportPeriphery);
 
   const scopedPoints = computeHaplogroupMapPoints(epoch, granularity, 'world', {
     includePrehistoric: options.includePrehistoric,
@@ -2080,14 +2087,43 @@ export function computePredominantYdnaMap(
         );
   const activePoints = padded.length >= 2 ? padded : allPoints;
 
-  const scopedKeyEntries = getHaplogroupKey(granularity, resolvedScope, includePeriphery);
+  // Exclude non-territorial diaspora cohorts and statistically noisy tiny/individual modern Y-DNA
+  // records (n < 8 or individual m17_/xmod_ outliers) from geographic Kriging interpolation while
+  // keeping them inspectable as pins, preventing n=1..2 spikes (e.g. Bohemia J1 or Poland R1b-Z2103).
+  const YDNA_DIASPORA_RE = /\b(?:ashkenazi|sephardic|mizrahi|jew(?:ish|s)?|romani|sinti|kalderash)\b/i;
+  const krigingPoints =
+    epoch === 'modern'
+      ? (() => {
+          const nonDiaspora = activePoints.filter(
+            pt => !YDNA_DIASPORA_RE.test(`${pt.id} ${pt.display}`),
+          );
+          const pool = nonDiaspora.length >= 2 ? nonDiaspora : activePoints;
+          const wellSampled = pool.filter(
+            pt => typeof pt.n === 'number' && Number.isFinite(pt.n) && pt.n >= 8,
+          );
+          if (wellSampled.length < 2) return pool;
+          const filtered = pool.filter(pt => {
+            const nVal = typeof pt.n === 'number' && Number.isFinite(pt.n) ? pt.n : 0;
+            if (nVal >= 8) return true;
+            if (pt.id.startsWith('m17_') || pt.id.startsWith('xmod_')) return false;
+            for (let j = 0; j < wellSampled.length; j++) {
+              const o = wellSampled[j];
+              if (Math.hypot(o.lon - pt.lon, o.lat - pt.lat) <= 4.0) return false;
+            }
+            return true;
+          });
+          return filtered.length >= 2 ? filtered : pool;
+        })()
+      : activePoints;
+
+  const scopedKeyEntries = getHaplogroupKey(granularity, resolvedScope, includeViewportPeriphery);
   const globalKeyEntries = getHaplogroupKey(granularity, 'global');
   const allowedByScope = new Set(scopedKeyEntries.map(k => k.id));
 
   const maxFreqByClade = new Map<string, number>();
   const siteCountByClade = new Map<string, number>();
-  for (let i = 0; i < activePoints.length; i++) {
-    const slices = activePoints[i].slices;
+  for (let i = 0; i < krigingPoints.length; i++) {
+    const slices = krigingPoints[i].slices;
     for (let j = 0; j < slices.length; j++) {
       const s = slices[j];
       if (excludedSet.has(s.key) || s.share <= 0) continue;
@@ -2165,7 +2201,7 @@ export function computePredominantYdnaMap(
   const cladeToIdx = new Map<string, number>();
   for (let k = 0; k < cladeKeys.length; k++) cladeToIdx.set(cladeKeys[k], k);
 
-  const freqMatrix = activePoints.map(pt => {
+  const freqMatrix = krigingPoints.map(pt => {
     const arr = new Float32Array(cladeKeys.length);
     for (let j = 0; j < pt.slices.length; j++) {
       const idx = cladeToIdx.get(pt.slices[j].key);
@@ -2177,7 +2213,7 @@ export function computePredominantYdnaMap(
   // Use sample-size weighted empirical frequency ('mean') across Y-DNA anchors so a single n=1 burial
   // in a 15-male cemetery cannot inflate to 50% parity under per-channel 'max' aggregation.
   const solvedMulti = interpolateChannelsSharedKriging(
-    activePoints,
+    krigingPoints,
     cladeKeys.length,
     (_pt, pi) => freqMatrix[pi],
     safeRegion,

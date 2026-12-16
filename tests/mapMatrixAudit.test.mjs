@@ -700,3 +700,265 @@ describe('m20-9: Permanent Every-Map Matrix Audit (8 scopes x 4 ancient epochs x
     }
   });
 });
+
+describe('v1.12.1 Blind Visual Scientific & Cartographic Regression Audit (All 10 Verified Fixes)', () => {
+  const haplogroupsPromise = importDist('haplogroups.js');
+
+  function sampleHybridPrimary(res, lat, lon) {
+    const { bounds, cols, rows, primaryIdx, groupKeys } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const p = primaryIdx[r * cols + c];
+    return p >= 0 ? groupKeys[p] : 'NONE';
+  }
+
+  function sampleYdnaPrimary(res, lat, lon) {
+    const { bounds, cols, rows, primaryIdx, cladeKeys } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const p = primaryIdx[r * cols + c];
+    return p >= 0 ? cladeKeys[p] : 'NONE';
+  }
+
+  function sampleTerrLabel(res, lat, lon) {
+    const { bounds, cols, rows, groupIndexGrid, groups } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const g = groupIndexGrid[r * cols + c];
+    return g >= 0 ? groups[g].label : 'NONE';
+  }
+
+  it('Fix 1: Modern, 1900 CE, and 2026 over Modern Macro-Groups preserve Germanic Scandinavia, Romance Italy/Spain, and Anatolian & Turkic Turkey', () => {
+    // Direct census-weighted composite pinning verification
+    const pop1900 = POPULATIONS_BY_ERA.modern_1900;
+    const pop2026 = POPULATIONS_BY_ERA.modern_2026;
+    const modById = new Map(datasets.MODERN_POPULATIONS.map(m => [m.id, m]));
+    const resolveConst = comp =>
+      comp.constituents.map(c => ({
+        sourceId: c.sourceId,
+        weight: c.weight,
+        macroGroup: modById.get(c.sourceId)?.macroGroup,
+        subgroup: modById.get(c.sourceId)?.subgroup,
+      }));
+    const euModGroups = ['Germanic', 'Celtic & Insular', 'Romance', 'Vasconic', 'Slavic', 'Baltic', 'Finno-Ugric & Uralic', 'Hellenic & Paleo-Balkan', 'Anatolian & Turkic'];
+    const pom = pop1900.find(p => p.id === 'm1900_eu_pomerania');
+    const de26 = pop2026.find(p => p.id === 'm2026_de_avg');
+    const pomPin = pinning.resolveKnownGroupPins({ ...pom, targetEpoch: 'modern', constituents: resolveConst(pom) }, 'modern', 'parent', euModGroups);
+    const de26Pin = pinning.resolveKnownGroupPins({ ...de26, targetEpoch: 'modern', constituents: resolveConst(de26) }, 'modern', 'parent', euModGroups);
+    assert.ok((pomPin.lowerBounds.Germanic ?? 0) >= 0.65, `m1900_eu_pomerania Germanic floor must be >= 0.65, got ${pomPin.lowerBounds.Germanic}`);
+    assert.ok((de26Pin.lowerBounds.Germanic ?? 0) >= 0.55, `m2026_de_avg Germanic floor must be >= 0.55, got ${de26Pin.lowerBounds.Germanic}`);
+
+    for (const [label, pops, extraMod] of [
+      ['Modern', datasets.MODERN_POPULATIONS, extendedCorpus.EXTENDED_MODERN_POPULATIONS],
+      ['1900 CE', pop1900, undefined],
+      ['2026', pop2026, undefined],
+    ]) {
+      const res = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'europe', {
+        granularity: 'parent',
+        populations: pops,
+        extraModern: extraMod,
+      });
+      assert.equal(sampleHybridPrimary(res, 59.8, 16.0), 'Germanic', `${label} Sweden must be Germanic`);
+      assert.equal(sampleHybridPrimary(res, 60.4, 10.5), 'Germanic', `${label} Norway must be Germanic`);
+      assert.equal(sampleHybridPrimary(res, 56.0, 9.5), 'Germanic', `${label} Denmark must be Germanic`);
+      assert.equal(sampleHybridPrimary(res, 41.9, 12.5), 'Romance', `${label} Rome must be Romance`);
+      assert.equal(sampleHybridPrimary(res, 40.4, -3.7), 'Romance', `${label} Madrid must be Romance`);
+      assert.equal(sampleHybridPrimary(res, 39.9, 32.9), 'Anatolian & Turkic', `${label} Ankara must be Anatolian & Turkic`);
+      assert.equal(sampleHybridPrimary(res, 37.9, 32.5), 'Anatolian & Turkic', `${label} Konya must be Anatolian & Turkic`);
+    }
+  });
+
+  it('Fix 2: 1900 CE People Groups Territories keep Albania/Thessaloniki Hellenic & Paleo-Balkan and Central Anatolia Anatolian & Turkic', () => {
+    const pop1900 = POPULATIONS_BY_ERA.modern_1900;
+    const salonica = pop1900.find(p => p.id === 'm1900_eu_thessaloniki');
+    assert.equal(salonica.macroGroup, 'Hellenic & Paleo-Balkan');
+    assert.equal(salonica.subgroup, 'Hellenic (Greek & Aegean)');
+
+    for (const includePeriphery of [false, true]) {
+      const terr = territories.computePeopleGroupTerritories('modern', 'parent', 'europe', {
+        worldScope: 'europe',
+        includePeriphery,
+        populations: pop1900,
+      });
+      assert.equal(sampleTerrLabel(terr, 41.3, 19.8), 'Hellenic & Paleo-Balkan', `1900 Tirana (incP=${includePeriphery})`);
+      assert.equal(sampleTerrLabel(terr, 40.6, 22.9), 'Hellenic & Paleo-Balkan', `1900 Thessaloniki (incP=${includePeriphery})`);
+      assert.equal(sampleTerrLabel(terr, 39.9, 32.9), 'Anatolian & Turkic', `1900 Ankara (incP=${includePeriphery})`);
+      assert.equal(sampleTerrLabel(terr, 37.9, 32.5), 'Anatolian & Turkic', `1900 Konya (incP=${includePeriphery})`);
+      assert.equal(sampleTerrLabel(terr, 38.4, 27.2), 'Hellenic & Paleo-Balkan', `1900 Izmir Aegean coast (incP=${includePeriphery})`);
+    }
+  });
+
+  it('Fix 3, Fix 4, & Fix 6: Migration Europe Rome/Turkey/Ukraine/Ireland/France, Iron Age Britain, strict cutoffs, and zero duplicate Global Migration Anatolian groups', () => {
+    // Fix 6: Zero duplicate Anatolian groups in Global Migration centroids
+    const globMigP = solver.buildGroupCentroids('migration', 'parent', {
+      worldScope: 'global',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    }).map(c => c.group);
+    const globMigS = solver.buildGroupCentroids('migration', 'subgroup', {
+      worldScope: 'global',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    }).map(c => c.group);
+    assert.equal(globMigP.includes('Byzantine Anatolian'), false, 'Global Migration parent must not duplicate Byzantine Anatolian');
+    assert.equal(globMigP.includes('Late Antique Anatolia'), true, 'Global Migration parent must use Late Antique Anatolia');
+    assert.equal(globMigS.includes('Byzantine Anatolian'), false, 'Global Migration subgroup must not duplicate Byzantine Anatolian');
+    assert.equal(globMigS.includes('Byzantine Anatolia'), true, 'Global Migration subgroup must use Byzantine Anatolia');
+
+    // Fix 4: Zero Viking/EarlyViking/Norse cohorts in migration, zero Anglo-Saxon cohorts in iron_age Britain
+    const migAll = extendedCorpus.ALL_ANCIENT_COHORTS.filter(c => solver.cohortMatchesEpoch(c, 'migration'));
+    assert.equal(
+      migAll.filter(c => /(?:early)?viking|(?:^|[\s_\-.])norse(?:$|[\s_\-.])/i.test(`${c.rawKey} ${c.display}`)).length,
+      0,
+      'Migration epoch must contain zero Viking/EarlyViking/Norse cohorts',
+    );
+    const iaUk = extendedCorpus.ALL_ANCIENT_COHORTS.filter(
+      c => solver.cohortMatchesEpoch(c, 'iron_age') && ['United Kingdom', 'England', 'Scotland', 'Wales', 'Ireland'].includes(c.region),
+    );
+    assert.equal(
+      iaUk.filter(c => c.parentGroup === 'Germanic' || /anglo[-_]?saxon/i.test(c.rawKey)).length,
+      0,
+      'Iron Age Britain must contain zero Germanic/Anglo-Saxon cohorts',
+    );
+
+    // Fix 3 & 4: Migration-over-Migration Europe (Parent + Subgroup)
+    const migPar = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'europe', {
+      granularity: 'parent',
+      adcPenalty: 0.25,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    const migSub = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'europe', {
+      granularity: 'subgroup',
+      adcPenalty: 0.25,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleHybridPrimary(migPar, 41.9, 12.5), 'Italic Roman', 'Migration Rome parent');
+    assert.equal(sampleHybridPrimary(migSub, 41.9, 12.5), 'Italic Roman', 'Migration Rome subgroup');
+    assert.equal(sampleHybridPrimary(migPar, 39.9, 32.9), 'Late Antique Anatolia', 'Migration Ankara parent');
+    assert.equal(sampleHybridPrimary(migSub, 39.9, 32.9), 'Byzantine Anatolia', 'Migration Ankara subgroup');
+    assert.equal(sampleHybridPrimary(migSub, 37.9, 32.5), 'Byzantine Anatolia', 'Migration Konya subgroup');
+    assert.notEqual(sampleHybridPrimary(migPar, 49.5, 25.0), 'Late Antique Anatolia', 'Migration Western Ukraine must not be Anatolian');
+    assert.equal(sampleHybridPrimary(migSub, 53.3, -6.5), 'Gaelic & Pictish (Scotland & Ireland)', 'Migration Dublin subgroup');
+    assert.equal(sampleHybridPrimary(migSub, 52.0, -8.5), 'Gaelic & Pictish (Scotland & Ireland)', 'Migration Cork subgroup');
+    assert.equal(sampleHybridPrimary(migSub, 49.0, -0.4), 'Northern Gallic & Gallo-Roman', 'Migration Normandy subgroup');
+    assert.equal(sampleHybridPrimary(migSub, 47.4, 0.7), 'Northern Gallic & Gallo-Roman', 'Migration Loire subgroup');
+
+    // Fix 4: Modern-over-Migration SW France = Southern Gallo-Romance, Normandy/Loire = Northern Gallic
+    const modMigSub = advancedMaps.computeHybridTerritoryMap('modern', 'migration', 'europe', {
+      granularity: 'subgroup',
+      adcPenalty: 0.25,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      extraModern: extendedCorpus.EXTENDED_MODERN_POPULATIONS,
+    });
+    assert.equal(sampleHybridPrimary(modMigSub, 49.0, -0.4), 'Northern Gallic & Gallo-Roman', 'Mod-over-Mig Normandy');
+    assert.equal(sampleHybridPrimary(modMigSub, 47.4, 0.7), 'Northern Gallic & Gallo-Roman', 'Mod-over-Mig Loire');
+    assert.equal(sampleHybridPrimary(modMigSub, 44.8, -0.5), 'Southern Gallo-Romance (Narbonensis / Aquitania)', 'Mod-over-Mig Bordeaux');
+    assert.equal(sampleHybridPrimary(modMigSub, 43.6, 1.4), 'Southern Gallo-Romance (Narbonensis / Aquitania)', 'Mod-over-Mig Toulouse');
+    assert.equal(sampleHybridPrimary(modMigSub, 43.5, 5.4), 'Southern Gallo-Romance (Narbonensis / Aquitania)', 'Mod-over-Mig Marseille');
+
+    // Fix 4: Iron Age Britain Eastern England != West Germanic (North Sea)
+    const iaSub = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'europe', {
+      granularity: 'subgroup',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    for (const [city, lat, lon] of [['Kent', 51.3, 1.0], ['Norfolk', 52.6, 1.3], ['Cambridge', 52.2, 0.1], ['London', 51.5, -0.1]]) {
+      const winner = sampleHybridPrimary(iaSub, lat, lon);
+      assert.equal(winner, 'Brythonic (Britain & Wales)', `Iron Age ${city} must be Brythonic, got ${winner}`);
+    }
+  });
+
+  it('Fix 5: Predominant Y-DNA suppresses Bohemia J1 and Poland R1b-Z2103 outliers, restores Turkey J2a and Maghreb E-M81, and fixes Macro G2a label', async () => {
+    const hap = await haplogroupsPromise;
+    assert.equal(hap.getHaplogroupEntry('G2a')?.label, 'G2a (P15 / M201)');
+    assert.equal(
+      hap.HAPLOGROUP_MACRO_KEY.find(e => e.id === 'G2a')?.label,
+      'G2a (P15 / M201)',
+    );
+
+    const yMacro = advancedMaps.computePredominantYdnaMap('modern', 'europe', {
+      granularity: 'macro',
+      extraModern: extendedCorpus.EXTENDED_MODERN_POPULATIONS,
+    });
+    const ySub = advancedMaps.computePredominantYdnaMap('modern', 'europe', {
+      granularity: 'subclade',
+      extraModern: extendedCorpus.EXTENDED_MODERN_POPULATIONS,
+    });
+    const yAnc = advancedMaps.computePredominantYdnaMap('modern', 'europe', {
+      granularity: 'ancestral',
+      extraModern: extendedCorpus.EXTENDED_MODERN_POPULATIONS,
+    });
+
+    assert.notEqual(sampleYdnaPrimary(yMacro, 50.1, 14.4), 'J1', 'Bohemia macro Y-DNA must not be J1');
+    assert.notEqual(sampleYdnaPrimary(ySub, 50.1, 14.4), 'J1', 'Bohemia subclade Y-DNA must not be J1');
+    assert.notEqual(sampleYdnaPrimary(ySub, 52.2, 21.0), 'R1b-Z2103', 'Central Poland subclade Y-DNA must not be R1b-Z2103');
+    assert.equal(sampleYdnaPrimary(yMacro, 39.9, 32.9), 'J2', 'Ankara macro Y-DNA must be J2');
+    assert.equal(sampleYdnaPrimary(ySub, 39.9, 32.9), 'J2a', 'Ankara subclade Y-DNA must be J2a (not E-V13)');
+    assert.equal(sampleYdnaPrimary(ySub, 37.9, 32.5), 'J2a', 'Konya subclade Y-DNA must be J2a (not E-V13)');
+    assert.equal(sampleYdnaPrimary(ySub, 34.1, -6.5), 'E-M81', 'Morocco subclade Y-DNA must be E-M81 (not R1b-DF27)');
+    assert.equal(sampleYdnaPrimary(ySub, 36.5, 3.5), 'E-M81', 'Algeria subclade Y-DNA must be E-M81 (not R1b-DF27)');
+    assert.equal(sampleYdnaPrimary(yAnc, 34.1, -6.5), 'Semitic & North African', 'Morocco ancestral Y-DNA must be Semitic & North African');
+  });
+
+  it('Fix 7, Fix 8, Fix 9, & Fix 10: South Asia barrier, SEA/Global Sahul, Modern/Migration Americas, Medieval Honshu/Kyushu Japan, and zero far-field reversion', () => {
+    // Fix 7: South Asia IA & Migration Peninsular India != Himalayan IA / Tibetan Plateau IA
+    const saIa = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'south_asia', {
+      granularity: 'parent',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    const saMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'south_asia', {
+      granularity: 'parent',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    for (const [city, lat, lon] of [['Delhi', 28.6, 77.2], ['Mumbai', 19.1, 72.9], ['Deccan', 17.0, 77.0], ['SriLanka', 7.8, 80.7]]) {
+      assert.equal(sampleHybridPrimary(saIa, lat, lon), 'Swat Valley IA', `South Asia IA ${city}`);
+      assert.equal(sampleHybridPrimary(saMig, lat, lon), 'Late Antique South Asia', `South Asia Migration ${city}`);
+    }
+    assert.equal(sampleHybridPrimary(saIa, 29.0, 83.9), 'Himalayan IA', 'Mustang IA stays Himalayan IA');
+
+    // Fix 8: SE Asia IA & Migration + Global IA PNG & Australia = Sahul & Melanesian
+    for (const ep of ['iron_age', 'migration']) {
+      const sea = advancedMaps.computeHybridTerritoryMap(ep, ep, 'southeast_asia', {
+        granularity: 'parent',
+        extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      });
+      assert.equal(sampleHybridPrimary(sea, -6.0, 144.0), 'Sahul & Melanesian', `SEA ${ep} PNG`);
+      assert.equal(sampleHybridPrimary(sea, -15.0, 134.0), 'Sahul & Melanesian', `SEA ${ep} Northern Australia`);
+    }
+
+    // Fix 9: Modern Americas Peru/Bolivia = Andean & South American; Migration Patagonia = South American Lowland & Cone
+    const amMod = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'americas', {
+      granularity: 'parent',
+      extraModern: extendedCorpus.EXTENDED_MODERN_POPULATIONS,
+    });
+    assert.equal(sampleHybridPrimary(amMod, -13.5, -72.0), 'Andean & South American', 'Modern Peru');
+    assert.equal(sampleHybridPrimary(amMod, -16.5, -68.1), 'Andean & South American', 'Modern Bolivia');
+    assert.equal(sampleHybridPrimary(amMod, -5.0, -63.0), 'Andean & South American', 'Modern Amazonia');
+    assert.equal(sampleHybridPrimary(amMod, 19.4, -99.1), 'Mesoamerican', 'Modern Mexico');
+
+    const amMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'americas', {
+      granularity: 'parent',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleHybridPrimary(amMig, -48.0, -70.0), 'South American Lowland & Cone', 'Migration Patagonia');
+    assert.equal(sampleHybridPrimary(amMig, -54.0, -68.5), 'South American Lowland & Cone', 'Migration Tierra del Fuego');
+
+    // Fix 10: Medieval East Asia Honshu & Kyushu shaded as Medieval Japan + Global IA far-field sanity
+    const eaMedTerr = territories.computePeopleGroupTerritories('medieval', 'parent', 'east_asia', {
+      worldScope: 'east_asia',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleTerrLabel(eaMedTerr, 35.7, 139.5), 'Medieval Japan', 'Medieval Honshu Tokyo');
+    assert.equal(sampleTerrLabel(eaMedTerr, 35.0, 135.7), 'Medieval Japan', 'Medieval Honshu Kyoto');
+    assert.equal(sampleTerrLabel(eaMedTerr, 33.2, 130.8), 'Medieval Japan', 'Medieval Kyushu');
+
+    const globIa = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'world', {
+      granularity: 'parent',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleHybridPrimary(globIa, 17.0, 77.0), 'Swat Valley IA', 'Global IA Deccan India');
+    assert.equal(sampleHybridPrimary(globIa, -6.0, 144.0), 'Sahul & Melanesian', 'Global IA PNG');
+    assert.equal(sampleHybridPrimary(globIa, -25.0, 134.0), 'Sahul & Melanesian', 'Global IA Australia');
+    assert.equal(sampleHybridPrimary(globIa, 63.0, 125.0), 'Siberian IA', 'Global IA Siberia Yakutia');
+    assert.equal(sampleHybridPrimary(globIa, 27.0, 17.0), 'North African & Egyptian IA', 'Global IA Libya');
+    assert.equal(sampleHybridPrimary(globIa, 15.0, -4.0), 'West & Central African Forager', 'Global IA Mali');
+  });
+});
+

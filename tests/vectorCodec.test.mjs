@@ -383,7 +383,7 @@ describe('v1.9.0 Core datasets.ts Int16 Base64 + micro-residual exactness & size
 
     const baseAncient = decodeG25VectorsFromBase64(g25.CORE_ANCIENT_VECS_B64, g25.ANCIENT_COHORTS.length);
     const baseModern = decodeG25VectorsFromBase64(g25.CORE_MODERN_VECS_B64, g25.MODERN_POPULATIONS.length);
-    assert.equal(baseAncient.length, 506);
+    assert.equal(baseAncient.length, 511);
     assert.equal(baseModern.length, 190);
 
     let maxAncientResidual = 0;
