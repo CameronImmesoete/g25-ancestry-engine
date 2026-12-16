@@ -31,7 +31,7 @@ export interface G25EngineManifest {
 
 export const G25_ENGINE_MANIFEST: G25EngineManifest = {
   packageName: 'g25-ancestry-engine',
-  version: '1.11.0',
+  version: '1.12.0',
   mode: 'external-package',
   targetRepositorySlug: 'CameronImmesoete/g25-ancestry-engine',
   targetRepositoryUrl: 'https://github.com/CameronImmesoete/g25-ancestry-engine',
@@ -45,7 +45,7 @@ export const G25_ENGINE_MANIFEST: G25EngineManifest = {
     companionInspirationUrl: 'https://xorpde.github.io/',
     coordinateSystem: 'Global25 (Eurogenes / Davidski) scaled 25-component PCA coordinates',
     rebuildStatement:
-      'All algorithms (parser, deterministic simplex solver, ghost subtraction, Jacobi PCA, Ordinary Kriging contour renderer, and Int16 Base64 vector codec) are written from scratch in pure TypeScript with zero copied code and zero server-side execution.',
+      'All algorithms (parser, deterministic simplex solver, ghost subtraction, Jacobi PCA, Ordinary Kriging contour renderer, pure-TS RFC 1951 raw-DEFLATE decoder, and ZigZag-delta Int16 vector codec) are written from scratch in pure TypeScript with zero copied code and zero server-side execution.',
   },
   aadrProvenance: {
     release: 'Harvard Reich Lab AADR v66.p1 (Dataverse V14.0)',
@@ -55,10 +55,11 @@ export const G25_ENGINE_MANIFEST: G25EngineManifest = {
     coordinateSources: [
       'v66.p1_HO.aadr.PUB.anno (Harvard Reich Lab AADR v66.p1 metadata, dates, QC, Y-DNA, DOIs)',
       'Global25_PCA_ancient_scaled.txt (Davidski Official G25 scaled ancients joined to AADR v66.p1 or audited Track 2 primary study DOIs)',
-      'G25-Ancients-Ajeje.txt (Ajeje/ilabv G25 scaled ancients joined to AADR v66.p1 and audited Track 2 peer-reviewed 2025-2026 studies)',
+      'G25-Ancients-Ajeje.txt (Ajeje/ilabv G25 scaled ancients joined to AADR v66.p1, Poseidon 2023-2026 archives, and audited peer-reviewed 2020-2026 studies)',
+      'Akbari2026Published_G25.txt (strictly published peer-reviewed rows joined to AADR v66.p1 and verified DOIs; unpublished rows excluded)',
       'Global25_PCA_modern_scaled.txt (Davidski Official G25 scaled moderns joined to AADR v66.p1 HO, plus Track 2 academic moderns citing their respective primary population-genomics reference panels including HGDP, SGDP, Human Origins, and Estonian Biocentre alongside AADR v66.p1 HO)',
     ],
     shardArchitecture:
-      '7 regional scopes across 14 leaf sub-shards (5 Europe epoch sub-shards + 6 MENA/SouthAsia/EastAsia Ancient/Modern sub-shards + 3 unsplit regional shards, compact TSV + Int16 Base64 fixed-point), scale 40,000, max quantization error 1.25e-5, integer-scaled 1e-3 deg coordinates',
+      '7 regional scopes across 14 RFC 1951 raw-DEFLATE Base64 binary leaf sub-shards (5 Europe epoch sub-shards + 6 MENA/SouthAsia/EastAsia Ancient/Modern sub-shards + 3 unsplit regional shards, synchronous pure-TS inflateRaw, compact TSV + ZigZag-delta byte-plane Int16 fixed-point), scale 40,000, max quantization error 1.25e-5, integer-scaled 1e-3 deg coordinates',
   },
 } as const;

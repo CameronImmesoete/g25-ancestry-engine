@@ -896,6 +896,8 @@ export interface PeopleGroupTerritoryGrid {
   readonly groupIndexGrid: Int16Array;
   /** Normalized dominance confidence in [0, 1] for shading intensity and soft frontiers. */
   readonly confidenceGrid: Float32Array;
+  /** Continuous normalized [0, 1] per-group kernel share grids aligned with `groups` for smooth bilinear upsampling. */
+  readonly channelGrids?: readonly Float32Array[];
   readonly landMask: Uint8Array;
   readonly groups: readonly PeopleGroupTerritoryEntry[];
   readonly boundaries: readonly PeopleGroupBoundarySegment[];

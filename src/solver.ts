@@ -2187,6 +2187,16 @@ export function cohortMatchesEpoch(
   return cohort.models.includes(presetId);
 }
 
+const REGIONAL_SCOPES_FOR_GLOBAL: readonly Exclude<WorldScopeId, 'global'>[] = [
+  'europe',
+  'mena',
+  'south_asia',
+  'east_asia',
+  'southeast_asia',
+  'sub_saharan_africa',
+  'americas',
+];
+
 /** List distinct groups available inside a specific MapEpoch (Modern or any historical era), optionally scoped to a WorldScopeId. */
 export function listEpochGroups(
   epoch: MapEpoch,
@@ -2200,17 +2210,29 @@ export function listEpochGroups(
     return listModernGroups(granularity, modern, worldScope ?? 'global', includePeriphery);
   }
   const effectiveScope = worldScope ?? 'europe';
-  const presetId = epochToPresetId(epoch, effectiveScope);
-  const preset = G25_MODEL_PRESETS.find(p => p.id === presetId);
-  const order: string[] = preset
-    ? [...(granularity === 'parent' ? preset.parentOrder : preset.subgroupOrder)]
-    : [];
-  if (includePeriphery && effectiveScope !== 'global') {
-    for (const pScope of getPeripheryScopes(effectiveScope)) {
-      const pPresetId = epochToPresetId(epoch, pScope);
-      const pPreset = G25_MODEL_PRESETS.find(p => p.id === pPresetId);
-      if (pPreset) {
-        order.push(...(granularity === 'parent' ? pPreset.parentOrder : pPreset.subgroupOrder));
+  const order: string[] = [];
+  if (effectiveScope === 'global') {
+    // Strictly union all 7 regional epoch-pure preset orders (never global_macro_ancient)
+    for (let i = 0; i < REGIONAL_SCOPES_FOR_GLOBAL.length; i++) {
+      const regPresetId = epochToPresetId(epoch, REGIONAL_SCOPES_FOR_GLOBAL[i]);
+      const regPreset = G25_MODEL_PRESETS.find(p => p.id === regPresetId);
+      if (regPreset) {
+        order.push(...(granularity === 'parent' ? regPreset.parentOrder : regPreset.subgroupOrder));
+      }
+    }
+  } else {
+    const presetId = epochToPresetId(epoch, effectiveScope);
+    const preset = G25_MODEL_PRESETS.find(p => p.id === presetId);
+    if (preset) {
+      order.push(...(granularity === 'parent' ? preset.parentOrder : preset.subgroupOrder));
+    }
+    if (includePeriphery) {
+      for (const pScope of getPeripheryScopes(effectiveScope)) {
+        const pPresetId = epochToPresetId(epoch, pScope);
+        const pPreset = G25_MODEL_PRESETS.find(p => p.id === pPresetId);
+        if (pPreset) {
+          order.push(...(granularity === 'parent' ? pPreset.parentOrder : pPreset.subgroupOrder));
+        }
       }
     }
   }
@@ -2358,11 +2380,93 @@ export function buildGroupCentroids(
   }
 
   const effectiveScope = options.worldScope ?? 'europe';
-  const presetId = options.presetId ?? epochToPresetId(sourceEpoch, effectiveScope);
   const combinedAncient =
     options.extraAncient && options.extraAncient.length > 0
       ? [...cohorts, ...options.extraAncient]
       : cohorts;
+
+  // Global epoch-pure centroid synthesis (m20-5): never fall back to mixed-epoch global_macro_ancient
+  // when worldScope === 'global' and no explicit presetId override was requested.
+  if (effectiveScope === 'global' && options.presetId === undefined) {
+    const regionalPresetIds = new Set<string>();
+    const canonicalOrder: string[] = [];
+    const seenOrder = new Set<string>();
+    for (let i = 0; i < REGIONAL_SCOPES_FOR_GLOBAL.length; i++) {
+      const regPresetId = epochToPresetId(sourceEpoch, REGIONAL_SCOPES_FOR_GLOBAL[i]);
+      regionalPresetIds.add(regPresetId);
+      const regPreset = G25_MODEL_PRESETS.find(p => p.id === regPresetId);
+      if (regPreset) {
+        const list = granularity === 'parent' ? regPreset.parentOrder : regPreset.subgroupOrder;
+        for (let j = 0; j < list.length; j++) {
+          if (!seenOrder.has(list[j])) {
+            seenOrder.add(list[j]);
+            canonicalOrder.push(list[j]);
+          }
+        }
+      }
+    }
+
+    const grouped = new Map<string, G25Vector[]>();
+    const seenCohortIds = new Set<string>();
+    for (let i = 0; i < combinedAncient.length; i++) {
+      const c = combinedAncient[i];
+      if (seenCohortIds.has(c.id)) continue;
+      if (!cohortMatchesEpoch(c, sourceEpoch)) continue;
+      const gk = granularity === 'parent' ? c.parentGroup : c.subgroup;
+      if (excludedSet.has(gk) || excludedSet.has(c.parentGroup)) continue;
+      const isAdded = addedSet.has(gk) || addedSet.has(c.parentGroup);
+      const inRegionalEpoch =
+        c.models.length === 0 || c.models.some(m => regionalPresetIds.has(m));
+      if (!inRegionalEpoch && !isAdded) continue;
+      seenCohortIds.add(c.id);
+      const list = grouped.get(gk);
+      if (list) list.push(c.coords);
+      else grouped.set(gk, [c.coords]);
+    }
+
+    // Also include explicitly added cross-epoch groups if requested (for example RGB Blend custom channels)
+    if (addedSet.size > 0) {
+      for (const addedGroup of addedSet) {
+        if (excludedSet.has(addedGroup) || grouped.has(addedGroup)) continue;
+        for (let i = 0; i < combinedAncient.length; i++) {
+          const c = combinedAncient[i];
+          const gk = granularity === 'parent' ? c.parentGroup : c.subgroup;
+          if (gk !== addedGroup) continue;
+          const list = grouped.get(gk);
+          if (list) list.push(c.coords);
+          else grouped.set(gk, [c.coords]);
+        }
+      }
+    }
+
+    const out: SourceSample[] = [];
+    const emitted = new Set<string>();
+    for (let i = 0; i < canonicalOrder.length; i++) {
+      const group = canonicalOrder[i];
+      const vecs = grouped.get(group);
+      if (!vecs || vecs.length === 0 || emitted.has(group)) continue;
+      emitted.add(group);
+      out.push({
+        id: `anc_centroid_${group}`,
+        label: `${group}:Centroid`,
+        group,
+        coords: averageVectors(vecs),
+      });
+    }
+    for (const [group, vecs] of grouped.entries()) {
+      if (emitted.has(group) || vecs.length === 0) continue;
+      emitted.add(group);
+      out.push({
+        id: `anc_centroid_${group}`,
+        label: `${group}:Centroid`,
+        group,
+        coords: averageVectors(vecs),
+      });
+    }
+    return out;
+  }
+
+  const presetId = options.presetId ?? epochToPresetId(sourceEpoch, effectiveScope);
   const mergedAdded = options.includePeriphery && effectiveScope !== 'global'
     ? [
         ...addedSet,
@@ -2711,7 +2815,9 @@ export function computeMapAncestryPies(
     {
       presetId:
         options.presetId ??
-        (sourceBasis === 'modern' ? undefined : epochToPresetId(sourceBasis, resolvedScope ?? 'europe')),
+        (sourceBasis === 'modern' || resolvedScope === 'global'
+          ? undefined
+          : epochToPresetId(sourceBasis, resolvedScope ?? 'europe')),
       worldScope: resolvedScope,
       includePeriphery,
       excludedGroups: options.excludedGroups,

@@ -1,8 +1,8 @@
 {
   "name": "g25-ancestry-engine",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "license": "Apache-2.0",
-  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions, Continental vs Insular Celtic and Gallic & Gallo-Roman Migration taxonomy, 26,368 cited AADR v66.p1 + Poseidon cohorts (62,644 individuals, 6,001 Y-DNA) across 14 sub-shards (< 331 KB raw each), deterministic Simplex QP with Known Group Pinning (default ON) and Migration Period default, Shared-LU Dual Ordinary Kriging, 1-to-4-channel RGB Blend (Affinity default + % alt), Hybrid Territories, Predominant Y-DNA (Macro/Subclade/Ancestral), HYDE 3.3 epoch density, Natural Earth topography/rivers/biomes, 1900 CE and Simulated 2026 modern eras, 367 lazy Famous Historical Figures, 10-axis Jacobi PCA, local duo phasing, 180 cited traits, CLI, and STDIO MCP server.",
+  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions, Continental vs Insular Celtic, Gallic & Gallo-Roman, 3-way Iberian, Baltic-Finnic vs Volga-Uralic, and Sarmatian-Alan vs Khazar Migration taxonomy, 27,268 cited AADR v66.p1 + Poseidon + Wave 4 cohorts (63,696 individuals, 6,063 Y-DNA) across 14 RFC 1951 raw-DEFLATE binary sub-shards (1.63 MB total, < 177 KB raw each), deterministic Simplex QP with Known Group Pinning (default ON) and Migration Period default, Shared-LU Dual Ordinary Kriging, 1-to-4-channel RGB Blend (Affinity default + % alt), Hybrid Territories, Predominant Y-DNA (Macro/Subclade/Ancestral), HYDE 3.3 epoch density, Natural Earth topography/rivers/biomes, 1900 CE and Simulated 2026 modern eras, 367 lazy Famous Historical Figures, 10-axis Jacobi PCA, local duo phasing, 180 cited traits, CLI, and STDIO MCP server.",
   "type": "module",
   "repository": {
     "type": "git",
@@ -50,6 +50,10 @@
     "./vectorCodec": {
       "types": "./dist/vectorCodec.d.ts",
       "import": "./dist/vectorCodec.js"
+    },
+    "./inflateRaw": {
+      "types": "./dist/inflateRaw.d.ts",
+      "import": "./dist/inflateRaw.js"
     },
     "./shardDecode": {
       "types": "./dist/shardDecode.d.ts",

@@ -21,7 +21,7 @@ import {
 export const PROTOCOL_VERSION = '2024-11-05';
 export const SERVER_INFO = Object.freeze({
   name: 'g25-ancestry-engine',
-  version: '1.11.0',
+  version: '1.12.0',
 });
 
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
@@ -142,7 +142,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         extended: {
           type: 'boolean',
-          description: 'When true, lazily load the optional regional-sharded extended corpus (25,272 modern & ancient populations).',
+          description: 'When true, lazily load the optional regional-sharded extended corpus (27,268 modern & ancient populations).',
         },
       },
     },
@@ -282,7 +282,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         extended: {
           type: 'boolean',
-          description: 'When true, search across core + regional-sharded extended corpus (25,272 populations).',
+          description: 'When true, search across core + regional-sharded extended corpus (27,268 populations).',
         },
       },
     },

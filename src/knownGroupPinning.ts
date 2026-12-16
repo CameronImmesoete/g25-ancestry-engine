@@ -130,6 +130,16 @@ function isItaloRomance(ctx: NormalizedTargetCtx): boolean {
   );
 }
 
+function isIberian(ctx: NormalizedTargetCtx): boolean {
+  return (
+    ctx.macroGroup === 'Vasconic' ||
+    ctx.subgroup === 'Vasconic (Basque)' ||
+    ctx.subgroup === 'Ibero-Romance' ||
+    ctx.subgroup === 'Ibero-Romance & Basque' ||
+    (!ctx.macroGroup && !ctx.subgroup)
+  );
+}
+
 const p = (group: string, minShare: number, rationale: string): KnownGroupPin => ({
   group,
   minShare,
@@ -146,32 +156,32 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
   // ---- NORTH ATLANTIC & SCANDINAVIA ----
   {
     id: 'icelandic',
-    match: ctx => isNonDiaspora(ctx) && isGermanic(ctx) && /iceland/.test(ctx.idDisplay),
+    match: ctx => isNonDiaspora(ctx) && isGermanic(ctx) && /\b(?:iceland\w*|faroese)\b/.test(ctx.idDisplay),
     pins: {
       migration: {
         parent: [
-          p('Germanic', 0.55, 'Documented Norse settlement of Iceland (Helgason 2000; Ebenesersdottir 2018)'),
-          p('Insular Celtic', 0.15, 'Documented Gaelic founder contribution in early Iceland'),
+          p('Germanic', 0.55, 'Documented Norse settlement of Iceland and Faroes (Helgason 2000; Ebenesersdottir 2018)'),
+          p('Insular Celtic', 0.15, 'Documented Gaelic founder contribution in the North Atlantic'),
         ],
         subgroup: [
-          p('North Germanic', 0.55, 'West Norse founder ancestry in Iceland (Ebenesersdottir 2018)'),
-          p('Gaelic & Pictish (Scotland & Ireland)', 0.15, 'Insular Gaelic founder component in Iceland'),
+          p('North Germanic', 0.55, 'West Norse founder ancestry in Iceland and Faroes (Ebenesersdottir 2018)'),
+          p('Gaelic & Pictish (Scotland & Ireland)', 0.15, 'Insular Gaelic founder component in Iceland and Faroes'),
         ],
-        fallbackSubgroup: [p('North Germanic', 0.55, 'West Norse founder ancestry in Iceland')],
+        fallbackSubgroup: [p('North Germanic', 0.55, 'West Norse founder ancestry in Iceland and Faroes')],
       },
       iron_age: {
         parent: [
-          p('Germanic', 0.55, 'Scandinavian Iron Age Germanic ancestry in Iceland'),
-          p('Insular Celtic', 0.15, 'Insular Celtic founder component in Iceland'),
+          p('Germanic', 0.55, 'Scandinavian Iron Age Germanic ancestry in Iceland and Faroes'),
+          p('Insular Celtic', 0.15, 'Insular Celtic founder component in Iceland and Faroes'),
         ],
         subgroup: [
-          p('North Germanic', 0.55, 'North Germanic Iron Age ancestry in Iceland'),
-          p('Gaelic & Pictish (Scotland & Ireland)', 0.15, 'Northern Insular Celtic ancestry in Iceland'),
+          p('North Germanic', 0.55, 'North Germanic Iron Age ancestry in Iceland and Faroes'),
+          p('Gaelic & Pictish (Scotland & Ireland)', 0.15, 'Northern Insular Celtic ancestry in Iceland and Faroes'),
         ],
       },
       medieval: {
         parent: [p('Viking / Norse', 0.65, 'Medieval North Atlantic Norse continuity')],
-        subgroup: [p('North Atlantic Norse', 0.55, 'Medieval Icelandic / North Atlantic Norse continuity')],
+        subgroup: [p('North Atlantic Norse', 0.55, 'Medieval Icelandic and Faroese North Atlantic Norse continuity')],
       },
       copper_bronze: {
         parent: [p('Unetice & Nordic BA', 0.40, 'Nordic Bronze Age core of Scandinavian ancestry')],
@@ -180,28 +190,78 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
     },
   },
   {
-    id: 'scandinavian_core',
+    id: 'scandinavian_danish',
     match: ctx =>
       isNonDiaspora(ctx) &&
       isGermanic(ctx) &&
       !/new zealand/.test(ctx.idDisplay) &&
-      /\b(?:swed\w*|norw\w*|danish|denmark|faroese|gotland|skane|jutland|zealand|trondelag|rogaland|troms|dalarna|jamtland|vasterbotten|mod_se_|mod_no_|mod_dk_)/.test(ctx.idDisplay),
+      /\b(?:danish|denmark|jutland|zealand|funen|bornholm|mod_dk_)/.test(ctx.idDisplay),
     pins: {
       migration: {
-        parent: [p('Germanic', 0.70, 'Scandinavian continuity from Migration North Germanic (Margaryan 2020; McColl 2026)')],
-        subgroup: [p('North Germanic', 0.70, 'Conservative lower bound preventing Weser-Rhine drift conflation in Scandinavians')],
+        parent: [p('Germanic', 0.70, 'Danish continuity from Migration North Germanic (Margaryan 2020; McColl 2026)')],
+        subgroup: [p('North Germanic', 0.70, 'Conservative lower bound preventing Weser-Rhine drift conflation in Danes')],
       },
       iron_age: {
-        parent: [p('Germanic', 0.70, 'Iron Age Scandinavian Germanic continuity')],
-        subgroup: [p('North Germanic', 0.70, 'Iron Age North Germanic continuity')],
+        parent: [p('Germanic', 0.70, 'Iron Age Danish Germanic continuity')],
+        subgroup: [p('North Germanic', 0.70, 'Iron Age North Germanic continuity in Denmark')],
       },
       medieval: {
-        parent: [p('Viking / Norse', 0.65, 'Medieval Norse continuity across Scandinavia')],
-        subgroup: [p('Viking Swedish', 0.30, 'Conservative Viking Scandinavian floor')],
+        parent: [p('Viking / Norse', 0.65, 'Medieval Danish Norse continuity')],
+        subgroup: [p('Medieval Danish', 0.55, 'Direct Medieval Danish continuity (Margaryan 2020)')],
       },
       copper_bronze: {
-        parent: [p('Unetice & Nordic BA', 0.50, 'Nordic Bronze Age continuity in Scandinavia')],
-        subgroup: [p('Nordic Bronze Age', 0.50, 'Nordic Bronze Age continuity in Scandinavia')],
+        parent: [p('Unetice & Nordic BA', 0.50, 'Nordic Bronze Age continuity in Denmark')],
+        subgroup: [p('Nordic Bronze Age', 0.50, 'Nordic Bronze Age continuity in Denmark')],
+      },
+    },
+  },
+  {
+    id: 'scandinavian_norwegian',
+    match: ctx =>
+      isNonDiaspora(ctx) &&
+      isGermanic(ctx) &&
+      /\b(?:norw\w*|trondelag|rogaland|troms|mod_no_)/.test(ctx.idDisplay),
+    pins: {
+      migration: {
+        parent: [p('Germanic', 0.70, 'Norwegian continuity from Migration North Germanic (Margaryan 2020; McColl 2026)')],
+        subgroup: [p('North Germanic', 0.70, 'Conservative lower bound preventing Weser-Rhine drift conflation in Norwegians')],
+      },
+      iron_age: {
+        parent: [p('Germanic', 0.70, 'Iron Age Norwegian Germanic continuity')],
+        subgroup: [p('North Germanic', 0.70, 'Iron Age North Germanic continuity in Norway')],
+      },
+      medieval: {
+        parent: [p('Viking / Norse', 0.65, 'Medieval Norwegian Norse continuity')],
+        subgroup: [p('Viking Norwegian', 0.55, 'Direct Viking Norwegian continuity (Margaryan 2020)')],
+      },
+      copper_bronze: {
+        parent: [p('Unetice & Nordic BA', 0.50, 'Nordic Bronze Age continuity in Norway')],
+        subgroup: [p('Nordic Bronze Age', 0.50, 'Nordic Bronze Age continuity in Norway')],
+      },
+    },
+  },
+  {
+    id: 'scandinavian_swedish',
+    match: ctx =>
+      isNonDiaspora(ctx) &&
+      isGermanic(ctx) &&
+      /\b(?:swed\w*|gotland|skane|dalarna|jamtland|vasterbotten|mod_se_)/.test(ctx.idDisplay),
+    pins: {
+      migration: {
+        parent: [p('Germanic', 0.70, 'Swedish continuity from Migration North Germanic (Margaryan 2020; Rodriguez-Varela 2023)')],
+        subgroup: [p('North Germanic', 0.70, 'Conservative lower bound preventing Weser-Rhine drift conflation in Swedes')],
+      },
+      iron_age: {
+        parent: [p('Germanic', 0.70, 'Iron Age Swedish Germanic continuity')],
+        subgroup: [p('North Germanic', 0.70, 'Iron Age North Germanic continuity in Sweden')],
+      },
+      medieval: {
+        parent: [p('Viking / Norse', 0.65, 'Medieval Swedish Norse continuity')],
+        subgroup: [p('Viking Swedish', 0.55, 'Direct Viking Swedish continuity (Margaryan 2020; Rodriguez-Varela 2023)')],
+      },
+      copper_bronze: {
+        parent: [p('Unetice & Nordic BA', 0.50, 'Nordic Bronze Age continuity in Sweden')],
+        subgroup: [p('Nordic Bronze Age', 0.50, 'Nordic Bronze Age continuity in Sweden')],
       },
     },
   },
@@ -250,8 +310,9 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
         subgroup: [p('Brythonic (Britain & Wales)', 0.55, 'Iron Age Brythonic continuity')],
       },
       medieval: {
-        parent: [p('Medieval Insular', 0.50, 'Medieval Insular continuity')],
-        subgroup: [p('Medieval Irish', 0.35, 'Conservative Medieval Insular Celtic proxy')],
+        parent: [p('Medieval Insular', 0.50, 'Medieval Insular Brythonic continuity')],
+        subgroup: [p('Medieval Welsh & Breton', 0.45, 'Direct Medieval Welsh and Breton Insular continuity (Margaryan 2020; Patterson 2022)')],
+        fallbackSubgroup: [p('Medieval Insular', 0.45, 'Parent Medieval Insular fallback when subgroup absent')],
       },
       copper_bronze: {
         parent: [p('Bell Beaker', 0.55, 'Atlantic / British Bell Beaker core')],
@@ -276,8 +337,9 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
         subgroup: [p('Gaelic & Pictish (Scotland & Ireland)', 0.45, 'Iron Age Northern Insular / Pictish-Gaelic continuity in Scotland')],
       },
       medieval: {
-        parent: [p('Medieval Insular', 0.45, 'Medieval Insular continuity')],
-        subgroup: [p('Medieval Irish', 0.35, 'Medieval Insular Celtic floor')],
+        parent: [p('Medieval Insular', 0.45, 'Medieval Scottish and Pictish Insular continuity')],
+        subgroup: [p('Medieval Scottish & Pictish', 0.45, 'Direct Medieval Scottish and Orkney Insular continuity (Margaryan 2020; Morez 2023)')],
+        fallbackSubgroup: [p('Medieval Insular', 0.45, 'Parent Medieval Insular fallback when subgroup absent')],
       },
       copper_bronze: {
         parent: [p('Bell Beaker', 0.55, 'British Bell Beaker core')],
@@ -289,27 +351,27 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
     id: 'english',
     match: ctx =>
       isNonDiaspora(ctx) &&
-      (isGermanic(ctx) || ctx.country === 'united kingdom') &&
-      !/new england/.test(ctx.idDisplay) &&
+      isGermanic(ctx) &&
+      !/new england|cornwall|cornish/.test(ctx.idDisplay) &&
       /\b(?:english|england|east anglia|yorkshire|kent|sussex|devon|dorset|somerset|mod_en_)/.test(ctx.idDisplay),
     pins: {
       migration: {
         parent: [
-          p('Germanic', 0.25, 'Anglo-Saxon Migration-era Continental North Sea input (Gretzinger 2022)'),
-          p('Insular Celtic', 0.25, 'Romano-British Brythonic continuity (Gretzinger 2022)'),
+          p('Germanic', 0.45, 'Anglo-Saxon Migration-era Continental North Sea input in England (Gretzinger 2022)'),
+          p('Insular Celtic', 0.25, 'Romano-British Brythonic continuity in England (Gretzinger 2022)'),
         ],
         subgroup: [
-          p('West Germanic (North Sea)', 0.25, 'Anglo-Saxon North Sea Germanic input (Gretzinger 2022)'),
-          p('Brythonic (Britain & Wales)', 0.25, 'Romano-British Brythonic continuity (Gretzinger 2022)'),
+          p('West Germanic (North Sea)', 0.42, 'Anglo-Saxon North Sea Germanic input in England (Gretzinger 2022)'),
+          p('Brythonic (Britain & Wales)', 0.25, 'Romano-British Brythonic continuity in England (Gretzinger 2022)'),
         ],
       },
       iron_age: {
         parent: [
-          p('Germanic', 0.25, 'North Sea Germanic input into England'),
+          p('Germanic', 0.40, 'North Sea Germanic input into England'),
           p('Insular Celtic', 0.25, 'Iron Age Brythonic continuity in England'),
         ],
         subgroup: [
-          p('West Germanic (North Sea)', 0.25, 'North Sea Germanic input'),
+          p('West Germanic (North Sea)', 0.38, 'North Sea Germanic input'),
           p('Brythonic (Britain & Wales)', 0.25, 'Iron Age Brythonic continuity'),
         ],
       },
@@ -355,11 +417,11 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
     match: ctx =>
       isNonDiaspora(ctx) &&
       isGermanic(ctx) &&
-      /\b(?:dutch|netherlands|holland|flemish|flanders|belgi(?:an|um)\w*|rhineland|rheinland|westphal\w*|nordrhein|north rhine|nrw|hesse|hessen|palatinate|pfalz|saarland|luxembourg|mod_nl_|mod_nl\b|mod_be_|mod_be\b|mod_de_nrw|mod_de_nw|mod_de_he|mod_de_rp|mod_de_sl)/.test(ctx.idDisplay),
+      /\b(?:dutch|netherlands|holland|flemish|flanders|belgi(?:an|um)\w*|rhineland|rheinland|westphal\w*|nordrhein|north rhine|nrw|hesse|hessen|palatinate|pfalz|saarland|luxembourg\w*|mod_nl_|mod_nl\b|mod_be_|mod_be\b|mod_de_nrw|mod_de_nw|mod_de_he|mod_de_rp|mod_de_sl)/.test(ctx.idDisplay),
     pins: {
       migration: {
-        parent: [p('Germanic', 0.50, 'Frankish / Weser-Rhine Germanic continuity along the Rhine and Low Countries (McColl 2026)')],
-        subgroup: [p('West Germanic (Weser-Rhine)', 0.45, 'Disambiguates Frankish Weser-Rhine Germanic from Elbe and North Sea subgroups')],
+        parent: [p('Germanic', 0.58, 'Frankish / Weser-Rhine Germanic continuity across the Rhineland, Saarland, Luxembourg, and Low Countries (McColl 2026; Blocher 2026)')],
+        subgroup: [p('West Germanic (Weser-Rhine)', 0.56, 'Disambiguates Frankish Weser-Rhine Germanic from Elbe, North Sea, and Gallic drift')],
       },
       iron_age: {
         parent: [p('Germanic', 0.45, 'Weser-Rhine Germanic continuity')],
@@ -408,20 +470,45 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
     },
   },
   {
+    id: 'swiss_german',
+    match: ctx =>
+      isNonDiaspora(ctx) &&
+      isGermanic(ctx) &&
+      /\b(?:swiss.*german|liechtenstein\w*|mod_ch_de)\b/.test(ctx.idDisplay),
+    pins: {
+      migration: {
+        parent: [p('Germanic', 0.60, 'Alemannic Elbe Germanic majority alongside Alpine and Gallo-Roman substrate in German-speaking Switzerland and Liechtenstein')],
+        subgroup: [p('West Germanic (Elbe)', 0.56, 'Alemannic Elbe Germanic primary ancestry in Swiss Germans and Liechtensteiners')],
+      },
+      iron_age: {
+        parent: [p('Germanic', 0.45, 'Elbe Germanic continuity in German-speaking Switzerland')],
+        subgroup: [p('West Germanic (Elbe)', 0.40, 'Elbe Germanic continuity in Swiss Germans')],
+      },
+      medieval: {
+        parent: [p('Medieval Western Euro', 0.50, 'Medieval German and Alpine continuity')],
+        subgroup: [p('Medieval German', 0.45, 'Medieval German continuity in German-speaking Switzerland')],
+      },
+      copper_bronze: {
+        parent: [p('Bell Beaker', 0.35, 'Central European Bell Beaker / Alpine foundation')],
+        subgroup: [p('Bell Beaker (Central Europe)', 0.30, 'Central European Bell Beaker core')],
+      },
+    },
+  },
+  {
     id: 'elbe_alpine_germanic',
     match: ctx =>
       isNonDiaspora(ctx) &&
       isGermanic(ctx) &&
-      /\b(?:bavaria\w*|bayern|swabia\w*|schwaben|baden|wurttemberg|thuring\w*|austria\w*|tyrol|tirol|carinthia|swiss.*german|alsat\w*|alsace|mod_german\b|mod_de_by|mod_de_bw|mod_de_th|mod_at_|mod_at\b|mod_ch_de)/.test(ctx.idDisplay) &&
-      !/italian|french|ticino/.test(ctx.idDisplay),
+      /\b(?:bavaria\w*|bayern|swabia\w*|schwaben|baden|wurttemberg|thuring\w*|austria\w*|tyrol|tirol|carinthia|salzburg|styria|vorarlberg|burgenland|vienna|alsat\w*|alsace|mod_german\b|mod_de_by|mod_de_bw|mod_de_th|mod_at_|mod_at\b)/.test(ctx.idDisplay) &&
+      (!/italian|french|ticino/.test(ctx.idDisplay) || /\b(?:alsac\w*|alsat\w*)\b/.test(ctx.idDisplay)),
     pins: {
       migration: {
-        parent: [p('Germanic', 0.45, 'Baiuvaric, Alemannic, and Thuringian Elbe Germanic core (Veeramah 2018; Gretzinger 2025)')],
-        subgroup: [p('West Germanic (Elbe)', 0.40, 'Disambiguates Elbe Germanic (Bavaria, Swabia, Thuringia, Austria) from Weser-Rhine drift')],
+        parent: [p('Germanic', 0.58, 'Baiuvaric, Alemannic, Alsatian, and Austrian Elbe Germanic core (Veeramah 2018; Gretzinger 2025)')],
+        subgroup: [p('West Germanic (Elbe)', 0.58, 'Disambiguates Elbe Germanic across Bavaria, Baden-Wurttemberg, Alsace, and Austria from Slavic and Gallo-Roman drift')],
       },
       iron_age: {
-        parent: [p('Germanic', 0.40, 'Elbe Germanic continuity in Central and Southern Germany')],
-        subgroup: [p('West Germanic (Elbe)', 0.35, 'Elbe Germanic continuity')],
+        parent: [p('Germanic', 0.45, 'Elbe Germanic continuity in Central and Southern Germany, Alsace, and Austria')],
+        subgroup: [p('West Germanic (Elbe)', 0.40, 'Elbe Germanic continuity')],
       },
       medieval: {
         parent: [p('Medieval Western Euro', 0.50, 'Medieval German continuity')],
@@ -451,8 +538,8 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
         subgroup: [p('Gaulish (La Tene)', 0.40, 'La Tene Gaulish foundation')],
       },
       medieval: {
-        parent: [p('Medieval Western Euro', 0.45, 'Medieval Western European continuity')],
-        subgroup: [p('Medieval German', 0.25, 'Conservative Medieval Western Euro floor when Medieval French is absent')],
+        parent: [p('Medieval Western Euro', 0.45, 'Medieval French Western European continuity')],
+        subgroup: [p('Medieval French', 0.45, 'Direct Medieval French continuity (Antonio 2024; McColl 2026)')],
       },
       copper_bronze: {
         parent: [p('Bell Beaker', 0.40, 'Western European Bell Beaker foundation')],
@@ -465,7 +552,7 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
     match: ctx =>
       isNonDiaspora(ctx) &&
       isGalloRomance(ctx) &&
-      /\b(?:french|france|ile-de-france|norman\w*|picard\w*|pas-de-calais|champagne|lorraine|burgund\w*|bourgogne|paris|walloon|romandie|mod_fr_|mod_fr\b|mod_ch_fr)/.test(ctx.idDisplay) &&
+      /\b(?:french|france|ile-de-france|norman\w*|picard\w*|pas-de-calais|champagne|lorraine|burgund\w*|bourgogne|paris|walloon|romandie|belgian.*luxembourg|mod_fr_|mod_fr\b|mod_ch_fr)/.test(ctx.idDisplay) &&
       !/canadian|quebec|acadian|breton|brittany|alsace|alsat/.test(ctx.idDisplay),
     pins: {
       migration: {
@@ -477,8 +564,8 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
         subgroup: [p('Gaulish (La Tene)', 0.45, 'La Tene Gaulish core')],
       },
       medieval: {
-        parent: [p('Medieval Western Euro', 0.45, 'Medieval Western European continuity')],
-        subgroup: [p('Medieval Low Countries', 0.30, 'Conservative Medieval Northern Franco-Low Countries floor')],
+        parent: [p('Medieval Western Euro', 0.45, 'Medieval French Western European continuity')],
+        subgroup: [p('Medieval French', 0.45, 'Direct Medieval French continuity across Northern France and Wallonia (Antonio 2024)')],
       },
       copper_bronze: {
         parent: [p('Bell Beaker', 0.40, 'Western European Bell Beaker foundation')],
@@ -493,7 +580,7 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
     match: ctx => isNonDiaspora(ctx) && isItaloRomance(ctx) && /\b(?:sardin\w*|mod_it_sar)/.test(ctx.idDisplay),
     pins: {
       migration: {
-        parent: [p('Italic & Roman', 0.55, 'Sardinian Roman-era continuity (Marcus 2020)')],
+        parent: [p('Italic Roman', 0.55, 'Sardinian Roman-era continuity (Marcus 2020)')],
         subgroup: [p('Italic Roman', 0.50, 'Conservative Late Antique Italic/Sardinian continuity')],
       },
       iron_age: {
@@ -518,8 +605,8 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
       /\b(?:lombard\w*|piedmont\w*|piemonte|liguria\w*|venet\w*|trentino|friuli|emilia|aosta|bergamo|milan|south tyrol|swiss.*italian|ticino|mod_it_pie|mod_it_ven|mod_it_lom|mod_it_fvg|mod_it_emr|mod_ch_it)/.test(ctx.idDisplay),
     pins: {
       migration: {
-        parent: [p('Italic & Roman', 0.45, 'Cisalpine and Alpine Roman continuity in Northern Italy (Antonio 2019; Posth 2021)')],
-        subgroup: [p('Alpine Roman', 0.40, 'Alpine / Cisalpine Roman foundation in Northern Italy')],
+        parent: [p('Italic Roman', 0.50, 'Cisalpine and Alpine Roman continuity in Northern Italy and Ticino (Antonio 2019; Posth 2021)')],
+        subgroup: [p('Alpine Roman', 0.40, 'Alpine / Cisalpine Roman foundation in Northern Italy and Ticino')],
       },
       iron_age: {
         parent: [p('Italic', 0.45, 'Iron Age Italic and Etruscan continuity in Northern/Central Italy')],
@@ -543,7 +630,7 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
       /\b(?:italian|italy|lazio|rome|tuscan\w*|toscana|umbria|marche|abruzzo|campania|apulia|puglia|calabria|basilicata|sicil\w*|maltese|malta|mod_it_tus|mod_it_laz|mod_it_apu|mod_it_sic|mod_it_cam|mod_it_cal|mod_mt_|mod_mt\b)/.test(ctx.idDisplay),
     pins: {
       migration: {
-        parent: [p('Italic & Roman', 0.55, 'Late Antique Italic Roman continuity in Central and Southern Italy (Antonio 2019)')],
+        parent: [p('Italic Roman', 0.55, 'Late Antique Italic Roman continuity in Central and Southern Italy (Antonio 2019)')],
         subgroup: [p('Italic Roman', 0.55, 'Prevents Byzantine Anatolian from outscoring native Italic Roman in Lazio and Peninsular Italy')],
       },
       iron_age: {
@@ -557,6 +644,148 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
       copper_bronze: {
         parent: [p('Italic & Nuragic BA', 0.35, 'Bronze Age Italian foundation')],
         subgroup: [p('Italic & Nuragic BA', 0.35, 'Bronze Age Italian foundation')],
+      },
+    },
+  },
+
+  // ---- SOUTHERN CONE (PAMPAS & PATAGONIA vs AMAZONIAN BRAZIL) ----
+  {
+    id: 'southern_cone_pampas_patagonia',
+    match: ctx =>
+      isNonDiaspora(ctx) &&
+      ctx.subgroup === 'Amazonian & Southern Cone' &&
+      /\b(?:mapuche|wichi|chane|patagon\w*|pampas|selknam|yamana|argentin\w*|chile\w*|paraguay\w*|uruguay\w*)\b/.test(ctx.idDisplay),
+    pins: {
+      migration: {
+        parent: [p('South American Lowland & Cone', 0.60, 'Southern Cone and Pampas continuity (Posth 2018; Krettek 2026)')],
+        subgroup: [p('Pampas & Patagonian Cone', 0.55, 'Pampas and Patagonian Cone continuity')],
+      },
+      iron_age: {
+        parent: [p('South American Lowland & Cone', 0.60, 'Iron-era Southern Cone and Pampas continuity')],
+        subgroup: [p('Pampas & Patagonian Cone', 0.55, 'Pampas and Patagonian Cone continuity')],
+      },
+      medieval: {
+        parent: [p('South American Lowland & Cone', 0.60, 'Late Pre-Columbian Southern Cone and Pampas continuity (Nakatsuka 2020; Krettek 2026)')],
+        subgroup: [p('Pampas & Patagonian Cone', 0.55, 'Pampas and Patagonian Cone continuity')],
+      },
+      copper_bronze: {
+        parent: [p('South American Lowland & Cone', 0.60, 'Middle-Late Holocene Southern Cone and Pampas continuity (Krettek 2026)')],
+        subgroup: [p('Pampas & Patagonian Cone', 0.55, 'Pampas and Patagonian Cone continuity')],
+      },
+    },
+  },
+
+  // ---- IBERIA (NORTHERN & VASCONIC vs MEDITERRANEAN NE vs SOUTHERN & ATLANTIC) ----
+  {
+    id: 'iberian_vasconic',
+    match: ctx =>
+      isNonDiaspora(ctx) &&
+      (ctx.subgroup === 'Vasconic (Basque)' ||
+        (isIberian(ctx) &&
+          /\b(?:basque|vascon\w*|pais[_ ]?vasco|araba|alava|baztan|biscay|bizkaia|gipuzkoa|guipuzcoa|mod_basque)\b/.test(
+            ctx.idDisplay,
+          ))),
+    pins: {
+      migration: {
+        parent: [p('Iberian', 0.70, 'Direct Iron Age Vasconic / Northern Iberian continuity in Basques (Olalde 2019; Rodriguez-Varela 2024)')],
+        subgroup: [p('Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)', 0.70, 'Direct Northern Vasconic Iberian continuity in Basques (Rodriguez-Varela 2024)')],
+        fallbackSubgroup: [p('Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)', 0.55, 'Iberian subgroup fallback')],
+      },
+      iron_age: {
+        parent: [p('Iberian', 0.70, 'Iron Age Basque / Iberian continuity (Olalde 2019)')],
+        subgroup: [p('Iberian', 0.65, 'Iron Age Basque / Iberian core')],
+      },
+      medieval: {
+        parent: [p('Medieval Iberian & Med', 0.65, 'Medieval Iberian continuity')],
+        subgroup: [p('Medieval Iberian', 0.65, 'Medieval Iberian continuity')],
+      },
+      copper_bronze: {
+        parent: [p('Iberian BA', 0.65, 'Iberian Bronze Age turnover continuity in Basques (Olalde 2019)')],
+        subgroup: [p('Iberian Argaric BA', 0.60, 'Iberian Bronze Age core')],
+      },
+    },
+  },
+  {
+    id: 'iberian_northern_spanish',
+    match: ctx =>
+      isNonDiaspora(ctx) &&
+      isIberian(ctx) &&
+      /\b(?:navarr\w*|cantabr\w*|astur\w*|la[_ ]?rioja|rioja\w*|castill\w*|castile|leon|galic\w*|aragon\w*|soria|burgos|mod_es_ast|mod_es_gal|mod_es_cyl)\b/.test(
+        ctx.idDisplay,
+      ),
+    pins: {
+      migration: {
+        parent: [p('Iberian', 0.55, 'Northern Iberian continuity across Navarre, Cantabria, Asturias, Galicia, Aragon, and the Meseta (Olalde 2019; Rodriguez-Varela 2024)')],
+        subgroup: [p('Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)', 0.55, 'Northern and Vasconic Iberian continuity across Northern Spain and the Meseta')],
+        fallbackSubgroup: [p('Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)', 0.45, 'Iberian subgroup fallback')],
+      },
+      iron_age: {
+        parent: [p('Iberian', 0.50, 'Iron Age Iberian continuity (Olalde 2019)')],
+        subgroup: [p('Iberian', 0.45, 'Iron Age Iberian core')],
+      },
+      medieval: {
+        parent: [p('Medieval Iberian & Med', 0.55, 'Medieval Iberian continuity')],
+        subgroup: [p('Medieval Iberian', 0.55, 'Medieval Iberian continuity')],
+      },
+      copper_bronze: {
+        parent: [p('Iberian BA', 0.50, 'Iberian Bronze Age continuity (Olalde 2019)')],
+        subgroup: [p('Iberian Argaric BA', 0.45, 'Iberian Bronze Age core')],
+      },
+    },
+  },
+  {
+    id: 'iberian_med_ne',
+    match: ctx =>
+      isNonDiaspora(ctx) &&
+      isIberian(ctx) &&
+      /\b(?:catal\w*|valenc\w*|balear\w*|mallorc\w*|menorc\w*|ibiz\w*|eiviss\w*|giron\w*|barcelon\w*|tarragon\w*|lleid\w*|penedes|castello|alacant|alicant\w*|pirineu|ebre|andorr\w*|mod_es_cat|mod_es_val)\b/.test(
+        ctx.idDisplay,
+      ),
+    pins: {
+      migration: {
+        parent: [p('Iberian', 0.55, 'Mediterranean and Tarraconensis Iberian continuity across Catalonia, Valencia, and the Balearics (Olalde 2019; Carrion 2026)')],
+        subgroup: [p('Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)', 0.56, 'Tarraconensis and Mediterranean NE Iberian continuity (Carrion 2026)')],
+        fallbackSubgroup: [p('Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)', 0.45, 'Iberian subgroup fallback')],
+      },
+      iron_age: {
+        parent: [p('Iberian', 0.50, 'Iron Age Iberian continuity (Olalde 2019)')],
+        subgroup: [p('Iberian', 0.45, 'Iron Age Iberian core')],
+      },
+      medieval: {
+        parent: [p('Medieval Iberian & Med', 0.55, 'Medieval Iberian continuity')],
+        subgroup: [p('Medieval Iberian', 0.55, 'Medieval Iberian continuity')],
+      },
+      copper_bronze: {
+        parent: [p('Iberian BA', 0.50, 'Iberian Bronze Age continuity (Olalde 2019)')],
+        subgroup: [p('Iberian Argaric BA', 0.45, 'Iberian Bronze Age core')],
+      },
+    },
+  },
+  {
+    id: 'iberian_south_atlantic',
+    match: ctx =>
+      isNonDiaspora(ctx) &&
+      isIberian(ctx) &&
+      /\b(?:andalus\w*|andaluc\w*|murci\w*|extremadur\w*|portug\w*|algarv\w*|minho|alentej\w*|azore\w*|madeir\w*|canar\w*|gibraltar\w*|mod_es_and|mod_portuguese|mod_pt_)\b/.test(
+        ctx.idDisplay,
+      ),
+    pins: {
+      migration: {
+        parent: [p('Iberian', 0.55, 'Baetican and Lusitanian Hispano-Roman continuity across Southern Spain, Portugal, and the Canary Islands (Olalde 2019; Roca-Rada 2025; Carrion 2026)')],
+        subgroup: [p('Southern & Atlantic Hispano-Roman (Baetica / Lusitania)', 0.55, 'Baetican and Lusitanian Hispano-Roman continuity (Roca-Rada 2025; Carrion 2026)')],
+        fallbackSubgroup: [p('Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)', 0.45, 'Iberian subgroup fallback')],
+      },
+      iron_age: {
+        parent: [p('Iberian', 0.50, 'Iron Age Iberian continuity (Olalde 2019)')],
+        subgroup: [p('Iberian', 0.45, 'Iron Age Iberian core')],
+      },
+      medieval: {
+        parent: [p('Medieval Iberian & Med', 0.55, 'Medieval Iberian continuity')],
+        subgroup: [p('Medieval Iberian', 0.55, 'Medieval Iberian continuity')],
+      },
+      copper_bronze: {
+        parent: [p('Iberian BA', 0.50, 'Iberian Bronze Age continuity (Olalde 2019)')],
+        subgroup: [p('Iberian Argaric BA', 0.45, 'Iberian Bronze Age core')],
       },
     },
   },
@@ -607,8 +836,8 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Bell Beaker', 0.45, 'Lower Rhine / North Sea Bell Beaker core')], subgroup: [p('Bell Beaker (Lower Rhine)', 0.40, 'Lower Rhine Bell Beaker core')] },
   },
   'Continental West Germanic (Central & Alpine)': {
-    migration: { parent: [p('Germanic', 0.45, 'Elbe & Weser-Rhine Germanic continuity')], subgroup: [p('West Germanic (Elbe)', 0.40, 'Elbe Germanic continuity')] },
-    iron_age: { parent: [p('Germanic', 0.40, 'Iron Age Continental Germanic continuity')], subgroup: [p('West Germanic (Elbe)', 0.35, 'Elbe Germanic continuity')] },
+    migration: { parent: [p('Germanic', 0.58, 'Elbe & Weser-Rhine Germanic continuity')], subgroup: [p('West Germanic (Elbe)', 0.58, 'Elbe Germanic continuity')] },
+    iron_age: { parent: [p('Germanic', 0.45, 'Iron Age Continental Germanic continuity')], subgroup: [p('West Germanic (Elbe)', 0.40, 'Elbe Germanic continuity')] },
     medieval: { parent: [p('Medieval Western Euro', 0.50, 'Medieval German continuity')], subgroup: [p('Medieval German', 0.45, 'Medieval German continuity')] },
     copper_bronze: { parent: [p('Bell Beaker', 0.35, 'Central European Bell Beaker core')], subgroup: [p('Bell Beaker (Central Europe)', 0.30, 'Central European Bell Beaker core')] },
   },
@@ -619,7 +848,7 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     },
     iron_age: { parent: [p('Germanic', 0.40, 'Elbe Germanic core')], subgroup: [p('West Germanic (Elbe)', 0.35, 'Elbe Germanic core')] },
     medieval: { parent: [p('Medieval Western Euro', 0.40, 'Medieval German continuity')], subgroup: [p('Medieval German', 0.35, 'Medieval German continuity')] },
-    copper_bronze: { parent: [p('Unetice & Nordic BA', 0.30, 'Unetice EBA Central German core')], subgroup: [p('Unetice EBA', 0.30, 'Unetice EBA core')] },
+    copper_bronze: { parent: [p('Corded Ware', 0.30, 'Central European Corded Ware / Unetice core')], subgroup: [p('Unetice EBA', 0.30, 'Unetice EBA core')] },
   },
   'Gaelic (Irish & Scottish)': {
     migration: {
@@ -634,43 +863,65 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   'Brittonic (Welsh, Cornish & Breton)': {
     migration: { parent: [p('Insular Celtic', 0.55, 'Brythonic Insular Celtic continuity')], subgroup: [p('Brythonic (Britain & Wales)', 0.55, 'Brythonic continuity')] },
     iron_age: { parent: [p('Insular Celtic', 0.55, 'Iron Age Brythonic continuity')], subgroup: [p('Brythonic (Britain & Wales)', 0.55, 'Iron Age Brythonic continuity')] },
-    medieval: { parent: [p('Medieval Insular', 0.50, 'Medieval Insular continuity')], subgroup: [p('Medieval Irish', 0.35, 'Conservative Medieval Insular floor')] },
+    medieval: {
+      parent: [p('Medieval Insular', 0.50, 'Medieval Insular Brythonic continuity')],
+      subgroup: [p('Medieval Welsh & Breton', 0.45, 'Medieval Welsh and Breton continuity')],
+      fallbackSubgroup: [p('Medieval Insular', 0.45, 'Parent Medieval Insular fallback when subgroup absent')],
+    },
     copper_bronze: { parent: [p('Bell Beaker', 0.55, 'British Bell Beaker core')], subgroup: [p('Bell Beaker (North Sea / Britain)', 0.50, 'British Bell Beaker core')] },
   },
   'Gallo-Romance (French & Walloon)': {
     migration: { parent: [p('Gallic & Gallo-Roman', 0.45, 'Gallic & Gallo-Roman continuity (Fischer 2022; Alves 2024)')], subgroup: [p('Northern Gallic & Gallo-Roman', 0.40, 'Gallic & Gallo-Roman continuity')] },
     iron_age: { parent: [p('Continental Celtic', 0.45, 'La Tene Gaulish continuity')], subgroup: [p('Gaulish (La Tene)', 0.45, 'La Tene Gaulish continuity')] },
-    medieval: { parent: [p('Medieval Western Euro', 0.45, 'Medieval Western European continuity')], subgroup: [p('Medieval Low Countries', 0.30, 'Conservative Medieval Western Euro floor')] },
+    medieval: { parent: [p('Medieval Western Euro', 0.45, 'Medieval French Western European continuity')], subgroup: [p('Medieval French', 0.45, 'Direct Medieval French continuity')] },
     copper_bronze: { parent: [p('Bell Beaker', 0.40, 'Western European Bell Beaker core')], subgroup: [p('Bell Beaker (Western Europe)', 0.35, 'Western European Bell Beaker core')] },
   },
   'Ibero-Romance': {
-    migration: { parent: [p('Iberian', 0.55, 'Iberian continuity across Spain and Portugal (Olalde 2019; Carrion 2026)')], subgroup: [p('Iberian', 0.55, 'Iberian continuity')] },
+    migration: {
+      parent: [p('Iberian', 0.55, 'Iberian continuity across Spain and Portugal (Olalde 2019; Carrion 2026)')],
+      subgroup: [
+        p('Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)', 0.20, 'Northern Iberian / Meseta core in general Ibero-Romance'),
+        p('Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)', 0.20, 'Tarraconensis NE Iberian component in general Ibero-Romance'),
+        p('Southern & Atlantic Hispano-Roman (Baetica / Lusitania)', 0.15, 'Baetican and Lusitanian component in general Ibero-Romance'),
+      ],
+    },
     iron_age: { parent: [p('Iberian', 0.50, 'Iron Age Iberian continuity (Olalde 2019)')], subgroup: [p('Iberian', 0.45, 'Iron Age Iberian core')] },
     medieval: { parent: [p('Medieval Iberian & Med', 0.55, 'Medieval Iberian continuity')], subgroup: [p('Medieval Iberian', 0.55, 'Medieval Iberian continuity')] },
     copper_bronze: { parent: [p('Iberian BA', 0.50, 'Iberian Bronze Age continuity (Olalde 2019)')], subgroup: [p('Iberian Argaric BA', 0.45, 'Iberian Bronze Age core')] },
   },
   'Ibero-Romance & Basque': {
-    migration: { parent: [p('Iberian', 0.55, 'Iberian continuity')], subgroup: [p('Iberian', 0.55, 'Iberian continuity')] },
+    migration: {
+      parent: [p('Iberian', 0.55, 'Iberian continuity')],
+      subgroup: [
+        p('Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)', 0.20, 'Northern Iberian / Vasconic component'),
+        p('Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)', 0.20, 'NE Iberian component'),
+        p('Southern & Atlantic Hispano-Roman (Baetica / Lusitania)', 0.15, 'Southern Iberian component'),
+      ],
+    },
     iron_age: { parent: [p('Iberian', 0.50, 'Iron Age Iberian continuity')], subgroup: [p('Iberian', 0.45, 'Iron Age Iberian core')] },
     medieval: { parent: [p('Medieval Iberian & Med', 0.55, 'Medieval Iberian continuity')], subgroup: [p('Medieval Iberian', 0.55, 'Medieval Iberian continuity')] },
     copper_bronze: { parent: [p('Iberian BA', 0.50, 'Iberian Bronze Age continuity')], subgroup: [p('Iberian Argaric BA', 0.45, 'Iberian Bronze Age core')] },
   },
   'Vasconic (Basque)': {
-    migration: { parent: [p('Iberian', 0.70, 'Direct Iron Age Vasconic / Iberian continuity in Basques (Olalde 2019)')], subgroup: [p('Iberian', 0.70, 'Basque Iberian continuity')] },
+    migration: {
+      parent: [p('Iberian', 0.70, 'Direct Iron Age Vasconic / Iberian continuity in Basques (Olalde 2019; Rodriguez-Varela 2024)')],
+      subgroup: [p('Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)', 0.70, 'Basque Northern Vasconic Iberian continuity (Rodriguez-Varela 2024)')],
+      fallbackSubgroup: [p('Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)', 0.55, 'Iberian subgroup fallback')],
+    },
     iron_age: { parent: [p('Iberian', 0.70, 'Iron Age Basque / Iberian continuity (Olalde 2019)')], subgroup: [p('Iberian', 0.65, 'Iron Age Basque / Iberian core')] },
     medieval: { parent: [p('Medieval Iberian & Med', 0.65, 'Medieval Iberian continuity')], subgroup: [p('Medieval Iberian', 0.65, 'Medieval Iberian continuity')] },
     copper_bronze: { parent: [p('Iberian BA', 0.65, 'Iberian Bronze Age turnover continuity in Basques (Olalde 2019)')], subgroup: [p('Iberian Argaric BA', 0.60, 'Iberian Bronze Age core')] },
   },
   'Italo-Romance & Sardinian': {
-    migration: { parent: [p('Italic & Roman', 0.50, 'Italic & Alpine Roman continuity (Antonio 2019)')], subgroup: [p('Italic Roman', 0.45, 'Italic Roman continuity')] },
+    migration: { parent: [p('Italic Roman', 0.50, 'Italic & Alpine Roman continuity (Antonio 2019)')], subgroup: [p('Italic Roman', 0.45, 'Italic Roman continuity')] },
     iron_age: { parent: [p('Italic', 0.45, 'Iron Age Italic continuity')], subgroup: [p('Latin & Italic', 0.40, 'Latin & Italic continuity')] },
     medieval: { parent: [p('Medieval Iberian & Med', 0.50, 'Medieval Italian continuity')], subgroup: [p('Medieval Italian & Sicilian', 0.50, 'Medieval Italian continuity')] },
     copper_bronze: { parent: [p('Italic & Nuragic BA', 0.35, 'Bronze Age Italian foundation')], subgroup: [p('Italic & Nuragic BA', 0.35, 'Bronze Age Italian foundation')] },
   },
   'Eastern Romance (Romanian & Moldovan)': {
-    migration: { parent: [p('Italic & Roman', 0.40, 'Daco-Roman & Paleo-Balkan continuity (Olalde 2023)')], subgroup: [p('Daco-Roman & Paleo-Balkan', 0.40, 'Daco-Roman continuity')] },
+    migration: { parent: [p('Balkan & Daco-Roman', 0.45, 'Daco-Roman & Paleo-Balkan continuity (Olalde 2023)')], subgroup: [p('Daco-Roman & Paleo-Balkan', 0.40, 'Daco-Roman continuity')] },
     iron_age: { parent: [p('Paleo-Balkan', 0.45, 'Iron Age Dacian & Thracian continuity')], subgroup: [p('Dacian / North Paleo-Balkan', 0.40, 'Dacian continuity')] },
-    medieval: { parent: [p('Medieval Slavic & Rus', 0.35, 'Medieval Southeastern European Slavic-Romance contact')], subgroup: [p('Medieval South Slavic', 0.35, 'Medieval Balkan contact substrate')] },
+    medieval: { parent: [p('Medieval Iberian & Med', 0.40, 'Medieval Balkan Romance and Albanian continuity')], subgroup: [p('Medieval Balkan Romance & Albanian', 0.40, 'Direct Medieval Balkan Romance continuity (Lazaridis 2022)')] },
     copper_bronze: { parent: [p('Balkan & Carpathian BA', 0.40, 'Carpathian-Balkan Bronze Age foundation')], subgroup: [p('Carpathian-Balkan BA', 0.40, 'Carpathian-Balkan BA core')] },
   },
   'West Slavic': {
@@ -687,7 +938,7 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   },
   'South Slavic': {
     migration: {
-      parent: [p('Slavic', 0.35, 'Early Medieval Slavic expansion into the Balkans (Olalde 2023)'), p('Italic & Roman', 0.25, 'Late Antique Paleo-Balkan Roman substrate (Olalde 2023)')],
+      parent: [p('Slavic', 0.35, 'Early Medieval Slavic expansion into the Balkans (Olalde 2023)'), p('Balkan & Daco-Roman', 0.25, 'Late Antique Paleo-Balkan Roman substrate (Olalde 2023)')],
       subgroup: [p('Early Slavic', 0.35, 'Early Slavic ancestry in South Slavs (Olalde 2023)'), p('Balkan Roman', 0.20, 'Balkan Roman substrate (Olalde 2023)')],
     },
     iron_age: { parent: [p('Paleo-Balkan', 0.35, 'Iron Age Illyrian / Thracian substrate in the Balkans')], subgroup: [p('Illyrian', 0.30, 'Iron Age Western Balkan substrate')] },
@@ -701,7 +952,11 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Baltic BA', 0.60, 'Eastern Baltic Bronze Age continuity')], subgroup: [p('Baltic Bronze Age', 0.60, 'Eastern Baltic Bronze Age continuity')] },
   },
   'Baltic-Finnic & Saami': {
-    migration: { parent: [p('Finnic', 0.50, 'Finnic / Uralic Iron Age continuity (Lamnidis 2018; Saag 2019)')], subgroup: [p('Finnic / Uralic IA', 0.50, 'Finnic / Uralic Iron Age continuity')] },
+    migration: {
+      parent: [p('Finnic', 0.50, 'Baltic-Finnic and Saami Migration-era continuity (Lamnidis 2018; Saag 2019)')],
+      subgroup: [p('Baltic-Finnic & Saami (Levanluhta)', 0.50, 'Baltic-Finnic and Saami Levanluhta continuity (Lamnidis 2018)')],
+      fallbackSubgroup: [p('Volga-Uralic & Proto-Ugric (Mazunino / Kushnarenkovo)', 0.40, 'Uralic subgroup fallback')],
+    },
     iron_age: { parent: [p('Finnic', 0.50, 'Iron Age Finnic / Uralic continuity')], subgroup: [p('Finnic / Uralic IA', 0.50, 'Iron Age Finnic / Uralic continuity')] },
     medieval: { parent: [p('Medieval Baltic & Finnic', 0.55, 'Medieval Finnic continuity')], subgroup: [p('Medieval Finnic', 0.50, 'Medieval Finnic continuity')] },
     copper_bronze: { parent: [p('Baltic BA', 0.35, 'Eastern Baltic / Corded Ware Bronze Age component in Finnic groups')], subgroup: [p('Baltic Bronze Age', 0.35, 'Eastern Baltic BA component')] },
@@ -713,13 +968,21 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Balkan & Carpathian BA', 0.35, 'Carpathian Basin Bronze Age foundation')], subgroup: [p('Carpathian-Balkan BA', 0.35, 'Carpathian-Balkan BA foundation')] },
   },
   'Volga-Uralic': {
-    migration: { parent: [p('Finnic', 0.45, 'Volga-Uralic Finno-Ugric Iron Age continuity (Zeng 2025)')], subgroup: [p('Finnic / Uralic IA', 0.45, 'Volga-Uralic Iron Age continuity')] },
+    migration: {
+      parent: [p('Finnic', 0.45, 'Volga-Uralic Finno-Ugric Migration-era continuity (Zeng 2025; Gyuris 2025)')],
+      subgroup: [p('Volga-Uralic & Proto-Ugric (Mazunino / Kushnarenkovo)', 0.45, 'Volga-Uralic Mazunino and Kushnarenkovo continuity (Zeng 2025; Gyuris 2025)')],
+      fallbackSubgroup: [p('Baltic-Finnic & Saami (Levanluhta)', 0.40, 'Uralic subgroup fallback')],
+    },
     iron_age: { parent: [p('Finnic', 0.45, 'Iron Age Uralic continuity')], subgroup: [p('Finnic / Uralic IA', 0.45, 'Iron Age Uralic continuity')] },
     medieval: { parent: [p('Medieval Baltic & Finnic', 0.45, 'Medieval Uralic / Finnic continuity')], subgroup: [p('Medieval Finnic', 0.40, 'Medieval Finnic / Uralic continuity')] },
     copper_bronze: { parent: [p('Baltic BA', 0.30, 'Forest-zone Bronze Age substrate')], subgroup: [p('Baltic Bronze Age', 0.30, 'Forest-zone BA substrate')] },
   },
   'Hungarian & Volga-Uralic': {
-    migration: { parent: [p('Finnic', 0.35, 'Uralic-Pannonian continuity')], subgroup: [p('Finnic / Uralic IA', 0.35, 'Uralic continuity')] },
+    migration: {
+      parent: [p('Finnic', 0.35, 'Uralic-Pannonian continuity')],
+      subgroup: [p('Volga-Uralic & Proto-Ugric (Mazunino / Kushnarenkovo)', 0.35, 'Volga-Uralic and Proto-Ugric continuity')],
+      fallbackSubgroup: [p('Baltic-Finnic & Saami (Levanluhta)', 0.30, 'Uralic subgroup fallback')],
+    },
     iron_age: { parent: [p('Finnic', 0.35, 'Iron Age Uralic continuity')], subgroup: [p('Finnic / Uralic IA', 0.35, 'Iron Age Uralic continuity')] },
     medieval: { parent: [p('Medieval Central Euro', 0.45, 'Medieval Pannonian continuity')], subgroup: [p('Medieval Pannonian', 0.45, 'Medieval Pannonian continuity')] },
     copper_bronze: { parent: [p('Balkan & Carpathian BA', 0.30, 'Carpathian Bronze Age foundation')], subgroup: [p('Carpathian-Balkan BA', 0.30, 'Carpathian BA foundation')] },
@@ -727,19 +990,19 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   'Hellenic (Greek & Aegean)': {
     migration: { parent: [p('Hellenic', 0.45, 'Late Antique Byzantine Greek continuity (Lazaridis 2022)')], subgroup: [p('Late Antique Greek', 0.45, 'Late Antique Greek continuity')] },
     iron_age: { parent: [p('Hellenic', 0.45, 'Classical and Hellenistic Greek continuity (Lazaridis 2022)')], subgroup: [p('Classical & Hellenistic Greek', 0.45, 'Classical Greek continuity')] },
-    medieval: { parent: [p('Medieval Anatolian', 0.40, 'Medieval Byzantine Greek continuity')], subgroup: [p('Medieval Byzantine', 0.40, 'Medieval Byzantine continuity')] },
+    medieval: { parent: [p('Medieval Byzantine & Greek', 0.45, 'Medieval Byzantine Greek continuity (Lazaridis 2022)')], subgroup: [p('Medieval Byzantine Greek', 0.45, 'Direct Medieval Byzantine Greek continuity (Lazaridis 2022)')] },
     copper_bronze: { parent: [p('Aegean BA', 0.45, 'Mycenaean and Minoan Bronze Age foundation (Lazaridis 2022)')], subgroup: [p('Minoan & Mycenaean BA', 0.45, 'Aegean Bronze Age continuity')] },
   },
   Albanian: {
-    migration: { parent: [p('Italic & Roman', 0.45, 'Late Antique Illyrian / Balkan Roman continuity in Albanians (Lazaridis 2022; Olalde 2023)')], subgroup: [p('Balkan Roman', 0.40, 'Late Antique Balkan Roman continuity')] },
+    migration: { parent: [p('Balkan & Daco-Roman', 0.45, 'Late Antique Illyrian / Balkan Roman continuity in Albanians (Lazaridis 2022; Olalde 2023)')], subgroup: [p('Balkan Roman', 0.40, 'Late Antique Balkan Roman continuity')] },
     iron_age: { parent: [p('Paleo-Balkan', 0.55, 'Direct Iron Age Illyrian continuity in Albanians (Lazaridis 2022)')], subgroup: [p('Illyrian', 0.50, 'Iron Age Illyrian continuity')] },
-    medieval: { parent: [p('Medieval Iberian & Med', 0.35, 'Medieval Adriatic continuity')], subgroup: [p('Medieval Italian & Sicilian', 0.30, 'Conservative Medieval Adriatic floor')] },
+    medieval: { parent: [p('Medieval Iberian & Med', 0.40, 'Medieval Albanian and Balkan Romance continuity')], subgroup: [p('Medieval Balkan Romance & Albanian', 0.40, 'Direct Medieval Albanian continuity (Lazaridis 2022)')] },
     copper_bronze: { parent: [p('Balkan & Carpathian BA', 0.50, 'Western Balkan Bronze Age Cetina continuity')], subgroup: [p('Carpathian-Balkan BA', 0.50, 'Balkan Bronze Age core')] },
   },
   'Albanian & Eastern Romance': {
-    migration: { parent: [p('Italic & Roman', 0.40, 'Paleo-Balkan Roman continuity')], subgroup: [p('Daco-Roman & Paleo-Balkan', 0.40, 'Daco-Roman & Paleo-Balkan continuity')] },
+    migration: { parent: [p('Balkan & Daco-Roman', 0.45, 'Paleo-Balkan and Daco-Roman continuity')], subgroup: [p('Daco-Roman & Paleo-Balkan', 0.40, 'Daco-Roman & Paleo-Balkan continuity')] },
     iron_age: { parent: [p('Paleo-Balkan', 0.45, 'Iron Age Paleo-Balkan continuity')], subgroup: [p('Illyrian', 0.40, 'Iron Age Paleo-Balkan continuity')] },
-    medieval: { parent: [p('Medieval Slavic & Rus', 0.30, 'Medieval Balkan contact')], subgroup: [p('Medieval South Slavic', 0.30, 'Medieval Balkan contact')] },
+    medieval: { parent: [p('Medieval Iberian & Med', 0.40, 'Medieval Balkan Romance and Albanian continuity')], subgroup: [p('Medieval Balkan Romance & Albanian', 0.40, 'Medieval Balkan Romance & Albanian continuity')] },
     copper_bronze: { parent: [p('Balkan & Carpathian BA', 0.40, 'Balkan Bronze Age foundation')], subgroup: [p('Carpathian-Balkan BA', 0.40, 'Balkan BA foundation')] },
   },
 
@@ -781,15 +1044,48 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Levantine BA', 0.55, 'Canaanite Bronze Age continuity (Agranat-Tamir 2020)')], subgroup: [p('Canaanite & Southern Levant BA', 0.50, 'Canaanite BA continuity')] },
   },
   'Jewish Diaspora': {
-    migration: { parent: [p('Byzantine Levant & Arabia', 0.30, 'Documented Levantine founder ancestry in Jewish diaspora (Waldman 2022)')], subgroup: [p('Byzantine Levant', 0.25, 'Levantine founder share')] },
-    iron_age: { parent: [p('Levantine IA', 0.30, 'Iron Age Levantine founder ancestry (Waldman 2022)')], subgroup: [p('Hellenistic & Roman Levant', 0.25, 'Roman-era Levantine founder share')] },
+    migration: {
+      parent: [p('Byzantine Levant & Arabia', 0.30, 'Documented Levantine founder ancestry in Jewish diaspora (Waldman 2022)')],
+      subgroup: [p('Byzantine Levant', 0.25, 'Levantine founder share')],
+      fallbackParent: [
+        p('Italic Roman', 0.35, 'Documented Southern European Italic founder stratum in Ashkenazi/Sephardic diaspora when MENA periphery is off (Waldman 2022)'),
+        p('Byzantine Anatolian', 0.20, 'East Mediterranean proxy stratum when MENA periphery is off'),
+      ],
+      fallbackSubgroup: [
+        p('Italic Roman', 0.35, 'Documented Southern European Italic founder stratum when MENA periphery is off (Waldman 2022)'),
+        p('Byzantine Anatolian', 0.20, 'East Mediterranean proxy stratum when MENA periphery is off'),
+      ],
+    },
+    iron_age: {
+      parent: [p('Levantine IA', 0.30, 'Iron Age Levantine founder ancestry (Waldman 2022)')],
+      subgroup: [p('Hellenistic & Roman Levant', 0.25, 'Roman-era Levantine founder share')],
+      fallbackParent: [
+        p('Punic-Levantine', 0.30, 'Levantine/Phoenician Mediterranean founder stratum in Europe scope (Waldman 2022)'),
+        p('Italic', 0.30, 'Southern European Italic stratum in Europe scope'),
+      ],
+      fallbackSubgroup: [
+        p('Punic & Levantine', 0.30, 'Levantine/Phoenician Mediterranean founder stratum in Europe scope'),
+        p('Latin & Italic', 0.30, 'Southern European Italic stratum in Europe scope'),
+      ],
+    },
     medieval: {
       parent: [p('Medieval Iberian & Med', 0.40, 'Medieval Ashkenazi & Sephardic continuity (Waldman 2022)')],
       subgroup: [p('Medieval Ashkenazi & Sephardic', 0.55, 'Medieval Erfurt Ashkenazi & Sephardic continuity (Waldman 2022)')],
       fallbackParent: [p('Medieval Levant & Arabia', 0.30, 'Native MENA Levantine founder floor when Europe periphery is disabled')],
       fallbackSubgroup: [p('Medieval Levant', 0.30, 'Native MENA Levantine founder floor when Europe periphery is disabled')],
     },
-    copper_bronze: { parent: [p('Levantine BA', 0.30, 'Bronze Age Levantine founder share')], subgroup: [p('Canaanite & Southern Levant BA', 0.25, 'Bronze Age Levantine share')] },
+    copper_bronze: {
+      parent: [p('Levantine BA', 0.30, 'Bronze Age Levantine founder share')],
+      subgroup: [p('Canaanite & Southern Levant BA', 0.25, 'Bronze Age Levantine share')],
+      fallbackParent: [
+        p('Anatolian & Levantine BA', 0.30, 'East Mediterranean Bronze Age founder stratum in Europe scope'),
+        p('Italic & Nuragic BA', 0.25, 'Southern European Bronze Age stratum in Europe scope'),
+      ],
+      fallbackSubgroup: [
+        p('Anatolian & Levantine BA', 0.30, 'East Mediterranean Bronze Age founder stratum in Europe scope'),
+        p('Italic & Nuragic BA', 0.25, 'Southern European Bronze Age stratum in Europe scope'),
+      ],
+    },
   },
   'Levantine & Jewish Diaspora': {
     migration: { parent: [p('Byzantine Levant & Arabia', 0.45, 'Late Antique Levantine continuity')], subgroup: [p('Byzantine Levant', 0.40, 'Byzantine Levantine continuity')] },
@@ -827,9 +1123,9 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     },
   },
   'Egyptian & Coptic': {
-    migration: { parent: [p('Byzantine Levant & Arabia', 0.45, 'Late Antique Nile / East Mediterranean continuity (Schuenemann 2017)')], subgroup: [p('Byzantine Levant', 0.35, 'Late Antique East Mediterranean / Egyptian baseline')] },
+    migration: { parent: [p('Late Antique Egypt & Nile', 0.45, 'Late Antique Christian Nile Valley continuity (Sirak 2021; Schuenemann 2017)')], subgroup: [p('Late Antique Egypt & Nile', 0.45, 'Late Antique Nile Valley continuity')] },
     iron_age: { parent: [p('North African & Egyptian IA', 0.60, 'Late Period / Ptolemaic Egyptian continuity (Schuenemann 2017)')], subgroup: [p('Late Period Egypt', 0.60, 'Late Period Egypt continuity')] },
-    medieval: { parent: [p('Medieval Levant & Arabia', 0.45, 'Medieval Nile / Levant continuity')], subgroup: [p('Medieval Levant', 0.35, 'Medieval East Med baseline')] },
+    medieval: { parent: [p('Medieval Egypt & Nile', 0.45, 'Medieval Christian Nile Valley continuity (Sirak 2021)')], subgroup: [p('Medieval Egypt & Nile', 0.45, 'Medieval Nile Valley continuity')] },
     copper_bronze: { parent: [p('North African & Egyptian BA', 0.55, 'Old Kingdom / Early Dynastic Egyptian continuity (Jacobs 2025)')], subgroup: [p('Ancient Egypt (Early Dynastic)', 0.55, 'Old Kingdom Egyptian continuity')] },
   },
   'Maghrebi & Amazigh (Berber)': {
@@ -841,19 +1137,19 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
 
   // ---- SOUTH ASIA ----
   'Northwest Indo-Aryan & Dardic': {
-    migration: { parent: [p('Himalayan IA', 0.35, 'Late Antique Northwestern South Asian continuity')], subgroup: [p('Himalayan Mustang IA (Mebrak / Samdzong)', 0.25, 'South Asian migration baseline')] },
+    migration: { parent: [p('Late Antique South Asia', 0.50, 'Late Antique Mainland South Asian continuity (Harney 2019; Narasimhan 2019)')], subgroup: [p('Late Antique South Asia (Swat Historical / Roopkund)', 0.45, 'Late Antique South Asian continuity')] },
     iron_age: { parent: [p('Swat Valley IA', 0.55, 'Swat Valley Protohistoric IA continuity (Narasimhan 2019)')], subgroup: [p('Swat Protohistoric IA (Loebanr / Katelai)', 0.50, 'Swat IA continuity')] },
     medieval: { parent: [p('Medieval Gandhara & Ghaznavid', 0.55, 'Medieval Swat & Gandhara continuity')], subgroup: [p('Medieval Swat & Ghaznavid', 0.55, 'Medieval Swat continuity')] },
     copper_bronze: { parent: [p('Indus Periphery (IVC)', 0.45, 'Indus Periphery IVC core (Narasimhan 2019)')], subgroup: [p('Indus Periphery (Shahr-i-Sokhta IVC)', 0.45, 'Indus Periphery core')] },
   },
   'Gangetic & Eastern Indo-Aryan': {
-    migration: { parent: [p('Himalayan IA', 0.30, 'Late Antique South Asian baseline')], subgroup: [p('Himalayan Mustang IA (Mebrak / Samdzong)', 0.25, 'South Asian baseline')] },
+    migration: { parent: [p('Late Antique South Asia', 0.50, 'Late Antique Mainland South Asian continuity (Harney 2019)')], subgroup: [p('Late Antique South Asia (Swat Historical / Roopkund)', 0.45, 'Late Antique South Asian continuity')] },
     iron_age: { parent: [p('Swat Valley IA', 0.50, 'Iron Age South Asian continuity (Narasimhan 2019)')], subgroup: [p('Swat Historical (Saidu Sharif / Butkara)', 0.45, 'Historical South Asian continuity')] },
     medieval: { parent: [p('Medieval North India', 0.50, 'Medieval North Indian continuity')], subgroup: [p('Medieval Himalayan India (Roopkund / Himachal)', 0.45, 'Medieval North Indian continuity')] },
     copper_bronze: { parent: [p('Indus Periphery (IVC)', 0.45, 'Indus Periphery IVC foundation (Narasimhan 2019)')], subgroup: [p('Indus Periphery (Shahr-i-Sokhta IVC)', 0.45, 'Indus Periphery foundation')] },
   },
   'Dravidian (South Indian & Sri Lankan)': {
-    migration: { parent: [p('Himalayan IA', 0.25, 'South Asian migration baseline')], subgroup: [p('Himalayan Mustang IA (Mebrak / Samdzong)', 0.20, 'South Asian migration baseline')] },
+    migration: { parent: [p('Late Antique South Asia', 0.45, 'Late Antique Peninsular and Mainland South Asian continuity (Harney 2019)')], subgroup: [p('Late Antique South Asia (Swat Historical / Roopkund)', 0.40, 'Late Antique South Asian continuity')] },
     iron_age: { parent: [p('Swat Valley IA', 0.45, 'Iron Age South Asian ASI-IVC continuity (Narasimhan 2019)')], subgroup: [p('Swat Historical (Saidu Sharif / Butkara)', 0.40, 'Historical South Asian baseline')] },
     medieval: { parent: [p('Medieval North India', 0.45, 'Medieval South Asian continuity')], subgroup: [p('Medieval Himalayan India (Roopkund / Himachal)', 0.40, 'Medieval South Asian baseline')] },
     copper_bronze: { parent: [p('Indus Periphery (IVC)', 0.50, 'Indus Periphery / AASI South Indian continuity (Narasimhan 2019)')], subgroup: [p('Indus Periphery (Shahr-i-Sokhta IVC)', 0.50, 'Indus Periphery core')] },
@@ -866,17 +1162,17 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   },
   'Romani (European Diaspora)': {
     migration: {
-      parent: [p('Byzantine Levant & Arabia', 0.20, 'Historical West Asian transit stratum in Romani (Font-Porterias 2020)')],
-      subgroup: [p('Byzantine Anatolian', 0.20, 'Anatolian-Balkan transit stratum')],
-      fallbackParent: [p('Himalayan IA', 0.20, 'Native South Asian Migration baseline when MENA periphery is disabled')],
-      fallbackSubgroup: [p('Himalayan Mustang IA (Mebrak / Samdzong)', 0.20, 'Native South Asian Migration baseline when MENA periphery is disabled')],
+      parent: [p('Late Antique South Asia', 0.25, 'Documented Northwestern South Asian founder origin of Romani (Font-Porterias 2020; Harney 2019)')],
+      subgroup: [p('Late Antique South Asia (Swat Historical / Roopkund)', 0.25, 'Late Antique South Asian founder origin of Romani')],
+      fallbackParent: [p('Byzantine Anatolian', 0.20, 'Historical Anatolian-Balkan transit stratum when South Asian Migration cohort is absent')],
+      fallbackSubgroup: [p('Byzantine Anatolian', 0.20, 'Historical Anatolian-Balkan transit stratum when South Asian Migration cohort is absent')],
     },
     iron_age: { parent: [p('Swat Valley IA', 0.30, 'Northwestern South Asian origin of Romani (Font-Porterias 2020)')], subgroup: [p('Swat Historical (Saidu Sharif / Butkara)', 0.25, 'South Asian founder share')] },
     medieval: { parent: [p('Medieval North India', 0.30, 'Medieval Northwestern Indian origin of Romani')], subgroup: [p('Medieval Himalayan India (Roopkund / Himachal)', 0.25, 'Medieval Indian founder share')] },
     copper_bronze: { parent: [p('Indus Periphery (IVC)', 0.25, 'South Asian Bronze Age origin share')], subgroup: [p('Indus Periphery (Shahr-i-Sokhta IVC)', 0.25, 'Indus Periphery origin share')] },
   },
   'Andamanese (Onge & Jarawa)': {
-    migration: { parent: [p('Himalayan IA', 0.15, 'Deep South Asian / AASI affinity')], subgroup: [p('Himalayan Mustang IA (Mebrak / Samdzong)', 0.15, 'Deep South Asian affinity')] },
+    migration: { parent: [p('Late Antique South Asia', 0.20, 'Deep South Asian / AASI affinity (Harney 2019)')], subgroup: [p('Late Antique South Asia (Swat Historical / Roopkund)', 0.20, 'Deep South Asian / AASI affinity')] },
     iron_age: { parent: [p('Swat Valley IA', 0.25, 'Deep South Asian / AASI affinity')], subgroup: [p('Swat Historical (Saidu Sharif / Butkara)', 0.25, 'Deep South Asian affinity')] },
     medieval: { parent: [p('Medieval North India', 0.20, 'Deep South Asian affinity')], subgroup: [p('Medieval Himalayan India (Roopkund / Himachal)', 0.20, 'Deep South Asian affinity')] },
     copper_bronze: { parent: [p('Indus Periphery (IVC)', 0.25, 'Deep South Asian / AASI affinity')], subgroup: [p('Indus Periphery (Shahr-i-Sokhta IVC)', 0.25, 'Deep South Asian affinity')] },
@@ -904,7 +1200,7 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   Japonic: {
     migration: { parent: [p('Three Kingdoms Korea & Kofun Japan', 0.70, 'Kofun Period tripartite Japanese continuity (Cooke 2021)')], subgroup: [p('Kofun Period Japan', 0.65, 'Kofun Period Japan continuity (Cooke 2021)')] },
     iron_age: { parent: [p('Yayoi Japan', 0.65, 'Yayoi Period Japan continuity (Cooke 2021)')], subgroup: [p('Yayoi Japan', 0.65, 'Yayoi Japan continuity')] },
-    medieval: { parent: [p('Tang & Song China', 0.35, 'East Asian agricultural component when Medieval Japan is absent')], subgroup: [p('Tang Dynasty North China', 0.30, 'East Asian agricultural component')] },
+    medieval: { parent: [p('Medieval Japan', 0.55, 'Direct Medieval and Historic Japanese archipelago continuity (Robbeets 2021; Sato 2021)')], subgroup: [p('Medieval Japan', 0.55, 'Direct Medieval and Historic Japanese archipelago continuity (Robbeets 2021)')] },
     copper_bronze: { parent: [p('Jomon & Japanese Archipelago', 0.12, 'Documented Jomon indigenous substrate in modern Japanese (Cooke 2021)')], subgroup: [p('Ryukyu & Jomon Horizon', 0.12, 'Jomon indigenous floor')] },
   },
   Koreanic: {
@@ -995,16 +1291,16 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Island SEA & Taiwan Ancient', 0.60, 'Bronze Age Wallacea & Taiwan Austronesian continuity')], subgroup: [p('Taiwan & Wallacea BA-IA', 0.55, 'Taiwan & Wallacea BA continuity')] },
   },
   'Papuan & Melanesian': {
-    migration: { parent: [p('Oceanian & Lapita Ancient', 0.65, 'Near Oceanian Sahul & Papuan continuity (Skoglund 2016; Naegele 2025)')], subgroup: [p('Sahul & Melanesian', 0.65, 'Sahul & Melanesian continuity')] },
-    iron_age: { parent: [p('Oceanian & Lapita Ancient', 0.55, 'Near Oceanian / Melanesian continuity')], subgroup: [p('Lapita & Early Pacific (Vanuatu / Tonga)', 0.45, 'Early Pacific contact continuity')] },
-    medieval: { parent: [p('Oceanian & Lapita Ancient', 0.65, 'Medieval Papuan & Melanesian continuity (Naegele 2025)')], subgroup: [p('Sahul & Melanesian', 0.60, 'Sahul & Melanesian continuity')] },
-    copper_bronze: { parent: [p('Island SEA & Taiwan Ancient', 0.35, 'Wallacea / Near Oceanian contact baseline')], subgroup: [p('Taiwan & Wallacea BA-IA', 0.35, 'Wallacea contact baseline')] },
+    migration: { parent: [p('Sahul & Melanesian', 0.65, 'Near Oceanian Sahul & Papuan continuity (Skoglund 2016; Naegele 2025)')], subgroup: [p('Sahul & Melanesian', 0.65, 'Sahul & Melanesian continuity')] },
+    iron_age: { parent: [p('Sahul & Melanesian', 0.60, 'Near Oceanian Sahul and Melanesian continuity (Posth 2018; Lipson 2018)')], subgroup: [p('Sahul & Melanesian', 0.55, 'Direct Iron-era Near Oceanian Sahul continuity')] },
+    medieval: { parent: [p('Sahul & Melanesian', 0.65, 'Medieval Papuan & Melanesian continuity (Naegele 2025)')], subgroup: [p('Sahul & Melanesian', 0.60, 'Sahul & Melanesian continuity')] },
+    copper_bronze: { parent: [p('Sahul & Melanesian', 0.55, 'Bronze-era Near Oceanian Papua New Guinea continuity (Naegele 2025)')], subgroup: [p('Sahul & Melanesian', 0.50, 'Bronze-era Reber-Rakival Near Oceanian continuity (Naegele 2025)')] },
   },
   'Australian Aboriginal': {
-    migration: { parent: [p('Oceanian & Lapita Ancient', 0.60, 'Deep Sahul continuity (Malaspinas 2016)')], subgroup: [p('Sahul & Melanesian', 0.60, 'Sahul continuity')] },
-    iron_age: { parent: [p('Oceanian & Lapita Ancient', 0.50, 'Sahul / Near Oceanian continuity')], subgroup: [p('Lapita & Early Pacific (Vanuatu / Tonga)', 0.40, 'Near Oceanian baseline')] },
-    medieval: { parent: [p('Oceanian & Lapita Ancient', 0.60, 'Pre-European Sahul continuity')], subgroup: [p('Sahul & Melanesian', 0.55, 'Sahul continuity')] },
-    copper_bronze: { parent: [p('Island SEA & Taiwan Ancient', 0.30, 'Wallacea contact baseline')], subgroup: [p('Taiwan & Wallacea BA-IA', 0.30, 'Wallacea baseline')] },
+    migration: { parent: [p('Sahul & Melanesian', 0.60, 'Deep Sahul continuity (Malaspinas 2016; Wright 2018)')], subgroup: [p('Sahul & Melanesian', 0.60, 'Sahul continuity')] },
+    iron_age: { parent: [p('Sahul & Melanesian', 0.55, 'Near Oceanian Sahul continuity (Posth 2018; Lipson 2018)')], subgroup: [p('Sahul & Melanesian', 0.50, 'Near Oceanian Sahul continuity')] },
+    medieval: { parent: [p('Sahul & Melanesian', 0.60, 'Pre-European Sahul continuity (Wright 2018)')], subgroup: [p('Sahul & Melanesian', 0.55, 'Sahul continuity')] },
+    copper_bronze: { parent: [p('Sahul & Melanesian', 0.50, 'Bronze-era Near Oceanian Sahul continuity (Naegele 2025)')], subgroup: [p('Sahul & Melanesian', 0.45, 'Bronze-era Near Oceanian Sahul continuity')] },
   },
   'Polynesian & Micronesian': {
     migration: { parent: [p('Oceanian & Lapita Ancient', 0.65, 'Lapita & Remote Oceanian continuity (Skoglund 2016; Feldman 2026)')], subgroup: [p('Lapita & Early Pacific (Vanuatu / Tonga)', 0.60, 'Lapita Pacific continuity')] },
@@ -1015,9 +1311,9 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
 
   // ---- SUB-SAHARAN AFRICA ----
   'West African (Niger-Congo)': {
-    migration: { parent: [p('East & Southern African Bantu IA', 0.60, 'Niger-Congo / Bantu expansion affinity (Skoglund 2017)')], subgroup: [p('Southern African Bantu IA (Botswana / Uganda)', 0.55, 'Niger-Congo / Bantu IA affinity')] },
-    iron_age: { parent: [p('East & Southern African Bantu IA', 0.55, 'Niger-Congo Iron Age affinity')], subgroup: [p('East African Iron Age & Swahili', 0.45, 'Bantu Iron Age affinity')] },
-    medieval: { parent: [p('East & Southern African Bantu IA', 0.60, 'Medieval Niger-Congo / Bantu affinity')], subgroup: [p('Southern African Bantu IA (Botswana / Uganda)', 0.55, 'Bantu continuity')] },
+    // Abstain cleanly on Migration where no West African ancient DNA exists in AADR v66.p1
+    iron_age: { parent: [p('West & Central African Forager', 0.45, 'West-Central African Shum Laka Iron-era continuity (Lipson 2022)')], subgroup: [p('Shum Laka (Cameroon)', 0.45, 'West-Central African Shum Laka continuity')] },
+    medieval: { parent: [p('West & Central African Atlantic', 0.55, 'West-Central African Atlantic Congo Basin continuity (Wang 2020)')], subgroup: [p('West-Central African Atlantic (Congo Basin)', 0.55, 'West-Central African Atlantic continuity (Wang 2020)')] },
     copper_bronze: { parent: [p('West & Central African Forager', 0.55, 'West-Central African Shum Laka Holocene baseline (Lipson 2020)')], subgroup: [p('Shum Laka (Cameroon)', 0.55, 'Shum Laka baseline')] },
   },
   'Central & East Bantu': {
@@ -1062,19 +1358,19 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   'Southern African Khoisan': {
     migration: { parent: [p('Southern African Forager', 0.65, 'Direct Southern African Khoisan / Kasteelberg continuity (Skoglund 2017; Jakobsson 2025)')], subgroup: [p('Southern African Herder (Kasteelberg)', 0.60, 'Southern African Khoisan continuity')] },
     iron_age: { parent: [p('Southern African Forager', 0.65, 'Direct Southern African LSA Forager continuity (Skoglund 2017)')], subgroup: [p('Southern African LSA Forager (Ballito / Malawi)', 0.65, 'Southern African LSA continuity')] },
-    medieval: { parent: [p('East & Southern African Bantu IA', 0.30, 'Medieval Southern African baseline when medieval forager absent')], subgroup: [p('Southern African Bantu IA (Botswana / Uganda)', 0.25, 'Southern African baseline')] },
+    medieval: { parent: [p('Southern African Forager', 0.60, 'Direct Medieval Southern African Late LSA continuity (Jakobsson 2025)')], subgroup: [p('Medieval Southern African Forager (Late LSA)', 0.55, 'Direct Medieval Southern African Late LSA continuity (Jakobsson 2025)')] },
     copper_bronze: { parent: [p('Southern African Forager', 0.65, 'Direct Southern African LSA continuity (Jakobsson 2025)')], subgroup: [p('Southern African LSA Forager (Ballito / Malawi)', 0.65, 'Southern African LSA continuity')] },
   },
   'Khoisan & Central Forager': {
     migration: { parent: [p('Southern African Forager', 0.55, 'Southern African Forager continuity')], subgroup: [p('Southern African Herder (Kasteelberg)', 0.50, 'Southern African Forager continuity')] },
     iron_age: { parent: [p('Southern African Forager', 0.55, 'Southern African LSA Forager continuity')], subgroup: [p('Southern African LSA Forager (Ballito / Malawi)', 0.55, 'Southern African LSA continuity')] },
-    medieval: { parent: [p('East & Southern African Bantu IA', 0.25, 'Medieval African baseline')], subgroup: [p('Southern African Bantu IA (Botswana / Uganda)', 0.25, 'Medieval African baseline')] },
+    medieval: { parent: [p('Southern African Forager', 0.55, 'Medieval Southern African Late LSA Forager continuity (Jakobsson 2025)')], subgroup: [p('Medieval Southern African Forager (Late LSA)', 0.50, 'Medieval Southern African Late LSA continuity')] },
     copper_bronze: { parent: [p('Southern African Forager', 0.55, 'Southern African LSA continuity')], subgroup: [p('Southern African LSA Forager (Ballito / Malawi)', 0.55, 'Southern African LSA continuity')] },
   },
   'Central African Rainforest Forager': {
     migration: { parent: [p('Southern African Forager', 0.45, 'Deep African Forager affinity (Lipson 2020)')], subgroup: [p('Southern African Herder (Kasteelberg)', 0.40, 'Deep African Forager affinity')] },
     iron_age: { parent: [p('West & Central African Forager', 0.60, 'Central African Shum Laka Forager affinity (Lipson 2020)')], subgroup: [p('Shum Laka (Cameroon)', 0.60, 'Shum Laka Forager affinity')] },
-    medieval: { parent: [p('East & Southern African Bantu IA', 0.30, 'Medieval Central African contact baseline')], subgroup: [p('Southern African Bantu IA (Botswana / Uganda)', 0.25, 'Central African contact baseline')] },
+    medieval: { parent: [p('Southern African Forager', 0.45, 'Deep African Forager affinity (Jakobsson 2025)')], subgroup: [p('Medieval Southern African Forager (Late LSA)', 0.40, 'Deep African Forager affinity')] },
     copper_bronze: { parent: [p('West & Central African Forager', 0.60, 'Shum Laka Central African Forager continuity (Lipson 2020)')], subgroup: [p('Shum Laka (Cameroon)', 0.60, 'Shum Laka Forager continuity')] },
   },
   'East African Forager (Hadza & Sandawe)': {
@@ -1106,8 +1402,8 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   'Amazonian & Southern Cone': {
     migration: { parent: [p('South American Lowland & Cone', 0.60, 'South American Lowland & Patagonian Cone continuity')], subgroup: [p('Pampas & Patagonian Cone', 0.55, 'Southern Cone & Lowland continuity')] },
     iron_age: { parent: [p('South American Lowland & Cone', 0.60, 'Brazil Coastal, Amazonian & Cone continuity')], subgroup: [p('Brazil Coastal & Amazonian', 0.50, 'Amazonian / Lowland continuity')] },
-    medieval: { parent: [p('Andean Ancient', 0.55, 'South American Indigenous continuity')], subgroup: [p('Late Intermediate & Inca Horizon', 0.50, 'South American Indigenous continuity')] },
-    copper_bronze: { parent: [p('Andean Ancient', 0.55, 'Early South American Indigenous continuity')], subgroup: [p('Northern Andes (Colombia / Muisca)', 0.50, 'South American Indigenous continuity')] },
+    medieval: { parent: [p('South American Lowland & Cone', 0.60, 'Late Pre-Columbian Amazonian and Southern Cone continuity (Posth 2018; Krettek 2026)')], subgroup: [p('Brazil Coastal & Amazonian', 0.50, 'Brazil Coastal and Amazonian continuity (Posth 2018)')] },
+    copper_bronze: { parent: [p('South American Lowland & Cone', 0.60, 'Holocene Sambaqui, Amazonian, and Pampas continuity (Posth 2018; Krettek 2026)')], subgroup: [p('Brazil Coastal & Amazonian', 0.50, 'Brazil Coastal Sambaqui continuity (Posth 2018)')] },
   },
   'Americas Post-1492 Admixed': {
     migration: {
@@ -1146,7 +1442,14 @@ const ANCIENT_GROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Bell Beaker', 0.35, 'Bell Beaker foundation')], subgroup: [p('Bell Beaker (Central Europe)', 0.30, 'Central Bell Beaker foundation')] },
   },
   'Medieval Iberian & Med': {
-    migration: { parent: [p('Iberian', 0.40, 'Late Antique Iberian / Italic continuity')], subgroup: [p('Iberian', 0.35, 'Iberian continuity')] },
+    migration: {
+      parent: [p('Iberian', 0.40, 'Late Antique Iberian / Italic continuity')],
+      subgroup: [
+        p('Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)', 0.15, 'Northern Iberian continuity'),
+        p('Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)', 0.10, 'NE Iberian continuity'),
+        p('Southern & Atlantic Hispano-Roman (Baetica / Lusitania)', 0.10, 'Southern Iberian continuity'),
+      ],
+    },
     iron_age: { parent: [p('Iberian', 0.40, 'Iron Age Iberian / Italic continuity')], subgroup: [p('Iberian', 0.35, 'Iron Age Iberian continuity')] },
     copper_bronze: { parent: [p('Iberian BA', 0.40, 'Iberian Bronze Age continuity')], subgroup: [p('Iberian Argaric BA', 0.35, 'Iberian BA continuity')] },
   },
@@ -1170,9 +1473,17 @@ const ANCIENT_GROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
   'Continental Celtic': {
     copper_bronze: { parent: [p('Bell Beaker', 0.45, 'Western/Central European Bell Beaker foundation')], subgroup: [p('Bell Beaker (Western Europe)', 0.40, 'Western Bell Beaker core')] },
   },
-  'Italic & Roman': {
+  'Italic Roman': {
     iron_age: { parent: [p('Italic', 0.45, 'Iron Age Latin & Etruscan foundation of Roman Italy')], subgroup: [p('Latin & Italic', 0.40, 'Latin & Italic foundation')] },
     copper_bronze: { parent: [p('Italic & Nuragic BA', 0.35, 'Bronze Age Italian foundation')], subgroup: [p('Italic & Nuragic BA', 0.35, 'Bronze Age Italian foundation')] },
+  },
+  'Balkan & Daco-Roman': {
+    iron_age: { parent: [p('Paleo-Balkan', 0.50, 'Iron Age Illyrian, Dacian, and Thracian foundation of Balkan Roman cohorts')], subgroup: [p('Illyrian', 0.35, 'Paleo-Balkan foundation')] },
+    copper_bronze: { parent: [p('Balkan & Carpathian BA', 0.45, 'Carpathian-Balkan Bronze Age foundation')], subgroup: [p('Carpathian-Balkan BA', 0.45, 'Carpathian-Balkan BA foundation')] },
+  },
+  'Byzantine Anatolian': {
+    iron_age: { parent: [p('Anatolian', 0.45, 'Iron Age Anatolian foundation')], subgroup: [p('Anatolian & East Med', 0.45, 'Iron Age Anatolian & East Med foundation')] },
+    copper_bronze: { parent: [p('Anatolian & Levantine BA', 0.45, 'Bronze Age Anatolian foundation')], subgroup: [p('Anatolian & Levantine BA', 0.45, 'Bronze Age Anatolian foundation')] },
   },
   Slavic: {
     iron_age: { parent: [p('Slavic', 0.60, 'Proto-Slavic Iron Age continuity')], subgroup: [p('Early Slavic', 0.60, 'Early Slavic continuity')] },
@@ -1270,9 +1581,15 @@ export function resolveKnownGroupPins(
     for (let i = 0; i < REGIONAL_OVERRIDE_RULES.length; i++) {
       const rule = REGIONAL_OVERRIDE_RULES[i];
       if (!rule.match(ctx)) continue;
-      const resolved = extractActivePins(rule.pins[sourceBasis], granularity, availSet);
+      const epochSpec = rule.pins[sourceBasis];
+      const resolved = extractActivePins(epochSpec, granularity, availSet);
       if (resolved) {
         return { ...resolved, ruleId: `region:${rule.id}` };
+      }
+      // If a matched regional override defines pins for this sourceBasis (for example Scottish
+      // or Welsh/Breton on Medieval), do not silently fall through to a conflicting subgroup pin.
+      if (epochSpec !== undefined) {
+        return { lowerBounds: {}, appliedPins: [], ruleId: null };
       }
     }
 
