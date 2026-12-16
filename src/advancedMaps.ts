@@ -23,6 +23,8 @@ import {
 } from './haplogroups.js';
 import {
   collapseCoLocatedAnchors,
+  effectiveAnchorN,
+  filterModernSurfaceAnchors,
   solveMultiChannelKrigingGrids,
   type CoLocatedAnchorAnnotation,
   type MultiChannelAnchor,
@@ -34,9 +36,18 @@ import {
   euclideanDistance,
   listEpochGroups,
 } from './solver.js';
-import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
+import {
+  applyPreSettlementIslandMask,
+  indexPolygons,
+  isPointOnLand,
+  MAP_REGION_BOUNDS,
+  polygonsForRegion,
+  resolveSettlementEpoch,
+  type SettlementEpochId,
+} from './worldGeo.js';
 import {
   filterAncientByScope,
+  filterIndigenousModernPopulations,
   filterModernByScope,
   MODERN_SUBGROUP_TO_PARENT,
 } from './worldScopes.js';
@@ -106,6 +117,8 @@ const NAMED_ADVANCED_SWATCHES: Readonly<Record<string, SwatchPair>> = {
   'Balkan & Daco-Roman': { color: '#7e22ce', ink: '#ffffff' },
   'Balkan Roman': { color: '#7e22ce', ink: '#ffffff' },
   'Daco-Roman & Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
+  'Late Antique Anatolia': { color: '#9f1239', ink: '#ffffff' },
+  'Byzantine Anatolia': { color: '#9f1239', ink: '#ffffff' },
   'Byzantine Anatolian': { color: '#9f1239', ink: '#ffffff' },
   'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
   Italic: { color: '#b45309', ink: '#ffffff' },
@@ -570,23 +583,36 @@ function getCachedAdvancedLandMask(
   cols: number,
   rows: number,
   bounds: GeoBounds,
+  epoch: SettlementEpochId = 'modern',
 ): Uint8Array {
-  const key = `${region}:${cols}x${rows}`;
+  const key = `${region}:${epoch}:${cols}x${rows}`;
   const hit = ADVANCED_LAND_MASK_CACHE.get(key);
   if (hit) return hit;
 
-  const indexed = indexPolygons(polygonsForRegion(region));
-  const mask = new Uint8Array(cols * rows);
-  for (let r = 0; r < rows; r++) {
-    const latFrac = rows > 1 ? r / (rows - 1) : 0;
-    const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
-    for (let c = 0; c < cols; c++) {
-      const lonFrac = cols > 1 ? c / (cols - 1) : 0;
-      const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
-      mask[r * cols + c] = isPointOnLand(lon, lat, indexed) ? 1 : 0;
+  const baseKey = `${region}:__base__:${cols}x${rows}`;
+  let baseMask = ADVANCED_LAND_MASK_CACHE.get(baseKey);
+  if (!baseMask) {
+    const indexed = indexPolygons(polygonsForRegion(region));
+    baseMask = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r++) {
+      const latFrac = rows > 1 ? r / (rows - 1) : 0;
+      const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
+      for (let c = 0; c < cols; c++) {
+        const lonFrac = cols > 1 ? c / (cols - 1) : 0;
+        const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
+        baseMask[r * cols + c] = isPointOnLand(lon, lat, indexed) ? 1 : 0;
+      }
     }
+    if (ADVANCED_LAND_MASK_CACHE.size >= 48) {
+      const oldest = ADVANCED_LAND_MASK_CACHE.keys().next().value;
+      if (oldest !== undefined) ADVANCED_LAND_MASK_CACHE.delete(oldest);
+    }
+    ADVANCED_LAND_MASK_CACHE.set(baseKey, baseMask);
   }
-  if (ADVANCED_LAND_MASK_CACHE.size >= 24) {
+
+  const mask = baseMask.slice();
+  applyPreSettlementIslandMask(mask, cols, rows, bounds, epoch);
+  if (ADVANCED_LAND_MASK_CACHE.size >= 48) {
     const oldest = ADVANCED_LAND_MASK_CACHE.keys().next().value;
     if (oldest !== undefined) ADVANCED_LAND_MASK_CACHE.delete(oldest);
   }
@@ -755,21 +781,61 @@ function computePiesWithSparseFallback(
   },
 ): readonly MapAncestryPiePoint[] {
   const bounds = MAP_REGION_BOUNDS[safeRegion];
+  let filteredBaseMod: readonly ModernPopulation[] = options.populations;
   let cappedExtraMod: readonly ModernPopulation[] | undefined = options.extraModern;
   if (epoch === 'modern') {
+    const combinedMod =
+      options.extraModern && options.extraModern.length > 0
+        ? [...options.populations, ...options.extraModern]
+        : options.populations;
+    const eraFilteredMod = filterIndigenousModernPopulations(combinedMod);
+    const screenedMod = filterModernSurfaceAnchors(eraFilteredMod);
+    if (screenedMod !== combinedMod) {
+      const keptIds = new Set(screenedMod.map(m => m.id));
+      filteredBaseMod = options.populations.filter(m => keptIds.has(m.id));
+      cappedExtraMod = options.extraModern?.filter(m => keptIds.has(m.id));
+    }
     let inBoundsCoreModCount = 0;
-    for (let i = 0; i < options.populations.length; i++) {
-      const pop = options.populations[i];
+    for (let i = 0; i < filteredBaseMod.length; i++) {
+      const pop = filteredBaseMod[i];
       if (isCoordInViewport(pop.lon, pop.lat, bounds, safeRegion)) {
         inBoundsCoreModCount += 1;
       }
     }
     cappedExtraMod = capExtraTargetsForViewport(
       inBoundsCoreModCount,
-      options.extraModern,
+      cappedExtraMod,
       bounds,
       safeRegion,
     );
+    // Preserve explicitly opted-in 'Americas Post-1492 Admixed' cohorts strictly for
+    // buildGroupCentroids inside computeMapAncestryPies (target map points stay Indigenous-filtered).
+    if (
+      sourceBasis === 'modern' &&
+      options.addedGroups &&
+      options.addedGroups.includes('Americas Post-1492 Admixed')
+    ) {
+      const existingModIds = new Set<string>();
+      for (let i = 0; i < filteredBaseMod.length; i++) existingModIds.add(filteredBaseMod[i].id);
+      if (cappedExtraMod) {
+        for (let i = 0; i < cappedExtraMod.length; i++) existingModIds.add(cappedExtraMod[i].id);
+      }
+      const optInAdmixed: ModernPopulation[] = [];
+      for (let i = 0; i < combinedMod.length; i++) {
+        const m = combinedMod[i];
+        if (
+          !existingModIds.has(m.id) &&
+          (m.macroGroup === 'Americas Post-1492 Admixed' ||
+            m.subgroup === 'Americas Post-1492 Admixed')
+        ) {
+          existingModIds.add(m.id);
+          optInAdmixed.push(m);
+        }
+      }
+      if (optInAdmixed.length > 0) {
+        cappedExtraMod = cappedExtraMod ? [...cappedExtraMod, ...optInAdmixed] : optInAdmixed;
+      }
+    }
   }
 
   let cappedExtraAnc: readonly AncientCohort[] | undefined = options.extraAncient;
@@ -830,7 +896,7 @@ function computePiesWithSparseFallback(
       extraAncient: cappedExtraAnc,
     },
     options.cohorts,
-    options.populations,
+    filteredBaseMod,
   );
   if (direct.length >= 4 || safeRegion === 'world') return direct;
 
@@ -851,7 +917,7 @@ function computePiesWithSparseFallback(
       extraAncient: cappedExtraAnc,
     },
     options.cohorts,
-    options.populations,
+    filteredBaseMod,
   );
   const padLon = (bounds.maxLon - bounds.minLon) * 0.25;
   const padLat = (bounds.maxLat - bounds.minLat) * 0.25;
@@ -895,6 +961,7 @@ function buildParentGroupMap(
  */
 function interpolateChannelsSharedKriging<
   T extends {
+    readonly id?: string;
     readonly lat: number;
     readonly lon: number;
     readonly n?: number;
@@ -908,6 +975,8 @@ function interpolateChannelsSharedKriging<
   clusterRadiusDeg: number,
   worldScope: WorldScopeId,
   aggregation: 'max' | 'mean' = 'max',
+  linearWeight = false,
+  settlementEpoch: SettlementEpochId = 'modern',
 ): {
   readonly channelGrids: readonly Float32Array[];
   readonly landMask: Uint8Array;
@@ -918,14 +987,15 @@ function interpolateChannelsSharedKriging<
   const anchors: MultiChannelAnchor[] = new Array(points.length);
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
+    const effN = effectiveAnchorN(p);
     anchors[i] = {
       lon: p.lon,
       lat: p.lat,
       values: getValues(p, i),
       weight:
-        aggregation === 'mean'
-          ? Math.max(1, typeof p.n === 'number' && Number.isFinite(p.n) ? p.n : 1)
-          : Math.sqrt(Math.max(1, typeof p.n === 'number' && Number.isFinite(p.n) ? p.n : 1)),
+        aggregation === 'mean' && linearWeight
+          ? Math.min(40, Math.max(1, effN))
+          : Math.min(5.5, Math.sqrt(Math.max(1, effN))),
     };
   }
   const solved = solveMultiChannelKrigingGrids(anchors, channelCount, safeRegion, {
@@ -934,8 +1004,10 @@ function interpolateChannelsSharedKriging<
     clampMax: 1,
     oceanValue: 0,
     worldScope,
+    epoch: settlementEpoch,
     aggregation,
     clusterRadiusDeg,
+    farFieldIdw: true,
   });
   return {
     channelGrids: solved.channelGrids,
@@ -1242,7 +1314,9 @@ export function computeRgbBlendMap(
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
   const baseModern = options.populations ?? MODERN_POPULATIONS;
   const allCohorts = combineUniqueById(baseCohorts, options.extraAncient);
-  const allModern = combineUniqueById(baseModern, options.extraModern);
+  const rawAllModern = combineUniqueById(baseModern, options.extraModern);
+  const settlementEpoch = resolveSettlementEpoch(epoch, rawAllModern);
+  const allModern = filterIndigenousModernPopulations(rawAllModern);
 
   // Deduplicate and allow 1, 2, 3, or 4 flexible ancestry channels (m12-17);
   // auto-fill 3 default channels from sourceBasis only when no keys are provided.
@@ -1305,7 +1379,7 @@ export function computeRgbBlendMap(
         addedGroups: activeKeys,
       },
       allCohorts,
-      allModern,
+      rawAllModern,
     );
     for (let i = 0; i < scopedCentroids.length; i++) {
       centroidByKey.set(scopedCentroids[i].group, scopedCentroids[i].coords);
@@ -1318,9 +1392,10 @@ export function computeRgbBlendMap(
         {
           worldScope: 'global',
           includePeriphery: true,
+          addedGroups: missingKeys,
         },
         allCohorts,
-        allModern,
+        rawAllModern,
       );
       for (let i = 0; i < globalCentroids.length; i++) {
         if (!centroidByKey.has(globalCentroids[i].group)) {
@@ -1336,8 +1411,8 @@ export function computeRgbBlendMap(
           if (c.parentGroup === mk || c.subgroup === mk || c.display === mk) hits.push(c.coords);
         }
         if (hits.length === 0) {
-          for (let i = 0; i < allModern.length; i++) {
-            const m = allModern[i];
+          for (let i = 0; i < rawAllModern.length; i++) {
+            const m = rawAllModern[i];
             if (m.macroGroup === mk || m.subgroup === mk || m.display === mk) hits.push(m.coords);
           }
         }
@@ -1376,7 +1451,8 @@ export function computeRgbBlendMap(
     let sites: AffinitySite[] = [];
     if (epoch === 'modern') {
       const scoped = filterModernByScope(allModern, resolvedScope, true);
-      const pool = scoped.length > 0 ? scoped : allModern;
+      const rawPool = scoped.length > 0 ? scoped : allModern;
+      const pool = filterModernSurfaceAnchors(rawPool);
       for (let i = 0; i < pool.length; i++) {
         const m = pool[i];
         if (!Number.isFinite(m.lat) || !Number.isFinite(m.lon)) continue;
@@ -1580,6 +1656,9 @@ export function computeRgbBlendMap(
     gridSize,
     clusterRadiusDeg,
     resolvedScope,
+    epoch === 'modern' ? 'mean' : 'max',
+    false,
+    settlementEpoch,
   );
   const channelGrids: Float32Array[] = solvedMulti.channelGrids.map(g => g);
   const landMask: Uint8Array = solvedMulti.landMask;
@@ -1678,8 +1757,13 @@ export function computeHybridTerritoryMap(
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
   const baseModern = options.populations ?? MODERN_POPULATIONS;
   const allCohorts = combineUniqueById(baseCohorts, options.extraAncient);
-  const allModern = combineUniqueById(baseModern, options.extraModern);
-  const parentMap = buildParentGroupMap(allCohorts, allModern);
+  const rawAllModern = combineUniqueById(baseModern, options.extraModern);
+  const settlementEpoch = resolveSettlementEpoch(epoch, rawAllModern);
+  const allModern = filterIndigenousModernPopulations(rawAllModern);
+  const parentMap = buildParentGroupMap(
+    allCohorts,
+    options.addedGroups?.includes('Americas Post-1492 Admixed') ? rawAllModern : allModern,
+  );
 
   const pies = computePiesWithSparseFallback(epoch, sourceBasis, safeRegion, {
     granularity,
@@ -1751,7 +1835,7 @@ export function computeHybridTerritoryMap(
   const secondaryShare = new Float32Array(totalCells);
 
   if (activeKeys.length === 0 || pies.length === 0) {
-    const landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds).slice();
+    const landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds, settlementEpoch).slice();
     return {
       epoch,
       sourceBasis,
@@ -1803,6 +1887,8 @@ export function computeHybridTerritoryMap(
     clusterRadiusDeg,
     resolvedScope,
     'mean',
+    false,
+    settlementEpoch,
   );
   const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
   const landMask: Uint8Array = solvedMulti.landMask;
@@ -2005,6 +2091,7 @@ export function computePredominantYdnaMap(
   const resolvedScope = inferScopeFromRegion(safeRegion, options.worldScope);
   const granularity: HaplogroupGranularity = options.granularity ?? 'macro';
   const includePeriphery = Boolean(options.includePeriphery ?? (safeRegion === 'mediterranean'));
+  const includeViewportPeriphery = includePeriphery || safeRegion !== 'world';
   const gridSize =
     options.gridSize ??
     (safeRegion === 'world' || resolvedScope === 'global' ? DEFAULT_GLOBAL_MAP_GRID : DEFAULT_MAP_GRID);
@@ -2032,22 +2119,30 @@ export function computePredominantYdnaMap(
     }
   }
 
-  const combinedModern = combineUniqueById(
+  const rawCombinedModern = combineUniqueById(
     options.populations ?? MODERN_POPULATIONS,
     options.extraModern,
   );
+  const settlementEpoch = resolveSettlementEpoch(epoch, rawCombinedModern);
+  const combinedModern =
+    epoch === 'modern'
+      ? filterIndigenousModernPopulations(rawCombinedModern)
+      : rawCombinedModern;
   const combinedCohorts = combineUniqueById(
     options.cohorts ?? ANCIENT_COHORTS,
     options.extraAncient,
   );
+  // Always retain adjacent-periphery anchors that fall inside the geographic viewport + padding
+  // (e.g. Anatolian Turkish and Maghrebi Y-DNA cohorts visible inside Europe's map bounds)
+  // so regional borderlands never inherit extrapolated neighbor clades like Greece E-V13 or Spain DF27.
   const scopedModern =
     resolvedScope === 'global'
       ? combinedModern
-      : filterModernByScope(combinedModern, resolvedScope, includePeriphery);
+      : filterModernByScope(combinedModern, resolvedScope, includeViewportPeriphery);
   const scopedCohorts =
     resolvedScope === 'global'
       ? combinedCohorts
-      : filterAncientByScope(combinedCohorts, resolvedScope, includePeriphery);
+      : filterAncientByScope(combinedCohorts, resolvedScope, includeViewportPeriphery);
 
   const scopedPoints = computeHaplogroupMapPoints(epoch, granularity, 'world', {
     includePrehistoric: options.includePrehistoric,
@@ -2080,14 +2175,46 @@ export function computePredominantYdnaMap(
         );
   const activePoints = padded.length >= 2 ? padded : allPoints;
 
-  const scopedKeyEntries = getHaplogroupKey(granularity, resolvedScope, includePeriphery);
+  // Exclude non-territorial diaspora cohorts and statistically noisy tiny/individual modern Y-DNA
+  // records (n < 8 or individual m17_/xmod_ outliers) from geographic Kriging interpolation while
+  // keeping them inspectable as pins, preventing n=1..2 spikes (e.g. Bohemia J1 or Poland R1b-Z2103).
+  const YDNA_DIASPORA_RE = /\b(?:ashkenazi|sephardic|mizrahi|jew(?:ish|s)?|romani|sinti|kalderash)\b/i;
+  const krigingPoints =
+    epoch === 'modern'
+      ? (() => {
+          const singletonScreened = filterModernSurfaceAnchors(
+            activePoints.map(pt => ({ ...pt, value: pt.dominantShare })),
+          );
+          const nonDiaspora = singletonScreened.filter(
+            pt => !YDNA_DIASPORA_RE.test(`${pt.id} ${pt.display}`),
+          );
+          const pool = nonDiaspora.length >= 2 ? nonDiaspora : singletonScreened;
+          const wellSampled = pool.filter(
+            pt => typeof pt.n === 'number' && Number.isFinite(pt.n) && pt.n >= 8,
+          );
+          if (wellSampled.length < 2) return pool;
+          const filtered = pool.filter(pt => {
+            const nVal = typeof pt.n === 'number' && Number.isFinite(pt.n) ? pt.n : 0;
+            if (nVal >= 8) return true;
+            if (pt.id.startsWith('m17_') || pt.id.startsWith('xmod_')) return false;
+            for (let j = 0; j < wellSampled.length; j++) {
+              const o = wellSampled[j];
+              if (Math.hypot(o.lon - pt.lon, o.lat - pt.lat) <= 4.0) return false;
+            }
+            return true;
+          });
+          return filtered.length >= 2 ? filtered : pool;
+        })()
+      : activePoints;
+
+  const scopedKeyEntries = getHaplogroupKey(granularity, resolvedScope, includeViewportPeriphery);
   const globalKeyEntries = getHaplogroupKey(granularity, 'global');
   const allowedByScope = new Set(scopedKeyEntries.map(k => k.id));
 
   const maxFreqByClade = new Map<string, number>();
   const siteCountByClade = new Map<string, number>();
-  for (let i = 0; i < activePoints.length; i++) {
-    const slices = activePoints[i].slices;
+  for (let i = 0; i < krigingPoints.length; i++) {
+    const slices = krigingPoints[i].slices;
     for (let j = 0; j < slices.length; j++) {
       const s = slices[j];
       if (excludedSet.has(s.key) || s.share <= 0) continue;
@@ -2134,7 +2261,7 @@ export function computePredominantYdnaMap(
   const secondaryShare = new Float32Array(totalCells);
 
   if (cladeKeys.length === 0 || activePoints.length === 0) {
-    const landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds).slice();
+    const landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds, settlementEpoch).slice();
     return {
       epoch,
       granularity,
@@ -2165,7 +2292,7 @@ export function computePredominantYdnaMap(
   const cladeToIdx = new Map<string, number>();
   for (let k = 0; k < cladeKeys.length; k++) cladeToIdx.set(cladeKeys[k], k);
 
-  const freqMatrix = activePoints.map(pt => {
+  const freqMatrix = krigingPoints.map(pt => {
     const arr = new Float32Array(cladeKeys.length);
     for (let j = 0; j < pt.slices.length; j++) {
       const idx = cladeToIdx.get(pt.slices[j].key);
@@ -2174,10 +2301,10 @@ export function computePredominantYdnaMap(
     return arr;
   });
 
-  // Use sample-size weighted empirical frequency ('mean') across Y-DNA anchors so a single n=1 burial
-  // in a 15-male cemetery cannot inflate to 50% parity under per-channel 'max' aggregation.
+  // Use sample-size weighted empirical frequency ('mean' with capped linear n) across Y-DNA anchors
+  // so a single n=1 burial in a 15-male cemetery cannot inflate to 50% parity.
   const solvedMulti = interpolateChannelsSharedKriging(
-    activePoints,
+    krigingPoints,
     cladeKeys.length,
     (_pt, pi) => freqMatrix[pi],
     safeRegion,
@@ -2185,6 +2312,8 @@ export function computePredominantYdnaMap(
     clusterRadiusDeg,
     resolvedScope,
     'mean',
+    true,
+    settlementEpoch,
   );
   const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
   const landMask: Uint8Array = solvedMulti.landMask;
@@ -2615,13 +2744,13 @@ export function computeMultiEpochMigrationAtlas(
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
   const baseModern = options.populations ?? MODERN_POPULATIONS;
   const allCohorts = combineUniqueById(baseCohorts, options.extraAncient);
-  const allModern = combineUniqueById(baseModern, options.extraModern);
+  const rawAllModern = combineUniqueById(baseModern, options.extraModern);
+  const allModern = filterIndigenousModernPopulations(rawAllModern);
   const parentMap = buildParentGroupMap(allCohorts, allModern);
 
   const bounds = MAP_REGION_BOUNDS[safeRegion];
   const { cols, rows } = gridSize;
   const totalCells = cols * rows;
-  const landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds).slice();
 
   const activeEpochs: readonly MapEpoch[] =
     stepMode === 'single_step'
@@ -2638,6 +2767,12 @@ export function computeMultiEpochMigrationAtlas(
           return [f, t];
         })()
       : CHRONOLOGICAL_EPOCHS;
+
+  const endSettlementEpoch = resolveSettlementEpoch(
+    activeEpochs[activeEpochs.length - 1],
+    rawAllModern,
+  );
+  const landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds, endSettlementEpoch).slice();
 
   const bgValues = new Float32Array(totalCells);
   const dominantKeyIdx = new Int16Array(totalCells);
@@ -2920,6 +3055,7 @@ export function computeMultiEpochMigrationAtlas(
     }
 
     let epochSolved: readonly Float32Array[];
+    const epSettlement = resolveSettlementEpoch(ep, rawAllModern);
     if (aligned) {
       const solved = interpolateChannelsSharedKriging(
         refSamples,
@@ -2933,6 +3069,9 @@ export function computeMultiEpochMigrationAtlas(
         gridSize,
         clusterRadiusDeg,
         resolvedScope,
+        'max',
+        false,
+        epSettlement,
       );
       epochSolved = solved.channelGrids;
     } else {
@@ -2959,6 +3098,9 @@ export function computeMultiEpochMigrationAtlas(
         gridSize,
         clusterRadiusDeg,
         resolvedScope,
+        'max',
+        false,
+        epSettlement,
       );
       epochSolved = solved.channelGrids;
     }

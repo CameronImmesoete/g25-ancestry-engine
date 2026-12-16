@@ -872,7 +872,7 @@ const MODERN_1900_SPECS: readonly CompactRegionSpec[] = [
   {
     id: 'm1900_eu_thessaloniki', rawKey: 'Salonica_Thessaloniki_1900_Composite',
     display: 'Salonica (Thessaloniki, 1900)', country: 'Ottoman Empire',
-    macroGroup: 'Levantine & Mesopotamian', subgroup: 'Jewish Diaspora', worldScope: 'europe',
+    macroGroup: 'Hellenic & Paleo-Balkan', subgroup: 'Hellenic (Greek & Aegean)', worldScope: 'europe',
     lat: 40.64, lon: 22.94, sourceKey: 'ott_1906', replacesBaseIds: ['mod_gr_cmac'],
     constituents: [
       ['mod_sephardic_jew', 'Salonica Sephardic Jewish Plurality', 0.42],

@@ -382,7 +382,6 @@ export const WORLD_SCOPES: readonly WorldScopeMeta[] = [
       'North American & Arctic',
       'Mesoamerican',
       'Andean & South American',
-      'Americas Post-1492 Admixed',
     ],
     defaultTargetIds: ['mod_maya', 'mod_quechua', 'mod_karitiana', 'mod_zapotec', 'mod_athabaskan'],
     description:
@@ -556,6 +555,102 @@ export function getScopeWithPeriphery(
   return [scope, ...getPeripheryScopes(scope)];
 }
 
+/**
+ * Known modern AADR cohorts tagged under Indigenous Americas groups whose published
+ * individuals carry > 20% post-1492 European colonial admixture (unmixed shard cohorts
+ * `xmod_greenlander_east` and `xmod_greenlander_west` remain active in Indigenous mode).
+ */
+const ADMIXED_AADR_AMERICAS_IDS: ReadonlySet<string> = new Set([
+  'm17_united_states_am_114',
+  'm17_greenland_am_105',
+  'm17_greenland_am_104',
+]);
+
+/**
+ * Post-1492 settler, colonial, and diaspora population tokens across Americas, Oceania,
+ * and Southern Africa that do not represent pre-colonial Indigenous baselines.
+ */
+const POST_1492_COLONIAL_NAME_RE = new RegExp(
+  [
+    '\\b(?:',
+    'anglo[-_ ]?(?:american|canadian|australian|new[-_ ]?zealand\\w*)',
+    '|white[-_ ]?(?:american|canadian|australian|south[-_ ]?african)',
+    '|euro[-_ ]?(?:american|canadian|argentin\\w*|brazil\\w*|chile\\w*|mexic\\w*|colombi\\w*|uruguay\\w*|mestizo|australian|new[-_ ]?zealand\\w*)',
+    '|(?:german|italo|luso|japanese)[-_ ]?brazil\\w*',
+    '|(?:irish|french|scottish)[-_ ]?(?:american|canadian)',
+    '|quebec(?:ois)?|acadian|cajun|pakeha|afrikaner|boer|colonial',
+    '|african[-_ ]?american|afro[-_ ]?(?:american|brazil\\w*|puerto[-_ ]?ric\\w*|barbad\\w*|haiti\\w*|jamaic\\w*|caribbean|colombi\\w*|cuban|peruv\\w*|mexic\\w*|venezuel\\w*)',
+    '|indo[-_ ]?(?:trinidad\\w*|guyan\\w*|surinam\\w*|caribbean|fiji\\w*|mauriti\\w*)',
+    '|mestizo|mulatto|creole|metis|pardo|branco|blanco|puerto[-_ ]?rican',
+    '|cape[-_ ]?coloured|coloured|baster',
+    ')\\b',
+  ].join(''),
+  'i',
+);
+
+/** Explicit post-colonial admixture suffixes on Americas, Oceania, and Southern African cohorts. */
+const NEW_WORLD_POST1492_MIXED_RE =
+  /\((?:[^)]*(?:european|ssa|latin[-_ ]?american|coloured|metis|amarelo)[^)]*mixed)\)|(?:european|latin[-_ ]?american|coloured|metis)[-_ ]mixed/i;
+
+/** Post-colonial East Asian / Japanese diaspora admixture suffixes specifically inside Oceanian & Papuan cohorts. */
+const OCEANIAN_POST1492_MIXED_RE =
+  /\((?:[^)]*(?:east[-_ ]?asian|japanese)[^)]*mixed)\)|(?:east[-_ ]?asian|japanese)[-_ ]mixed/i;
+
+function isAlternativeModernEraEntry(pop: ModernPopulation): boolean {
+  const rec = pop as {
+    readonly isDemographicComposite?: boolean;
+    readonly isConstituentStratum?: boolean;
+  };
+  return rec.isDemographicComposite === true || rec.isConstituentStratum === true;
+}
+
+/**
+ * Return true when a modern population represents post-1492 colonial, settler, diaspora,
+ * or post-colonial admixed demographics rather than a pre-colonial Indigenous cohort.
+ * Alternative modern demographic composites (`modern_1900`, `modern_2026`) return false
+ * so census-weighted modern era views retain full post-1492 demographics.
+ */
+export function isPost1492ColonialOrAdmixed(pop: ModernPopulation): boolean {
+  if (isAlternativeModernEraEntry(pop)) return false;
+  if (
+    pop.macroGroup === 'Americas Post-1492 Admixed' ||
+    pop.subgroup === 'Americas Post-1492 Admixed'
+  ) {
+    return true;
+  }
+  if (ADMIXED_AADR_AMERICAS_IDS.has(pop.id)) return true;
+  const hay = `${pop.id} ${pop.rawKey} ${pop.display}`;
+  if (POST_1492_COLONIAL_NAME_RE.test(hay)) return true;
+  if (pop.macroGroup === 'Oceanian & Papuan' && OCEANIAN_POST1492_MIXED_RE.test(hay)) {
+    return true;
+  }
+  const scope = inferModernWorldScope(pop);
+  const inColonialZone =
+    scope === 'americas' ||
+    scope === 'southeast_asia' ||
+    scope === 'sub_saharan_africa' ||
+    pop.lon < -30;
+  if (inColonialZone && NEW_WORLD_POST1492_MIXED_RE.test(hay)) return true;
+  return false;
+}
+
+/**
+ * Filter a ModernPopulation array down to Indigenous / Classical populations by removing
+ * post-1492 colonial, settler, and admixed demographics.
+ * Automatically preserves the full input array whenever `modern_1900` or `modern_2026`
+ * demographic composites (`isDemographicComposite: true`) are active.
+ */
+export function filterIndigenousModernPopulations(
+  pops: readonly ModernPopulation[],
+): readonly ModernPopulation[] {
+  for (let i = 0; i < pops.length; i++) {
+    if (isAlternativeModernEraEntry(pops[i])) {
+      return pops;
+    }
+  }
+  return pops.filter(p => !isPost1492ColonialOrAdmixed(p));
+}
+
 /** Filter ModernPopulation entries to a selected WorldScopeId (`'global'` returns all). */
 export function filterModernByScope(
   pops: readonly ModernPopulation[],
@@ -618,10 +713,11 @@ export function listModernGroups(
   const rawPops = isLegacyArray
     ? (granularityOrPops as readonly ModernPopulation[])
     : populations;
+  const eraPops = filterIndigenousModernPopulations(rawPops);
   const scopedPops =
     worldScope === 'global'
-      ? rawPops
-      : filterModernByScope(rawPops, worldScope, includePeriphery);
+      ? eraPops
+      : filterModernByScope(eraPops, worldScope, includePeriphery);
 
   const byGroup = new Map<string, { parentGroup: string; cohortCount: number; sampleCount: number }>();
   for (let i = 0; i < scopedPops.length; i++) {

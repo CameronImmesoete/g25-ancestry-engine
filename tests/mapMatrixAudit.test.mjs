@@ -23,6 +23,13 @@ const worldScopes = await importDist('worldScopes.js');
 const worldGeo = await importDist('worldGeo.js');
 const extendedCorpus = await importDist('extendedCorpus.js');
 const shardEuropeModern = await importDist('shardEuropeModern.js');
+const kriging = await importDist('kriging.js');
+const haplogroups = await importDist('haplogroups.js');
+const traitMaps = await importDist('traitMaps.js');
+const migration = await importDist('migration.js');
+const epochDensity = await importDist('epochDensity.js');
+const g25Index = await importDist('index.js');
+const corpusShards = await importDist('corpusShards.js');
 
 const ALL_SCOPES = [
   'europe',
@@ -374,40 +381,29 @@ describe('m20-9: Permanent Every-Map Matrix Audit (8 scopes x 4 ancient epochs x
 
   it('enforces authentic regional geocoding for French Alsace, English Cornwall, and European modern centroids plus MENA 1900 Anatolia retention', () => {
     const euModern = shardEuropeModern.SHARD_MODERN_POPULATIONS;
-    const byId = new Map(euModern.map(p => [p.id, p]));
 
-    // Exact m17_france_eu_944..983 Alsace verification
-    for (let idx = 944; idx <= 983; idx++) {
-      const id = `m17_france_eu_${idx}`;
-      const row = byId.get(id);
-      assert.ok(row, `missing ${id} in shardEuropeModern`);
-      assert.ok(
-        row.lat >= 47.4 && row.lat <= 49.2 && row.lon >= 6.8 && row.lon <= 8.3,
-        `${id} (${row.rawKey}) must sit in Alsace, got (${row.lat}, ${row.lon})`,
-      );
-    }
-
-    // All French_Alsace cohorts in Alsace
+    // All French_Alsace cohorts sit in Alsace with folded individual count >= 38
     const allAlsace = euModern.filter(p => /^french_alsace/i.test(p.rawKey));
-    assert.ok(allAlsace.length >= 40, `expected >= 40 French_Alsace cohorts, got ${allAlsace.length}`);
+    assert.ok(allAlsace.length >= 1, `expected >= 1 folded French_Alsace cohort, got ${allAlsace.length}`);
+    const alsaceIndivs = allAlsace.reduce((acc, r) => acc + (r.n ?? 1), 0);
+    assert.ok(alsaceIndivs >= 38, `expected >= 38 French_Alsace individuals, got ${alsaceIndivs}`);
     for (const row of allAlsace) {
       assert.ok(
-        row.lat >= 47.4 && row.lon >= 6.8,
+        row.lat >= 47.4 && row.lat <= 49.2 && row.lon >= 6.8 && row.lon <= 8.3,
         `French_Alsace ${row.id} (${row.rawKey}) misplaced at (${row.lat}, ${row.lon})`,
       );
     }
 
-    // Exact m17_united_kingdom_eu_856 + all English_Cornwall cohorts in Cornwall
-    const corn856 = byId.get('m17_united_kingdom_eu_856');
-    assert.ok(corn856, 'missing m17_united_kingdom_eu_856 in shardEuropeModern');
-    assert.ok(
-      corn856.lon <= -4.0 && corn856.lat >= 49.9 && corn856.lat <= 50.9,
-      `m17_united_kingdom_eu_856 (${corn856.rawKey}) must sit in Cornwall, got (${corn856.lat}, ${corn856.lon})`,
-    );
+    // All English_Cornwall cohorts sit in Cornwall with folded individual count >= 13
     const allCornwall = euModern.filter(p => /^english_cornwall/i.test(p.rawKey));
-    assert.ok(allCornwall.length >= 13);
+    assert.ok(allCornwall.length >= 1, `expected >= 1 folded English_Cornwall cohort, got ${allCornwall.length}`);
+    const cornwallIndivs = allCornwall.reduce((acc, r) => acc + (r.n ?? 1), 0);
+    assert.ok(cornwallIndivs >= 13, `expected >= 13 English_Cornwall individuals, got ${cornwallIndivs}`);
     for (const row of allCornwall) {
-      assert.ok(row.lon <= -4.0, `English_Cornwall ${row.id} misplaced at (${row.lat}, ${row.lon})`);
+      assert.ok(
+        row.lon <= -4.0 && row.lat >= 49.9 && row.lat <= 50.9,
+        `English_Cornwall ${row.id} (${row.rawKey}) misplaced at (${row.lat}, ${row.lon})`,
+      );
     }
 
     // Verify other audited regional-label-at-centroid collisions are resolved
@@ -700,3 +696,1398 @@ describe('m20-9: Permanent Every-Map Matrix Audit (8 scopes x 4 ancient epochs x
     }
   });
 });
+
+describe('v1.12.1 Blind Visual Scientific & Cartographic Regression Audit (All 10 Verified Fixes)', () => {
+  const haplogroupsPromise = importDist('haplogroups.js');
+
+  function sampleHybridPrimary(res, lat, lon) {
+    const { bounds, cols, rows, primaryIdx, groupKeys } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const p = primaryIdx[r * cols + c];
+    return p >= 0 ? groupKeys[p] : 'NONE';
+  }
+
+  function sampleYdnaPrimary(res, lat, lon) {
+    const { bounds, cols, rows, primaryIdx, cladeKeys } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const p = primaryIdx[r * cols + c];
+    return p >= 0 ? cladeKeys[p] : 'NONE';
+  }
+
+  function sampleTerrLabel(res, lat, lon) {
+    const { bounds, cols, rows, groupIndexGrid, groups } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const g = groupIndexGrid[r * cols + c];
+    return g >= 0 ? groups[g].label : 'NONE';
+  }
+
+  it('Fix 1: Modern, 1900 CE, and 2026 over Modern Macro-Groups preserve Germanic Scandinavia, Romance Italy/Spain, and Anatolian & Turkic Turkey', () => {
+    // Direct census-weighted composite pinning verification
+    const pop1900 = POPULATIONS_BY_ERA.modern_1900;
+    const pop2026 = POPULATIONS_BY_ERA.modern_2026;
+    const modById = new Map(datasets.MODERN_POPULATIONS.map(m => [m.id, m]));
+    const resolveConst = comp =>
+      comp.constituents.map(c => ({
+        sourceId: c.sourceId,
+        weight: c.weight,
+        macroGroup: modById.get(c.sourceId)?.macroGroup,
+        subgroup: modById.get(c.sourceId)?.subgroup,
+      }));
+    const euModGroups = ['Germanic', 'Celtic & Insular', 'Romance', 'Vasconic', 'Slavic', 'Baltic', 'Finno-Ugric & Uralic', 'Hellenic & Paleo-Balkan', 'Anatolian & Turkic'];
+    const pom = pop1900.find(p => p.id === 'm1900_eu_pomerania');
+    const de26 = pop2026.find(p => p.id === 'm2026_de_avg');
+    const pomPin = pinning.resolveKnownGroupPins({ ...pom, targetEpoch: 'modern', constituents: resolveConst(pom) }, 'modern', 'parent', euModGroups);
+    const de26Pin = pinning.resolveKnownGroupPins({ ...de26, targetEpoch: 'modern', constituents: resolveConst(de26) }, 'modern', 'parent', euModGroups);
+    assert.ok((pomPin.lowerBounds.Germanic ?? 0) >= 0.65, `m1900_eu_pomerania Germanic floor must be >= 0.65, got ${pomPin.lowerBounds.Germanic}`);
+    assert.ok((de26Pin.lowerBounds.Germanic ?? 0) >= 0.55, `m2026_de_avg Germanic floor must be >= 0.55, got ${de26Pin.lowerBounds.Germanic}`);
+
+    for (const [label, pops, extraMod] of [
+      ['Modern', datasets.MODERN_POPULATIONS, extendedCorpus.EXTENDED_MODERN_POPULATIONS],
+      ['1900 CE', pop1900, undefined],
+      ['2026', pop2026, undefined],
+    ]) {
+      const res = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'europe', {
+        granularity: 'parent',
+        populations: pops,
+        extraModern: extraMod,
+      });
+      assert.equal(sampleHybridPrimary(res, 59.8, 16.0), 'Germanic', `${label} Sweden must be Germanic`);
+      assert.equal(sampleHybridPrimary(res, 60.4, 10.5), 'Germanic', `${label} Norway must be Germanic`);
+      assert.equal(sampleHybridPrimary(res, 56.0, 9.5), 'Germanic', `${label} Denmark must be Germanic`);
+      assert.equal(sampleHybridPrimary(res, 41.9, 12.5), 'Romance', `${label} Rome must be Romance`);
+      assert.equal(sampleHybridPrimary(res, 40.4, -3.7), 'Romance', `${label} Madrid must be Romance`);
+      assert.equal(sampleHybridPrimary(res, 39.9, 32.9), 'Anatolian & Turkic', `${label} Ankara must be Anatolian & Turkic`);
+      assert.equal(sampleHybridPrimary(res, 37.9, 32.5), 'Anatolian & Turkic', `${label} Konya must be Anatolian & Turkic`);
+    }
+  });
+
+  it('Fix 2: 1900 CE People Groups Territories keep Albania/Thessaloniki Hellenic & Paleo-Balkan and Central Anatolia Anatolian & Turkic', () => {
+    const pop1900 = POPULATIONS_BY_ERA.modern_1900;
+    const salonica = pop1900.find(p => p.id === 'm1900_eu_thessaloniki');
+    assert.equal(salonica.macroGroup, 'Hellenic & Paleo-Balkan');
+    assert.equal(salonica.subgroup, 'Hellenic (Greek & Aegean)');
+
+    for (const includePeriphery of [false, true]) {
+      const terr = territories.computePeopleGroupTerritories('modern', 'parent', 'europe', {
+        worldScope: 'europe',
+        includePeriphery,
+        populations: pop1900,
+      });
+      assert.equal(sampleTerrLabel(terr, 41.3, 19.8), 'Hellenic & Paleo-Balkan', `1900 Tirana (incP=${includePeriphery})`);
+      assert.equal(sampleTerrLabel(terr, 40.6, 22.9), 'Hellenic & Paleo-Balkan', `1900 Thessaloniki (incP=${includePeriphery})`);
+      assert.equal(sampleTerrLabel(terr, 39.9, 32.9), 'Anatolian & Turkic', `1900 Ankara (incP=${includePeriphery})`);
+      assert.equal(sampleTerrLabel(terr, 37.9, 32.5), 'Anatolian & Turkic', `1900 Konya (incP=${includePeriphery})`);
+      assert.equal(sampleTerrLabel(terr, 38.4, 27.2), 'Hellenic & Paleo-Balkan', `1900 Izmir Aegean coast (incP=${includePeriphery})`);
+    }
+  });
+
+  it('Fix 3, Fix 4, & Fix 6: Migration Europe Rome/Turkey/Ukraine/Ireland/France, Iron Age Britain, strict cutoffs, and zero duplicate Global Migration Anatolian groups', () => {
+    // Fix 6: Zero duplicate Anatolian groups in Global Migration centroids
+    const globMigP = solver.buildGroupCentroids('migration', 'parent', {
+      worldScope: 'global',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    }).map(c => c.group);
+    const globMigS = solver.buildGroupCentroids('migration', 'subgroup', {
+      worldScope: 'global',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    }).map(c => c.group);
+    assert.equal(globMigP.includes('Byzantine Anatolian'), false, 'Global Migration parent must not duplicate Byzantine Anatolian');
+    assert.equal(globMigP.includes('Late Antique Anatolia'), true, 'Global Migration parent must use Late Antique Anatolia');
+    assert.equal(globMigS.includes('Byzantine Anatolian'), false, 'Global Migration subgroup must not duplicate Byzantine Anatolian');
+    assert.equal(globMigS.includes('Byzantine Anatolia'), true, 'Global Migration subgroup must use Byzantine Anatolia');
+
+    // Fix 4: Zero Viking/EarlyViking/Norse cohorts in migration, zero Anglo-Saxon cohorts in iron_age Britain
+    const migAll = extendedCorpus.ALL_ANCIENT_COHORTS.filter(c => solver.cohortMatchesEpoch(c, 'migration'));
+    assert.equal(
+      migAll.filter(c => /(?:early)?viking|(?:^|[\s_\-.])norse(?:$|[\s_\-.])/i.test(`${c.rawKey} ${c.display}`)).length,
+      0,
+      'Migration epoch must contain zero Viking/EarlyViking/Norse cohorts',
+    );
+    const iaUk = extendedCorpus.ALL_ANCIENT_COHORTS.filter(
+      c => solver.cohortMatchesEpoch(c, 'iron_age') && ['United Kingdom', 'England', 'Scotland', 'Wales', 'Ireland'].includes(c.region),
+    );
+    assert.equal(
+      iaUk.filter(c => c.parentGroup === 'Germanic' || /anglo[-_]?saxon/i.test(c.rawKey)).length,
+      0,
+      'Iron Age Britain must contain zero Germanic/Anglo-Saxon cohorts',
+    );
+
+    // Fix 3 & 4: Migration-over-Migration Europe (Parent + Subgroup)
+    const migPar = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'europe', {
+      granularity: 'parent',
+      adcPenalty: 0.25,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    const migSub = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'europe', {
+      granularity: 'subgroup',
+      adcPenalty: 0.25,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleHybridPrimary(migPar, 41.9, 12.5), 'Italic Roman', 'Migration Rome parent');
+    assert.equal(sampleHybridPrimary(migSub, 41.9, 12.5), 'Italic Roman', 'Migration Rome subgroup');
+    assert.equal(sampleHybridPrimary(migPar, 39.9, 32.9), 'Late Antique Anatolia', 'Migration Ankara parent');
+    assert.equal(sampleHybridPrimary(migSub, 39.9, 32.9), 'Byzantine Anatolia', 'Migration Ankara subgroup');
+    assert.equal(sampleHybridPrimary(migSub, 37.9, 32.5), 'Byzantine Anatolia', 'Migration Konya subgroup');
+    assert.notEqual(sampleHybridPrimary(migPar, 49.5, 25.0), 'Late Antique Anatolia', 'Migration Western Ukraine must not be Anatolian');
+    assert.equal(sampleHybridPrimary(migSub, 53.3, -6.5), 'Gaelic & Pictish (Scotland & Ireland)', 'Migration Dublin subgroup');
+    assert.equal(sampleHybridPrimary(migSub, 52.0, -8.5), 'Gaelic & Pictish (Scotland & Ireland)', 'Migration Cork subgroup');
+    assert.equal(sampleHybridPrimary(migSub, 49.0, -0.4), 'Northern Gallic & Gallo-Roman', 'Migration Normandy subgroup');
+    assert.equal(sampleHybridPrimary(migSub, 47.4, 0.7), 'Northern Gallic & Gallo-Roman', 'Migration Loire subgroup');
+
+    // Fix 4: Modern-over-Migration SW France = Southern Gallo-Romance, Normandy/Loire = Northern Gallic
+    const modMigSub = advancedMaps.computeHybridTerritoryMap('modern', 'migration', 'europe', {
+      granularity: 'subgroup',
+      adcPenalty: 0.25,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      extraModern: extendedCorpus.EXTENDED_MODERN_POPULATIONS,
+    });
+    assert.equal(sampleHybridPrimary(modMigSub, 49.0, -0.4), 'Northern Gallic & Gallo-Roman', 'Mod-over-Mig Normandy');
+    assert.equal(sampleHybridPrimary(modMigSub, 47.4, 0.7), 'Northern Gallic & Gallo-Roman', 'Mod-over-Mig Loire');
+    assert.equal(sampleHybridPrimary(modMigSub, 44.8, -0.5), 'Southern Gallo-Romance (Narbonensis / Aquitania)', 'Mod-over-Mig Bordeaux');
+    assert.equal(sampleHybridPrimary(modMigSub, 43.6, 1.4), 'Southern Gallo-Romance (Narbonensis / Aquitania)', 'Mod-over-Mig Toulouse');
+    assert.equal(sampleHybridPrimary(modMigSub, 43.5, 5.4), 'Southern Gallo-Romance (Narbonensis / Aquitania)', 'Mod-over-Mig Marseille');
+
+    // Fix 4: Iron Age Britain Eastern England != West Germanic (North Sea)
+    const iaSub = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'europe', {
+      granularity: 'subgroup',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    for (const [city, lat, lon] of [['Kent', 51.3, 1.0], ['Norfolk', 52.6, 1.3], ['Cambridge', 52.2, 0.1], ['London', 51.5, -0.1]]) {
+      const winner = sampleHybridPrimary(iaSub, lat, lon);
+      assert.equal(winner, 'Brythonic (Britain & Wales)', `Iron Age ${city} must be Brythonic, got ${winner}`);
+    }
+  });
+
+  it('Fix 5: Predominant Y-DNA suppresses Bohemia J1 and Poland R1b-Z2103 outliers, restores Turkey J2a and Maghreb E-M81, and fixes Macro G2a label', async () => {
+    const hap = await haplogroupsPromise;
+    assert.equal(hap.getHaplogroupEntry('G2a')?.label, 'G2a (P15 / M201)');
+    assert.equal(
+      hap.HAPLOGROUP_MACRO_KEY.find(e => e.id === 'G2a')?.label,
+      'G2a (P15 / M201)',
+    );
+
+    const yMacro = advancedMaps.computePredominantYdnaMap('modern', 'europe', {
+      granularity: 'macro',
+      extraModern: extendedCorpus.EXTENDED_MODERN_POPULATIONS,
+    });
+    const ySub = advancedMaps.computePredominantYdnaMap('modern', 'europe', {
+      granularity: 'subclade',
+      extraModern: extendedCorpus.EXTENDED_MODERN_POPULATIONS,
+    });
+    const yAnc = advancedMaps.computePredominantYdnaMap('modern', 'europe', {
+      granularity: 'ancestral',
+      extraModern: extendedCorpus.EXTENDED_MODERN_POPULATIONS,
+    });
+
+    assert.notEqual(sampleYdnaPrimary(yMacro, 50.1, 14.4), 'J1', 'Bohemia macro Y-DNA must not be J1');
+    assert.notEqual(sampleYdnaPrimary(ySub, 50.1, 14.4), 'J1', 'Bohemia subclade Y-DNA must not be J1');
+    assert.notEqual(sampleYdnaPrimary(ySub, 52.2, 21.0), 'R1b-Z2103', 'Central Poland subclade Y-DNA must not be R1b-Z2103');
+    assert.equal(sampleYdnaPrimary(yMacro, 39.9, 32.9), 'J2', 'Ankara macro Y-DNA must be J2');
+    assert.equal(sampleYdnaPrimary(ySub, 39.9, 32.9), 'J2a', 'Ankara subclade Y-DNA must be J2a (not E-V13)');
+    assert.equal(sampleYdnaPrimary(ySub, 37.9, 32.5), 'J2a', 'Konya subclade Y-DNA must be J2a (not E-V13)');
+    assert.equal(sampleYdnaPrimary(ySub, 34.1, -6.5), 'E-M81', 'Morocco subclade Y-DNA must be E-M81 (not R1b-DF27)');
+    assert.equal(sampleYdnaPrimary(ySub, 36.5, 3.5), 'E-M81', 'Algeria subclade Y-DNA must be E-M81 (not R1b-DF27)');
+    assert.equal(sampleYdnaPrimary(yAnc, 34.1, -6.5), 'Semitic & North African', 'Morocco ancestral Y-DNA must be Semitic & North African');
+  });
+
+  it('Fix 7, Fix 8, Fix 9, & Fix 10: South Asia barrier, SEA/Global Sahul, Modern/Migration Americas, Medieval Honshu/Kyushu Japan, and zero far-field reversion', () => {
+    // Fix 7: South Asia IA & Migration Peninsular India != Himalayan IA / Tibetan Plateau IA
+    const saIa = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'south_asia', {
+      granularity: 'parent',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    const saMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'south_asia', {
+      granularity: 'parent',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    for (const [city, lat, lon] of [['Delhi', 28.6, 77.2], ['Mumbai', 19.1, 72.9], ['Deccan', 17.0, 77.0], ['SriLanka', 7.8, 80.7]]) {
+      assert.equal(sampleHybridPrimary(saIa, lat, lon), 'Swat Valley IA', `South Asia IA ${city}`);
+      assert.equal(sampleHybridPrimary(saMig, lat, lon), 'Late Antique South Asia', `South Asia Migration ${city}`);
+    }
+    assert.equal(sampleHybridPrimary(saIa, 29.0, 83.9), 'Himalayan IA', 'Mustang IA stays Himalayan IA');
+
+    // Fix 8: SE Asia IA & Migration + Global IA PNG & Australia = Sahul & Melanesian
+    for (const ep of ['iron_age', 'migration']) {
+      const sea = advancedMaps.computeHybridTerritoryMap(ep, ep, 'southeast_asia', {
+        granularity: 'parent',
+        extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      });
+      assert.equal(sampleHybridPrimary(sea, -6.0, 144.0), 'Sahul & Melanesian', `SEA ${ep} PNG`);
+      assert.equal(sampleHybridPrimary(sea, -15.0, 134.0), 'Sahul & Melanesian', `SEA ${ep} Northern Australia`);
+    }
+
+    // Fix 9: Modern Americas Peru/Bolivia = Andean & South American; Migration Patagonia = South American Lowland & Cone
+    const amMod = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'americas', {
+      granularity: 'parent',
+      extraModern: extendedCorpus.EXTENDED_MODERN_POPULATIONS,
+    });
+    assert.equal(sampleHybridPrimary(amMod, -13.5, -72.0), 'Andean & South American', 'Modern Peru');
+    assert.equal(sampleHybridPrimary(amMod, -16.5, -68.1), 'Andean & South American', 'Modern Bolivia');
+    assert.equal(sampleHybridPrimary(amMod, -5.0, -63.0), 'Andean & South American', 'Modern Amazonia');
+    assert.equal(sampleHybridPrimary(amMod, 19.4, -99.1), 'Mesoamerican', 'Modern Mexico');
+
+    const amMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'americas', {
+      granularity: 'parent',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleHybridPrimary(amMig, -48.0, -70.0), 'South American Lowland & Cone', 'Migration Patagonia');
+    assert.equal(sampleHybridPrimary(amMig, -54.0, -68.5), 'South American Lowland & Cone', 'Migration Tierra del Fuego');
+
+    // Fix 10: Medieval East Asia Honshu & Kyushu shaded as Medieval Japan + Global IA far-field sanity
+    const eaMedTerr = territories.computePeopleGroupTerritories('medieval', 'parent', 'east_asia', {
+      worldScope: 'east_asia',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleTerrLabel(eaMedTerr, 35.7, 139.5), 'Medieval Japan', 'Medieval Honshu Tokyo');
+    assert.equal(sampleTerrLabel(eaMedTerr, 35.0, 135.7), 'Medieval Japan', 'Medieval Honshu Kyoto');
+    assert.equal(sampleTerrLabel(eaMedTerr, 33.2, 130.8), 'Medieval Japan', 'Medieval Kyushu');
+
+    const globIa = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'world', {
+      granularity: 'parent',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleHybridPrimary(globIa, 17.0, 77.0), 'Swat Valley IA', 'Global IA Deccan India');
+    assert.equal(sampleHybridPrimary(globIa, -6.0, 144.0), 'Sahul & Melanesian', 'Global IA PNG');
+    assert.equal(sampleHybridPrimary(globIa, -25.0, 134.0), 'Sahul & Melanesian', 'Global IA Australia');
+    assert.equal(sampleHybridPrimary(globIa, 63.0, 125.0), 'Siberian IA', 'Global IA Siberia Yakutia');
+    assert.equal(sampleHybridPrimary(globIa, 27.0, 17.0), 'North African & Egyptian IA', 'Global IA Libya');
+    assert.equal(sampleHybridPrimary(globIa, 15.0, -4.0), 'West & Central African Forager', 'Global IA Mali');
+  });
+});
+
+describe('m20-10: Systemic Elimination of n=1 Modern Individual Heatmap Spikes & Extreme Modern Subgroup Outliers Across All 7 World Regions', () => {
+  function sampleScalarGrid(res, lat, lon) {
+    const { bounds, cols, rows, values } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    return values[r * cols + c];
+  }
+
+  function sampleHybridPrimary(res, lat, lon) {
+    const { bounds, cols, rows, primaryIdx, groupKeys } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const p = primaryIdx[r * cols + c];
+    return p >= 0 ? groupKeys[p] : 'NONE';
+  }
+
+  it('purges or properly reclassifies all extreme n <= 2 (d > 0.12, z > 4.5) modern subgroup outliers across all 7 shards', async () => {
+    const dist25 = (a, b) => {
+      let s = 0;
+      for (let i = 0; i < 25; i++) {
+        const d = a[i] - b[i];
+        s += d * d;
+      }
+      return Math.sqrt(s);
+    };
+    const mean25 = arr => {
+      const out = new Array(25).fill(0);
+      for (const p of arr) for (let i = 0; i < 25; i++) out[i] += p.coords[i];
+      return out.map(v => v / arr.length);
+    };
+
+    const remainingExtreme = [];
+    const allExtMod = [];
+    for (const sc of REGIONAL_SCOPES) {
+      const sh = await corpusShards.loadRegionShard(sc);
+      allExtMod.push(...sh.modernPopulations);
+      const scopedAll = [
+        ...datasets.MODERN_POPULATIONS.filter(p => (p.worldScope || 'europe') === sc),
+        ...sh.modernPopulations,
+      ];
+      const bySub = new Map();
+      for (const p of scopedAll) {
+        if (!bySub.has(p.subgroup)) bySub.set(p.subgroup, []);
+        bySub.get(p.subgroup).push(p);
+      }
+      for (const [sub, arr] of bySub.entries()) {
+        if (arr.length < 5) continue;
+        const m = mean25(arr);
+        const ds = arr.map(p => dist25(p.coords, m));
+        const sorted = [...ds].sort((a, b) => a - b);
+        const med = sorted[Math.floor(sorted.length / 2)];
+        const mad = [...ds].map(d => Math.abs(d - med)).sort((a, b) => a - b)[Math.floor(sorted.length / 2)] || 0.005;
+        for (let i = 0; i < arr.length; i++) {
+          const p = arr[i];
+          const d = ds[i];
+          const z = (d - med) / (1.4826 * mad);
+          if ((p.n ?? 1) <= 2 && d > 0.12 && z > 4.5 && !p.id.startsWith('mod_')) {
+            remainingExtreme.push(`${sc}|${sub}|${p.id}|${p.display}|n=${p.n}|d=${d.toFixed(4)}|z=${z.toFixed(1)}`);
+          }
+        }
+      }
+    }
+
+    assert.deepEqual(
+      remainingExtreme,
+      [],
+      `Found extreme n <= 2 modern subgroup outliers (d > 0.12, z > 4.5):\n${remainingExtreme.join('\n')}`,
+    );
+
+    // Explicit purge & reclassification spot checks
+    const byId = new Map(allExtMod.map(p => [p.id, p]));
+    assert.equal(byId.has('xmod_kom'), false, 'Corrupted cross-continent xmod_kom must be purged');
+    assert.equal(byId.has('xmod_reunionese_creole'), false, 'Extreme n=1 outlier xmod_reunionese_creole must be purged');
+    assert.equal(byId.has('xmod_afro_yemeni_shabwah'), false, 'Extreme n=2 outlier xmod_afro_yemeni_shabwah must be purged');
+    assert.equal(
+      allExtMod.some(p => /HG01527|HG01791/i.test(`${p.rawKey} ${p.display}`)),
+      false,
+      'Solo 1000G individuals HG01527 and HG01791 must be folded out of raw shards',
+    );
+    const euroArg = byId.get('xmod_euro_argentine');
+    assert.ok(euroArg, 'xmod_euro_argentine should be preserved cleanly after reclassification');
+    assert.equal(euroArg.subgroup, 'Americas Post-1492 Admixed');
+    const nicMest = byId.get('xmod_nicaraguan_mestizo');
+    assert.ok(nicMest, 'xmod_nicaraguan_mestizo should be preserved cleanly after reclassification');
+    assert.equal(nicMest.subgroup, 'Americas Post-1492 Admixed');
+    const baltiRows = allExtMod.filter(p => /^Balti\b/i.test(p.display));
+    assert.ok(baltiRows.length >= 1, 'Balti folded cohort must exist in South Asia');
+    for (const b of baltiRows) {
+      assert.equal(b.worldScope, 'south_asia');
+      assert.equal(b.subgroup, 'Northwest Indo-Aryan & Dardic');
+    }
+  });
+
+  it('guarantees neither Spanish Extremadura HG01527 nor English HG01791 warps Distance Heatmap, Mix Heatmap, Hybrid Territories, or Y-DNA Heatmap even if synthetically injected', () => {
+    const modById = new Map(datasets.MODERN_POPULATIONS.map(p => [p.id, p]));
+    const dutch = modById.get('mod_dutch');
+    const spanish = modById.get('mod_spanish');
+    const yoruba = modById.get('mod_yoruba');
+    assert.ok(dutch && spanish && yoruba);
+
+    // Construct hostile synthetic n=1 HG01527 (at 39.0, -6.0) and HG01791 (at 51.5, -1.0) with extreme
+    // divergent coordinates and 100% single-clade Y-DNA spikes right next to clean regional averages.
+    const syntheticHg1527 = {
+      id: 'm17_spain_eu_2884',
+      rawKey: 'Spanish_Extremadura_HG01527',
+      display: 'Spanish Extremadura HG01527',
+      country: 'Spain',
+      macroGroup: 'Romance',
+      subgroup: 'Ibero-Romance',
+      worldScope: 'europe',
+      lat: 39.0,
+      lon: -6.0,
+      n: 1,
+      citationId: 'aadr_v66',
+      ySubcladeShares: { 'I2a2a-M223': 1.0 },
+      coords: yoruba.coords,
+    };
+    const syntheticHg1791 = {
+      id: 'm17_united_kingdom_eu_880',
+      rawKey: 'English_HG01791',
+      display: 'English HG01791',
+      country: 'United Kingdom',
+      macroGroup: 'Germanic',
+      subgroup: 'Northwest Germanic (North Sea)',
+      worldScope: 'europe',
+      lat: 51.5,
+      lon: -1.0,
+      n: 1,
+      citationId: 'aadr_v66',
+      ySubcladeShares: { 'R1b-DF27': 1.0 },
+      coords: yoruba.coords,
+    };
+
+    const euExt = shardEuropeModern.SHARD_MODERN_POPULATIONS;
+    const euWithSpikes = [...euExt, syntheticHg1527, syntheticHg1791];
+    const gridSize = { cols: 64, rows: 44 };
+
+    // 1. Distance Heatmap & Mix Heatmap (Dutch, Spanish, and 50/50 Dutch+Spanish composite mix)
+    const mixVec = dutch.coords.map((v, i) => 0.5 * (v + spanish.coords[i]));
+    for (const [label, targetVec] of [
+      ['Dutch', dutch.coords],
+      ['Spanish', spanish.coords],
+      ['Dutch+Spanish Mix', mixVec],
+    ]) {
+      const cleanGrid = kriging.computeEpochKrigingHeatmap(targetVec, 'modern', 'europe', 0.12, {
+        extraModern: euExt,
+        gridSize,
+      });
+      const spikedGrid = kriging.computeEpochKrigingHeatmap(targetVec, 'modern', 'europe', 0.12, {
+        extraModern: euWithSpikes,
+        gridSize,
+      });
+      const extClean = sampleScalarGrid(cleanGrid, 39.0, -6.0);
+      const extSpiked = sampleScalarGrid(spikedGrid, 39.0, -6.0);
+      const engClean = sampleScalarGrid(cleanGrid, 51.5, -1.0);
+      const engSpiked = sampleScalarGrid(spikedGrid, 51.5, -1.0);
+      assert.ok(
+        Math.abs(extSpiked - extClean) < 1e-4,
+        `${label} Extremadura (39.0,-6.0) warped by synthetic HG01527: clean=${extClean}, spiked=${extSpiked}`,
+      );
+      assert.ok(
+        Math.abs(engSpiked - engClean) < 1e-4,
+        `${label} Southern England (51.5,-1.0) warped by synthetic HG01791: clean=${engClean}, spiked=${engSpiked}`,
+      );
+      // Verify true local distance smoothness on Extremadura and Southern England
+      if (label === 'Dutch') {
+        assert.ok(engClean < 0.025, `Dutch target must remain close to Southern England (< 0.025), got ${engClean}`);
+        assert.ok(extClean > 0.05 && extClean < 0.095, `Dutch target Extremadura distance must stay smooth (~0.075), got ${extClean}`);
+      } else if (label === 'Spanish') {
+        assert.ok(extClean < 0.028, `Spanish target must remain close to Extremadura (< 0.028), got ${extClean}`);
+        assert.ok(engClean > 0.05 && engClean < 0.09, `Spanish target Southern England distance must stay smooth (~0.068), got ${engClean}`);
+      }
+    }
+
+    // 2. Hybrid Territories (Modern over Migration & Modern over Modern): Extremadura & Southern England unwarped by HG01527/HG01791
+    const hybClean = advancedMaps.computeHybridTerritoryMap('modern', 'migration', 'europe', {
+      granularity: 'parent',
+      adcPenalty: 0.25,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      extraModern: euExt,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    const hybSpiked = advancedMaps.computeHybridTerritoryMap('modern', 'migration', 'europe', {
+      granularity: 'parent',
+      adcPenalty: 0.25,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      extraModern: euWithSpikes,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.equal(sampleHybridPrimary(hybClean, 39.0, -6.0), 'Iberian');
+    assert.equal(sampleHybridPrimary(hybSpiked, 39.0, -6.0), 'Iberian');
+    assert.equal(sampleHybridPrimary(hybClean, 51.5, -1.0), 'Germanic');
+    assert.equal(sampleHybridPrimary(hybSpiked, 51.5, -1.0), 'Germanic');
+
+    const hybModClean = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'europe', {
+      granularity: 'parent',
+      extraModern: euExt,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    const hybModSpiked = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'europe', {
+      granularity: 'parent',
+      extraModern: euWithSpikes,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.equal(sampleHybridPrimary(hybModClean, 39.0, -6.0), 'Romance');
+    assert.equal(sampleHybridPrimary(hybModSpiked, 39.0, -6.0), 'Romance');
+    assert.equal(sampleHybridPrimary(hybModSpiked, 51.5, -1.0), sampleHybridPrimary(hybModClean, 51.5, -1.0));
+    assert.equal(sampleHybridPrimary(hybModClean, 52.6, 1.3), 'Germanic');
+    assert.equal(sampleHybridPrimary(hybModSpiked, 52.6, 1.3), 'Germanic');
+
+    // 3. Y-DNA Frequency Heatmap: 100% single-clade spikes on HG01527 (I2a2a-M223) and HG01791 (R1b-DF27) must be suppressed
+    const yI2Spiked = haplogroups.computeMultiHaplogroupKriging(['I2a2a-M223'], 'modern', 'subclade', 'europe', {
+      extraModern: euWithSpikes,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    const extI2 = sampleScalarGrid(yI2Spiked, 39.0, -6.0);
+    assert.ok(extI2 < 0.15, `Extremadura I2a2a-M223 must not spike from HG01527 (got ${extI2})`);
+
+    const yDf27Spiked = haplogroups.computeMultiHaplogroupKriging(['R1b-DF27'], 'modern', 'subclade', 'europe', {
+      extraModern: euWithSpikes,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    const engDf27 = sampleScalarGrid(yDf27Spiked, 51.5, -1.0);
+    assert.ok(engDf27 < 0.22, `Southern England R1b-DF27 must not spike from HG01791 (got ${engDf27})`);
+  });
+
+  it('verifies collapseCoLocatedAnchors and filterModernSurfaceAnchors resist synthetic n=1 extreme outliers', () => {
+    const anchors = [
+      { id: 'norm_1', display: 'Normal 1', lat: 51.50, lon: -1.00, n: 15, val: 0.050 },
+      { id: 'norm_2', display: 'Normal 2', lat: 51.52, lon: -1.02, n: 15, val: 0.052 },
+      { id: 'norm_3', display: 'Normal 3', lat: 51.48, lon: -0.98, n: 15, val: 0.048 },
+      { id: 'outlier_min', display: 'Solo Min Outlier', lat: 51.51, lon: -1.01, n: 1, val: 0.0005 },
+    ];
+    const minRes = kriging.collapseCoLocatedAnchors(anchors, a => a.val, 'min', 0.55);
+    assert.equal(minRes.surfaceAnchors.length, 1);
+    assert.notEqual(minRes.surfaceAnchors[0].id, 'outlier_min', 'n=1 extreme outlier must never win cluster over n=15 anchors');
+    assert.ok(
+      Math.abs(minRes.surfaceAnchors[0].surfaceValue - 0.05) < 0.003,
+      `trimmed mean surfaceValue must resist n=1 min outlier, got ${minRes.surfaceAnchors[0].surfaceValue}`,
+    );
+
+    const maxAnchors = [
+      { id: 'norm_1', display: 'Normal 1', lat: 39.00, lon: -6.00, n: 15, val: 0.050 },
+      { id: 'norm_2', display: 'Normal 2', lat: 39.02, lon: -6.02, n: 15, val: 0.054 },
+      { id: 'norm_3', display: 'Normal 3', lat: 38.98, lon: -5.98, n: 15, val: 0.046 },
+      { id: 'outlier_max', display: 'Solo Max Outlier', lat: 39.01, lon: -6.01, n: 1, val: 0.99 },
+    ];
+    const maxRes = kriging.collapseCoLocatedAnchors(maxAnchors, a => a.val, 'max', 0.55);
+    assert.equal(maxRes.surfaceAnchors.length, 1);
+    assert.notEqual(maxRes.surfaceAnchors[0].id, 'outlier_max', 'n=1 extreme outlier must never win max cluster over n=15 anchors');
+    assert.ok(
+      Math.abs(maxRes.surfaceAnchors[0].surfaceValue - 0.05) < 0.003,
+      `trimmed mean surfaceValue must resist n=1 max outlier, got ${maxRes.surfaceAnchors[0].surfaceValue}`,
+    );
+
+    // Direct unit check on filterModernSurfaceAnchors K=6 geographic-neighbor MAD screen (isolated n=1 outlier far from multi-sample averages)
+    const normalVec = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_dutch').coords;
+    const farVec = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_yoruba').coords;
+    const isolatedTest = [
+      { id: 'mod_n1', lat: 45.0, lon: 5.0, n: 20, country: 'France', macroGroup: 'Romance', coords: normalVec },
+      { id: 'mod_n2', lat: 45.0, lon: 9.0, n: 20, country: 'Italy', macroGroup: 'Romance', coords: normalVec },
+      { id: 'mod_n3', lat: 48.0, lon: 5.0, n: 20, country: 'France', macroGroup: 'Romance', coords: normalVec },
+      { id: 'mod_n4', lat: 48.0, lon: 9.0, n: 20, country: 'Germany', macroGroup: 'Germanic', coords: normalVec },
+      { id: 'mod_n5', lat: 43.0, lon: 7.0, n: 20, country: 'France', macroGroup: 'Romance', coords: normalVec },
+      { id: 'mod_n6', lat: 50.0, lon: 7.0, n: 20, country: 'Germany', macroGroup: 'Germanic', coords: normalVec },
+      { id: 'm17_isolated_outlier', lat: 46.5, lon: 7.0, n: 1, country: 'Switzerland', macroGroup: 'Germanic', coords: farVec },
+      { id: 'm17_isolated_normal', lat: 46.6, lon: 7.1, n: 1, country: 'Switzerland', macroGroup: 'Germanic', coords: normalVec },
+    ];
+    const filtered = kriging.filterModernSurfaceAnchors(isolatedTest);
+    assert.equal(filtered.some(a => a.id === 'm17_isolated_outlier'), false, 'K=6 geographic MAD screen must drop isolated n=1 extreme outlier');
+    assert.equal(filtered.some(a => a.id === 'm17_isolated_normal'), true, 'K=6 geographic MAD screen must retain normal isolated n=1 anchor');
+
+    // F6 regression: small pool (3 multi-sample + 1 co-located solo m17_* spike) must still filter out the solo spike
+    const smallPool = [
+      { id: 'mod_s1', lat: 39.0, lon: -6.0, n: 20, country: 'Spain', macroGroup: 'Romance', coords: normalVec },
+      { id: 'mod_s2', lat: 40.4, lon: -3.7, n: 20, country: 'Spain', macroGroup: 'Romance', coords: normalVec },
+      { id: 'mod_s3', lat: 37.4, lon: -6.0, n: 20, country: 'Spain', macroGroup: 'Romance', coords: normalVec },
+      { id: 'm17_spain_small_spike', lat: 39.05, lon: -6.05, n: 1, country: 'Spain', macroGroup: 'Romance', coords: farVec },
+    ];
+    const smallFiltered = kriging.filterModernSurfaceAnchors(smallPool);
+    assert.equal(smallFiltered.length, 3, 'filterModernSurfaceAnchors must drop co-located solo spike on a 3-multi + 1-solo pool');
+    assert.equal(smallFiltered.some(a => a.id === 'm17_spain_small_spike'), false);
+
+    // F6 regression: curated xmod_* average (n: undefined -> effN=2) co-located with lone n=1 outlier must not be diluted
+    const curatedPair = [
+      { id: 'xmod_spanish_extremadura', display: 'Spanish Extremadura', lat: 39.0, lon: -6.0, val: 0.03 },
+      { id: 'm17_solo_extreme', display: 'Solo Extreme', lat: 39.01, lon: -6.01, n: 1, val: 0.90 },
+    ];
+    const curatedRes = kriging.collapseCoLocatedAnchors(curatedPair, a => a.val, 'min', 0.55);
+    assert.equal(curatedRes.surfaceAnchors.length, 1);
+    assert.equal(curatedRes.surfaceAnchors[0].id, 'xmod_spanish_extremadura');
+    assert.ok(
+      Math.abs(curatedRes.surfaceAnchors[0].surfaceValue - 0.03) < 1e-6,
+      `curated xmod average (effN=2) must exclude co-located lone n=1 outlier, got ${curatedRes.surfaceAnchors[0].surfaceValue}`,
+    );
+  });
+});
+
+describe('m20-11: Pre-Settlement Uninhabited Island Masking Across All Epochs & Spatial Map Surfaces', () => {
+  const ALL_SETTLEMENT_EPOCHS = [
+    'paleolithic_mesolithic',
+    'neolithic',
+    'copper_bronze',
+    'iron_age',
+    'migration',
+    'medieval',
+    'modern',
+    'modern_1900',
+    'modern_2026',
+  ];
+
+  function sampleCellIdx(res, lat, lon) {
+    const { bounds, cols, rows } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    return r * cols + c;
+  }
+
+  it('re-exports canonical island settlement predicates from index.ts and enforces verified historical settlement horizons without clipping inhabited neighbors', () => {
+    assert.equal(typeof g25Index.isPreSettlementUninhabitedIsland, 'function');
+    assert.equal(typeof g25Index.isLandSettledInEpoch, 'function');
+    assert.equal(worldGeo.isPreSettlementUninhabitedIsland(Number.NaN, 64.9, 'iron_age'), false);
+    assert.equal(worldGeo.isLandSettledInEpoch(Number.NaN, 64.9, 'iron_age'), false);
+
+    // Iceland (settled 874 CE): uninhabited through migration, settled from medieval onward
+    for (const ep of ['paleolithic_mesolithic', 'neolithic', 'copper_bronze', 'iron_age', 'migration']) {
+      assert.equal(worldGeo.isPreSettlementUninhabitedIsland(-19.0, 64.9, ep), true, `Iceland must be uninhabited in ${ep}`);
+      assert.equal(worldGeo.isLandSettledInEpoch(-19.0, 64.9, ep), false, `Iceland must not be settled in ${ep}`);
+    }
+    for (const ep of ['medieval', 'modern', 'modern_1900', 'modern_2026']) {
+      assert.equal(worldGeo.isPreSettlementUninhabitedIsland(-19.0, 64.9, ep), false, `Iceland must be inhabited in ${ep}`);
+      assert.equal(worldGeo.isLandSettledInEpoch(-19.0, 64.9, ep), true, `Iceland must be settled in ${ep}`);
+    }
+
+    // Faroe Islands (Norse settlement c. 825 CE): uninhabited through migration, settled from medieval onward
+    for (const ep of ['copper_bronze', 'iron_age', 'migration']) {
+      assert.equal(worldGeo.isLandSettledInEpoch(-6.8, 62.0, ep), false, `Faroes must be unsettled in ${ep}`);
+    }
+    for (const ep of ['medieval', 'modern', 'modern_1900', 'modern_2026']) {
+      assert.equal(worldGeo.isLandSettledInEpoch(-6.8, 62.0, ep), true, `Faroes must be settled in ${ep}`);
+    }
+
+    // New Zealand (settled c. 1250 to 1300 CE): uninhabited through migration, settled in medieval and modern
+    for (const ep of ['copper_bronze', 'iron_age', 'migration']) {
+      assert.equal(worldGeo.isLandSettledInEpoch(174.8, -41.3, ep), false, `New Zealand must be unsettled in ${ep}`);
+      assert.equal(worldGeo.isLandSettledInEpoch(171.5, -43.0, ep), false, `NZ South Island must be unsettled in ${ep}`);
+    }
+    for (const ep of ['medieval', 'modern', 'modern_1900', 'modern_2026']) {
+      assert.equal(worldGeo.isLandSettledInEpoch(174.8, -41.3, ep), true, `New Zealand must be settled in ${ep}`);
+    }
+
+    // Madagascar and Comoros (including northern Grande Comore at -11.40, 43.29): uninhabited through iron_age, settled from migration onward
+    for (const ep of ['copper_bronze', 'iron_age']) {
+      assert.equal(worldGeo.isLandSettledInEpoch(46.5, -19.0, ep), false, `Madagascar must be unsettled in ${ep}`);
+      assert.equal(worldGeo.isLandSettledInEpoch(43.29, -11.40, ep), false, `Northern Grande Comore must be unsettled in ${ep}`);
+    }
+    for (const ep of ['migration', 'medieval', 'modern', 'modern_1900', 'modern_2026']) {
+      assert.equal(worldGeo.isLandSettledInEpoch(46.5, -19.0, ep), true, `Madagascar must be settled in ${ep}`);
+      assert.equal(worldGeo.isLandSettledInEpoch(43.29, -11.40, ep), true, `Northern Grande Comore must be settled in ${ep}`);
+    }
+
+    // Azores, Madeira, Cape Verde, Mascarenes: uninhabited across all pre-modern ancient eras
+    for (const [name, lon, lat] of [
+      ['Azores', -28.0, 38.6],
+      ['Madeira', -16.9, 32.7],
+      ['Cape Verde', -23.6, 15.1],
+      ['Mascarenes', 57.5, -20.2],
+    ]) {
+      for (const ep of ['paleolithic_mesolithic', 'neolithic', 'copper_bronze', 'iron_age', 'migration', 'medieval']) {
+        assert.equal(worldGeo.isLandSettledInEpoch(lon, lat, ep), false, `${name} must be unsettled in ${ep}`);
+      }
+      for (const ep of ['modern', 'modern_1900', 'modern_2026']) {
+        assert.equal(worldGeo.isLandSettledInEpoch(lon, lat, ep), true, `${name} must be settled in ${ep}`);
+      }
+    }
+
+    // Falklands, Svalbard, Jan Mayen, Franz Josef Land, Galapagos: uninhabited through Indigenous modern, settled in 1900/2026
+    for (const [name, lon, lat] of [
+      ['Falklands', -59.0, -51.7],
+      ['Svalbard', 15.6, 78.2],
+      ['Jan Mayen', -8.5, 71.0],
+      ['Franz Josef Land', 55.0, 80.6],
+      ['Galapagos', -90.4, -0.6],
+    ]) {
+      for (const ep of ['copper_bronze', 'iron_age', 'migration', 'medieval', 'modern']) {
+        assert.equal(worldGeo.isLandSettledInEpoch(lon, lat, ep), false, `${name} must be unsettled in ${ep}`);
+      }
+      for (const ep of ['modern_1900', 'modern_2026']) {
+        assert.equal(worldGeo.isLandSettledInEpoch(lon, lat, ep), true, `${name} must be settled in ${ep}`);
+      }
+    }
+
+    // Neighboring inhabited lands must NEVER be masked in any epoch
+    for (const [name, lon, lat] of [
+      ['Greenland', -51.7, 64.2],
+      ['Scotland', -4.2, 57.5],
+      ['Shetland', -1.3, 60.3],
+      ['Orkney', -3.0, 59.0],
+      ['Western Norway', 5.3, 60.4],
+      ['Northern Norway Nordkapp', 25.8, 71.1],
+      ['Novaya Zemlya', 56.0, 74.0],
+      ['Canary Islands', -16.5, 28.3],
+      ['Mainland Australia', 134.0, -25.0],
+      ['Tasmania', 146.5, -42.0],
+      ['Mainland Africa', 20.0, 0.0],
+      ['Mainland South America', -70.0, -48.0],
+    ]) {
+      for (const ep of ALL_SETTLEMENT_EPOCHS) {
+        assert.equal(worldGeo.isLandSettledInEpoch(lon, lat, ep), true, `${name} must remain settled in ${ep}`);
+      }
+    }
+  });
+
+  it('masks Iceland and New Zealand cells cleanly across Kriging, Territories, Hybrid Territories, RGB Blend, Y-DNA, Traits, Migration, and Epoch Density grids', () => {
+    const dutchVec = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_dutch').coords;
+    const euGrid = { cols: 72, rows: 48 };
+    const worldGrid = { cols: 144, rows: 90 };
+
+    for (const ep of ['copper_bronze', 'iron_age', 'migration', 'medieval', 'modern']) {
+      const expectIcelandSettled = ep === 'medieval' || ep === 'modern';
+      const expectedMask = expectIcelandSettled ? 1 : 0;
+
+      // Europe grids
+      const kEu = kriging.computeEpochKrigingHeatmap(dutchVec, ep, 'europe', 0.12, { gridSize: euGrid });
+      const tEu = territories.computePeopleGroupTerritories(ep, 'parent', 'europe', { gridSize: euGrid });
+      const hEu = advancedMaps.computeHybridTerritoryMap(ep, ep, 'europe', { gridSize: euGrid });
+      const rEu = advancedMaps.computeRgbBlendMap(ep, ep, 'europe', [], { gridSize: euGrid });
+      const yEu = haplogroups.computeHaplogroupKriging('R1b', ep, 'macro', 'europe', { gridSize: euGrid });
+      const trEu = traitMaps.computeTraitMapSurface('herc2_blue_eyes', ep, 'europe', { gridSize: euGrid });
+      const dEu = epochDensity.computeEpochPopulationDensityOverlay(ep, 'europe', euGrid.cols, euGrid.rows);
+
+      const iceIdx = sampleCellIdx(kEu, 64.9, -19.0);
+      const scoIdx = sampleCellIdx(kEu, 57.5, -4.2);
+
+      assert.equal(kEu.landMask[iceIdx], expectedMask, `Kriging Europe Iceland mask in ${ep}`);
+      assert.equal(Number.isNaN(kEu.values[iceIdx]), !expectIcelandSettled, `Kriging Europe Iceland NaN in ${ep}`);
+      assert.equal(tEu.landMask[iceIdx], expectedMask, `Territories Europe Iceland mask in ${ep}`);
+      assert.equal(tEu.groupIndexGrid[iceIdx] >= 0, expectIcelandSettled, `Territories Europe Iceland group in ${ep}`);
+      assert.equal(hEu.landMask[iceIdx], expectedMask, `Hybrid Europe Iceland mask in ${ep}`);
+      assert.equal(hEu.primaryIdx[iceIdx] >= 0, expectIcelandSettled, `Hybrid Europe Iceland primary in ${ep}`);
+      assert.equal(rEu.landMask[iceIdx], expectedMask, `RGB Blend Europe Iceland mask in ${ep}`);
+      assert.equal(yEu.landMask[iceIdx], expectedMask, `Y-DNA Europe Iceland mask in ${ep}`);
+      assert.equal(Number.isNaN(yEu.values[iceIdx]), !expectIcelandSettled, `Y-DNA Europe Iceland NaN in ${ep}`);
+      assert.equal(trEu.landMask[iceIdx], expectedMask, `TraitMap Europe Iceland mask in ${ep}`);
+      assert.equal(Number.isNaN(trEu.values[iceIdx]), !expectIcelandSettled, `TraitMap Europe Iceland NaN in ${ep}`);
+      assert.equal(dEu.landMask[iceIdx], expectedMask, `EpochDensity Europe Iceland mask in ${ep}`);
+      assert.equal(dEu.estimatedPeoplePerKm2[iceIdx] > 0, expectIcelandSettled, `EpochDensity Europe Iceland density in ${ep}`);
+      assert.equal(
+        epochDensity.estimateEpochPopulationDensityAt(ep, -19.0, 64.9).peoplePerKm2 > 0,
+        expectIcelandSettled,
+        `estimateEpochPopulationDensityAt Iceland in ${ep}`,
+      );
+
+      // Scotland always settled
+      assert.equal(kEu.landMask[scoIdx], 1, `Scotland Kriging settled in ${ep}`);
+      assert.equal(hEu.landMask[scoIdx], 1, `Scotland Hybrid settled in ${ep}`);
+      assert.equal(dEu.landMask[scoIdx], 1, `Scotland Density settled in ${ep}`);
+
+      // Global grids: Iceland, New Zealand, Greenland, Australia
+      const hWorld = advancedMaps.computeHybridTerritoryMap(ep, ep, 'world', { gridSize: worldGrid });
+      const kWorld = kriging.computeEpochKrigingHeatmap(dutchVec, ep, 'world', 0.12, { gridSize: worldGrid });
+      const wIceIdx = sampleCellIdx(hWorld, 64.9, -19.0);
+      const wNzIdx = sampleCellIdx(hWorld, -43.0, 171.5);
+      const wGrnIdx = sampleCellIdx(hWorld, 66.0, -45.0);
+      const wAusIdx = sampleCellIdx(hWorld, -25.0, 134.0);
+
+      assert.equal(hWorld.landMask[wIceIdx], expectedMask, `Global Hybrid Iceland mask in ${ep}`);
+      assert.equal(kWorld.landMask[wIceIdx], expectedMask, `Global Kriging Iceland mask in ${ep}`);
+      assert.equal(hWorld.landMask[wNzIdx], expectedMask, `Global Hybrid NZ mask in ${ep}`);
+      assert.equal(kWorld.landMask[wNzIdx], expectedMask, `Global Kriging NZ mask in ${ep}`);
+      assert.equal(hWorld.landMask[wGrnIdx], 1, `Global Hybrid Greenland settled in ${ep}`);
+      assert.equal(hWorld.landMask[wAusIdx], 1, `Global Hybrid Australia settled in ${ep}`);
+    }
+
+    // Migration Flow: copper_bronze -> migration masks Iceland; migration -> medieval unmasks Iceland arrival
+    const migUnsettled = migration.computeMigrationFlow(
+      'copper_bronze',
+      'migration',
+      { kind: 'ydna', cladeIds: ['R1b'], granularity: 'macro' },
+      'europe',
+      { gridSize: euGrid },
+    );
+    const migSettled = migration.computeMigrationFlow(
+      'migration',
+      'medieval',
+      { kind: 'ydna', cladeIds: ['R1b'], granularity: 'macro' },
+      'europe',
+      { gridSize: euGrid },
+    );
+    const mIceIdx = sampleCellIdx(migUnsettled, 64.9, -19.0);
+    assert.equal(migUnsettled.landMask[mIceIdx], 0, 'Migration Flow CB->Migration must mask Iceland');
+    assert.equal(Number.isNaN(migUnsettled.deltaValues[mIceIdx]), true, 'Migration Flow CB->Migration Iceland delta must be NaN');
+    assert.equal(migSettled.landMask[mIceIdx], 1, 'Migration Flow Migration->Medieval must unmask settled Iceland');
+    assert.ok(Number.isFinite(migSettled.deltaValues[mIceIdx]), 'Migration Flow Migration->Medieval Iceland delta must be finite');
+
+    // F5 regression: Y-DNA Kriging and Trait Maps must resolve modern_1900 settlement epoch identically via populations OR extraModern
+    const era1900Pops = POPULATIONS_BY_ERA.modern_1900;
+    const yPop1900 = haplogroups.computeMultiHaplogroupKriging(['R1b'], 'modern', 'macro', 'americas', {
+      populations: era1900Pops,
+      gridSize: { cols: 84, rows: 54 },
+    });
+    const yExtra1900 = haplogroups.computeMultiHaplogroupKriging(['R1b'], 'modern', 'macro', 'americas', {
+      extraModern: era1900Pops,
+      gridSize: { cols: 84, rows: 54 },
+    });
+    assert.deepEqual(
+      Array.from(yExtra1900.landMask),
+      Array.from(yPop1900.landMask),
+      'computeMultiHaplogroupKriging must resolve modern_1900 settlementEpoch from extraModern identically to populations',
+    );
+    const trPop1900 = traitMaps.computeTraitMapSurface('herc2_blue_eyes', 'modern', 'americas', {
+      populations: era1900Pops,
+      gridSize: { cols: 84, rows: 54 },
+    });
+    const trExtra1900 = traitMaps.computeTraitMapSurface('herc2_blue_eyes', 'modern', 'americas', {
+      extraModern: era1900Pops,
+      gridSize: { cols: 84, rows: 54 },
+    });
+    assert.deepEqual(
+      Array.from(trExtra1900.landMask),
+      Array.from(trPop1900.landMask),
+      'computeTraitMapSurface must resolve modern_1900 settlementEpoch from extraModern identically to populations',
+    );
+  });
+});
+
+describe('m20-16: Indigenous Modern Americas, Oceania & Southern Africa Purity (Zero Post-1492 Colonial/Settler Spillover)', () => {
+  const DISALLOWED_AMERICAS_INDIGENOUS_GROUPS = new Set([
+    'Germanic',
+    'Celtic & Insular',
+    'Continental Celtic',
+    'Insular Celtic',
+    'Romance',
+    'Iberian',
+    'Italic Roman',
+    'Italic',
+    'Italic & Nuragic BA',
+    'Medieval Iberian & Med',
+    'Slavic',
+    'Baltic',
+    'Finno-Ugric & Uralic',
+    'Hellenic & Paleo-Balkan',
+    'West African',
+    'Central & Southern Bantu',
+    'East & Southern African Bantu IA',
+    'West & Central African Atlantic',
+    'West & Central African Forager',
+    'Americas Post-1492 Admixed',
+  ]);
+
+  const ALLOWED_AMERICAS_INDIGENOUS_GROUPS = new Set([
+    'North American & Arctic',
+    'Mesoamerican',
+    'Andean & South American',
+    'North American & Arctic Ancient',
+    'Mesoamerican & Caribbean Ancient',
+    'Andean Ancient',
+    'South American Lowland & Cone',
+  ]);
+
+  it('classifies colonial/settler/admixed cohorts cleanly via isPost1492ColonialOrAdmixed and preserves all genuine Indigenous cohorts plus modern_1900/modern_2026 composites', async () => {
+    assert.equal(typeof g25Index.isPost1492ColonialOrAdmixed, 'function');
+    assert.equal(typeof g25Index.filterIndigenousModernPopulations, 'function');
+    assert.equal(
+      worldScopes.WORLD_SCOPE_BY_ID.americas.modernParentOrder.includes('Americas Post-1492 Admixed'),
+      false,
+      'WORLD_SCOPES americas.modernParentOrder must exclude Americas Post-1492 Admixed',
+    );
+
+    const allShardMod = [];
+    for (const sc of REGIONAL_SCOPES) {
+      const sh = await corpusShards.loadRegionShard(sc);
+      allShardMod.push(...sh.modernPopulations);
+    }
+    const byId = new Map([...datasets.MODERN_POPULATIONS, ...allShardMod].map(p => [p.id, p]));
+
+    // Confirmed post-1492 settler, colonial, diaspora, and admixed cohorts must return true
+    for (const id of [
+      'xmod_anglo_american',
+      'xmod_anglo_american_texas',
+      'xmod_anglo_canadian_newfoundland_and_labrador',
+      'xmod_irish_canadian_newfoundland_and_labrador',
+      'xmod_french_canadian_quebec_quebecois',
+      'xmod_french_american_louisiana_cajun',
+      'xmod_african_american',
+      'xmod_afro_barbadian',
+      'xmod_afro_haitian',
+      'xmod_afro_jamaican',
+      'xmod_indo_trinidadian',
+      'xmod_algonquin_european_mixed',
+      'xmod_cree_european_mixed',
+      'xmod_mexican_mestizo',
+      'xmod_colombian_mestizo',
+      'xmod_puerto_rican',
+      'xmod_brazilian_branco',
+      'xmod_euro_argentine',
+      'xmod_german_brazilian',
+      'xmod_afrikaner',
+      'xmod_anglo_australian',
+      'xmod_anglo_new_zealander',
+      'xmod_coloured',
+      'xmod_baster',
+      'm17_united_states_am_114',
+      'm17_greenland_am_105',
+      'xmod_marquesan_nuku_hiva_east_asian_mixed',
+      'xmod_marquesan_tahuata_east_asian_mixed',
+      'xmod_micronesian_japanese_mixed',
+    ]) {
+      const pop = byId.get(id);
+      assert.ok(pop, `expected cohort ${id} in corpus`);
+      assert.equal(
+        worldScopes.isPost1492ColonialOrAdmixed(pop),
+        true,
+        `${id} (${pop.display}) must be classified as post-1492 colonial/admixed`,
+      );
+    }
+
+    // Genuine Indigenous cohorts across Americas, Oceania, and SSA must return false
+    for (const id of [
+      'mod_maya',
+      'mod_zapotec',
+      'mod_quechua',
+      'mod_karitiana',
+      'mod_athabaskan',
+      'xmod_nahua',
+      'xmod_mixtec',
+      'xmod_pima',
+      'xmod_surui',
+      'xmod_aymara_bolivia',
+      'xmod_chipewyan',
+      'xmod_greenlander_east',
+      'xmod_greenlander_west',
+      'xmod_yukpa',
+      'xmod_piapoco',
+      'xmod_wichi',
+      'xmod_mapuche_huilliche_chile',
+      'xmod_australian_aboriginal',
+      'mod_papuan',
+      'mod_samoan',
+      'xmod_tahitian',
+      'mod_san',
+      'mod_yoruba',
+      'mod_xhosa',
+    ]) {
+      const pop = byId.get(id);
+      assert.ok(pop, `expected Indigenous cohort ${id} in corpus`);
+      assert.equal(
+        worldScopes.isPost1492ColonialOrAdmixed(pop),
+        false,
+        `Genuine Indigenous cohort ${id} (${pop.display}) must not be excluded`,
+      );
+    }
+
+    // Filtering an array of only colonial cohorts returns empty; modern_1900 / modern_2026 arrays pass through untouched
+    const onlyColonial = worldScopes.filterIndigenousModernPopulations([
+      byId.get('xmod_afrikaner'),
+      byId.get('xmod_anglo_american'),
+    ]);
+    assert.equal(onlyColonial.length, 0);
+
+    for (const era of ['modern_1900', 'modern_2026']) {
+      const eraPops = POPULATIONS_BY_ERA[era];
+      assert.equal(
+        worldScopes.filterIndigenousModernPopulations(eraPops),
+        eraPops,
+        `${era} demographic composite array must pass through filterIndigenousModernPopulations untouched`,
+      );
+    }
+  });
+
+  it('guarantees 100% Indigenous Americas land cells (0 Germanic/European/African/Admixed) on both Americas and Global Hybrid Territories across all 5 source epochs, while preserving modern_1900 and modern_2026', async () => {
+    const allShardMod = [];
+    const allShardAnc = [];
+    for (const sc of REGIONAL_SCOPES) {
+      const sh = await corpusShards.loadRegionShard(sc);
+      allShardMod.push(...sh.modernPopulations);
+      allShardAnc.push(...sh.ancientCohorts);
+    }
+
+    function assertPureIndigenousAmericas(res, label) {
+      const { bounds, cols, rows, primaryIdx, landMask, groupKeys } = res;
+      let amLandCells = 0;
+      const violations = [];
+      for (let r = 0; r < rows; r++) {
+        const lat = bounds.maxLat - (r / (rows - 1)) * (bounds.maxLat - bounds.minLat);
+        for (let c = 0; c < cols; c++) {
+          const lon = bounds.minLon + (c / (cols - 1)) * (bounds.maxLon - bounds.minLon);
+          if (lon < -168 || lon > -33 || lat < -56 || lat > 71) continue;
+          const idx = r * cols + c;
+          if (!landMask[idx]) continue;
+          amLandCells++;
+          const winner = primaryIdx[idx] >= 0 ? groupKeys[primaryIdx[idx]] : 'NONE';
+          if (
+            DISALLOWED_AMERICAS_INDIGENOUS_GROUPS.has(winner) ||
+            !ALLOWED_AMERICAS_INDIGENOUS_GROUPS.has(winner)
+          ) {
+            violations.push(`(${lat.toFixed(1)},${lon.toFixed(1)})=${winner}`);
+          }
+        }
+      }
+      assert.ok(amLandCells >= 500, `${label}: expected >= 500 Americas land cells, got ${amLandCells}`);
+      assert.deepEqual(
+        violations.slice(0, 20),
+        [],
+        `${label}: found ${violations.length}/${amLandCells} non-Indigenous Americas cells: ${violations.slice(0, 10).join(', ')}`,
+      );
+    }
+
+    for (const srcEpoch of ['modern', 'medieval', 'migration', 'iron_age', 'copper_bronze']) {
+      const amRes = advancedMaps.computeHybridTerritoryMap('modern', srcEpoch, 'americas', {
+        worldScope: 'americas',
+        extraModern: allShardMod,
+        extraAncient: allShardAnc,
+        gridSize: { cols: 72, rows: 50 },
+      });
+      assertPureIndigenousAmericas(amRes, `Americas Indigenous modern/${srcEpoch}`);
+
+      const glRes = advancedMaps.computeHybridTerritoryMap('modern', srcEpoch, 'world', {
+        worldScope: 'global',
+        extraModern: allShardMod,
+        extraAncient: allShardAnc,
+        gridSize: { cols: 120, rows: 72 },
+      });
+      assertPureIndigenousAmericas(glRes, `Global Indigenous modern/${srcEpoch}`);
+
+      // Also verify Australia/NZ has zero Germanic cells in Global Indigenous modern/modern
+      if (srcEpoch === 'modern') {
+        let nzAusGer = 0;
+        for (let r = 0; r < glRes.rows; r++) {
+          const lat = glRes.bounds.maxLat - (r / (glRes.rows - 1)) * (glRes.bounds.maxLat - glRes.bounds.minLat);
+          for (let c = 0; c < glRes.cols; c++) {
+            const lon = glRes.bounds.minLon + (c / (glRes.cols - 1)) * (glRes.bounds.maxLon - glRes.bounds.minLon);
+            if (lon < 112 || lon > 180 || lat < -48 || lat > -10) continue;
+            const idx = r * glRes.cols + c;
+            if (!glRes.landMask[idx]) continue;
+            const w = glRes.primaryIdx[idx] >= 0 ? glRes.groupKeys[glRes.primaryIdx[idx]] : 'NONE';
+            if (w === 'Germanic') nzAusGer++;
+          }
+        }
+        assert.equal(nzAusGer, 0, 'Global Indigenous modern Australia/NZ must have 0 Germanic cells');
+      }
+    }
+
+    // Distance Heatmap (Dutch target) stays cold (> 0.40) across 100% of Americas and Greenland
+    const dutchVec = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_dutch').coords;
+    const kWorld = kriging.computeEpochKrigingHeatmap(dutchVec, 'modern', 'world', 0.12, {
+      extraModern: allShardMod,
+      gridSize: { cols: 144, rows: 90 },
+    });
+    let minDutchAmDist = Infinity;
+    for (let r = 0; r < kWorld.rows; r++) {
+      const lat = kWorld.bounds.maxLat - (r / (kWorld.rows - 1)) * (kWorld.bounds.maxLat - kWorld.bounds.minLat);
+      for (let c = 0; c < kWorld.cols; c++) {
+        const lon = kWorld.bounds.minLon + (c / (kWorld.cols - 1)) * (kWorld.bounds.maxLon - kWorld.bounds.minLon);
+        if (lon < -168 || lon > -33 || lat < -56 || lat > 71) continue;
+        const idx = r * kWorld.cols + c;
+        if (!kWorld.landMask[idx]) continue;
+        if (kWorld.values[idx] < minDutchAmDist) minDutchAmDist = kWorld.values[idx];
+      }
+    }
+    assert.ok(minDutchAmDist > 0.4, `Dutch distance heatmap must stay cold across Americas+Greenland (> 0.40), got ${minDutchAmDist}`);
+
+    // Alternative modern eras (modern_1900 and modern_2026) MUST still show European/African/Admixed demographics in Americas
+    for (const era of ['modern_1900', 'modern_2026']) {
+      const res = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'world', {
+        worldScope: 'global',
+        populations: POPULATIONS_BY_ERA[era],
+        gridSize: { cols: 120, rows: 72 },
+      });
+      let gerCells = 0;
+      let romCells = 0;
+      for (let r = 0; r < res.rows; r++) {
+        const lat = res.bounds.maxLat - (r / (res.rows - 1)) * (res.bounds.maxLat - res.bounds.minLat);
+        for (let c = 0; c < res.cols; c++) {
+          const lon = res.bounds.minLon + (c / (res.cols - 1)) * (res.bounds.maxLon - res.bounds.minLon);
+          if (lon < -168 || lon > -33 || lat < -56 || lat > 71) continue;
+          const idx = r * res.cols + c;
+          if (!res.landMask[idx]) continue;
+          const w = res.primaryIdx[idx] >= 0 ? res.groupKeys[res.primaryIdx[idx]] : 'NONE';
+          if (w === 'Germanic') gerCells++;
+          if (w === 'Romance') romCells++;
+        }
+      }
+      assert.ok(gerCells >= 80, `${era} Global Americas must retain Germanic settler cells (>= 80), got ${gerCells}`);
+      assert.ok(romCells >= 60, `${era} Global Americas must retain Romance settler cells (>= 60), got ${romCells}`);
+    }
+
+    // F1 regression: Hard barrier exclusion across Atlantic (all Greenland up to lat 83.6, Newfoundland) and Sahul (Western Australia/Perth)
+    const yWorldIndig = advancedMaps.computePredominantYdnaMap('modern', 'world', {
+      granularity: 'macro',
+      extraModern: allShardMod,
+      gridSize: { cols: 120, rows: 72 },
+    });
+    let r1bGreenlandAmericas = 0;
+    for (let r = 0; r < yWorldIndig.rows; r++) {
+      const lat = yWorldIndig.bounds.maxLat - (r / (yWorldIndig.rows - 1)) * (yWorldIndig.bounds.maxLat - yWorldIndig.bounds.minLat);
+      for (let c = 0; c < yWorldIndig.cols; c++) {
+        const lon = yWorldIndig.bounds.minLon + (c / (yWorldIndig.cols - 1)) * (yWorldIndig.bounds.maxLon - yWorldIndig.bounds.minLon);
+        if (worldGeo.atlanticAmericasBarrierSide(lon, lat) !== 1) continue;
+        const idx = r * yWorldIndig.cols + c;
+        if (!yWorldIndig.landMask[idx]) continue;
+        const winner = yWorldIndig.primaryIdx[idx] >= 0 ? yWorldIndig.cladeKeys[yWorldIndig.primaryIdx[idx]] : 'NONE';
+        if (winner === 'R1b') r1bGreenlandAmericas++;
+      }
+    }
+    assert.equal(r1bGreenlandAmericas, 0, 'World Modern Indigenous Predominant Y-DNA must have 0 R1b cells on Greenland/Americas');
+
+    for (const ancEpoch of ['migration', 'iron_age']) {
+      const ancWorld = advancedMaps.computeHybridTerritoryMap(ancEpoch, ancEpoch, 'world', {
+        worldScope: 'global',
+        extraAncient: allShardAnc,
+        gridSize: { cols: 120, rows: 72 },
+      });
+      let euroGreenland = 0;
+      let seaAustralia = 0;
+      for (let r = 0; r < ancWorld.rows; r++) {
+        const lat = ancWorld.bounds.maxLat - (r / (ancWorld.rows - 1)) * (ancWorld.bounds.maxLat - ancWorld.bounds.minLat);
+        for (let c = 0; c < ancWorld.cols; c++) {
+          const lon = ancWorld.bounds.minLon + (c / (ancWorld.cols - 1)) * (ancWorld.bounds.maxLon - ancWorld.bounds.minLon);
+          const idx = r * ancWorld.cols + c;
+          if (!ancWorld.landMask[idx]) continue;
+          const w = ancWorld.primaryIdx[idx] >= 0 ? ancWorld.groupKeys[ancWorld.primaryIdx[idx]] : 'NONE';
+          if (worldGeo.atlanticAmericasBarrierSide(lon, lat) === 1 && (w === 'Germanic' || w === 'Insular Celtic')) {
+            euroGreenland++;
+          }
+          if (ancEpoch === 'iron_age' && lon >= 112 && lon <= 155 && lat >= -44 && lat <= -10 && w.includes('Island SEA')) {
+            seaAustralia++;
+          }
+        }
+      }
+      assert.equal(euroGreenland, 0, `Global ${ancEpoch} Hybrid Territories must have 0 European cells on Greenland/Americas`);
+      assert.equal(seaAustralia, 0, `Global ${ancEpoch} Hybrid Territories must have 0 Island SEA cells on Australia`);
+    }
+
+    const rgbWorld = advancedMaps.computeRgbBlendMap('modern', 'migration', 'world', ['Germanic', 'Slavic', 'North American & Arctic Ancient'], {
+      metric: 'admixture',
+      worldScope: 'global',
+      extraModern: allShardMod,
+      extraAncient: allShardAnc,
+      gridSize: { cols: 120, rows: 72 },
+    });
+    const nfC = Math.round(((-52.9 - rgbWorld.bounds.minLon) / (rgbWorld.bounds.maxLon - rgbWorld.bounds.minLon)) * (rgbWorld.cols - 1));
+    const nfR = Math.round(((rgbWorld.bounds.maxLat - 47.6) / (rgbWorld.bounds.maxLat - rgbWorld.bounds.minLat)) * (rgbWorld.rows - 1));
+    const nfGerm = rgbWorld.channelGrids[0][nfR * rgbWorld.cols + nfC];
+    assert.ok(nfGerm < 0.01, `World RGB Blend admixture mode must not leak Germanic onto Newfoundland, got ${nfGerm}`);
+
+    // F1 regression: n < 4 evaluateMultiChannelIdw fallback enforces Atlantic barrier when farFieldIdw is true
+    const idwBarrierRes = kriging.solveMultiChannelKrigingGrids(
+      [
+        { lon: -100, lat: 40, values: [1, 0], weight: 1 },
+        { lon: 10, lat: 50, values: [0, 1], weight: 1 },
+      ],
+      2,
+      'world',
+      { farFieldIdw: true, gridSize: { cols: 36, rows: 24 }, clampMin: 0, clampMax: 1 },
+    );
+    assert.equal(idwBarrierRes.solverUsed, 'idw_fallback');
+    const grnC = Math.round(((-42 - idwBarrierRes.bounds.minLon) / (idwBarrierRes.bounds.maxLon - idwBarrierRes.bounds.minLon)) * (idwBarrierRes.cols - 1));
+    const grnR = Math.round(((idwBarrierRes.bounds.maxLat - 72) / (idwBarrierRes.bounds.maxLat - idwBarrierRes.bounds.minLat)) * (idwBarrierRes.rows - 1));
+    assert.equal(idwBarrierRes.channelGrids[1][grnR * idwBarrierRes.cols + grnC], 0, 'n < 4 IDW fallback must block cross-Atlantic anchor on Greenland');
+
+    // F2 regression: buildGroupCentroids with addedGroups=['Americas Post-1492 Admixed'] must not shift unrelated Indigenous centroids
+    const baseCentroids = solver.buildGroupCentroids('modern', 'parent', {
+      worldScope: 'global',
+      extraModern: allShardMod,
+    });
+    const addedCentroids = solver.buildGroupCentroids('modern', 'parent', {
+      worldScope: 'global',
+      addedGroups: ['Americas Post-1492 Admixed'],
+      extraModern: allShardMod,
+    });
+    assert.ok(addedCentroids.some(c => c.group === 'Americas Post-1492 Admixed'), 'Explicitly added Americas Post-1492 Admixed centroid must be present');
+    const baseByGroup = new Map(baseCentroids.map(c => [c.group, c.coords]));
+    for (const grp of ['North American & Arctic', 'Oceanian & Papuan', 'Southern African Forager', 'Andean & South American']) {
+      const a = baseByGroup.get(grp);
+      const b = addedCentroids.find(c => c.group === grp)?.coords;
+      assert.ok(a && b, `expected centroid for ${grp}`);
+      let sq = 0;
+      for (let d = 0; d < a.length; d++) sq += (a[d] - b[d]) ** 2;
+      assert.ok(Math.sqrt(sq) < 1e-12, `Adding Americas Post-1492 Admixed must not shift ${grp} centroid (delta=${Math.sqrt(sq)})`);
+    }
+
+    // F3 regression: listModernGroups and listEpochGroups('modern') must omit Americas Post-1492 Admixed in Indigenous mode and retain post-1492 groups in modern_1900
+    const allModernMerged = [...datasets.MODERN_POPULATIONS, ...allShardMod];
+    const amCatalog = worldScopes.listModernGroups('parent', allModernMerged, 'americas');
+    const glCatalog = solver.listEpochGroups('modern', 'parent', datasets.ANCIENT_COHORTS, allModernMerged, 'global');
+    assert.ok(amCatalog.some(g => g.group === 'North American & Arctic'), 'Indigenous americas catalog must include North American & Arctic');
+    assert.equal(amCatalog.some(g => g.group === 'Americas Post-1492 Admixed'), false, 'Indigenous americas listModernGroups must omit Americas Post-1492 Admixed');
+    assert.equal(glCatalog.some(g => g.group === 'Americas Post-1492 Admixed'), false, 'Indigenous global listEpochGroups must omit Americas Post-1492 Admixed');
+    const era1900Catalog = worldScopes.listModernGroups('parent', POPULATIONS_BY_ERA.modern_1900, 'americas');
+    assert.ok(era1900Catalog.some(g => g.group === 'Germanic'), 'modern_1900 americas catalog must retain Germanic composites');
+    assert.ok(era1900Catalog.some(g => g.group === 'Romance'), 'modern_1900 americas catalog must retain Romance composites');
+    const era1900ExtCatalog = worldScopes.listModernGroups('parent', [...POPULATIONS_BY_ERA.modern_1900, ...allShardMod], 'americas');
+    assert.ok(era1900ExtCatalog.some(g => g.group === 'Americas Post-1492 Admixed'), 'shard-enriched modern_1900 americas catalog must retain Americas Post-1492 Admixed');
+
+    // F4 regression: computeMapAncestryPies LRU cache signature must distinguish display and isDemographicComposite changes on identical id/coords
+    solver.clearMapPiesCache();
+    const samplePop = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_maya');
+    assert.ok(samplePop);
+    const popColonialDisplay = { ...samplePop, id: 'cache_probe_1', rawKey: 'Anglo_American', display: 'Anglo-American' };
+    const popIndigDisplay = { ...samplePop, id: 'cache_probe_1', rawKey: 'Indigenous_North_American', display: 'Indigenous North American' };
+    const popComposite = { ...popColonialDisplay, isDemographicComposite: true };
+    const pies1 = solver.computeMapAncestryPies('modern', 'modern', 'americas', { worldScope: 'americas' }, datasets.ANCIENT_COHORTS, [popColonialDisplay]);
+    const pies2 = solver.computeMapAncestryPies('modern', 'modern', 'americas', { worldScope: 'americas' }, datasets.ANCIENT_COHORTS, [popIndigDisplay]);
+    const pies3 = solver.computeMapAncestryPies('modern', 'modern', 'americas', { worldScope: 'americas' }, datasets.ANCIENT_COHORTS, [popComposite]);
+    assert.equal(pies1.length, 0, 'Colonial display entry must be filtered out in Indigenous mode');
+    assert.equal(pies2.length, 1, 'Indigenous display entry with same id/coords must not hit stale colonial cache entry');
+    assert.equal(pies3.length, 1, 'Demographic composite entry with same id/coords must not hit stale filtered cache entry');
+
+    // R2-F1 regression: atlanticAmericasBarrierSide classifies Eastern Hemisphere (lon > -32) as -1 so Asian anchors never leap onto NE Greenland
+    assert.equal(worldGeo.atlanticAmericasBarrierSide(68.4, 48.0), -1, 'Kazakhstan must be Eastern Hemisphere (-1)');
+    assert.equal(worldGeo.atlanticAmericasBarrierSide(116.4, 39.9), -1, 'East Asia must be Eastern Hemisphere (-1)');
+    assert.equal(worldGeo.atlanticAmericasBarrierSide(151.2, -33.9), -1, 'Australia must be Eastern Hemisphere (-1)');
+    assert.equal(worldGeo.atlanticAmericasBarrierSide(-24.0, 72.0), 1, 'NE Greenland must be Americas side (1)');
+    assert.equal(worldGeo.atlanticAmericasBarrierSide(-149.5, -17.5), -1, 'Central Pacific Polynesia must be Indo-Pacific (-1), isolated from Americas');
+
+    for (const gran of ['parent', 'subgroup']) {
+      const migWorldGrn = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'world', {
+        granularity: gran,
+        worldScope: 'global',
+        extraAncient: allShardAnc,
+        gridSize: { cols: 160, rows: 96 },
+      });
+      let asianGreenland = 0;
+      for (let r = 0; r < migWorldGrn.rows; r++) {
+        const lat = migWorldGrn.bounds.maxLat - (r / (migWorldGrn.rows - 1)) * (migWorldGrn.bounds.maxLat - migWorldGrn.bounds.minLat);
+        for (let c = 0; c < migWorldGrn.cols; c++) {
+          const lon = migWorldGrn.bounds.minLon + (c / (migWorldGrn.cols - 1)) * (migWorldGrn.bounds.maxLon - migWorldGrn.bounds.minLon);
+          if (worldGeo.atlanticAmericasBarrierSide(lon, lat) !== 1 || lat < 60) continue;
+          const idx = r * migWorldGrn.cols + c;
+          if (!migWorldGrn.landMask[idx]) continue;
+          const w = migWorldGrn.primaryIdx[idx] >= 0 ? migWorldGrn.groupKeys[migWorldGrn.primaryIdx[idx]] : 'NONE';
+          if (/Rouran|Tian Shan|Kushan|Turkic|East Asian|Steppe/i.test(w)) asianGreenland++;
+        }
+      }
+      assert.equal(asianGreenland, 0, `Global Migration (${gran}) must have 0 Asian/Steppe cells on Greenland`);
+    }
+
+    // R2-F2 regression: solveScalarKrigingGrid decouples Atlantic sides so zero Afro-Eurasian global mean leaks onto Greenland/Patagonia/Americas
+    const synthScalar = kriging.solveScalarKrigingGrid(
+      [
+        { lon: -100, lat: 40, value: 0 },
+        { lon: -95, lat: 20, value: 0 },
+        { lon: -72, lat: -15, value: 0 },
+        { lon: -65, lat: -35, value: 0 },
+        { lon: 5, lat: 50, value: 1 },
+        { lon: 15, lat: 52, value: 1 },
+        { lon: 25, lat: 48, value: 1 },
+        { lon: 10, lat: 44, value: 1 },
+      ],
+      'world',
+      { maxScale: 1, clampMax: 1, atlanticBarrier: true, gridSize: { cols: 72, rows: 48 } },
+    );
+    let amrScalarCells = 0;
+    let eurScalarCells = 0;
+    for (let r = 0; r < synthScalar.rows; r++) {
+      const lat = synthScalar.bounds.maxLat - (r / (synthScalar.rows - 1)) * (synthScalar.bounds.maxLat - synthScalar.bounds.minLat);
+      for (let c = 0; c < synthScalar.cols; c++) {
+        const idx = r * synthScalar.cols + c;
+        if (!synthScalar.landMask[idx]) continue;
+        const lon = synthScalar.bounds.minLon + (c / (synthScalar.cols - 1)) * (synthScalar.bounds.maxLon - synthScalar.bounds.minLon);
+        const side = worldGeo.atlanticAmericasBarrierSide(lon, lat);
+        if (side === 1) {
+          amrScalarCells++;
+          assert.ok(synthScalar.values[idx] < 1e-5, `Decoupled scalar Kriging leaked onto Americas/Greenland/Patagonia (${lat.toFixed(1)},${lon.toFixed(1)})=${synthScalar.values[idx]}`);
+        } else if (side === -1) {
+          eurScalarCells++;
+          assert.ok(synthScalar.values[idx] > 0.99999, `Decoupled scalar Kriging diluted Eastern Hemisphere (${lat.toFixed(1)},${lon.toFixed(1)})=${synthScalar.values[idx]}`);
+        }
+      }
+    }
+    assert.ok(amrScalarCells >= 200 && eurScalarCells >= 400, `Expected global land coverage, got amr=${amrScalarCells}, eur=${eurScalarCells}`);
+
+    // Live World Modern Trait Maps and Y-DNA Kriging must keep all Indigenous Americas/Greenland/Patagonia cells strictly within Americas anchor bounds
+    for (const [traitId, maxAmr] of [
+      ['slc24a5_light_skin', 0.045],
+      ['herc2_blue_eyes', 0.015],
+      ['epas1_high_altitude', 0.0085],
+      ['adh1b_alcohol_flush', 0.021],
+      ['abcc11_dry_earwax', 0.51],
+      ['actn3_power_fiber', 0.365],
+    ]) {
+      const tSurf = traitMaps.computeTraitMapSurface(traitId, 'modern', 'world', {
+        extraModern: allShardMod,
+        gridSize: { cols: 96, rows: 60 },
+      });
+      let maxObservedAmr = 0;
+      for (let r = 0; r < tSurf.rows; r++) {
+        const lat = tSurf.bounds.maxLat - (r / (tSurf.rows - 1)) * (tSurf.bounds.maxLat - tSurf.bounds.minLat);
+        for (let c = 0; c < tSurf.cols; c++) {
+          const lon = tSurf.bounds.minLon + (c / (tSurf.cols - 1)) * (tSurf.bounds.maxLon - tSurf.bounds.minLon);
+          if (worldGeo.atlanticAmericasBarrierSide(lon, lat) !== 1) continue;
+          const idx = r * tSurf.cols + c;
+          if (!tSurf.landMask[idx]) continue;
+          if (tSurf.values[idx] > maxObservedAmr) maxObservedAmr = tSurf.values[idx];
+        }
+      }
+      assert.ok(maxObservedAmr <= maxAmr, `World Modern Trait ${traitId} leaked into Americas/Greenland (max=${maxObservedAmr}, limit=${maxAmr})`);
+    }
+    for (const [clade, gran, ep] of [
+      ['R1b', 'macro', 'modern'],
+      ['I1', 'macro', 'modern'],
+      ['O', 'macro', 'modern'],
+      ['O', 'macro', 'iron_age'],
+      ['C1-F3393', 'subclade', 'modern'],
+      ['O2-M122', 'subclade', 'modern'],
+    ]) {
+      const ySurf = haplogroups.computeMultiHaplogroupKriging([clade], ep, gran, 'world', {
+        extraModern: allShardMod,
+        extraAncient: allShardAnc,
+        gridSize: { cols: 96, rows: 60 },
+      });
+      let maxAmrClade = 0;
+      for (let r = 0; r < ySurf.rows; r++) {
+        const lat = ySurf.bounds.maxLat - (r / (ySurf.rows - 1)) * (ySurf.bounds.maxLat - ySurf.bounds.minLat);
+        for (let c = 0; c < ySurf.cols; c++) {
+          const lon = ySurf.bounds.minLon + (c / (ySurf.cols - 1)) * (ySurf.bounds.maxLon - ySurf.bounds.minLon);
+          if (worldGeo.atlanticAmericasBarrierSide(lon, lat) !== 1) continue;
+          const idx = r * ySurf.cols + c;
+          if (!ySurf.landMask[idx]) continue;
+          if (ySurf.values[idx] > maxAmrClade) maxAmrClade = ySurf.values[idx];
+        }
+      }
+      assert.ok(maxAmrClade < 1e-4, `World ${ep} Y-DNA ${clade} leaked onto Indigenous Americas/Greenland (max=${maxAmrClade})`);
+    }
+
+    // R3-F1 regression: Predominant Y-DNA O channel and RGB Blend Oceanian & Papuan channel must stay 0 across Americas/Greenland
+    const oIdx = yWorldIndig.cladeKeys.indexOf('O');
+    if (oIdx >= 0) {
+      let maxPredOAmr = 0;
+      for (let r = 0; r < yWorldIndig.rows; r++) {
+        const lat = yWorldIndig.bounds.maxLat - (r / (yWorldIndig.rows - 1)) * (yWorldIndig.bounds.maxLat - yWorldIndig.bounds.minLat);
+        for (let c = 0; c < yWorldIndig.cols; c++) {
+          const lon = yWorldIndig.bounds.minLon + (c / (yWorldIndig.cols - 1)) * (yWorldIndig.bounds.maxLon - yWorldIndig.bounds.minLon);
+          if (worldGeo.atlanticAmericasBarrierSide(lon, lat) !== 1) continue;
+          const idx = r * yWorldIndig.cols + c;
+          if (!yWorldIndig.landMask[idx]) continue;
+          if (yWorldIndig.channelGrids[oIdx][idx] > maxPredOAmr) maxPredOAmr = yWorldIndig.channelGrids[oIdx][idx];
+        }
+      }
+      assert.ok(maxPredOAmr < 1e-4, `World Modern Predominant Y-DNA O leaked onto Americas/Greenland (max=${maxPredOAmr})`);
+    }
+    const rgbOceania = advancedMaps.computeRgbBlendMap(
+      'modern',
+      'modern',
+      'world',
+      ['Oceanian & Papuan', 'Germanic', 'North American & Arctic'],
+      { metric: 'admixture', extraModern: allShardMod, gridSize: { cols: 72, rows: 45 } },
+    );
+    let maxOceaniaAmr = 0;
+    for (let r = 0; r < rgbOceania.rows; r++) {
+      const lat = rgbOceania.bounds.maxLat - (r / (rgbOceania.rows - 1)) * (rgbOceania.bounds.maxLat - rgbOceania.bounds.minLat);
+      for (let c = 0; c < rgbOceania.cols; c++) {
+        const lon = rgbOceania.bounds.minLon + (c / (rgbOceania.cols - 1)) * (rgbOceania.bounds.maxLon - rgbOceania.bounds.minLon);
+        if (worldGeo.atlanticAmericasBarrierSide(lon, lat) !== 1) continue;
+        const idx = r * rgbOceania.cols + c;
+        if (!rgbOceania.landMask[idx]) continue;
+        if (rgbOceania.channelGrids[0][idx] > maxOceaniaAmr) maxOceaniaAmr = rgbOceania.channelGrids[0][idx];
+      }
+    }
+    assert.ok(maxOceaniaAmr < 1e-3, `World RGB Blend Oceanian & Papuan leaked onto Americas/Greenland (max=${maxOceaniaAmr})`);
+
+    // R2-F3 regression: explicit opt-in addedGroups=['Americas Post-1492 Admixed'] and RGB Blend channels stay live while Indigenous targets stay pure
+    const admixedCentroid = addedCentroids.find(c => c.group === 'Americas Post-1492 Admixed');
+    assert.ok(admixedCentroid, 'expected Americas Post-1492 Admixed centroid from buildGroupCentroids');
+    const synthTarget = {
+      ...samplePop,
+      id: 'optin_probe_target',
+      rawKey: 'OptIn_Probe_Target',
+      display: 'OptIn Probe Target',
+      coords: admixedCentroid.coords,
+    };
+    const optInPies = solver.computeMapAncestryPies(
+      'modern',
+      'modern',
+      'world',
+      { worldScope: 'global', addedGroups: ['Americas Post-1492 Admixed'], extraModern: allShardMod, knownGroupPinning: false },
+      datasets.ANCIENT_COHORTS,
+      [synthTarget],
+    );
+    const probePie = optInPies.find(p => p.id === 'optin_probe_target');
+    assert.ok(probePie, 'expected optin_probe_target in opt-in pie result');
+    const admixedShare = probePie.slices.find(s => s.key === 'Americas Post-1492 Admixed')?.share ?? 0;
+    assert.ok(admixedShare > 0.95, `Opt-in Americas Post-1492 Admixed centroid must solve on exact centroid target (> 0.95), got ${admixedShare}`);
+
+    for (const metric of ['affinity', 'admixture']) {
+      const rgbOptIn = advancedMaps.computeRgbBlendMap(
+        'modern',
+        'modern',
+        'world',
+        ['Americas Post-1492 Admixed', 'Germanic', 'North American & Arctic'],
+        {
+          metric,
+          populations: metric === 'admixture' ? [...datasets.MODERN_POPULATIONS, synthTarget] : datasets.MODERN_POPULATIONS,
+          extraModern: allShardMod,
+          knownGroupPinning: false,
+          gridSize: { cols: 48, rows: 30 },
+        },
+      );
+      let maxAdmixedCh = 0;
+      for (let i = 0; i < rgbOptIn.channelGrids[0].length; i++) {
+        if (rgbOptIn.landMask[i] && rgbOptIn.channelGrids[0][i] > maxAdmixedCh) {
+          maxAdmixedCh = rgbOptIn.channelGrids[0][i];
+        }
+      }
+      if (metric === 'admixture') {
+        const probePt = rgbOptIn.points.find(p => p.id === 'optin_probe_target');
+        assert.ok(probePt && probePt.channelShares[0] > 0.95, `RGB Blend (admixture) probe target share must exceed 0.95, got ${probePt?.channelShares?.[0]}`);
+      }
+      assert.ok(maxAdmixedCh > 0.1, `RGB Blend (${metric}) explicit Americas Post-1492 Admixed channel must be live (> 0.1), got ${maxAdmixedCh}`);
+    }
+
+    // R3-F2 regression: computeMigrationFlow preserves explicit opt-in Americas Post-1492 Admixed centroid synthesis
+    const migOptIn = migration.computeMigrationFlow(
+      'medieval',
+      'modern',
+      { kind: 'ancestry', group: 'Americas Post-1492 Admixed', sourceBasis: 'modern' },
+      'americas',
+      { extraAncient: allShardAnc, extraModern: allShardMod, gridSize: { cols: 48, rows: 32 } },
+    );
+    let maxMigOptIn = 0;
+    for (let i = 0; i < migOptIn.fromValues.length; i++) {
+      if (migOptIn.landMask[i]) {
+        if (migOptIn.fromValues[i] > maxMigOptIn) maxMigOptIn = migOptIn.fromValues[i];
+        if (migOptIn.toValues[i] > maxMigOptIn) maxMigOptIn = migOptIn.toValues[i];
+      }
+    }
+    assert.ok(maxMigOptIn > 0.2, `computeMigrationFlow explicit Americas Post-1492 Admixed opt-in must produce non-zero surface (> 0.2), got ${maxMigOptIn}`);
+  });
+});
+
+
+

@@ -10,11 +10,17 @@ import type {
 } from './types.js';
 import type { TraitParentDomain } from './traitsCatalog.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
-import { collapseCoLocatedAnchors, solveScalarKrigingGrid, type ScalarAnchorPoint } from './kriging.js';
+import {
+  collapseCoLocatedAnchors,
+  filterModernSurfaceAnchors,
+  solveScalarKrigingGrid,
+  type ScalarAnchorPoint,
+} from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
-import { MAP_REGION_BOUNDS } from './worldGeo.js';
+import { MAP_REGION_BOUNDS, resolveSettlementEpoch } from './worldGeo.js';
 import {
   filterAncientByScope,
+  filterIndigenousModernPopulations,
   filterModernByScope,
   inferAncientWorldScope,
   inferModernWorldScope,
@@ -196,7 +202,7 @@ const GROUP_PREV_LINEAGES: Readonly<Record<string, readonly string[]>> = {
   'Medieval Iberian & Med': ['Iberian', 'Italic Roman', 'Balkan & Daco-Roman'],
   'Medieval Baltic & Finnic': ['Baltic', 'Finnic'],
   'Medieval Steppe / Magyar': ['Avar & Steppe'],
-  'Medieval Byzantine & Greek': ['Hellenic', 'Byzantine Anatolian', 'Late Antique Anatolia'],
+  'Medieval Byzantine & Greek': ['Hellenic', 'Late Antique Anatolia'],
   'Medieval Japan': ['Three Kingdoms Korea & Kofun Japan'],
   'Tang & Song China': ['Sixteen Kingdoms & Northern Wei'],
   'Medieval Tibetan Empire': ['Tibetan Plateau IA'],
@@ -1040,10 +1046,11 @@ function collectRawTraitSites(
 
   if (epoch === 'modern') {
     const basePops = options.populations ?? MODERN_POPULATIONS;
-    const combined =
+    const rawCombined =
       options.extraModern && options.extraModern.length > 0
         ? [...basePops, ...options.extraModern]
         : basePops;
+    const combined = filterIndigenousModernPopulations(rawCombined);
     const scoped =
       options.worldScope && options.worldScope !== 'global'
         ? filterModernByScope(combined, options.worldScope, includePeriphery)
@@ -1221,9 +1228,16 @@ export function computeTraitMapPoints(
 function buildNetGreaterEnvelopeAnchors(
   points: readonly TraitMapPoint[],
   envelopeCellDeg: number,
+  epoch: MapEpoch,
 ): readonly ScalarAnchorPoint[] {
+  const screened =
+    epoch === 'modern'
+      ? filterModernSurfaceAnchors(
+          points.map(pt => ({ ...pt, macroGroup: pt.parentGroup, value: pt.frequency })),
+        )
+      : points;
   const { surfaceAnchors } = collapseCoLocatedAnchors(
-    points,
+    screened,
     pt => pt.frequency,
     'max',
     envelopeCellDeg,
@@ -1231,8 +1245,15 @@ function buildNetGreaterEnvelopeAnchors(
   return surfaceAnchors.map(winner => ({
     lon: winner.lon,
     lat: winner.lat,
-    value: clampFreq(winner.frequency),
-    weight: Math.sqrt(Math.max(1, typeof winner.n === 'number' && Number.isFinite(winner.n) ? winner.n : 1)),
+    value: clampFreq(
+      typeof winner.surfaceValue === 'number' && Number.isFinite(winner.surfaceValue)
+        ? winner.surfaceValue
+        : winner.frequency,
+    ),
+    weight:
+      typeof winner.surfaceWeight === 'number' && Number.isFinite(winner.surfaceWeight)
+        ? winner.surfaceWeight
+        : Math.sqrt(Math.max(1, typeof winner.n === 'number' && Number.isFinite(winner.n) ? winner.n : 1)),
   }));
 }
 
@@ -1261,10 +1282,15 @@ export function computeTraitMapSurface(
   const activePoints = annotateNetGreaterColocation(globalRaw, cellDeg);
 
   const envelopeCellDeg = Math.max(cellDeg, 0.75);
-  const envelopeAnchors = buildNetGreaterEnvelopeAnchors(activePoints, envelopeCellDeg);
+  const envelopeAnchors = buildNetGreaterEnvelopeAnchors(activePoints, envelopeCellDeg, epoch);
 
   const maxObserved = envelopeAnchors.reduce((mx, a) => (a.value > mx ? a.value : mx), 0.1);
   const scaleCeil = Math.min(1, Math.max(0.25, Math.ceil(maxObserved * 10) / 10));
+  const baseSettlement = resolveSettlementEpoch(epoch, options.populations);
+  const settlementEpoch =
+    baseSettlement === 'modern' && options.extraModern && options.extraModern.length > 0
+      ? resolveSettlementEpoch(epoch, options.extraModern)
+      : baseSettlement;
 
   const solved = solveScalarKrigingGrid(envelopeAnchors, safeRegion, {
     maxScale: scaleCeil,
@@ -1272,6 +1298,8 @@ export function computeTraitMapSurface(
     gridSize: options.gridSize ?? { cols: 168, rows: 108 },
     contourStepOverride: scaleCeil <= 0.4 ? 0.05 : 0.1,
     worldScope: options.worldScope,
+    epoch: settlementEpoch,
+    atlanticBarrier: true,
   });
 
   // Strict defensive [0, 1] clamp on every finite land cell

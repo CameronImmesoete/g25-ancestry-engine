@@ -10,9 +10,10 @@ import type {
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { computeHaplogroupMapPoints, getHaplogroupEntry } from './haplogroups.js';
-import { solveScalarKrigingGrid } from './kriging.js';
+import { filterModernSurfaceAnchors, solveScalarKrigingGrid } from './kriging.js';
 import { computeMapAncestryPies } from './solver.js';
-import { MAP_REGION_BOUNDS } from './worldGeo.js';
+import { MAP_REGION_BOUNDS, resolveSettlementEpoch } from './worldGeo.js';
+import { filterIndigenousModernPopulations } from './worldScopes.js';
 
 function nowMs(): number {
   const perf = (globalThis as { readonly performance?: { readonly now?: () => number } }).performance;
@@ -216,7 +217,54 @@ export function computeMigrationFlow(
   const gridSize = options.gridSize ?? { cols: 140, rows: 90 };
   const maxVectors = Math.max(3, Math.min(24, options.maxVectors ?? 12));
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
-  const baseModern = options.populations ?? MODERN_POPULATIONS;
+  const rawBaseModern = options.populations ?? MODERN_POPULATIONS;
+  const rawCombinedMod =
+    options.extraModern && options.extraModern.length > 0
+      ? [...rawBaseModern, ...options.extraModern]
+      : rawBaseModern;
+  const fromSettlement = resolveSettlementEpoch(fromEpoch, rawCombinedMod);
+  const toSettlement = resolveSettlementEpoch(toEpoch, rawCombinedMod);
+  let baseModern = rawBaseModern;
+  let screenedExtraModern = options.extraModern;
+  if (fromEpoch === 'modern' || toEpoch === 'modern') {
+    const eraFiltered = filterIndigenousModernPopulations(rawCombinedMod);
+    const screened = filterModernSurfaceAnchors(eraFiltered);
+    if (screened !== rawCombinedMod) {
+      const keptIds = new Set(screened.map(m => m.id));
+      baseModern = rawBaseModern.filter(m => keptIds.has(m.id));
+      screenedExtraModern = options.extraModern?.filter(m => keptIds.has(m.id));
+    }
+    if (
+      target.kind === 'ancestry' &&
+      target.sourceBasis === 'modern' &&
+      target.group === 'Americas Post-1492 Admixed'
+    ) {
+      const existingModIds = new Set<string>();
+      for (let i = 0; i < baseModern.length; i++) existingModIds.add(baseModern[i].id);
+      if (screenedExtraModern) {
+        for (let i = 0; i < screenedExtraModern.length; i++) {
+          existingModIds.add(screenedExtraModern[i].id);
+        }
+      }
+      const optInAdmixed: ModernPopulation[] = [];
+      for (let i = 0; i < rawCombinedMod.length; i++) {
+        const m = rawCombinedMod[i];
+        if (
+          !existingModIds.has(m.id) &&
+          (m.macroGroup === 'Americas Post-1492 Admixed' ||
+            m.subgroup === 'Americas Post-1492 Admixed')
+        ) {
+          existingModIds.add(m.id);
+          optInAdmixed.push(m);
+        }
+      }
+      if (optInAdmixed.length > 0) {
+        screenedExtraModern = screenedExtraModern
+          ? [...screenedExtraModern, ...optInAdmixed]
+          : optInAdmixed;
+      }
+    }
+  }
 
   const includePeriphery = Boolean(options.includePeriphery);
   const fromPts = collectEpochScalarPoints(
@@ -228,7 +276,7 @@ export function computeMigrationFlow(
     resolvedScope,
     includePeriphery,
     options.extraAncient,
-    options.extraModern,
+    screenedExtraModern,
     options.knownGroupPinning,
   );
   const toPts = collectEpochScalarPoints(
@@ -240,7 +288,7 @@ export function computeMigrationFlow(
     resolvedScope,
     includePeriphery,
     options.extraAncient,
-    options.extraModern,
+    screenedExtraModern,
     options.knownGroupPinning,
   );
 
@@ -265,24 +313,29 @@ export function computeMigrationFlow(
   const fromSolved = solveScalarKrigingGrid(
     fromActive.map(p => ({ lon: p.lon, lat: p.lat, value: p.value })),
     safeRegion,
-    { maxScale: 1, clampMax: 1, gridSize, contourStepOverride: 0.1, skipContours: true },
+    { maxScale: 1, clampMax: 1, gridSize, contourStepOverride: 0.1, skipContours: true, epoch: fromSettlement, atlanticBarrier: true },
   );
   const toSolved = solveScalarKrigingGrid(
     toActive.map(p => ({ lon: p.lon, lat: p.lat, value: p.value })),
     safeRegion,
-    { maxScale: 1, clampMax: 1, gridSize, contourStepOverride: 0.1, skipContours: true },
+    { maxScale: 1, clampMax: 1, gridSize, contourStepOverride: 0.1, skipContours: true, epoch: toSettlement, atlanticBarrier: true },
   );
 
   const totalCells = fromSolved.cols * fromSolved.rows;
   const deltaValues = new Float32Array(totalCells);
+  const mergedLandMask = new Uint8Array(totalCells);
   let minDelta = 0;
   let maxDelta = 0;
   for (let i = 0; i < totalCells; i++) {
-    if (!fromSolved.landMask[i] || !Number.isFinite(fromSolved.values[i]) || !Number.isFinite(toSolved.values[i])) {
+    if (!toSolved.landMask[i] || !Number.isFinite(toSolved.values[i])) {
       deltaValues[i] = Number.NaN;
+      mergedLandMask[i] = 0;
       continue;
     }
-    const d = toSolved.values[i] - fromSolved.values[i];
+    mergedLandMask[i] = 1;
+    const fromVal =
+      fromSolved.landMask[i] && Number.isFinite(fromSolved.values[i]) ? fromSolved.values[i] : 0;
+    const d = toSolved.values[i] - fromVal;
     deltaValues[i] = d;
     if (d < minDelta) minDelta = d;
     if (d > maxDelta) maxDelta = d;
@@ -422,7 +475,7 @@ export function computeMigrationFlow(
     fromValues: fromSolved.values,
     toValues: toSolved.values,
     deltaValues,
-    landMask: fromSolved.landMask,
+    landMask: mergedLandMask,
     minDelta,
     maxDelta,
     maxAbsDelta,

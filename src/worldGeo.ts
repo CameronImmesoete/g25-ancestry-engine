@@ -1,4 +1,5 @@
-import type { GeoBounds, MapRegionId } from './types.js';
+import type { GeoBounds, MapEpoch, MapRegionId, ModernPopulation } from './types.js';
+import type { AlternativeModernEraId } from './alternativeModernEras.js';
 
 /**
  * Public-domain Natural Earth 1:50m simplified vector land polygons.
@@ -1377,3 +1378,204 @@ export function isPointOnLand(lon: number, lat: number, indexed: readonly Indexe
   }
   return false;
 }
+
+/** Supported chronological epochs for pre-settlement uninhabited island masking. */
+export type SettlementEpochId =
+  | MapEpoch
+  | AlternativeModernEraId
+  | 'paleolithic_mesolithic'
+  | 'neolithic';
+
+const SETTLEMENT_EPOCH_RANK: Readonly<Record<SettlementEpochId, number>> = {
+  paleolithic_mesolithic: 0,
+  neolithic: 1,
+  copper_bronze: 2,
+  iron_age: 3,
+  migration: 4,
+  medieval: 5,
+  modern: 6,
+  modern_1900: 7,
+  modern_2026: 8,
+};
+
+interface LateSettledIslandBox {
+  readonly id: string;
+  readonly minLon: number;
+  readonly maxLon: number;
+  readonly minLat: number;
+  readonly maxLat: number;
+  /** Earliest chronological epoch rank during which the island had permanent human settlement. */
+  readonly firstSettledRank: number;
+}
+
+/**
+ * Historically verified late-settled uninhabited island bounding boxes.
+ * Every box is verified against Natural Earth 1:50m land polygons so neighboring
+ * inhabited mainlands and archipelagos (Greenland, Scotland, Shetland, Orkney,
+ * Western and Northern Norway, Novaya Zemlya, Canary Islands, Australia, Tasmania,
+ * mainland Africa, and South America) are never clipped.
+ */
+const LATE_SETTLED_ISLAND_BOXES: readonly LateSettledIslandBox[] = [
+  // Iceland: settled 874 CE (Landnamabok / Ebenesersdottir et al. 2018).
+  { id: 'iceland', minLon: -24.9, maxLon: -13.0, minLat: 63.0, maxLat: 66.8, firstSettledRank: SETTLEMENT_EPOCH_RANK.medieval },
+  // Faroe Islands: Norse settlement c. 825 CE (stays well west of Shetland at lon >= -2.1).
+  { id: 'faroes', minLon: -7.9, maxLon: -6.1, minLat: 61.3, maxLat: 62.5, firstSettledRank: SETTLEMENT_EPOCH_RANK.medieval },
+  // New Zealand (Aotearoa): Polynesian settlement c. 1250 to 1300 CE (Wilmshurst et al. 2008).
+  { id: 'new_zealand', minLon: 166.0, maxLon: 179.0, minLat: -47.6, maxLat: -34.0, firstSettledRank: SETTLEMENT_EPOCH_RANK.medieval },
+  // Madagascar and Comoros: Austronesian and Bantu settlement c. 500 to 800 CE.
+  { id: 'madagascar', minLon: 43.0, maxLon: 50.8, minLat: -25.8, maxLat: -11.2, firstSettledRank: SETTLEMENT_EPOCH_RANK.migration },
+  // Azores: Portuguese settlement c. 1430s CE.
+  { id: 'azores', minLon: -31.5, maxLon: -24.7, minLat: 36.8, maxLat: 39.9, firstSettledRank: SETTLEMENT_EPOCH_RANK.modern },
+  // Madeira: Portuguese settlement c. 1420s CE (north of Canary Islands at lat <= 29.3).
+  { id: 'madeira', minLon: -17.5, maxLon: -16.1, minLat: 32.3, maxLat: 33.3, firstSettledRank: SETTLEMENT_EPOCH_RANK.modern },
+  // Cape Verde: Portuguese settlement 1462 CE (well west of West Africa at lon >= -17.6).
+  { id: 'cape_verde', minLon: -25.6, maxLon: -22.5, minLat: 14.7, maxLat: 17.3, firstSettledRank: SETTLEMENT_EPOCH_RANK.modern },
+  // Mascarenes (Mauritius and Reunion): permanent settlement 17th century CE.
+  { id: 'mascarenes', minLon: 55.0, maxLon: 63.8, minLat: -21.5, maxLat: -19.5, firstSettledRank: SETTLEMENT_EPOCH_RANK.modern },
+  // Falkland Islands: uninhabited pre-1764 CE (east of Patagonian South America).
+  { id: 'falklands', minLon: -61.6, maxLon: -57.5, minLat: -52.6, maxLat: -50.9, firstSettledRank: SETTLEMENT_EPOCH_RANK.modern_1900 },
+  // Jan Mayen: uninhabited Arctic volcanic island east of Greenland.
+  { id: 'jan_mayen', minLon: -9.6, maxLon: -7.5, minLat: 70.7, maxLat: 71.3, firstSettledRank: SETTLEMENT_EPOCH_RANK.modern_1900 },
+  // Svalbard and Bear Island: uninhabited pre-modern Arctic archipelago (north of Norway Nordkapp at lat <= 71.19).
+  { id: 'svalbard', minLon: 9.5, maxLon: 35.0, minLat: 74.1, maxLat: 81.2, firstSettledRank: SETTLEMENT_EPOCH_RANK.modern_1900 },
+  // Franz Josef Land: uninhabited High Arctic archipelago (north of Novaya Zemlya at lat <= 77.01).
+  { id: 'franz_josef_land', minLon: 43.0, maxLon: 66.5, minLat: 79.6, maxLat: 82.0, firstSettledRank: SETTLEMENT_EPOCH_RANK.modern_1900 },
+  // Galapagos Islands: uninhabited pre-1832 CE (well west of Ecuador mainland at lon >= -81.0).
+  { id: 'galapagos', minLon: -92.1, maxLon: -89.0, minLat: -1.6, maxLat: 1.8, firstSettledRank: SETTLEMENT_EPOCH_RANK.modern_1900 },
+];
+
+/**
+ * Return true when `(lon, lat)` falls inside a verified late-settled oceanic island
+ * that had not yet received permanent human settlement during `epoch`.
+ */
+export function isPreSettlementUninhabitedIsland(
+  lon: number,
+  lat: number,
+  epoch: SettlementEpochId,
+): boolean {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
+  const epochRank = Object.hasOwn(SETTLEMENT_EPOCH_RANK, epoch)
+    ? SETTLEMENT_EPOCH_RANK[epoch]
+    : SETTLEMENT_EPOCH_RANK.modern;
+  if (epochRank >= SETTLEMENT_EPOCH_RANK.modern_1900) return false;
+
+  for (let i = 0; i < LATE_SETTLED_ISLAND_BOXES.length; i++) {
+    const box = LATE_SETTLED_ISLAND_BOXES[i];
+    if (
+      epochRank < box.firstSettledRank &&
+      lon >= box.minLon &&
+      lon <= box.maxLon &&
+      lat >= box.minLat &&
+      lat <= box.maxLat
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Return true when `(lon, lat)` is a settled land coordinate during `epoch`
+ * (not masked as a pre-settlement uninhabited oceanic island).
+ */
+export function isLandSettledInEpoch(
+  lon: number,
+  lat: number,
+  epoch: SettlementEpochId,
+): boolean {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
+  return !isPreSettlementUninhabitedIsland(lon, lat, epoch);
+}
+
+/**
+ * Zero out grid cells inside any pre-settlement uninhabited oceanic island in-place
+ * by visiting only the narrow `(r, c)` sub-rectangles of boxes unsettled in `epoch`.
+ */
+export function applyPreSettlementIslandMask(
+  landMask: Uint8Array,
+  cols: number,
+  rows: number,
+  bounds: GeoBounds,
+  epoch: SettlementEpochId,
+): void {
+  const epochRank = Object.hasOwn(SETTLEMENT_EPOCH_RANK, epoch)
+    ? SETTLEMENT_EPOCH_RANK[epoch]
+    : SETTLEMENT_EPOCH_RANK.modern;
+  if (epochRank >= SETTLEMENT_EPOCH_RANK.modern_1900 || cols <= 0 || rows <= 0) return;
+
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  if (lonSpan <= 0 || latSpan <= 0) return;
+
+  const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
+  const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
+
+  for (let b = 0; b < LATE_SETTLED_ISLAND_BOXES.length; b++) {
+    const box = LATE_SETTLED_ISLAND_BOXES[b];
+    if (epochRank >= box.firstSettledRank) continue;
+    if (
+      box.maxLon < bounds.minLon ||
+      box.minLon > bounds.maxLon ||
+      box.maxLat < bounds.minLat ||
+      box.minLat > bounds.maxLat
+    ) {
+      continue;
+    }
+
+    const c0 = cols > 1 ? Math.max(0, Math.floor(((box.minLon - bounds.minLon) / lonSpan) * (cols - 1))) : 0;
+    const c1 = cols > 1 ? Math.min(cols - 1, Math.ceil(((box.maxLon - bounds.minLon) / lonSpan) * (cols - 1))) : 0;
+    const r0 = rows > 1 ? Math.max(0, Math.floor(((bounds.maxLat - box.maxLat) / latSpan) * (rows - 1))) : 0;
+    const r1 = rows > 1 ? Math.min(rows - 1, Math.ceil(((bounds.maxLat - box.minLat) / latSpan) * (rows - 1))) : 0;
+
+    for (let r = r0; r <= r1; r++) {
+      const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+      if (lat < box.minLat || lat > box.maxLat) continue;
+      const rowOff = r * cols;
+      for (let c = c0; c <= c1; c++) {
+        const lon = bounds.minLon + c * invColsM1 * lonSpan;
+        if (lon >= box.minLon && lon <= box.maxLon) {
+          landMask[rowOff + c] = 0;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Resolve the effective settlement epoch from a MapEpoch and optional modern population array.
+ * Detects `modern_1900` and `modern_2026` alternative modern demographic eras when present.
+ */
+export function resolveSettlementEpoch(
+  epoch: MapEpoch,
+  populations?: readonly ModernPopulation[],
+): MapEpoch | AlternativeModernEraId {
+  if (epoch !== 'modern' || !populations || populations.length === 0) {
+    return epoch;
+  }
+  for (let i = 0; i < populations.length; i++) {
+    const alt = (populations[i] as { readonly alternativeEra?: AlternativeModernEraId })
+      .alternativeEra;
+    if (alt === 'modern_2026' || alt === 'modern_1900') {
+      return alt;
+    }
+  }
+  return 'modern';
+}
+
+/**
+ * Biogeographic ocean barrier separating the Americas and Greenland (1) from the
+ * Eastern Hemisphere and Indo-Pacific / Polynesia (-1), tracing the Denmark Strait
+ * mid-channel between Iceland and East Greenland so neither Atlantic nor East Pacific
+ * anchors interpolate onto Indigenous Americas land cells.
+ */
+export function atlanticAmericasBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (
+    (lon >= -170.0 && lon <= -32.0 && (lat >= 25.0 || lon >= -118.0)) ||
+    (lat >= 67.2 && lon <= -10.5) ||
+    (lat >= 63.0 && lat < 67.2 && lon <= -26.5)
+  ) {
+    return 1;
+  }
+  return -1;
+}
+

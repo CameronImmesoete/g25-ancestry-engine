@@ -20,18 +20,18 @@ export const SHARD_ANCIENT_COHORTS: readonly AncientCohort[] = SLICE_ANC;
 
 export const SHARD_STATS: RegionShardStats = {
   "scope": "south_asia",
-  "modernCount": 2336,
-  "ancientCount": 255,
-  "totalCount": 2591,
-  "totalIndividuals": 5968,
+  "modernCount": 618,
+  "ancientCount": 257,
+  "totalCount": 875,
+  "totalIndividuals": 5885,
   "yDnaEnrichedAncientCount": 94,
-  "yDnaEnrichedModernCount": 198,
+  "yDnaEnrichedModernCount": 10,
   "uniqueCitationCount": 23,
   "byEpoch": {
     "copper_bronze": 84,
     "iron_age": 129,
-    "migration": 28,
-    "medieval": 14,
-    "modern": 2336
+    "migration": 17,
+    "medieval": 27,
+    "modern": 618
   }
 } as const;
