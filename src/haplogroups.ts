@@ -15,8 +15,8 @@ import { G25_CITATIONS } from './citations.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { collapseCoLocatedAnchors, filterModernSurfaceAnchors, solveScalarKrigingGrid } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
-import { MAP_REGION_BOUNDS } from './worldGeo.js';
-import { getPeripheryScopes } from './worldScopes.js';
+import { MAP_REGION_BOUNDS, resolveSettlementEpoch } from './worldGeo.js';
+import { filterIndigenousModernPopulations, getPeripheryScopes } from './worldScopes.js';
 
 /** Haplogroup key entry annotated with the WorldScopeIds where it is a primary native lineage. */
 export interface ScopedHaplogroupKeyEntry extends HaplogroupKeyEntry {
@@ -1657,10 +1657,11 @@ export function computeHaplogroupMapPoints(
 
   if (epoch === 'modern') {
     const basePops = options.populations ?? MODERN_POPULATIONS;
-    const pops =
+    const rawPops =
       options.extraModern && options.extraModern.length > 0
         ? [...basePops, ...options.extraModern]
         : basePops;
+    const pops = filterIndigenousModernPopulations(rawPops);
     const out: HaplogroupMapPoint[] = [];
     for (const m of pops) {
       if (!inBounds(m.lon, m.lat) || !m.ySubcladeShares) continue;
@@ -1864,12 +1865,15 @@ export function computeMultiHaplogroupKriging(
 
   const maxObserved = scalarAnchors.reduce((mx, a) => (a.value > mx ? a.value : mx), 0.1);
   const scaleCeil = Math.min(1, Math.max(0.25, Math.ceil(maxObserved * 10) / 10));
+  const settlementEpoch = resolveSettlementEpoch(epoch, options.populations);
 
   const solved = solveScalarKrigingGrid(scalarAnchors, safeRegion, {
     maxScale: scaleCeil,
     clampMax: 1,
     gridSize: options.gridSize ?? { cols: 168, rows: 108 },
     contourStepOverride: scaleCeil <= 0.4 ? 0.05 : 0.1,
+    epoch: settlementEpoch,
+    atlanticBarrier: true,
   });
 
   const visiblePoints = annotatedAnchors.filter(

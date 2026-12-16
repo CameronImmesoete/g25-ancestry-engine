@@ -14,8 +14,21 @@ import type {
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { filterModernSurfaceAnchors } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
-import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
-import { filterAncientByScope, filterModernByScope } from './worldScopes.js';
+import {
+  applyPreSettlementIslandMask,
+  atlanticAmericasBarrierSide,
+  indexPolygons,
+  isPointOnLand,
+  MAP_REGION_BOUNDS,
+  polygonsForRegion,
+  resolveSettlementEpoch,
+  type SettlementEpochId,
+} from './worldGeo.js';
+import {
+  filterAncientByScope,
+  filterIndigenousModernPopulations,
+  filterModernByScope,
+} from './worldScopes.js';
 
 function nowMs(): number {
   const perf = (globalThis as { readonly performance?: { readonly now?: () => number } }).performance;
@@ -185,23 +198,41 @@ function swatchForTerritory(label: string, idx: number): TerritorySwatch {
 
 const TERRITORY_LAND_MASK_CACHE = new Map<string, Uint8Array>();
 
-function getTerritoryLandMask(region: MapRegionId, cols: number, rows: number, bounds: GeoBounds): Uint8Array {
-  const key = `${region}:${cols}x${rows}:${bounds.minLon},${bounds.maxLon},${bounds.minLat},${bounds.maxLat}`;
+function getTerritoryLandMask(
+  region: MapRegionId,
+  cols: number,
+  rows: number,
+  bounds: GeoBounds,
+  epoch: SettlementEpochId = 'modern',
+): Uint8Array {
+  const key = `${region}:${epoch}:${cols}x${rows}:${bounds.minLon},${bounds.maxLon},${bounds.minLat},${bounds.maxLat}`;
   const cached = TERRITORY_LAND_MASK_CACHE.get(key);
   if (cached) return cached;
 
-  const indexed = indexPolygons(polygonsForRegion(region));
-  const mask = new Uint8Array(cols * rows);
-  for (let r = 0; r < rows; r++) {
-    const latFrac = rows > 1 ? r / (rows - 1) : 0;
-    const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
-    for (let c = 0; c < cols; c++) {
-      const lonFrac = cols > 1 ? c / (cols - 1) : 0;
-      const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
-      mask[r * cols + c] = isPointOnLand(lon, lat, indexed) ? 1 : 0;
+  const baseKey = `${region}:__base__:${cols}x${rows}:${bounds.minLon},${bounds.maxLon},${bounds.minLat},${bounds.maxLat}`;
+  let baseMask = TERRITORY_LAND_MASK_CACHE.get(baseKey);
+  if (!baseMask) {
+    const indexed = indexPolygons(polygonsForRegion(region));
+    baseMask = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r++) {
+      const latFrac = rows > 1 ? r / (rows - 1) : 0;
+      const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
+      for (let c = 0; c < cols; c++) {
+        const lonFrac = cols > 1 ? c / (cols - 1) : 0;
+        const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
+        baseMask[r * cols + c] = isPointOnLand(lon, lat, indexed) ? 1 : 0;
+      }
     }
+    if (TERRITORY_LAND_MASK_CACHE.size >= 48) {
+      const oldest = TERRITORY_LAND_MASK_CACHE.keys().next().value;
+      if (oldest !== undefined) TERRITORY_LAND_MASK_CACHE.delete(oldest);
+    }
+    TERRITORY_LAND_MASK_CACHE.set(baseKey, baseMask);
   }
-  if (TERRITORY_LAND_MASK_CACHE.size >= 16) {
+
+  const mask = baseMask.slice();
+  applyPreSettlementIslandMask(mask, cols, rows, bounds, epoch);
+  if (TERRITORY_LAND_MASK_CACHE.size >= 48) {
     const oldest = TERRITORY_LAND_MASK_CACHE.keys().next().value;
     if (oldest !== undefined) TERRITORY_LAND_MASK_CACHE.delete(oldest);
   }
@@ -284,10 +315,15 @@ export function computePeopleGroupTerritories(
       ? filterAncientByScope(combinedCohorts, options.worldScope, Boolean(options.includePeriphery))
       : combinedCohorts;
   const baseModern = options.populations ?? MODERN_POPULATIONS;
-  const combinedModern =
+  const rawCombinedModern =
     options.extraModern && options.extraModern.length > 0
       ? [...baseModern, ...options.extraModern]
       : baseModern;
+  const settlementEpoch = resolveSettlementEpoch(epoch, rawCombinedModern);
+  const combinedModern =
+    epoch === 'modern'
+      ? filterIndigenousModernPopulations(rawCombinedModern)
+      : rawCombinedModern;
   const scopedModernRaw =
     options.worldScope && options.worldScope !== 'global'
       ? filterModernByScope(combinedModern, options.worldScope, Boolean(options.includePeriphery))
@@ -335,7 +371,7 @@ export function computePeopleGroupTerritories(
       : modernWithAnatolia;
   const modern = epoch === 'modern' ? filterModernSurfaceAnchors(modernUnscreened) : modernUnscreened;
 
-  const landMask = getTerritoryLandMask(safeRegion, cols, rows, bounds);
+  const landMask = getTerritoryLandMask(safeRegion, cols, rows, bounds, settlementEpoch);
   const allPts = collectTerritoryPoints(epoch, granularity, cohorts, modern);
 
   const padLon = (bounds.maxLon - bounds.minLon) * 0.16;
@@ -432,6 +468,10 @@ export function computePeopleGroupTerritories(
   const ptLat = new Float64Array(ptCount);
   const ptGroupIdx = new Int32Array(ptCount);
   const ptWeight = new Float64Array(ptCount);
+  const ptAtlSide = new Int8Array(ptCount);
+  let hasAtlPos = false;
+  let hasAtlNeg = false;
+  const checkAtlBarrier = safeRegion === 'world' || safeRegion === 'americas';
   for (let i = 0; i < ptCount; i++) {
     const b = declustered[i];
     ptLon[i] = b.lonSum / b.nSum;
@@ -439,7 +479,14 @@ export function computePeopleGroupTerritories(
     ptGroupIdx[i] = b.gIdx;
     // Bounded weak log-n weight [1.0, 1.45] preserves well-sampled anchors without allowing sample-size swamping.
     ptWeight[i] = Math.min(1.45, 1 + Math.log1p(b.nSum) * 0.08);
+    if (checkAtlBarrier) {
+      const side = atlanticAmericasBarrierSide(ptLon[i], ptLat[i]);
+      ptAtlSide[i] = side;
+      if (side === 1) hasAtlPos = true;
+      else if (side === -1) hasAtlNeg = true;
+    }
   }
+  const useAtlBarrier = checkAtlBarrier && hasAtlPos && hasAtlNeg;
 
   // Tight local kernel bandwidth & maximum influence radius (degrees) scaled cleanly to map region.
   const sigmaDeg = safeRegion === 'world' ? 3.8 : granularity === 'subgroup' ? 1.55 : 1.95;
@@ -462,6 +509,7 @@ export function computePeopleGroupTerritories(
       if (!landMask[cellIdx]) continue;
       const lonFrac = cols > 1 ? c / (cols - 1) : 0;
       const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
+      const cellAtlSide = useAtlBarrier ? atlanticAmericasBarrierSide(lon, lat) : 0;
 
       scores.fill(0);
       groupSum.fill(0);
@@ -469,6 +517,9 @@ export function computePeopleGroupTerritories(
       groupLocalCount.fill(0);
       let minDistSq = Infinity;
       for (let i = 0; i < ptCount; i++) {
+        if (useAtlBarrier && cellAtlSide !== 0 && ptAtlSide[i] !== 0 && cellAtlSide !== ptAtlSide[i]) {
+          continue;
+        }
         const dx = (lon - ptLon[i]) * cosMidLat;
         const dy = lat - ptLat[i];
         const dSq = dx * dx + dy * dy;

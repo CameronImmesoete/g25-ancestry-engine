@@ -36,6 +36,7 @@ import { MAP_REGION_BOUNDS } from './worldGeo.js';
 import {
   epochToPresetIdForScope,
   filterAncientByScope,
+  filterIndigenousModernPopulations,
   filterModernByScope,
   getPeripheryScopes,
   listModernGroups,
@@ -2329,16 +2330,19 @@ export function buildGroupCentroids(
     } else {
       combinedModern = modern;
     }
+    const eraFilteredModern = addedSet.has('Americas Post-1492 Admixed')
+      ? combinedModern
+      : filterIndigenousModernPopulations(combinedModern);
     const baseScoped =
       options.worldScope && options.worldScope !== 'global'
-        ? filterModernByScope(combinedModern, options.worldScope, Boolean(options.includePeriphery))
-        : combinedModern;
+        ? filterModernByScope(eraFilteredModern, options.worldScope, Boolean(options.includePeriphery))
+        : eraFilteredModern;
     const scopedIds = new Set(baseScoped.map(m => m.id));
     const effectiveModern =
       addedSet.size > 0
         ? [
             ...baseScoped,
-            ...combinedModern.filter(m => {
+            ...eraFilteredModern.filter(m => {
               if (scopedIds.has(m.id)) return false;
               const gk = granularity === 'subgroup' ? (m.subgroup ?? m.macroGroup) : m.macroGroup;
               return addedSet.has(gk) || addedSet.has(m.macroGroup);
@@ -2818,10 +2822,14 @@ export function computeMapAncestryPies(
     return cloneMapAncestryPiePoints(cached);
   }
 
-  const effectiveModern =
+  const rawEffectiveModern =
     options.extraModern && options.extraModern.length > 0
       ? [...modern, ...options.extraModern]
       : modern;
+  const effectiveModern =
+    mapEpoch === 'modern' || sourceBasis === 'modern'
+      ? filterIndigenousModernPopulations(rawEffectiveModern)
+      : rawEffectiveModern;
   const effectiveCohorts =
     options.extraAncient && options.extraAncient.length > 0
       ? [...cohorts, ...options.extraAncient]

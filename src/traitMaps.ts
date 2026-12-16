@@ -17,9 +17,10 @@ import {
   type ScalarAnchorPoint,
 } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
-import { MAP_REGION_BOUNDS } from './worldGeo.js';
+import { MAP_REGION_BOUNDS, resolveSettlementEpoch } from './worldGeo.js';
 import {
   filterAncientByScope,
+  filterIndigenousModernPopulations,
   filterModernByScope,
   inferAncientWorldScope,
   inferModernWorldScope,
@@ -1045,10 +1046,11 @@ function collectRawTraitSites(
 
   if (epoch === 'modern') {
     const basePops = options.populations ?? MODERN_POPULATIONS;
-    const combined =
+    const rawCombined =
       options.extraModern && options.extraModern.length > 0
         ? [...basePops, ...options.extraModern]
         : basePops;
+    const combined = filterIndigenousModernPopulations(rawCombined);
     const scoped =
       options.worldScope && options.worldScope !== 'global'
         ? filterModernByScope(combined, options.worldScope, includePeriphery)
@@ -1284,6 +1286,7 @@ export function computeTraitMapSurface(
 
   const maxObserved = envelopeAnchors.reduce((mx, a) => (a.value > mx ? a.value : mx), 0.1);
   const scaleCeil = Math.min(1, Math.max(0.25, Math.ceil(maxObserved * 10) / 10));
+  const settlementEpoch = resolveSettlementEpoch(epoch, options.populations);
 
   const solved = solveScalarKrigingGrid(envelopeAnchors, safeRegion, {
     maxScale: scaleCeil,
@@ -1291,6 +1294,8 @@ export function computeTraitMapSurface(
     gridSize: options.gridSize ?? { cols: 168, rows: 108 },
     contourStepOverride: scaleCeil <= 0.4 ? 0.05 : 0.1,
     worldScope: options.worldScope,
+    epoch: settlementEpoch,
+    atlanticBarrier: true,
   });
 
   // Strict defensive [0, 1] clamp on every finite land cell

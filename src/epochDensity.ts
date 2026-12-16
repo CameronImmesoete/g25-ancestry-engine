@@ -1,5 +1,12 @@
 import type { GeoBounds, MapEpoch, MapRegionId } from './types.js';
-import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
+import {
+  applyPreSettlementIslandMask,
+  indexPolygons,
+  isLandSettledInEpoch,
+  isPointOnLand,
+  MAP_REGION_BOUNDS,
+  polygonsForRegion,
+} from './worldGeo.js';
 
 /**
  * HYDE 3.3 historical global population density translucency overlay engine.
@@ -380,22 +387,35 @@ function getOrBuildLandMask(
   cols: number,
   rows: number,
   bounds: GeoBounds,
+  epoch: DensityEpochId,
 ): Uint8Array {
-  const key = `${region}:${cols}x${rows}`;
+  const key = `${region}:${epoch}:${cols}x${rows}`;
   const cached = LAND_MASK_CACHE.get(key);
   if (cached) return cached;
 
-  const mask = new Uint8Array(cols * rows);
-  const indexed = indexPolygons(polygonsForRegion(region));
-  for (let r = 0; r < rows; r++) {
-    const latFrac = rows > 1 ? r / (rows - 1) : 0;
-    const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
-    for (let c = 0; c < cols; c++) {
-      const lonFrac = cols > 1 ? c / (cols - 1) : 0;
-      const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
-      mask[r * cols + c] = isPointOnLand(lon, lat, indexed) ? 1 : 0;
+  const baseKey = `${region}:__base__:${cols}x${rows}`;
+  let baseMask = LAND_MASK_CACHE.get(baseKey);
+  if (!baseMask) {
+    baseMask = new Uint8Array(cols * rows);
+    const indexed = indexPolygons(polygonsForRegion(region));
+    for (let r = 0; r < rows; r++) {
+      const latFrac = rows > 1 ? r / (rows - 1) : 0;
+      const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
+      for (let c = 0; c < cols; c++) {
+        const lonFrac = cols > 1 ? c / (cols - 1) : 0;
+        const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
+        baseMask[r * cols + c] = isPointOnLand(lon, lat, indexed) ? 1 : 0;
+      }
     }
+    if (LAND_MASK_CACHE.size >= MAX_LAND_MASK_CACHE) {
+      const oldest = LAND_MASK_CACHE.keys().next().value;
+      if (oldest !== undefined) LAND_MASK_CACHE.delete(oldest);
+    }
+    LAND_MASK_CACHE.set(baseKey, baseMask);
   }
+
+  const mask = baseMask.slice();
+  applyPreSettlementIslandMask(mask, cols, rows, bounds, epoch);
   if (LAND_MASK_CACHE.size >= MAX_LAND_MASK_CACHE) {
     const oldest = LAND_MASK_CACHE.keys().next().value;
     if (oldest !== undefined) LAND_MASK_CACHE.delete(oldest);
@@ -458,6 +478,13 @@ export function estimateEpochPopulationDensityAt(
     };
   }
   const safeEpoch = resolveEpoch(epoch);
+  if (!isLandSettledInEpoch(lon, lat, safeEpoch)) {
+    return {
+      peoplePerKm2: 0,
+      normalizedDensity: 0,
+      alphaMultiplier: ALPHA_MIN,
+    };
+  }
   const meta = EPOCH_DENSITY_META[safeEpoch];
   const kernels = EPOCH_KERNELS[safeEpoch];
   const suppression = evaluateSuppression(lon, lat);
@@ -512,8 +539,11 @@ export function computeEpochPopulationDensityOverlay(
 
   const resolvedMask =
     landMask && landMask.length === totalCells
-      ? landMask
-      : getOrBuildLandMask(safeRegion, safeCols, safeRows, bounds);
+      ? landMask.slice()
+      : getOrBuildLandMask(safeRegion, safeCols, safeRows, bounds, safeEpoch).slice();
+  if (landMask && landMask.length === totalCells) {
+    applyPreSettlementIslandMask(resolvedMask, safeCols, safeRows, bounds, safeEpoch);
+  }
 
   const normalizedDensity = new Float32Array(totalCells);
   const alphaMultiplier = new Float32Array(totalCells);

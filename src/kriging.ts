@@ -15,7 +15,17 @@ import type {
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { cohortMatchesEpoch, euclideanDistance } from './solver.js';
-import { indexPolygons, isPointOnLand, MAP_REGION_BOUNDS, polygonsForRegion } from './worldGeo.js';
+import {
+  applyPreSettlementIslandMask,
+  atlanticAmericasBarrierSide,
+  indexPolygons,
+  isPointOnLand,
+  MAP_REGION_BOUNDS,
+  polygonsForRegion,
+  resolveSettlementEpoch,
+  type SettlementEpochId,
+} from './worldGeo.js';
+import { filterIndigenousModernPopulations } from './worldScopes.js';
 
 /**
  * Pure-TypeScript Ordinary Kriging (G. Matheron, 1963) and Marching Squares
@@ -559,11 +569,12 @@ export interface MultiChannelKrigingOptions {
   readonly clampMax?: number;
   readonly oceanValue?: number;
   readonly worldScope?: WorldScopeId;
+  readonly epoch?: SettlementEpochId;
   readonly aggregation?: 'mean' | 'max';
   readonly clusterRadiusDeg?: number;
   /**
-   * Enable far-field K-nearest-neighbor local IDW blending plus Himalayan & Sahul physical
-   * biogeographic barriers to eliminate Ordinary Kriging global-mean reversion on sparse maps.
+   * Enable far-field K-nearest-neighbor local IDW blending plus Himalayan, Sahul, and Atlantic
+   * physical biogeographic barriers to eliminate Ordinary Kriging global-mean reversion on sparse maps.
    * Defaults to false so direct calls preserve exact primal Ordinary Kriging equivalence.
    */
   readonly farFieldIdw?: boolean;
@@ -593,22 +604,41 @@ export function clearKrigingCache(): void {
   MULTI_KRIGING_LRU.clear();
 }
 
-function getCachedLandMask(region: MapRegionId, cols: number, rows: number, bounds: GeoBounds): Uint8Array {
-  const key = `${region}:${cols}x${rows}`;
+function getCachedLandMask(
+  region: MapRegionId,
+  cols: number,
+  rows: number,
+  bounds: GeoBounds,
+  epoch: SettlementEpochId = 'modern',
+): Uint8Array {
+  const key = `${region}:${epoch}:${cols}x${rows}`;
   const hit = LAND_MASK_CACHE.get(key);
   if (hit) return hit;
-  const landMask = new Uint8Array(cols * rows);
-  const indexedPolys = indexPolygons(polygonsForRegion(region));
-  for (let r = 0; r < rows; r++) {
-    const latFrac = rows > 1 ? r / (rows - 1) : 0;
-    const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
-    for (let c = 0; c < cols; c++) {
-      const lonFrac = cols > 1 ? c / (cols - 1) : 0;
-      const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
-      landMask[r * cols + c] = isPointOnLand(lon, lat, indexedPolys) ? 1 : 0;
+
+  const baseKey = `${region}:__base__:${cols}x${rows}`;
+  let baseMask = LAND_MASK_CACHE.get(baseKey);
+  if (!baseMask) {
+    baseMask = new Uint8Array(cols * rows);
+    const indexedPolys = indexPolygons(polygonsForRegion(region));
+    for (let r = 0; r < rows; r++) {
+      const latFrac = rows > 1 ? r / (rows - 1) : 0;
+      const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
+      for (let c = 0; c < cols; c++) {
+        const lonFrac = cols > 1 ? c / (cols - 1) : 0;
+        const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
+        baseMask[r * cols + c] = isPointOnLand(lon, lat, indexedPolys) ? 1 : 0;
+      }
     }
+    if (LAND_MASK_CACHE.size >= 48) {
+      const first = LAND_MASK_CACHE.keys().next().value;
+      if (first !== undefined) LAND_MASK_CACHE.delete(first);
+    }
+    LAND_MASK_CACHE.set(baseKey, baseMask);
   }
-  if (LAND_MASK_CACHE.size >= 32) {
+
+  const landMask = baseMask.slice();
+  applyPreSettlementIslandMask(landMask, cols, rows, bounds, epoch);
+  if (LAND_MASK_CACHE.size >= 48) {
     const first = LAND_MASK_CACHE.keys().next().value;
     if (first !== undefined) LAND_MASK_CACHE.delete(first);
   }
@@ -622,15 +652,17 @@ function buildExactScalarKrigingKey(
   cellDeg: number,
   region: MapRegionId,
   worldScope: WorldScopeId | undefined,
+  epoch: SettlementEpochId,
   cols: number,
   rows: number,
   maxScale: number,
   clampMax: number,
   stepOverride: number | undefined,
   skipContours: boolean,
+  atlanticBarrier: boolean,
 ): string {
   const parts: string[] = [
-    `${worldScope ?? 'default'}|${region}|${cols}x${rows}|${maxScale}|${clampMax}|${stepOverride ?? 'auto'}|skip=${skipContours ? 1 : 0}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
+    `${worldScope ?? 'default'}|${region}|${epoch}|${cols}x${rows}|${maxScale}|${clampMax}|${stepOverride ?? 'auto'}|skip=${skipContours ? 1 : 0}|atl=${atlanticBarrier ? 1 : 0}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
   ];
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
@@ -678,7 +710,9 @@ export function solveScalarKrigingGrid(
     readonly gridSize?: { readonly cols: number; readonly rows: number };
     readonly contourStepOverride?: number;
     readonly worldScope?: WorldScopeId;
+    readonly epoch?: SettlementEpochId;
     readonly skipContours?: boolean;
+    readonly atlanticBarrier?: boolean;
   } = {},
 ): {
   readonly region: MapRegionId;
@@ -698,10 +732,12 @@ export function solveScalarKrigingGrid(
   const maxScale = options.maxScale ?? 0.1;
   const clampMax = options.clampMax ?? Number.POSITIVE_INFINITY;
   const skipContours = Boolean(options.skipContours);
+  const atlanticBarrier = Boolean(options.atlanticBarrier);
+  const settlementEpoch: SettlementEpochId = options.epoch ?? 'modern';
 
   const { anchors, cellDeg } = deduplicateScalarAnchors(scalarAnchors, bounds);
   const n = anchors.length;
-  const landMask = getCachedLandMask(safeRegion, cols, rows, bounds);
+  const landMask = getCachedLandMask(safeRegion, cols, rows, bounds, settlementEpoch);
 
   if (n === 0) {
     const values = new Float32Array(cols * rows);
@@ -732,12 +768,14 @@ export function solveScalarKrigingGrid(
     cellDeg,
     safeRegion,
     options.worldScope,
+    settlementEpoch,
     cols,
     rows,
     maxScale,
     clampMax,
     options.contourStepOverride,
     skipContours,
+    atlanticBarrier,
   );
   const cached = SCALAR_KRIGING_LRU.get(lruKey);
   if (cached) {
@@ -760,6 +798,24 @@ export function solveScalarKrigingGrid(
   let maxDeclusteredVal = -Infinity;
   const anchorLons = new Float64Array(n);
   const anchorLats = new Float64Array(n);
+  const anchorAtlSide = new Int8Array(n);
+  const checkAtlBarrier =
+    atlanticBarrier && (safeRegion === 'world' || safeRegion === 'americas');
+  let hasAtlPos = false;
+  let hasAtlNeg = false;
+
+  for (let i = 0; i < n; i++) {
+    const a = anchors[i];
+    anchorLons[i] = a.lon;
+    anchorLats[i] = a.lat;
+    if (checkAtlBarrier) {
+      const side = atlanticAmericasBarrierSide(a.lon, a.lat);
+      anchorAtlSide[i] = side;
+      if (side === 1) hasAtlPos = true;
+      else if (side === -1) hasAtlNeg = true;
+    }
+  }
+  const useAtlBarrier = checkAtlBarrier && hasAtlPos && hasAtlNeg;
 
   const m = n + 1;
   const mat = new Float64Array(m * m);
@@ -767,8 +823,7 @@ export function solveScalarKrigingGrid(
 
   for (let i = 0; i < n; i++) {
     const a = anchors[i];
-    anchorLons[i] = a.lon;
-    anchorLats[i] = a.lat;
+    const aSideI = anchorAtlSide[i];
     if (a.distance < minDeclusteredVal) minDeclusteredVal = a.distance;
     if (a.distance > maxDeclusteredVal) maxDeclusteredVal = a.distance;
     rhs[i] = a.distance;
@@ -778,6 +833,13 @@ export function solveScalarKrigingGrid(
       let cov: number;
       if (i === j) {
         cov = totalSill + variogram.nugget * 0.25;
+      } else if (
+        useAtlBarrier &&
+        aSideI !== 0 &&
+        anchorAtlSide[j] !== 0 &&
+        aSideI !== anchorAtlSide[j]
+      ) {
+        cov = 0;
       } else {
         const h = geoDistance(a.lon, a.lat, anchors[j].lon, anchors[j].lat, cosMidLat);
         cov = totalSill - sphericalVariogram(h, variogram);
@@ -821,15 +883,33 @@ export function solveScalarKrigingGrid(
       const lon = colLons[c];
 
       let est = mu;
-      for (let i = 0; i < n; i++) {
-        const dx = (lon - anchorLons[i]) * cosMidLat;
-        const distSq = dx * dx + dySqRow[i];
-        if (distSq >= rangeSq) continue;
-        if (distSq <= 1e-18) {
-          est += dual[i] * totalSill;
-        } else {
-          const u = Math.sqrt(distSq) * invRange;
-          est += dual[i] * (sill * (1 - 1.5 * u + 0.5 * u * u * u));
+      if (!useAtlBarrier) {
+        for (let i = 0; i < n; i++) {
+          const dx = (lon - anchorLons[i]) * cosMidLat;
+          const distSq = dx * dx + dySqRow[i];
+          if (distSq >= rangeSq) continue;
+          if (distSq <= 1e-18) {
+            est += dual[i] * totalSill;
+          } else {
+            const u = Math.sqrt(distSq) * invRange;
+            est += dual[i] * (sill * (1 - 1.5 * u + 0.5 * u * u * u));
+          }
+        }
+      } else {
+        const cellAtlSide = atlanticAmericasBarrierSide(lon, lat);
+        for (let i = 0; i < n; i++) {
+          if (cellAtlSide !== 0 && anchorAtlSide[i] !== 0 && cellAtlSide !== anchorAtlSide[i]) {
+            continue;
+          }
+          const dx = (lon - anchorLons[i]) * cosMidLat;
+          const distSq = dx * dx + dySqRow[i];
+          if (distSq >= rangeSq) continue;
+          if (distSq <= 1e-18) {
+            est += dual[i] * totalSill;
+          } else {
+            const u = Math.sqrt(distSq) * invRange;
+            est += dual[i] * (sill * (1 - 1.5 * u + 0.5 * u * u * u));
+          }
         }
       }
       const clamped = Math.min(upperClamp, Math.max(lowerClamp, est));
@@ -1189,6 +1269,7 @@ function buildMultiChannelKrigingKey(
   cellDeg: number,
   region: MapRegionId,
   worldScope: WorldScopeId | undefined,
+  epoch: SettlementEpochId,
   cols: number,
   rows: number,
   clampMin: number,
@@ -1198,7 +1279,7 @@ function buildMultiChannelKrigingKey(
   farFieldIdw: boolean,
 ): string {
   const parts: string[] = [
-    `${worldScope ?? 'default'}|${region}|${cols}x${rows}|K=${channelCount}|${clampMin}|${clampMax}|${Number.isNaN(oceanValue) ? 'NaN' : oceanValue}|${aggregation}|ff=${farFieldIdw ? 1 : 0}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
+    `${worldScope ?? 'default'}|${region}|${epoch}|${cols}x${rows}|K=${channelCount}|${clampMin}|${clampMax}|${Number.isNaN(oceanValue) ? 'NaN' : oceanValue}|${aggregation}|ff=${farFieldIdw ? 1 : 0}|raw=${rawAnchorCount}|cell=${cellDeg}|n=${anchors.length}`,
   ];
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
@@ -1384,7 +1465,8 @@ export function solveMultiChannelKrigingGrids(
       ? options.clusterRadiusDeg
       : 0;
 
-  const landMask = getCachedLandMask(safeRegion, cols, rows, bounds);
+  const settlementEpoch: SettlementEpochId = options.epoch ?? 'modern';
+  const landMask = getCachedLandMask(safeRegion, cols, rows, bounds, settlementEpoch);
   const totalCells = cols * rows;
 
   if (kCount === 0) {
@@ -1443,6 +1525,7 @@ export function solveMultiChannelKrigingGrids(
     cellDeg,
     safeRegion,
     options.worldScope,
+    settlementEpoch,
     cols,
     rows,
     clampMin,
@@ -1520,6 +1603,8 @@ export function solveMultiChannelKrigingGrids(
   const totalSill = 1 + nugget;
   const useHimalayanBarrier = farFieldIdw && (safeRegion === 'south_asia' || safeRegion === 'world');
   const useSahulBarrier = farFieldIdw && (safeRegion === 'southeast_asia' || safeRegion === 'world');
+  const checkAtlanticBarrier =
+    farFieldIdw && (safeRegion === 'world' || safeRegion === 'americas');
   const useLocalLatCos = farFieldIdw && safeRegion === 'world';
   const range =
     farFieldIdw && safeRegion === 'world'
@@ -1534,6 +1619,9 @@ export function solveMultiChannelKrigingGrids(
   const anchorLats = new Float64Array(n);
   const anchorHimSide = new Int8Array(n);
   const anchorSahulSide = new Int8Array(n);
+  const anchorAtlSide = new Int8Array(n);
+  let hasAtlPos = false;
+  let hasAtlNeg = false;
   const m = n + 1;
   const mat = new Float64Array(m * m);
 
@@ -1543,21 +1631,31 @@ export function solveMultiChannelKrigingGrids(
     anchorLats[i] = ai.lat;
     anchorHimSide[i] = useHimalayanBarrier ? himalayanBarrierSide(ai.lon, ai.lat) : 0;
     anchorSahulSide[i] = useSahulBarrier ? sahulBarrierSide(ai.lon, ai.lat) : 0;
+    if (checkAtlanticBarrier) {
+      const aSide = atlanticAmericasBarrierSide(ai.lon, ai.lat);
+      anchorAtlSide[i] = aSide;
+      if (aSide === 1) hasAtlPos = true;
+      else if (aSide === -1) hasAtlNeg = true;
+    }
   }
+  const useAtlanticBarrier = checkAtlanticBarrier && hasAtlPos && hasAtlNeg;
 
   for (let i = 0; i < n; i++) {
     const ai = declustered[i];
     const hSideI = anchorHimSide[i];
     const sSideI = anchorSahulSide[i];
+    const aSideI = anchorAtlSide[i];
     mat[i * m + n] = 1;
     mat[n * m + i] = 1;
     mat[i * m + i] = totalSill + nugget * 0.25;
     for (let j = i + 1; j < n; j++) {
       const hSideJ = anchorHimSide[j];
       const sSideJ = anchorSahulSide[j];
+      const aSideJ = anchorAtlSide[j];
       const crossesBarrier =
         (hSideI !== 0 && hSideJ !== 0 && hSideI !== hSideJ) ||
-        (sSideI !== 0 && sSideJ !== 0 && sSideI !== sSideJ);
+        (sSideI !== 0 && sSideJ !== 0 && sSideI !== sSideJ) ||
+        (useAtlanticBarrier && aSideI !== 0 && aSideJ !== 0 && aSideI !== aSideJ);
       let cov: number;
       if (crossesBarrier) {
         cov = 0;
@@ -1727,6 +1825,7 @@ export function solveMultiChannelKrigingGrids(
 
       const cellHimSide = useHimalayanBarrier ? himalayanBarrierSide(lon, lat) : 0;
       const cellSahulSide = useSahulBarrier ? sahulBarrierSide(lon, lat) : 0;
+      const cellAtlSide = useAtlanticBarrier ? atlanticAmericasBarrierSide(lon, lat) : 0;
       let minEffDistSq = Infinity;
       let anyBlockedNear = false;
       for (let i = 0; i < n; i++) {
@@ -1734,9 +1833,11 @@ export function solveMultiChannelKrigingGrids(
         const rawDistSq = dx * dx + dySqRow[i];
         const hSideI = anchorHimSide[i];
         const sSideI = anchorSahulSide[i];
+        const aSideI = anchorAtlSide[i];
         const crosses =
           (cellHimSide !== 0 && hSideI !== 0 && cellHimSide !== hSideI) ||
-          (cellSahulSide !== 0 && sSideI !== 0 && cellSahulSide !== sSideI);
+          (cellSahulSide !== 0 && sSideI !== 0 && cellSahulSide !== sSideI) ||
+          (useAtlanticBarrier && cellAtlSide !== 0 && aSideI !== 0 && cellAtlSide !== aSideI);
         if (crosses) {
           const effSq = rawDistSq + barrierPenaltySq;
           effDistSqRow[i] = effSq;
@@ -2366,6 +2467,7 @@ function runDistanceKrigingFromAnchors(
   maxDistanceScale: number,
   gridSize: { readonly cols: number; readonly rows: number },
   worldScope?: WorldScopeId,
+  settlementEpoch?: SettlementEpochId,
 ): KrigingGridResult {
   const t0 = nowMs();
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
@@ -2414,7 +2516,13 @@ function runDistanceKrigingFromAnchors(
           : Math.sqrt(effectiveAnchorN(a)),
     })),
     safeRegion,
-    { maxScale: maxDistanceScale, gridSize, worldScope },
+    {
+      maxScale: maxDistanceScale,
+      gridSize,
+      worldScope,
+      epoch: settlementEpoch ?? epoch,
+      atlanticBarrier: true,
+    },
   );
 
   const visibleAnchors = annotatedAnchors.filter(
@@ -2452,7 +2560,9 @@ export function computeKrigingHeatmap(
   worldScope?: WorldScopeId,
   granularity: GranularityMode = 'parent',
 ): KrigingGridResult {
-  const allAnchors: KrigingAnchor[] = populations.map(p => ({
+  const settlementEpoch = resolveSettlementEpoch('modern', populations);
+  const eraPopulations = filterIndigenousModernPopulations(populations);
+  const allAnchors: KrigingAnchor[] = eraPopulations.map(p => ({
     id: p.id,
     display: p.display,
     country: p.country,
@@ -2466,7 +2576,15 @@ export function computeKrigingHeatmap(
     parentGroup: p.macroGroup,
     subgroup: p.subgroup,
   }));
-  return runDistanceKrigingFromAnchors(allAnchors, region, 'modern', maxDistanceScale, gridSize, worldScope);
+  return runDistanceKrigingFromAnchors(
+    allAnchors,
+    region,
+    'modern',
+    maxDistanceScale,
+    gridSize,
+    worldScope,
+    settlementEpoch,
+  );
 }
 
 /**
