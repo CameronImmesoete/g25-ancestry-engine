@@ -1866,6 +1866,164 @@ describe('m20-16: Indigenous Modern Americas, Oceania & Southern Africa Purity (
     assert.equal(pies1.length, 0, 'Colonial display entry must be filtered out in Indigenous mode');
     assert.equal(pies2.length, 1, 'Indigenous display entry with same id/coords must not hit stale colonial cache entry');
     assert.equal(pies3.length, 1, 'Demographic composite entry with same id/coords must not hit stale filtered cache entry');
+
+    // R2-F1 regression: atlanticAmericasBarrierSide classifies Eastern Hemisphere (lon > -32) as -1 so Asian anchors never leap onto NE Greenland
+    assert.equal(worldGeo.atlanticAmericasBarrierSide(68.4, 48.0), -1, 'Kazakhstan must be Eastern Hemisphere (-1)');
+    assert.equal(worldGeo.atlanticAmericasBarrierSide(116.4, 39.9), -1, 'East Asia must be Eastern Hemisphere (-1)');
+    assert.equal(worldGeo.atlanticAmericasBarrierSide(151.2, -33.9), -1, 'Australia must be Eastern Hemisphere (-1)');
+    assert.equal(worldGeo.atlanticAmericasBarrierSide(-24.0, 72.0), 1, 'NE Greenland must be Americas side (1)');
+    assert.equal(worldGeo.atlanticAmericasBarrierSide(-149.5, -17.5), 0, 'Central Pacific Polynesia must remain unblocked (0)');
+
+    for (const gran of ['parent', 'subgroup']) {
+      const migWorldGrn = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'world', {
+        granularity: gran,
+        worldScope: 'global',
+        extraAncient: allShardAnc,
+        gridSize: { cols: 160, rows: 96 },
+      });
+      let asianGreenland = 0;
+      for (let r = 0; r < migWorldGrn.rows; r++) {
+        const lat = migWorldGrn.bounds.maxLat - (r / (migWorldGrn.rows - 1)) * (migWorldGrn.bounds.maxLat - migWorldGrn.bounds.minLat);
+        for (let c = 0; c < migWorldGrn.cols; c++) {
+          const lon = migWorldGrn.bounds.minLon + (c / (migWorldGrn.cols - 1)) * (migWorldGrn.bounds.maxLon - migWorldGrn.bounds.minLon);
+          if (worldGeo.atlanticAmericasBarrierSide(lon, lat) !== 1 || lat < 60) continue;
+          const idx = r * migWorldGrn.cols + c;
+          if (!migWorldGrn.landMask[idx]) continue;
+          const w = migWorldGrn.primaryIdx[idx] >= 0 ? migWorldGrn.groupKeys[migWorldGrn.primaryIdx[idx]] : 'NONE';
+          if (/Rouran|Tian Shan|Kushan|Turkic|East Asian|Steppe/i.test(w)) asianGreenland++;
+        }
+      }
+      assert.equal(asianGreenland, 0, `Global Migration (${gran}) must have 0 Asian/Steppe cells on Greenland`);
+    }
+
+    // R2-F2 regression: solveScalarKrigingGrid decouples Atlantic sides so zero Afro-Eurasian global mean leaks onto Greenland/Patagonia/Americas
+    const synthScalar = kriging.solveScalarKrigingGrid(
+      [
+        { lon: -100, lat: 40, value: 0 },
+        { lon: -95, lat: 20, value: 0 },
+        { lon: -72, lat: -15, value: 0 },
+        { lon: -65, lat: -35, value: 0 },
+        { lon: 5, lat: 50, value: 1 },
+        { lon: 15, lat: 52, value: 1 },
+        { lon: 25, lat: 48, value: 1 },
+        { lon: 10, lat: 44, value: 1 },
+      ],
+      'world',
+      { maxScale: 1, clampMax: 1, atlanticBarrier: true, gridSize: { cols: 72, rows: 48 } },
+    );
+    let amrScalarCells = 0;
+    let eurScalarCells = 0;
+    for (let r = 0; r < synthScalar.rows; r++) {
+      const lat = synthScalar.bounds.maxLat - (r / (synthScalar.rows - 1)) * (synthScalar.bounds.maxLat - synthScalar.bounds.minLat);
+      for (let c = 0; c < synthScalar.cols; c++) {
+        const idx = r * synthScalar.cols + c;
+        if (!synthScalar.landMask[idx]) continue;
+        const lon = synthScalar.bounds.minLon + (c / (synthScalar.cols - 1)) * (synthScalar.bounds.maxLon - synthScalar.bounds.minLon);
+        const side = worldGeo.atlanticAmericasBarrierSide(lon, lat);
+        if (side === 1) {
+          amrScalarCells++;
+          assert.ok(synthScalar.values[idx] < 1e-5, `Decoupled scalar Kriging leaked onto Americas/Greenland/Patagonia (${lat.toFixed(1)},${lon.toFixed(1)})=${synthScalar.values[idx]}`);
+        } else if (side === -1) {
+          eurScalarCells++;
+          assert.ok(synthScalar.values[idx] > 0.99999, `Decoupled scalar Kriging diluted Eastern Hemisphere (${lat.toFixed(1)},${lon.toFixed(1)})=${synthScalar.values[idx]}`);
+        }
+      }
+    }
+    assert.ok(amrScalarCells >= 200 && eurScalarCells >= 400, `Expected global land coverage, got amr=${amrScalarCells}, eur=${eurScalarCells}`);
+
+    // Live World Modern Trait Maps and Y-DNA Kriging must keep all Indigenous Americas/Greenland/Patagonia cells strictly within Americas anchor bounds
+    for (const [traitId, maxAmr] of [
+      ['slc24a5_light_skin', 0.045],
+      ['herc2_blue_eyes', 0.015],
+      ['epas1_high_altitude', 0.012],
+      ['adh1b_alcohol_flush', 0.05],
+      ['abcc11_dry_earwax', 0.51],
+    ]) {
+      const tSurf = traitMaps.computeTraitMapSurface(traitId, 'modern', 'world', {
+        extraModern: allShardMod,
+        gridSize: { cols: 96, rows: 60 },
+      });
+      let maxObservedAmr = 0;
+      for (let r = 0; r < tSurf.rows; r++) {
+        const lat = tSurf.bounds.maxLat - (r / (tSurf.rows - 1)) * (tSurf.bounds.maxLat - tSurf.bounds.minLat);
+        for (let c = 0; c < tSurf.cols; c++) {
+          const lon = tSurf.bounds.minLon + (c / (tSurf.cols - 1)) * (tSurf.bounds.maxLon - tSurf.bounds.minLon);
+          if (worldGeo.atlanticAmericasBarrierSide(lon, lat) !== 1) continue;
+          const idx = r * tSurf.cols + c;
+          if (!tSurf.landMask[idx]) continue;
+          if (tSurf.values[idx] > maxObservedAmr) maxObservedAmr = tSurf.values[idx];
+        }
+      }
+      assert.ok(maxObservedAmr <= maxAmr, `World Modern Trait ${traitId} leaked into Americas/Greenland (max=${maxObservedAmr}, limit=${maxAmr})`);
+    }
+    for (const clade of ['R1b', 'I1']) {
+      const ySurf = haplogroups.computeMultiHaplogroupKriging([clade], 'modern', 'macro', 'world', {
+        extraModern: allShardMod,
+        gridSize: { cols: 96, rows: 60 },
+      });
+      let maxAmrClade = 0;
+      for (let r = 0; r < ySurf.rows; r++) {
+        const lat = ySurf.bounds.maxLat - (r / (ySurf.rows - 1)) * (ySurf.bounds.maxLat - ySurf.bounds.minLat);
+        for (let c = 0; c < ySurf.cols; c++) {
+          const lon = ySurf.bounds.minLon + (c / (ySurf.cols - 1)) * (ySurf.bounds.maxLon - ySurf.bounds.minLon);
+          if (worldGeo.atlanticAmericasBarrierSide(lon, lat) !== 1) continue;
+          const idx = r * ySurf.cols + c;
+          if (!ySurf.landMask[idx]) continue;
+          if (ySurf.values[idx] > maxAmrClade) maxAmrClade = ySurf.values[idx];
+        }
+      }
+      assert.ok(maxAmrClade < 1e-4, `World Modern Y-DNA ${clade} leaked onto Indigenous Americas/Greenland (max=${maxAmrClade})`);
+    }
+
+    // R2-F3 regression: explicit opt-in addedGroups=['Americas Post-1492 Admixed'] and RGB Blend channels stay live while Indigenous targets stay pure
+    const admixedCentroid = addedCentroids.find(c => c.group === 'Americas Post-1492 Admixed');
+    assert.ok(admixedCentroid, 'expected Americas Post-1492 Admixed centroid from buildGroupCentroids');
+    const synthTarget = {
+      ...samplePop,
+      id: 'optin_probe_target',
+      rawKey: 'OptIn_Probe_Target',
+      display: 'OptIn Probe Target',
+      coords: admixedCentroid.coords,
+    };
+    const optInPies = solver.computeMapAncestryPies(
+      'modern',
+      'modern',
+      'world',
+      { worldScope: 'global', addedGroups: ['Americas Post-1492 Admixed'], extraModern: allShardMod, knownGroupPinning: false },
+      datasets.ANCIENT_COHORTS,
+      [synthTarget],
+    );
+    const probePie = optInPies.find(p => p.id === 'optin_probe_target');
+    assert.ok(probePie, 'expected optin_probe_target in opt-in pie result');
+    const admixedShare = probePie.slices.find(s => s.key === 'Americas Post-1492 Admixed')?.share ?? 0;
+    assert.ok(admixedShare > 0.95, `Opt-in Americas Post-1492 Admixed centroid must solve on exact centroid target (> 0.95), got ${admixedShare}`);
+
+    for (const metric of ['affinity', 'admixture']) {
+      const rgbOptIn = advancedMaps.computeRgbBlendMap(
+        'modern',
+        'modern',
+        'world',
+        ['Americas Post-1492 Admixed', 'Germanic', 'North American & Arctic'],
+        {
+          metric,
+          populations: metric === 'admixture' ? [...datasets.MODERN_POPULATIONS, synthTarget] : datasets.MODERN_POPULATIONS,
+          extraModern: allShardMod,
+          knownGroupPinning: false,
+          gridSize: { cols: 48, rows: 30 },
+        },
+      );
+      let maxAdmixedCh = 0;
+      for (let i = 0; i < rgbOptIn.channelGrids[0].length; i++) {
+        if (rgbOptIn.landMask[i] && rgbOptIn.channelGrids[0][i] > maxAdmixedCh) {
+          maxAdmixedCh = rgbOptIn.channelGrids[0][i];
+        }
+      }
+      if (metric === 'admixture') {
+        const probePt = rgbOptIn.points.find(p => p.id === 'optin_probe_target');
+        assert.ok(probePt && probePt.channelShares[0] > 0.95, `RGB Blend (admixture) probe target share must exceed 0.95, got ${probePt?.channelShares?.[0]}`);
+      }
+      assert.ok(maxAdmixedCh > 0.1, `RGB Blend (${metric}) explicit Americas Post-1492 Admixed channel must be live (> 0.1), got ${maxAdmixedCh}`);
+    }
   });
 });
 

@@ -1564,8 +1564,9 @@ export function resolveSettlementEpoch(
 
 /**
  * Biogeographic Atlantic Ocean barrier separating the Americas and Greenland (1)
- * from Afro-Eurasia and Eastern Atlantic islands (-1), returning 0 in the Indo-Pacific
- * and Polynesia. Traces the Denmark Strait mid-channel between Iceland and East Greenland.
+ * from the Eastern Hemisphere (-1: Afro-Eurasia, Eastern Atlantic islands, Asia, and Oceania),
+ * returning 0 only in the Central Pacific / Polynesia (lon < -118, lat < 25) and Aleutians
+ * west of -170. Traces the Denmark Strait mid-channel between Iceland and East Greenland.
  */
 export function atlanticAmericasBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
   if (
@@ -1575,7 +1576,7 @@ export function atlanticAmericasBarrierSide(lon: number, lat: number): -1 | 0 | 
   ) {
     return 1;
   }
-  if (lon > -32.0 && lon <= 60.0) {
+  if (lon > -32.0) {
     return -1;
   }
   return 0;

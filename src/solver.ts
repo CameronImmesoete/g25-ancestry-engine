@@ -2910,7 +2910,7 @@ export function computeMapAncestryPies(
       addedGroups: effectiveAddedGroups,
     },
     effectiveCohorts,
-    effectiveModern,
+    rawEffectiveModern,
   );
   if (centroids.length === 0) return [];
 

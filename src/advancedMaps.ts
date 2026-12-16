@@ -808,6 +808,34 @@ function computePiesWithSparseFallback(
       bounds,
       safeRegion,
     );
+    // Preserve explicitly opted-in 'Americas Post-1492 Admixed' cohorts strictly for
+    // buildGroupCentroids inside computeMapAncestryPies (target map points stay Indigenous-filtered).
+    if (
+      sourceBasis === 'modern' &&
+      options.addedGroups &&
+      options.addedGroups.includes('Americas Post-1492 Admixed')
+    ) {
+      const existingModIds = new Set<string>();
+      for (let i = 0; i < filteredBaseMod.length; i++) existingModIds.add(filteredBaseMod[i].id);
+      if (cappedExtraMod) {
+        for (let i = 0; i < cappedExtraMod.length; i++) existingModIds.add(cappedExtraMod[i].id);
+      }
+      const optInAdmixed: ModernPopulation[] = [];
+      for (let i = 0; i < combinedMod.length; i++) {
+        const m = combinedMod[i];
+        if (
+          !existingModIds.has(m.id) &&
+          (m.macroGroup === 'Americas Post-1492 Admixed' ||
+            m.subgroup === 'Americas Post-1492 Admixed')
+        ) {
+          existingModIds.add(m.id);
+          optInAdmixed.push(m);
+        }
+      }
+      if (optInAdmixed.length > 0) {
+        cappedExtraMod = cappedExtraMod ? [...cappedExtraMod, ...optInAdmixed] : optInAdmixed;
+      }
+    }
   }
 
   let cappedExtraAnc: readonly AncientCohort[] | undefined = options.extraAncient;
@@ -1351,7 +1379,7 @@ export function computeRgbBlendMap(
         addedGroups: activeKeys,
       },
       allCohorts,
-      allModern,
+      rawAllModern,
     );
     for (let i = 0; i < scopedCentroids.length; i++) {
       centroidByKey.set(scopedCentroids[i].group, scopedCentroids[i].coords);
@@ -1364,9 +1392,10 @@ export function computeRgbBlendMap(
         {
           worldScope: 'global',
           includePeriphery: true,
+          addedGroups: missingKeys,
         },
         allCohorts,
-        allModern,
+        rawAllModern,
       );
       for (let i = 0; i < globalCentroids.length; i++) {
         if (!centroidByKey.has(globalCentroids[i].group)) {
@@ -1382,8 +1411,8 @@ export function computeRgbBlendMap(
           if (c.parentGroup === mk || c.subgroup === mk || c.display === mk) hits.push(c.coords);
         }
         if (hits.length === 0) {
-          for (let i = 0; i < allModern.length; i++) {
-            const m = allModern[i];
+          for (let i = 0; i < rawAllModern.length; i++) {
+            const m = rawAllModern[i];
             if (m.macroGroup === mk || m.subgroup === mk || m.display === mk) hits.push(m.coords);
           }
         }
@@ -1731,7 +1760,10 @@ export function computeHybridTerritoryMap(
   const rawAllModern = combineUniqueById(baseModern, options.extraModern);
   const settlementEpoch = resolveSettlementEpoch(epoch, rawAllModern);
   const allModern = filterIndigenousModernPopulations(rawAllModern);
-  const parentMap = buildParentGroupMap(allCohorts, allModern);
+  const parentMap = buildParentGroupMap(
+    allCohorts,
+    options.addedGroups?.includes('Americas Post-1492 Admixed') ? rawAllModern : allModern,
+  );
 
   const pies = computePiesWithSparseFallback(epoch, sourceBasis, safeRegion, {
     granularity,
