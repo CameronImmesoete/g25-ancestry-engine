@@ -893,8 +893,8 @@ export function solveScalarKrigingGrid(
       const a = anchors[i];
       if (a.distance < minDeclusteredVal) minDeclusteredVal = a.distance;
       if (a.distance > maxDeclusteredVal) maxDeclusteredVal = a.distance;
-      if (anchorAtlSide[i] !== -1) posAnchors.push(a);
-      if (anchorAtlSide[i] !== 1) negAnchors.push(a);
+      if (anchorAtlSide[i] === 1) posAnchors.push(a);
+      else negAnchors.push(a);
     }
     posSub = buildScalarDualSubsystem(posAnchors);
     negSub = buildScalarDualSubsystem(negAnchors);

@@ -234,6 +234,36 @@ export function computeMigrationFlow(
       baseModern = rawBaseModern.filter(m => keptIds.has(m.id));
       screenedExtraModern = options.extraModern?.filter(m => keptIds.has(m.id));
     }
+    if (
+      target.kind === 'ancestry' &&
+      target.sourceBasis === 'modern' &&
+      target.group === 'Americas Post-1492 Admixed'
+    ) {
+      const existingModIds = new Set<string>();
+      for (let i = 0; i < baseModern.length; i++) existingModIds.add(baseModern[i].id);
+      if (screenedExtraModern) {
+        for (let i = 0; i < screenedExtraModern.length; i++) {
+          existingModIds.add(screenedExtraModern[i].id);
+        }
+      }
+      const optInAdmixed: ModernPopulation[] = [];
+      for (let i = 0; i < rawCombinedMod.length; i++) {
+        const m = rawCombinedMod[i];
+        if (
+          !existingModIds.has(m.id) &&
+          (m.macroGroup === 'Americas Post-1492 Admixed' ||
+            m.subgroup === 'Americas Post-1492 Admixed')
+        ) {
+          existingModIds.add(m.id);
+          optInAdmixed.push(m);
+        }
+      }
+      if (optInAdmixed.length > 0) {
+        screenedExtraModern = screenedExtraModern
+          ? [...screenedExtraModern, ...optInAdmixed]
+          : optInAdmixed;
+      }
+    }
   }
 
   const includePeriphery = Boolean(options.includePeriphery);

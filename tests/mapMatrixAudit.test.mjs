@@ -1872,7 +1872,7 @@ describe('m20-16: Indigenous Modern Americas, Oceania & Southern Africa Purity (
     assert.equal(worldGeo.atlanticAmericasBarrierSide(116.4, 39.9), -1, 'East Asia must be Eastern Hemisphere (-1)');
     assert.equal(worldGeo.atlanticAmericasBarrierSide(151.2, -33.9), -1, 'Australia must be Eastern Hemisphere (-1)');
     assert.equal(worldGeo.atlanticAmericasBarrierSide(-24.0, 72.0), 1, 'NE Greenland must be Americas side (1)');
-    assert.equal(worldGeo.atlanticAmericasBarrierSide(-149.5, -17.5), 0, 'Central Pacific Polynesia must remain unblocked (0)');
+    assert.equal(worldGeo.atlanticAmericasBarrierSide(-149.5, -17.5), -1, 'Central Pacific Polynesia must be Indo-Pacific (-1), isolated from Americas');
 
     for (const gran of ['parent', 'subgroup']) {
       const migWorldGrn = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'world', {
@@ -1935,9 +1935,10 @@ describe('m20-16: Indigenous Modern Americas, Oceania & Southern Africa Purity (
     for (const [traitId, maxAmr] of [
       ['slc24a5_light_skin', 0.045],
       ['herc2_blue_eyes', 0.015],
-      ['epas1_high_altitude', 0.012],
-      ['adh1b_alcohol_flush', 0.05],
+      ['epas1_high_altitude', 0.0085],
+      ['adh1b_alcohol_flush', 0.021],
       ['abcc11_dry_earwax', 0.51],
+      ['actn3_power_fiber', 0.365],
     ]) {
       const tSurf = traitMaps.computeTraitMapSurface(traitId, 'modern', 'world', {
         extraModern: allShardMod,
@@ -1956,9 +1957,17 @@ describe('m20-16: Indigenous Modern Americas, Oceania & Southern Africa Purity (
       }
       assert.ok(maxObservedAmr <= maxAmr, `World Modern Trait ${traitId} leaked into Americas/Greenland (max=${maxObservedAmr}, limit=${maxAmr})`);
     }
-    for (const clade of ['R1b', 'I1']) {
-      const ySurf = haplogroups.computeMultiHaplogroupKriging([clade], 'modern', 'macro', 'world', {
+    for (const [clade, gran, ep] of [
+      ['R1b', 'macro', 'modern'],
+      ['I1', 'macro', 'modern'],
+      ['O', 'macro', 'modern'],
+      ['O', 'macro', 'iron_age'],
+      ['C1-F3393', 'subclade', 'modern'],
+      ['O2-M122', 'subclade', 'modern'],
+    ]) {
+      const ySurf = haplogroups.computeMultiHaplogroupKriging([clade], ep, gran, 'world', {
         extraModern: allShardMod,
+        extraAncient: allShardAnc,
         gridSize: { cols: 96, rows: 60 },
       });
       let maxAmrClade = 0;
@@ -1972,8 +1981,44 @@ describe('m20-16: Indigenous Modern Americas, Oceania & Southern Africa Purity (
           if (ySurf.values[idx] > maxAmrClade) maxAmrClade = ySurf.values[idx];
         }
       }
-      assert.ok(maxAmrClade < 1e-4, `World Modern Y-DNA ${clade} leaked onto Indigenous Americas/Greenland (max=${maxAmrClade})`);
+      assert.ok(maxAmrClade < 1e-4, `World ${ep} Y-DNA ${clade} leaked onto Indigenous Americas/Greenland (max=${maxAmrClade})`);
     }
+
+    // R3-F1 regression: Predominant Y-DNA O channel and RGB Blend Oceanian & Papuan channel must stay 0 across Americas/Greenland
+    const oIdx = yWorldIndig.cladeKeys.indexOf('O');
+    if (oIdx >= 0) {
+      let maxPredOAmr = 0;
+      for (let r = 0; r < yWorldIndig.rows; r++) {
+        const lat = yWorldIndig.bounds.maxLat - (r / (yWorldIndig.rows - 1)) * (yWorldIndig.bounds.maxLat - yWorldIndig.bounds.minLat);
+        for (let c = 0; c < yWorldIndig.cols; c++) {
+          const lon = yWorldIndig.bounds.minLon + (c / (yWorldIndig.cols - 1)) * (yWorldIndig.bounds.maxLon - yWorldIndig.bounds.minLon);
+          if (worldGeo.atlanticAmericasBarrierSide(lon, lat) !== 1) continue;
+          const idx = r * yWorldIndig.cols + c;
+          if (!yWorldIndig.landMask[idx]) continue;
+          if (yWorldIndig.channelGrids[oIdx][idx] > maxPredOAmr) maxPredOAmr = yWorldIndig.channelGrids[oIdx][idx];
+        }
+      }
+      assert.ok(maxPredOAmr < 1e-4, `World Modern Predominant Y-DNA O leaked onto Americas/Greenland (max=${maxPredOAmr})`);
+    }
+    const rgbOceania = advancedMaps.computeRgbBlendMap(
+      'modern',
+      'modern',
+      'world',
+      ['Oceanian & Papuan', 'Germanic', 'North American & Arctic'],
+      { metric: 'admixture', extraModern: allShardMod, gridSize: { cols: 72, rows: 45 } },
+    );
+    let maxOceaniaAmr = 0;
+    for (let r = 0; r < rgbOceania.rows; r++) {
+      const lat = rgbOceania.bounds.maxLat - (r / (rgbOceania.rows - 1)) * (rgbOceania.bounds.maxLat - rgbOceania.bounds.minLat);
+      for (let c = 0; c < rgbOceania.cols; c++) {
+        const lon = rgbOceania.bounds.minLon + (c / (rgbOceania.cols - 1)) * (rgbOceania.bounds.maxLon - rgbOceania.bounds.minLon);
+        if (worldGeo.atlanticAmericasBarrierSide(lon, lat) !== 1) continue;
+        const idx = r * rgbOceania.cols + c;
+        if (!rgbOceania.landMask[idx]) continue;
+        if (rgbOceania.channelGrids[0][idx] > maxOceaniaAmr) maxOceaniaAmr = rgbOceania.channelGrids[0][idx];
+      }
+    }
+    assert.ok(maxOceaniaAmr < 1e-3, `World RGB Blend Oceanian & Papuan leaked onto Americas/Greenland (max=${maxOceaniaAmr})`);
 
     // R2-F3 regression: explicit opt-in addedGroups=['Americas Post-1492 Admixed'] and RGB Blend channels stay live while Indigenous targets stay pure
     const admixedCentroid = addedCentroids.find(c => c.group === 'Americas Post-1492 Admixed');
@@ -2024,6 +2069,23 @@ describe('m20-16: Indigenous Modern Americas, Oceania & Southern Africa Purity (
       }
       assert.ok(maxAdmixedCh > 0.1, `RGB Blend (${metric}) explicit Americas Post-1492 Admixed channel must be live (> 0.1), got ${maxAdmixedCh}`);
     }
+
+    // R3-F2 regression: computeMigrationFlow preserves explicit opt-in Americas Post-1492 Admixed centroid synthesis
+    const migOptIn = migration.computeMigrationFlow(
+      'medieval',
+      'modern',
+      { kind: 'ancestry', group: 'Americas Post-1492 Admixed', sourceBasis: 'modern' },
+      'americas',
+      { extraAncient: allShardAnc, extraModern: allShardMod, gridSize: { cols: 48, rows: 32 } },
+    );
+    let maxMigOptIn = 0;
+    for (let i = 0; i < migOptIn.fromValues.length; i++) {
+      if (migOptIn.landMask[i]) {
+        if (migOptIn.fromValues[i] > maxMigOptIn) maxMigOptIn = migOptIn.fromValues[i];
+        if (migOptIn.toValues[i] > maxMigOptIn) maxMigOptIn = migOptIn.toValues[i];
+      }
+    }
+    assert.ok(maxMigOptIn > 0.2, `computeMigrationFlow explicit Americas Post-1492 Admixed opt-in must produce non-zero surface (> 0.2), got ${maxMigOptIn}`);
   });
 });
 

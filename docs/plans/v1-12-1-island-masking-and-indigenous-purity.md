@@ -16,7 +16,7 @@ owner: CameronImmesoete
    - Apply `applyPreSettlementIslandMask` consistently across all spatial map surfaces (Distance/Epoch Kriging, People Group Territories, Hybrid Territories, RGB Blend, Predominant and Multi-Clade Y-DNA, Trait Maps, Migration Flow, and HYDE 3.3 Epoch Density).
 2. **Indigenous Modern Post-1492 Purity and Atlantic Ocean Barrier (`m20-16`, `src/worldScopes.ts`, `src/worldGeo.ts`, `src/kriging.ts`, `src/territories.ts`, `src/advancedMaps.ts`, `src/solver.ts`):**
    - Export `isPost1492ColonialOrAdmixed` and `filterIndigenousModernPopulations` in `src/worldScopes.ts` to exclude all `84` post-1492 colonial, settler, diaspora, and admixed cohorts across the Americas, Oceania, and Southern Africa in Indigenous mode (`modern`) while leaving `modern_1900` and `modern_2026` demographic composites (`isDemographicComposite: true` / `isConstituentStratum: true`) intact.
-   - Remove `'Americas Post-1492 Admixed'` from default `americas` scope `modernParentGroups` in `WORLD_SCOPES` so Indigenous Americas catalogs exclude colonial admixture by default.
+   - Remove `'Americas Post-1492 Admixed'` from default `americas` scope `modernParentOrder` in `WORLD_SCOPES` so Indigenous Americas catalogs exclude colonial admixture by default.
    - Add `atlanticAmericasBarrierSide` in `src/worldGeo.ts` tracing the Denmark Strait mid-channel between Iceland and East Greenland, wired into Kriging and Territory barrier checks so Afro-Eurasian cohorts never interpolate across the North or South Atlantic onto Americas or Greenland land cells.
 
 ## Verification
