@@ -3,6 +3,7 @@ import { statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { constants as zlibConstants, deflateRawSync } from 'node:zlib';
 
 import * as g25 from '../dist/index.js';
 import {
@@ -15,11 +16,20 @@ import {
   G25_MAX_ABS_COORD,
 } from '../dist/vectorCodec.js';
 import {
+  decodeBase64ToBytes,
+  decodeUtf8Bytes,
+  inflateRaw,
+  inflateRawBase64,
+} from '../dist/inflateRaw.js';
+import {
   decodeAncientShardTsv,
+  decodeCompressedShardPayload,
+  decodeDeltaZigZagG25Vectors,
   decodeModernShardTsv,
   decodeRawKeySpec,
   formatShardDisplay,
   SHARD_COORD_SCALE,
+  SHARD_PAYLOAD_MAGIC,
   slugifyShardToken,
 } from '../dist/shardDecode.js';
 
@@ -373,7 +383,7 @@ describe('v1.9.0 Core datasets.ts Int16 Base64 + micro-residual exactness & size
 
     const baseAncient = decodeG25VectorsFromBase64(g25.CORE_ANCIENT_VECS_B64, g25.ANCIENT_COHORTS.length);
     const baseModern = decodeG25VectorsFromBase64(g25.CORE_MODERN_VECS_B64, g25.MODERN_POPULATIONS.length);
-    assert.equal(baseAncient.length, 478);
+    assert.equal(baseAncient.length, 506);
     assert.equal(baseModern.length, 190);
 
     let maxAncientResidual = 0;
@@ -415,5 +425,293 @@ describe('v1.9.0 Core datasets.ts Int16 Base64 + micro-residual exactness & size
       encodeG25VectorsToBase64(g25.MODERN_POPULATIONS.map(p => p.coords)),
       g25.CORE_MODERN_VECS_B64,
     );
+  });
+});
+
+describe('Pure-TS RFC 1951 raw-DEFLATE decoder (src/inflateRaw.ts) & compressed binary shard envelope', () => {
+  it('round-trips empty, stored (level 0), fixed-Huffman, dynamic-Huffman (level 9), long RLE/32KB-distance, and pseudo-random payloads identically to Node zlib', () => {
+    // 1. Empty payload
+    const emptyZ = deflateRawSync(Buffer.alloc(0), { level: 9 });
+    assert.deepEqual(inflateRaw(emptyZ), new Uint8Array(0));
+    assert.deepEqual(inflateRaw(emptyZ, 0), new Uint8Array(0));
+    assert.deepEqual(inflateRawBase64(emptyZ.toString('base64')), new Uint8Array(0));
+
+    // 2. Stored (uncompressed block type 0) including multi-block > 65535 bytes
+    const storedInput = new Uint8Array(70_000);
+    for (let i = 0; i < storedInput.length; i++) storedInput[i] = (i * 131 + 17) & 0xff;
+    const storedZ = deflateRawSync(storedInput, { level: 0 });
+    assert.deepEqual(inflateRaw(storedZ), storedInput);
+
+    // 3. Fixed Huffman (block type 1 via Z_FIXED)
+    const fixedInput = Buffer.from(
+      'Germany_BellBeaker_I0001\t0\t1\t2\t51234\t11456\t1\t0\t0\t0\t0\n'.repeat(120),
+      'utf8',
+    );
+    const fixedZ = deflateRawSync(fixedInput, {
+      level: 6,
+      strategy: zlibConstants.Z_FIXED,
+    });
+    assert.deepEqual(Buffer.from(inflateRaw(fixedZ)), fixedInput);
+
+    // 4. Dynamic Huffman (level 9) with > 32 KB distances, 258-byte max matches, and overlapping LZ77 runs
+    const dynamicChunks = [];
+    for (let i = 0; i < 400; i++) {
+      dynamicChunks.push(`Row_${String(i).padStart(4, '0')}\t${'A'.repeat(280)}\t${(i * 97) % 1000}\n`);
+    }
+    const dynamicInput = Buffer.from(dynamicChunks.join('') + dynamicChunks[0] + dynamicChunks[10], 'utf8');
+    const dynamicZ = deflateRawSync(dynamicInput, { level: 9 });
+    assert.deepEqual(Buffer.from(inflateRaw(dynamicZ)), dynamicInput);
+    assert.deepEqual(Buffer.from(inflateRawBase64(dynamicZ.toString('base64'))), dynamicInput);
+
+    // 5. High-entropy deterministic PRNG payload across levels 0, 1, 6, 9 (exercises stored + dynamic + multi-block)
+    const randBuf = new Uint8Array(48_000);
+    let seed = 0x12345678;
+    for (let i = 0; i < randBuf.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      randBuf[i] = (seed >>> 24) & 0xff;
+    }
+    for (const level of [0, 1, 6, 9]) {
+      const z = deflateRawSync(randBuf, { level });
+      assert.deepEqual(inflateRaw(z), randBuf);
+    }
+
+    // 6. Huffman-only (no LZ77 matches -> empty distance tree edge case in dynamic blocks)
+    const huffOnlyInput = Buffer.from('abracadabra'.repeat(150) + 'xyz0123456789', 'utf8');
+    const huffOnlyZ = deflateRawSync(huffOnlyInput, {
+      level: 9,
+      strategy: zlibConstants.Z_HUFFMAN_ONLY,
+    });
+    assert.deepEqual(Buffer.from(inflateRaw(huffOnlyZ)), huffOnlyInput);
+
+    // 7. Single-byte and small inputs across all Base64 padding remainders
+    for (const len of [0, 1, 2, 3, 4, 5, 17, 63, 257]) {
+      const b = new Uint8Array(len);
+      for (let i = 0; i < len; i++) b[i] = (i * 29 + 7) & 0xff;
+      assert.deepEqual(decodeBase64ToBytes(Buffer.from(b).toString('base64')), b);
+      const z = deflateRawSync(b, { level: 9 });
+      assert.deepEqual(inflateRawBase64(z.toString('base64')), b);
+    }
+
+    // 8. Pure-ES2022 strict UTF-8 decoder across 1-, 2-, 3-, and 4-byte code points
+    const utf8Sample = 'ASCII + Éire + Płock + Trøndelag + 中原 + 🧬🚀';
+    const utf8Bytes = new Uint8Array(Buffer.from(utf8Sample, 'utf8'));
+    assert.equal(decodeUtf8Bytes(utf8Bytes), utf8Sample);
+    assert.equal(decodeUtf8Bytes(new Uint8Array(0)), '');
+    // Multi-chunk (> 4096 code units) including 4-byte astral pair right at chunk boundary 4095
+    const boundaryUtf8 = 'a'.repeat(4095) + '🧬' + 'b'.repeat(10);
+    assert.equal(decodeUtf8Bytes(new Uint8Array(Buffer.from(boundaryUtf8, 'utf8'))), boundaryUtf8);
+  });
+
+  it('fails closed on corrupt DEFLATE streams, reserved blocks, bad stored NLEN, zip-bomb caps, trailing garbage, bad Base64, and invalid UTF-8', () => {
+    // Empty stream & invalid maxOutputBytes
+    assert.throws(() => inflateRaw(new Uint8Array(0)), RangeError);
+    assert.throws(() => inflateRaw(new Uint8Array([0x03, 0x00]), -1), RangeError);
+
+    // Reserved block type 3 (BFINAL=1, BTYPE=11 -> 0b111 = 0x07)
+    assert.throws(() => inflateRaw(new Uint8Array([0x07])), RangeError);
+
+    // Stored block with bad NLEN check (BFINAL=1, BTYPE=00 -> 0x01, LEN=4, NLEN=0)
+    assert.throws(() => inflateRaw(new Uint8Array([0x01, 0x04, 0x00, 0x00, 0x00, 1, 2, 3, 4])), RangeError);
+    // Stored block truncated header & truncated payload
+    assert.throws(() => inflateRaw(new Uint8Array([0x01, 0x04, 0x00])), RangeError);
+    assert.throws(() => inflateRaw(new Uint8Array([0x01, 0x04, 0x00, 0xfb, 0xff, 1, 2])), RangeError);
+
+    // Truncated stream (valid deflate with final byte sliced off)
+    const validZ = deflateRawSync(Buffer.from('Hello Global25 Population Genetics '.repeat(30), 'utf8'), { level: 9 });
+    assert.throws(() => inflateRaw(validZ.subarray(0, validZ.length - 2)), RangeError);
+
+    // Trailing garbage byte appended after valid stream
+    const withTrailing = new Uint8Array(validZ.length + 2);
+    withTrailing.set(validZ);
+    withTrailing[validZ.length] = 0xaa;
+    withTrailing[validZ.length + 1] = 0xbb;
+    assert.throws(() => inflateRaw(withTrailing), RangeError);
+
+    // Zip-bomb / output limit rejection
+    assert.throws(() => inflateRaw(validZ, 16), RangeError);
+
+    // Invalid dynamic header (hlit = 30+257 = 287 > 286): BFINAL=1, BTYPE=10 (0b101), HLIT=30 (0b11110)
+    // bits LSB-first: 1, 0, 1, 0, 1, 1, 1, 1 -> 0b11110101 = 0xf5
+    assert.throws(() => inflateRaw(new Uint8Array([0xf5, 0x00, 0x00, 0x00])), RangeError);
+
+    // Invalid back-reference distance > outPos in fixed block:
+    // BFINAL=1, BTYPE=01 (0b011 = 3 bits), then sym 257 (7-bit code 0000001 -> reversed 1000000), dist 0 (5 bits 00000)
+    assert.throws(() => inflateRaw(new Uint8Array([0x03 | (0x40 << 3) & 0xff, 0x02, 0x00])), RangeError);
+
+    // Malformed Base64 inputs
+    assert.throws(() => decodeBase64ToBytes('ABC'), RangeError);
+    assert.throws(() => decodeBase64ToBytes('!AAA'), RangeError);
+    assert.throws(() => decodeBase64ToBytes('AA!A'), RangeError);
+    assert.throws(() => decodeBase64ToBytes('AB=='), RangeError); // non-canonical trailing bits
+    assert.throws(() => decodeBase64ToBytes('AAB='), RangeError); // non-canonical trailing bits
+
+    // Malformed UTF-8 sequences
+    assert.throws(() => decodeUtf8Bytes(new Uint8Array([0xff])), RangeError);
+    assert.throws(() => decodeUtf8Bytes(new Uint8Array([0xc2])), RangeError);
+    assert.throws(() => decodeUtf8Bytes(new Uint8Array([0xc2, 0x20])), RangeError);
+    assert.throws(() => decodeUtf8Bytes(new Uint8Array([0xe0, 0x80, 0x80])), RangeError); // overlong
+    assert.throws(() => decodeUtf8Bytes(new Uint8Array([0xed, 0xa0, 0x80])), RangeError); // surrogate U+D800
+    assert.throws(() => decodeUtf8Bytes(new Uint8Array([0xf4, 0x90, 0x80, 0x80])), RangeError); // > U+10FFFF
+    assert.throws(() => decodeUtf8Bytes(new Uint8Array([0xf0, 0x9f])), RangeError); // truncated 4-byte
+  });
+
+  it('round-trips ZigZag-delta byte-plane Int16 vectors and compressed binary shard payloads (G25\\x01) with 0-ULP parity and fail-closed checks', () => {
+    const modVecs = [g25.MODERN_POPULATIONS[0].coords, g25.MODERN_POPULATIONS[1].coords];
+    const ancVecs = [g25.ANCIENT_COHORTS[0].coords, g25.ANCIENT_COHORTS[1].coords];
+
+    function encodeDeltaZigZag(vecs) {
+      const n = vecs.length;
+      if (n === 0) return Buffer.alloc(0);
+      const hi = Buffer.alloc(n * 25);
+      const lo = Buffer.alloc(n * 25);
+      let pos = 0;
+      for (let k = 0; k < 25; k++) {
+        let prev = 0;
+        for (let i = 0; i < n; i++) {
+          const q = Math.round(vecs[i][k] * G25_INT16_SCALE);
+          let diff = q - prev;
+          if (diff > 32767) diff -= 65536;
+          else if (diff < -32768) diff += 65536;
+          prev = q;
+          const zz = ((diff << 1) ^ (diff >> 31)) & 0xffff;
+          hi[pos] = (zz >>> 8) & 0xff;
+          lo[pos] = zz & 0xff;
+          pos++;
+        }
+      }
+      return Buffer.concat([hi, lo]);
+    }
+
+    // Verify exact 0-ULP identity with decodeG25VectorsFromBase64 (including +/-0.80 extreme jumps)
+    const extremeA = new Array(25).fill(-0.8);
+    const extremeB = new Array(25).fill(0.8);
+    const testVecs = [...modVecs, extremeA, extremeB, ...ancVecs];
+    const zzBuf = encodeDeltaZigZag(testVecs);
+    const decodedZZ = decodeDeltaZigZagG25Vectors(zzBuf, 0, testVecs.length);
+    const refStd = decodeG25VectorsFromBase64(encodeG25VectorsToBase64(testVecs), testVecs.length);
+    assert.deepEqual(decodedZZ, refStd);
+    assert.deepEqual(decodeDeltaZigZagG25Vectors(new Uint8Array(0), 0, 0), []);
+    assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(10), 0, 1), RangeError);
+    assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(10), 0, -1), RangeError);
+    assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(50), Number.NaN, 1), RangeError);
+    assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(50), 0.5, 1), RangeError);
+    assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(50), Number.POSITIVE_INFINITY, 1), RangeError);
+    assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(50), -1, 1), RangeError);
+
+    // Full G25\x01 binary envelope round-trip
+    const tablesBuf = Buffer.from(
+      JSON.stringify({
+        p: ['German_North', 'Denmark_Viking'],
+        c: ['Germany', 'Denmark'],
+        mp: ['Germanic'],
+        ms: ['Northwest Germanic (North Sea)'],
+        ci: ['aadr_v66'],
+        ap: ['Viking / Norse'],
+        as: ['Medieval Danish'],
+        d: ['~950 CE'],
+        pr: ['medieval_europe'],
+        y: [{ 'I1-M253': 1 }],
+      }),
+      'utf8',
+    );
+    const modTsvBuf = Buffer.from(
+      ['0~S1\t0\t0\t0\t52500\t13400\t\t0', '0~S2\t0\t0\t0\t53000\t10000\t5\t0\txmod_canary\t0'].join('\n'),
+      'utf8',
+    );
+    const ancTsvBuf = Buffer.from(
+      ['1~VK1\t0\t0\t1\t0\t\t55680\t12570\t0\t3\t0\t0', '1~VK2\t0\t0\t1\t0\t2\t55680\t12570\t0\t3\t\t'].join('\n'),
+      'utf8',
+    );
+    const hdr = Buffer.alloc(24);
+    hdr.writeUInt32LE(SHARD_PAYLOAD_MAGIC, 0);
+    hdr.writeUInt32LE(tablesBuf.length, 4);
+    hdr.writeUInt32LE(modTsvBuf.length, 8);
+    hdr.writeUInt32LE(ancTsvBuf.length, 12);
+    hdr.writeUInt32LE(2, 16);
+    hdr.writeUInt32LE(2, 20);
+    const rawEnv = Buffer.concat([hdr, tablesBuf, modTsvBuf, ancTsvBuf, encodeDeltaZigZag(modVecs), encodeDeltaZigZag(ancVecs)]);
+    const z64 = deflateRawSync(rawEnv, { level: 9 }).toString('base64');
+
+    const decoded = decodeCompressedShardPayload('europe', z64);
+    assert.equal(decoded.modernPopulations.length, 2);
+    assert.equal(decoded.ancientCohorts.length, 2);
+    assert.equal(decoded.modernPopulations[1].id, 'xmod_canary');
+    assert.deepEqual(decoded.modernPopulations[1].ySubcladeShares, { 'I1-M253': 1 });
+    assert.equal(decoded.ancientCohorts[0].id, 'a17_med_eu_0');
+    assert.deepEqual(decoded.ancientCohorts[0].coords, decodeG25VectorsFromBase64(encodeG25VectorsToBase64(ancVecs), 2)[0]);
+
+    // Corrupt magic / truncated header / mismatched length fail closed
+    const badMagic = Buffer.from(rawEnv);
+    badMagic[0] = 0x00;
+    assert.throws(
+      () => decodeCompressedShardPayload('europe', deflateRawSync(badMagic, { level: 9 }).toString('base64')),
+      RangeError,
+    );
+    assert.throws(
+      () => decodeCompressedShardPayload('europe', deflateRawSync(Buffer.alloc(10), { level: 9 }).toString('base64')),
+      RangeError,
+    );
+    const badCount = Buffer.from(rawEnv);
+    badCount.writeUInt32LE(99, 16);
+    assert.throws(
+      () => decodeCompressedShardPayload('europe', deflateRawSync(badCount, { level: 9 }).toString('base64')),
+      RangeError,
+    );
+
+    // Untrusted / prototype scope keys fail closed across all shard decoders
+    for (const badScope of ['toString', '__proto__', 'constructor', 'invalid_scope']) {
+      assert.throws(() => decodeCompressedShardPayload(badScope, z64), RangeError);
+      assert.throws(
+        () =>
+          decodeModernShardTsv({
+            scope: badScope,
+            tPrefix: ['A'],
+            tCountry: ['X'],
+            tModParent: ['Germanic'],
+            tModSub: ['Northwest Germanic (North Sea)'],
+            tCit: ['aadr_v66'],
+            vectorsB64: encodeG25VectorsToBase64([modVecs[0]]),
+            tsv: '0~S1\t0\t0\t0\t52500\t13400\t1\t0',
+          }),
+        RangeError,
+      );
+      assert.throws(
+        () =>
+          decodeAncientShardTsv({
+            scope: badScope,
+            tPrefix: ['A'],
+            tCountry: ['X'],
+            tAncParent: ['Germanic'],
+            tAncSub: ['North Germanic'],
+            tDate: ['~500 CE'],
+            tCit: ['aadr_v66'],
+            tPreset: ['migration_period_europe'],
+            tYShare: [{ 'I1-M253': 1 }],
+            vectorsB64: encodeG25VectorsToBase64([ancVecs[0]]),
+            tsv: '0~S1\t0\t0\t0\t0\t1\t55000\t12000\t0\t2\t0\t0',
+          }),
+        RangeError,
+      );
+    }
+
+    // Malformed compressed JSON table element types fail closed with RangeError
+    const makeBadTblEnv = tblObj => {
+      const tb = Buffer.from(JSON.stringify(tblObj), 'utf8');
+      const h = Buffer.alloc(24);
+      h.writeUInt32LE(SHARD_PAYLOAD_MAGIC, 0);
+      h.writeUInt32LE(tb.length, 4);
+      h.writeUInt32LE(0, 8);
+      h.writeUInt32LE(0, 12);
+      h.writeUInt32LE(0, 16);
+      h.writeUInt32LE(0, 20);
+      return deflateRawSync(Buffer.concat([h, tb]), { level: 9 }).toString('base64');
+    };
+    const validEmptyTbl = { p: [], c: [], mp: [], ms: [], ci: [], ap: [], as: [], d: [], pr: [], y: [] };
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, p: [42] })), RangeError);
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, y: [null] })), RangeError);
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, y: [42] })), RangeError);
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, y: [['bad']] })), RangeError);
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, y: [{ 'I1': 'bad' }] })), RangeError);
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv([])), RangeError);
   });
 });

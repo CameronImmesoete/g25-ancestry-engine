@@ -917,16 +917,33 @@ function deduplicateMultiChannelAnchors(
     }
   }
 
-  // Stage 2: Region-adaptive progressive declustering to <= MAX_KRIGING_ANCHORS (180).
+  // Stage 2: Region-adaptive spatial declustering to <= MAX_KRIGING_ANCHORS (180).
+  const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
+  const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
+  const useWardMerge = aggregation === 'mean' && stageItems.length > DECLUSTER_POINT_THRESHOLD;
+
   let candidateCellDegs: readonly number[];
   if (
     stageItems.length <= DECLUSTER_POINT_THRESHOLD &&
     (aggregation === 'mean' || clusterRadiusDeg === 0)
   ) {
     candidateCellDegs = [0.04];
+  } else if (useWardMerge) {
+    const baseCellDeg = Math.max(
+      0.45,
+      Math.min(
+        1.8,
+        Math.hypot((bounds.maxLon - bounds.minLon) * cosMidLat, bounds.maxLat - bounds.minLat) / 80,
+      ),
+    );
+    const steps = [baseCellDeg];
+    for (let i = 0; i < PROGRESSIVE_COARSENING_DEGS.length; i++) {
+      if (PROGRESSIVE_COARSENING_DEGS[i] > baseCellDeg + 1e-6) {
+        steps.push(PROGRESSIVE_COARSENING_DEGS[i]);
+      }
+    }
+    candidateCellDegs = steps;
   } else {
-    const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
-    const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
     const baseCellDeg = Math.max(
       0.55,
       Math.min(
@@ -943,16 +960,17 @@ function deduplicateMultiChannelAnchors(
     candidateCellDegs = steps;
   }
 
+  const preBucketCap = useWardMerge ? 450 : MAX_KRIGING_ANCHORS;
   let chosenBuckets = new Map<
     string,
-    { lonSum: number; latSum: number; wSum: number; valSums: Float64Array }
+    { lonSum: number; latSum: number; wSum: number; count: number; valSums: Float64Array }
   >();
   for (let s = 0; s < candidateCellDegs.length; s++) {
     const cellDeg = candidateCellDegs[s];
     const useExactQuarterTenth = cellDeg === 0.04;
     const buckets = new Map<
       string,
-      { lonSum: number; latSum: number; wSum: number; valSums: Float64Array }
+      { lonSum: number; latSum: number; wSum: number; count: number; valSums: Float64Array }
     >();
     for (let i = 0; i < stageItems.length; i++) {
       const it = stageItems[i];
@@ -961,22 +979,134 @@ function deduplicateMultiChannelAnchors(
         : `${Math.round(it.lon / cellDeg)},${Math.round(it.lat / cellDeg)}`;
       let b = buckets.get(key);
       if (!b) {
-        b = { lonSum: 0, latSum: 0, wSum: 0, valSums: new Float64Array(channelCount) };
+        b = { lonSum: 0, latSum: 0, wSum: 0, count: 0, valSums: new Float64Array(channelCount) };
         buckets.set(key, b);
       }
       b.lonSum += it.lon * it.weight;
       b.latSum += it.lat * it.weight;
       b.wSum += it.weight;
+      b.count += 1;
       for (let k = 0; k < channelCount; k++) {
         b.valSums[k] += it.values[k] * it.weight;
       }
     }
     chosenBuckets = buckets;
     chosenCellDeg = cellDeg;
-    if (buckets.size <= MAX_KRIGING_ANCHORS) break;
+    if (buckets.size <= preBucketCap) break;
   }
 
   const keys = Array.from(chosenBuckets.keys()).sort();
+  if (useWardMerge && keys.length > MAX_KRIGING_ANCHORS) {
+    // Compact Ward-linkage geographic clustering down to MAX_KRIGING_ANCHORS preserves exact
+    // sharp borders across dense regions (e.g. Switzerland, Alsace, Saar-Luxembourg, Austria)
+    // instead of coarse 2.8-degree global cells that smear capitals across international borders.
+    const m = keys.length;
+    const cLon = new Float64Array(m);
+    const cLat = new Float64Array(m);
+    const cWeight = new Float64Array(m);
+    const cCount = new Float64Array(m);
+    const cVals: Float64Array[] = new Array(m);
+    const active = new Uint8Array(m);
+    active.fill(1);
+    for (let i = 0; i < m; i++) {
+      const b = chosenBuckets.get(keys[i])!;
+      const invW = 1 / b.wSum;
+      cLon[i] = b.lonSum * invW;
+      cLat[i] = b.latSum * invW;
+      cWeight[i] = b.wSum;
+      cCount[i] = b.count;
+      const v = new Float64Array(channelCount);
+      for (let k = 0; k < channelCount; k++) v[k] = b.valSums[k] * invW;
+      cVals[i] = v;
+    }
+
+    const nearestIdx = new Int32Array(m);
+    const nearestCost = new Float64Array(m);
+    const pairCost = (i: number, j: number): number => {
+      const dx = (cLon[i] - cLon[j]) * cosMidLat;
+      const dy = cLat[i] - cLat[j];
+      const ci = cCount[i];
+      const cj = cCount[j];
+      return ((ci * cj) / (ci + cj)) * (dx * dx + dy * dy);
+    };
+    const updateNearest = (i: number): void => {
+      let bestJ = -1;
+      let bestC = Infinity;
+      for (let j = 0; j < m; j++) {
+        if (j === i || !active[j]) continue;
+        const cost = pairCost(i, j);
+        if (cost < bestC - 1e-12) {
+          bestC = cost;
+          bestJ = j;
+        }
+      }
+      nearestIdx[i] = bestJ;
+      nearestCost[i] = bestC;
+    };
+    for (let i = 0; i < m; i++) updateNearest(i);
+
+    let remaining = m;
+    while (remaining > MAX_KRIGING_ANCHORS) {
+      let bi = -1;
+      let bj = -1;
+      let bestC = Infinity;
+      for (let i = 0; i < m; i++) {
+        if (!active[i]) continue;
+        if (nearestCost[i] < bestC - 1e-12) {
+          bestC = nearestCost[i];
+          bi = i;
+          bj = nearestIdx[i];
+        }
+      }
+      if (bi < 0 || bj < 0) break;
+      if (bi > bj) {
+        const tmp = bi;
+        bi = bj;
+        bj = tmp;
+      }
+      const wa = cWeight[bi];
+      const wb = cWeight[bj];
+      const wSum = wa + wb;
+      const invW = 1 / wSum;
+      cLon[bi] = (cLon[bi] * wa + cLon[bj] * wb) * invW;
+      cLat[bi] = (cLat[bi] * wa + cLat[bj] * wb) * invW;
+      cWeight[bi] = wSum;
+      cCount[bi] += cCount[bj];
+      const va = cVals[bi];
+      const vb = cVals[bj];
+      for (let k = 0; k < channelCount; k++) {
+        va[k] = (va[k] * wa + vb[k] * wb) * invW;
+      }
+      active[bj] = 0;
+      remaining -= 1;
+      updateNearest(bi);
+      for (let i = 0; i < m; i++) {
+        if (!active[i] || i === bi) continue;
+        if (nearestIdx[i] === bi || nearestIdx[i] === bj) {
+          updateNearest(i);
+        } else {
+          const cNew = pairCost(i, bi);
+          if (cNew < nearestCost[i] - 1e-12) {
+            nearestCost[i] = cNew;
+            nearestIdx[i] = bi;
+          }
+        }
+      }
+    }
+
+    const mergedOut: DeclusteredMultiAnchor[] = [];
+    for (let i = 0; i < m; i++) {
+      if (!active[i]) continue;
+      mergedOut.push({
+        lon: cLon[i],
+        lat: cLat[i],
+        weight: cWeight[i],
+        values: cVals[i],
+      });
+    }
+    return { anchors: mergedOut, cellDeg: chosenCellDeg };
+  }
+
   const out: DeclusteredMultiAnchor[] = keys.map(key => {
     const b = chosenBuckets.get(key)!;
     const invW = 1 / b.wSum;

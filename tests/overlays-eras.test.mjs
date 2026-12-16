@@ -340,4 +340,57 @@ describe('Module 3: Alternative Modern Eras modern_1900 & modern_2026 (src/alter
     );
     assert.equal(flow.deltaValues.length, 32 * 20);
   });
+
+  it('Fix 3: renders pre-1914 / pre-1945 Europe 1900 CE demographics with German eastern provinces, Pale of Settlement, and Ottoman Anatolia/Salonica', () => {
+    const pop1900 = altEras.buildAlternativeModernPopulations('modern_1900', datasets.MODERN_POPULATIONS);
+    const byId = new Map(pop1900.map(p => [p.id, p]));
+    const euComps = pop1900.filter(p => altEras.isAlternativeModernComposite(p) && p.worldScope === 'europe');
+    const menaComps = pop1900.filter(p => altEras.isAlternativeModernComposite(p) && p.worldScope === 'mena');
+    assert.equal(euComps.length, 21);
+    assert.equal(menaComps.length, 2);
+    assert.equal(altEras.ALTERNATIVE_MODERN_ERA_COUNTS.primarySources, 38);
+    assert.equal(Object.hasOwn(altEras.PRIMARY_STATISTICAL_SOURCES, 'it_1901'), false);
+    const trieste = byId.get('m1900_eu_istria_trieste');
+    assert.ok(trieste && trieste.primarySourceName.includes('Austro-Hungarian'));
+
+    // Pre-1945 German-majority eastern provinces & Sudetenland
+    for (const id of [
+      'm1900_eu_east_prussia',
+      'm1900_eu_pomerania',
+      'm1900_eu_silesia',
+      'm1900_eu_west_prussia_danzig',
+      'm1900_eu_sudetenland',
+      'm1900_eu_alsace_lorraine',
+      'm1900_eu_volga_germans',
+    ]) {
+      const comp = byId.get(id);
+      assert.ok(comp && altEras.isAlternativeModernComposite(comp), `missing European 1900 composite ${id}`);
+      const germanShare = comp.constituents
+        .filter(c => /^mod_de_|^mod_austrian/.test(c.sourceId))
+        .reduce((s, c) => s + c.weight, 0);
+      assert.ok(germanShare >= 0.6, `${id} must have German majority (>=60%), got ${(germanShare * 100).toFixed(1)}%`);
+    }
+
+    // Post-1945 displaced base regions cleanly replaced
+    for (const replacedId of ['mod_pl_pom', 'mod_pl_wlk', 'mod_ro_tra', 'mod_rs_voj', 'mod_gr_cmac']) {
+      assert.equal(byId.has(replacedId), false, `base cohort ${replacedId} should be replaced in modern_1900`);
+    }
+
+    // Pale of Settlement / Galicia / Congress Poland / Vilnius include verified Ashkenazi Jewish strata
+    for (const id of ['m1900_eu_odessa_pale', 'm1900_eu_vilnius_kresy', 'm1900_eu_galicia_lviv', 'm1900_eu_congress_poland']) {
+      const comp = byId.get(id);
+      assert.ok(comp && comp.constituents.some(c => c.sourceId === 'mod_ashkenazi_poland' && c.weight >= 0.13), `${id} must include Ashkenazi Jewish stratum`);
+    }
+
+    // Pre-1923 Ottoman Aegean / Pontus / Constantinople / Salonica demographics
+    const smyrna = byId.get('m1900_eu_smyrna_ionia');
+    const pontus = byId.get('m1900_eu_pontus_trabzon');
+    const salonica = byId.get('m1900_eu_thessaloniki');
+    assert.ok(smyrna && smyrna.constituents.some(c => c.sourceId.startsWith('mod_gr_') && c.weight >= 0.18));
+    assert.ok(
+      pontus &&
+        pontus.constituents.filter(c => c.sourceId.startsWith('mod_gr_')).reduce((s, c) => s + c.weight, 0) >= 0.25,
+    );
+    assert.ok(salonica && salonica.constituents.some(c => c.sourceId === 'mod_sephardic_jew' && c.weight >= 0.40));
+  });
 });

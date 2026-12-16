@@ -56,6 +56,7 @@ export const CHRONOLOGICAL_EPOCHS: readonly MapEpoch[] = [
 ];
 
 const DEFAULT_MAP_GRID = { cols: 144, rows: 92 } as const;
+const DEFAULT_GLOBAL_MAP_GRID = { cols: 200, rows: 120 } as const;
 const DEFAULT_ATLAS_GRID = { cols: 120, rows: 76 } as const;
 const DEFAULT_CLUSTER_RADIUS_DEG = 0.55;
 const MAX_INBOUNDS_NNLS_SITES = 720;
@@ -100,11 +101,12 @@ const NAMED_ADVANCED_SWATCHES: Readonly<Record<string, SwatchPair>> = {
   'Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
   'Northern Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
   'Southern Gallo-Romance (Narbonensis / Aquitania)': { color: '#c026d3', ink: '#ffffff' },
-  'Italic & Roman': { color: '#b45309', ink: '#ffffff' },
   'Italic Roman': { color: '#b45309', ink: '#ffffff' },
   'Alpine Roman': { color: '#92400e', ink: '#ffffff' },
-  'Balkan Roman': { color: '#c2410c', ink: '#ffffff' },
-  'Daco-Roman & Paleo-Balkan': { color: '#9a3412', ink: '#ffffff' },
+  'Balkan & Daco-Roman': { color: '#7e22ce', ink: '#ffffff' },
+  'Balkan Roman': { color: '#7e22ce', ink: '#ffffff' },
+  'Daco-Roman & Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
+  'Byzantine Anatolian': { color: '#9f1239', ink: '#ffffff' },
   'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
   Italic: { color: '#b45309', ink: '#ffffff' },
   Romance: { color: '#b45309', ink: '#ffffff' },
@@ -118,6 +120,9 @@ const NAMED_ADVANCED_SWATCHES: Readonly<Record<string, SwatchPair>> = {
   Thracian: { color: '#9333ea', ink: '#ffffff' },
   'Dacian / North Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
   Iberian: { color: '#a16207', ink: '#ffffff' },
+  'Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)': { color: '#854d0e', ink: '#ffffff' },
+  'Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)': { color: '#a16207', ink: '#ffffff' },
+  'Southern & Atlantic Hispano-Roman (Baetica / Lusitania)': { color: '#9a3412', ink: '#ffffff' },
   Slavic: { color: '#b91c1c', ink: '#ffffff' },
   'Early Slavic': { color: '#b91c1c', ink: '#ffffff' },
   Baltic: { color: '#9f1239', ink: '#ffffff' },
@@ -125,6 +130,13 @@ const NAMED_ADVANCED_SWATCHES: Readonly<Record<string, SwatchPair>> = {
   Finnic: { color: '#0e7490', ink: '#ffffff' },
   'Finno-Ugric & Uralic': { color: '#0e7490', ink: '#ffffff' },
   'Finnic / Uralic IA': { color: '#0e7490', ink: '#ffffff' },
+  'Baltic-Finnic & Saami (Levanluhta)': { color: '#0e7490', ink: '#ffffff' },
+  'Volga-Uralic & Proto-Ugric (Mazunino / Kushnarenkovo)': { color: '#155e75', ink: '#ffffff' },
+  'Avar & Steppe': { color: '#334155', ink: '#ffffff' },
+  'Avar Steppe': { color: '#334155', ink: '#ffffff' },
+  'Steppe & Sarmatian-Alan': { color: '#6d28d9', ink: '#ffffff' },
+  'Sarmatian & Alan (Iranic Steppe)': { color: '#6d28d9', ink: '#ffffff' },
+  'Khazar & Turkic Steppe (Volga-Pontic)': { color: '#5b21b6', ink: '#ffffff' },
   'Corded Ware': { color: '#1d4ed8', ink: '#ffffff' },
   'Bell Beaker': { color: '#b45309', ink: '#ffffff' },
   'Yamnaya Steppe': { color: '#991b1b', ink: '#ffffff' },
@@ -132,10 +144,25 @@ const NAMED_ADVANCED_SWATCHES: Readonly<Record<string, SwatchPair>> = {
   'Aegean BA': { color: '#be123c', ink: '#ffffff' },
   'Viking / Norse': { color: '#1e40af', ink: '#ffffff' },
   'Medieval Insular': { color: '#047857', ink: '#ffffff' },
+  'Medieval Scottish & Pictish': { color: '#047857', ink: '#ffffff' },
+  'Medieval Welsh & Breton': { color: '#065f46', ink: '#ffffff' },
   'Medieval Western Euro': { color: '#0f766e', ink: '#ffffff' },
+  'Medieval French': { color: '#a21caf', ink: '#ffffff' },
   'Medieval Central Euro': { color: '#4338ca', ink: '#ffffff' },
   'Medieval Slavic & Rus': { color: '#b91c1c', ink: '#ffffff' },
   'Medieval Iberian & Med': { color: '#b45309', ink: '#ffffff' },
+  'Medieval Balkan Romance & Albanian': { color: '#7e22ce', ink: '#ffffff' },
+  'Medieval Byzantine & Greek': { color: '#be123c', ink: '#ffffff' },
+  'Medieval Byzantine Greek': { color: '#be123c', ink: '#ffffff' },
+  'Late Antique Egypt & Nile': { color: '#0f766e', ink: '#ffffff' },
+  'Medieval Egypt & Nile': { color: '#0f766e', ink: '#ffffff' },
+  'Late Antique South Asia': { color: '#b45309', ink: '#ffffff' },
+  'Late Antique South Asia (Swat Historical / Roopkund)': { color: '#b45309', ink: '#ffffff' },
+  'Medieval Japan': { color: '#be123c', ink: '#ffffff' },
+  'West & Central African Atlantic': { color: '#166534', ink: '#ffffff' },
+  'West-Central African Atlantic (Congo Basin)': { color: '#166534', ink: '#ffffff' },
+  'Medieval Southern African Forager (Late LSA)': { color: '#713f12', ink: '#ffffff' },
+  'South American Lowland & Cone': { color: '#c2410c', ink: '#ffffff' },
   'Anatolian & Turkic': { color: '#be123c', ink: '#ffffff' },
   Caucasian: { color: '#6b21a8', ink: '#ffffff' },
   'Levantine & Mesopotamian': { color: '#a21caf', ink: '#ffffff' },
@@ -373,6 +400,8 @@ export interface HybridTerritoryMapResult {
   readonly isHybridGrid: Uint8Array;
   readonly primaryShare: Float32Array;
   readonly secondaryShare: Float32Array;
+  /** Continuous normalized [0, 1] interpolated channel share grids aligned with `groupKeys` for smooth bilinear upsampling. */
+  readonly channelGrids: readonly Float32Array[];
   readonly landMask: Uint8Array;
   readonly groupKeys: readonly string[];
   readonly groups: readonly HybridTerritoryGroupEntry[];
@@ -427,6 +456,8 @@ export interface PredominantYdnaMapResult {
   readonly isTransitionGrid: Uint8Array;
   readonly primaryShare: Float32Array;
   readonly secondaryShare: Float32Array;
+  /** Continuous normalized [0, 1] interpolated clade share grids aligned with `cladeKeys` for smooth bilinear upsampling. */
+  readonly channelGrids: readonly Float32Array[];
   readonly landMask: Uint8Array;
   readonly cladeKeys: readonly string[];
   readonly clades: readonly PredominantYdnaCladeEntry[];
@@ -683,13 +714,22 @@ function capExtraTargetsForViewport<
     const prev = buckets.get(k);
     const nCur = item.n ?? 1;
     const nPrev = prev ? (prev.n ?? 1) : 0;
-    if (!prev || nCur > nPrev || (nCur === nPrev && item.id < prev.id)) {
+    const rankCur = item.id.startsWith('xmod_') ? 2 : 1;
+    const rankPrev = prev ? (prev.id.startsWith('xmod_') ? 2 : 1) : 0;
+    if (
+      !prev ||
+      nCur > nPrev ||
+      (nCur === nPrev && (rankCur > rankPrev || (rankCur === rankPrev && item.id < prev.id)))
+    ) {
       buckets.set(k, item);
     }
   }
   const representatives = Array.from(buckets.values());
   representatives.sort(
-    (a, b) => (b.n ?? 1) - (a.n ?? 1) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    (a, b) =>
+      (b.n ?? 1) - (a.n ?? 1) ||
+      (b.id.startsWith('xmod_') ? 1 : 0) - (a.id.startsWith('xmod_') ? 1 : 0) ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
   if (representatives.length <= budget) return representatives;
   return representatives.slice(0, budget);
@@ -1194,7 +1234,9 @@ export function computeRgbBlendMap(
   const granularity: GranularityMode = options.granularity ?? 'parent';
   const includePeriphery = Boolean(options.includePeriphery ?? (safeRegion === 'mediterranean'));
   const adcPenalty: AdcPenalty = options.adcPenalty ?? 0;
-  const gridSize = options.gridSize ?? DEFAULT_MAP_GRID;
+  const gridSize =
+    options.gridSize ??
+    (safeRegion === 'world' || resolvedScope === 'global' ? DEFAULT_GLOBAL_MAP_GRID : DEFAULT_MAP_GRID);
   const clusterRadiusDeg = Math.max(0, finiteOr(options.clusterRadiusDeg, DEFAULT_CLUSTER_RADIUS_DEG));
 
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
@@ -1626,7 +1668,9 @@ export function computeHybridTerritoryMap(
   const granularity: GranularityMode = options.granularity ?? 'parent';
   const includePeriphery = Boolean(options.includePeriphery ?? (safeRegion === 'mediterranean'));
   const adcPenalty: AdcPenalty = options.adcPenalty ?? 0;
-  const gridSize = options.gridSize ?? DEFAULT_MAP_GRID;
+  const gridSize =
+    options.gridSize ??
+    (safeRegion === 'world' || resolvedScope === 'global' ? DEFAULT_GLOBAL_MAP_GRID : DEFAULT_MAP_GRID);
   const clusterRadiusDeg = Math.max(0, finiteOr(options.clusterRadiusDeg, DEFAULT_CLUSTER_RADIUS_DEG));
   const minSecondaryShare = clamp01(finiteOr(options.hybridMinSecondaryShare, 0.22));
   const maxLeadGap = clamp01(finiteOr(options.hybridMaxLeadGap, 0.16));
@@ -1722,6 +1766,7 @@ export function computeHybridTerritoryMap(
       isHybridGrid,
       primaryShare,
       secondaryShare,
+      channelGrids: [],
       landMask,
       groupKeys: [],
       groups: [],
@@ -1746,6 +1791,9 @@ export function computeHybridTerritoryMap(
     return arr;
   });
 
+  // Use convex weighted 'mean' aggregation across declustered anchor buckets so simplex shares
+  // stay normalized (sum = 1) and high-purity neighboring anchors (e.g. 90% Gallic Geneva next to
+  // 50% Germanic Zurich) cannot distort primary territory dominance via per-channel 'max' pooling.
   const solvedMulti = interpolateChannelsSharedKriging(
     pies,
     activeKeys.length,
@@ -1754,6 +1802,7 @@ export function computeHybridTerritoryMap(
     gridSize,
     clusterRadiusDeg,
     resolvedScope,
+    'mean',
   );
   const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
   const landMask: Uint8Array = solvedMulti.landMask;
@@ -1775,10 +1824,16 @@ export function computeHybridTerritoryMap(
   >();
 
   for (let i = 0; i < totalCells; i++) {
-    if (!landMask[i]) continue;
+    if (!landMask[i]) {
+      for (let k = 0; k < gCount; k++) channelGrids[k][i] = 0;
+      continue;
+    }
     let sum = 0;
     for (let k = 0; k < gCount; k++) sum += channelGrids[k][i];
-    if (sum <= 1e-6) continue;
+    if (sum <= 1e-6) {
+      for (let k = 0; k < gCount; k++) channelGrids[k][i] = 0;
+      continue;
+    }
     const inv = 1 / sum;
 
     let top1Idx = -1;
@@ -1788,6 +1843,7 @@ export function computeHybridTerritoryMap(
 
     for (let k = 0; k < gCount; k++) {
       const v = clamp01(channelGrids[k][i] * inv);
+      channelGrids[k][i] = v;
       if (v > top1Val) {
         top2Val = top1Val;
         top2Idx = top1Idx;
@@ -1921,6 +1977,7 @@ export function computeHybridTerritoryMap(
     isHybridGrid,
     primaryShare,
     secondaryShare,
+    channelGrids,
     landMask,
     groupKeys: activeKeys,
     groups,
@@ -1948,7 +2005,9 @@ export function computePredominantYdnaMap(
   const resolvedScope = inferScopeFromRegion(safeRegion, options.worldScope);
   const granularity: HaplogroupGranularity = options.granularity ?? 'macro';
   const includePeriphery = Boolean(options.includePeriphery ?? (safeRegion === 'mediterranean'));
-  const gridSize = options.gridSize ?? DEFAULT_MAP_GRID;
+  const gridSize =
+    options.gridSize ??
+    (safeRegion === 'world' || resolvedScope === 'global' ? DEFAULT_GLOBAL_MAP_GRID : DEFAULT_MAP_GRID);
   const clusterRadiusDeg = Math.max(0, finiteOr(options.clusterRadiusDeg, DEFAULT_CLUSTER_RADIUS_DEG));
   const minSecondaryShare = clamp01(finiteOr(options.transitionMinSecondary, 0.20));
   const maxLeadGap = clamp01(finiteOr(options.transitionMaxLeadGap, 0.15));
@@ -2089,6 +2148,7 @@ export function computePredominantYdnaMap(
       isTransitionGrid,
       primaryShare,
       secondaryShare,
+      channelGrids: [],
       landMask,
       cladeKeys: [],
       clades: [],
@@ -2140,10 +2200,16 @@ export function computePredominantYdnaMap(
   >();
 
   for (let i = 0; i < totalCells; i++) {
-    if (!landMask[i]) continue;
+    if (!landMask[i]) {
+      for (let k = 0; k < cCount; k++) channelGrids[k][i] = 0;
+      continue;
+    }
     let sum = 0;
     for (let k = 0; k < cCount; k++) sum += channelGrids[k][i];
-    if (sum <= 1e-6) continue;
+    if (sum <= 1e-6) {
+      for (let k = 0; k < cCount; k++) channelGrids[k][i] = 0;
+      continue;
+    }
     const inv = 1 / sum;
 
     let top1Idx = -1;
@@ -2153,6 +2219,7 @@ export function computePredominantYdnaMap(
 
     for (let k = 0; k < cCount; k++) {
       const v = clamp01(channelGrids[k][i] * inv);
+      channelGrids[k][i] = v;
       if (v > top1Val) {
         top2Val = top1Val;
         top2Idx = top1Idx;
@@ -2285,6 +2352,7 @@ export function computePredominantYdnaMap(
     isTransitionGrid,
     primaryShare,
     secondaryShare,
+    channelGrids,
     landMask,
     cladeKeys,
     clades,

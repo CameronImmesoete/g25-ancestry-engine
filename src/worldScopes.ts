@@ -24,7 +24,7 @@ export const GALLO_ROMAN_DUAL_AFFINITY: DualAffinityMeta = {
     'Northern Gallic & Gallo-Roman',
     'Southern Gallo-Romance (Narbonensis / Aquitania)',
   ],
-  secondaryAffinity: 'Italic & Roman',
+  secondaryAffinity: 'Italic Roman',
   note: 'Gallo-Romance populations of Late Antiquity and the Migration Period bridge Continental Gallic (La Tene Celtic) ancestry and Italic Roman Mediterranean gene flow across Gaul, Wallonia, and Western Switzerland.',
 } as const;
 

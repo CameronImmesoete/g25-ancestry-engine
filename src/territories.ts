@@ -50,11 +50,12 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   'Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
   'Northern Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
   'Southern Gallo-Romance (Narbonensis / Aquitania)': { color: '#c026d3', ink: '#ffffff' },
-  'Italic & Roman': { color: '#b45309', ink: '#ffffff' },
   'Italic Roman': { color: '#b45309', ink: '#ffffff' },
   'Alpine Roman': { color: '#92400e', ink: '#ffffff' },
-  'Balkan Roman': { color: '#c2410c', ink: '#ffffff' },
-  'Daco-Roman & Paleo-Balkan': { color: '#9a3412', ink: '#ffffff' },
+  'Balkan & Daco-Roman': { color: '#7e22ce', ink: '#ffffff' },
+  'Balkan Roman': { color: '#7e22ce', ink: '#ffffff' },
+  'Daco-Roman & Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
+  'Byzantine Anatolian': { color: '#9f1239', ink: '#ffffff' },
   'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
   // Italic / Roman / Med (terracotta / amber / burgundy)
   Italic: { color: '#b45309', ink: '#ffffff' },
@@ -68,13 +69,23 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   Thracian: { color: '#9333ea', ink: '#ffffff' },
   'Dacian / North Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
   Iberian: { color: '#a16207', ink: '#ffffff' },
-  // Slavic / Baltic / Finnic
+  'Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)': { color: '#854d0e', ink: '#ffffff' },
+  'Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)': { color: '#a16207', ink: '#ffffff' },
+  'Southern & Atlantic Hispano-Roman (Baetica / Lusitania)': { color: '#9a3412', ink: '#ffffff' },
+  // Slavic / Baltic / Finnic / Steppe
   Slavic: { color: '#b91c1c', ink: '#ffffff' },
   'Early Slavic': { color: '#b91c1c', ink: '#ffffff' },
   Baltic: { color: '#9f1239', ink: '#ffffff' },
   'Baltic Iron Age': { color: '#9f1239', ink: '#ffffff' },
   Finnic: { color: '#0e7490', ink: '#ffffff' },
   'Finnic / Uralic IA': { color: '#0e7490', ink: '#ffffff' },
+  'Baltic-Finnic & Saami (Levanluhta)': { color: '#0e7490', ink: '#ffffff' },
+  'Volga-Uralic & Proto-Ugric (Mazunino / Kushnarenkovo)': { color: '#155e75', ink: '#ffffff' },
+  'Avar & Steppe': { color: '#334155', ink: '#ffffff' },
+  'Avar Steppe': { color: '#334155', ink: '#ffffff' },
+  'Steppe & Sarmatian-Alan': { color: '#6d28d9', ink: '#ffffff' },
+  'Sarmatian & Alan (Iranic Steppe)': { color: '#6d28d9', ink: '#ffffff' },
+  'Khazar & Turkic Steppe (Volga-Pontic)': { color: '#5b21b6', ink: '#ffffff' },
   // Copper & Bronze Age cultures
   'Funnelbeaker (TRB)': { color: '#0f766e', ink: '#ffffff' },
   'Globular Amphora': { color: '#0e7490', ink: '#ffffff' },
@@ -86,13 +97,25 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   // Medieval groups
   'Viking / Norse': { color: '#1e40af', ink: '#ffffff' },
   'Medieval Insular': { color: '#047857', ink: '#ffffff' },
+  'Medieval Scottish & Pictish': { color: '#047857', ink: '#ffffff' },
+  'Medieval Welsh & Breton': { color: '#065f46', ink: '#ffffff' },
   'Medieval Western Euro': { color: '#0f766e', ink: '#ffffff' },
+  'Medieval French': { color: '#a21caf', ink: '#ffffff' },
   'Medieval Central Euro': { color: '#4338ca', ink: '#ffffff' },
   'Medieval Slavic & Rus': { color: '#b91c1c', ink: '#ffffff' },
   'Medieval Iberian & Med': { color: '#b45309', ink: '#ffffff' },
+  'Medieval Balkan Romance & Albanian': { color: '#7e22ce', ink: '#ffffff' },
   'Medieval Italic': { color: '#c2410c', ink: '#ffffff' },
   'Medieval Balkan & Byzantine': { color: '#7e22ce', ink: '#ffffff' },
+  'Medieval Byzantine & Greek': { color: '#be123c', ink: '#ffffff' },
+  'Medieval Byzantine Greek': { color: '#be123c', ink: '#ffffff' },
   'Medieval Baltic & Finnic': { color: '#0e7490', ink: '#ffffff' },
+  'Late Antique Egypt & Nile': { color: '#0f766e', ink: '#ffffff' },
+  'Medieval Egypt & Nile': { color: '#0f766e', ink: '#ffffff' },
+  'Late Antique South Asia': { color: '#b45309', ink: '#ffffff' },
+  'Medieval Japan': { color: '#be123c', ink: '#ffffff' },
+  'West & Central African Atlantic': { color: '#166534', ink: '#ffffff' },
+  'South American Lowland & Cone': { color: '#c2410c', ink: '#ffffff' },
   // Modern closed-union parent groups (all WCAG AA >= 4.5:1 vs #ffffff)
   'Celtic & Insular': { color: '#15803d', ink: '#ffffff' },
   Romance: { color: '#b45309', ink: '#ffffff' },
@@ -211,7 +234,7 @@ function collectTerritoryPoints(
     }));
   }
 
-  const filtered = cohorts.filter(c => cohortMatchesEpoch(c, epoch));
+  const filtered = cohorts.filter(c => c.models.length > 0 && cohortMatchesEpoch(c, epoch));
   return filtered.map(c => ({
     id: c.id,
     display: c.display,
@@ -245,7 +268,9 @@ export function computePeopleGroupTerritories(
   const t0 = nowMs();
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
   const bounds = MAP_REGION_BOUNDS[safeRegion];
-  const { cols, rows } = options.gridSize ?? { cols: 168, rows: 108 };
+  const { cols, rows } =
+    options.gridSize ??
+    (safeRegion === 'world' ? { cols: 200, rows: 120 } : { cols: 168, rows: 108 });
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
   const combinedCohorts =
     options.extraAncient && options.extraAncient.length > 0
@@ -319,6 +344,7 @@ export function computePeopleGroupTerritories(
       rows,
       groupIndexGrid,
       confidenceGrid,
+      channelGrids: [],
       landMask: landMask.slice(),
       groups: [],
       boundaries: [],
@@ -381,6 +407,7 @@ export function computePeopleGroupTerritories(
   const groupMax = new Float64Array(gCount);
   const groupLocalCount = new Int32Array(gCount);
   const cellCounts = new Int32Array(gCount);
+  const channelGrids: Float32Array[] = Array.from({ length: gCount }, () => new Float32Array(totalCells));
 
   for (let r = 0; r < rows; r++) {
     const latFrac = rows > 1 ? r / (rows - 1) : 0;
@@ -430,7 +457,11 @@ export function computePeopleGroupTerritories(
       }
 
       if (bestIdx >= 0 && totalScore > 1e-9) {
-        const dominance = bestScore / totalScore;
+        const invTotal = 1 / totalScore;
+        for (let g = 0; g < gCount; g++) {
+          if (scores[g] > 0) channelGrids[g][cellIdx] = scores[g] * invTotal;
+        }
+        const dominance = bestScore * invTotal;
         const proximity = Math.max(0.18, 1 - Math.sqrt(minDistSq) / maxReachDeg);
         const conf = Math.min(1, Math.max(0.12, dominance * 0.65 + proximity * 0.35));
         groupIndexGrid[cellIdx] = bestIdx;
@@ -649,6 +680,7 @@ export function computePeopleGroupTerritories(
     rows,
     groupIndexGrid,
     confidenceGrid,
+    channelGrids,
     landMask: landMask.slice(),
     groups,
     boundaries,
