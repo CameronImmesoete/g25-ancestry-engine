@@ -1323,6 +1323,13 @@ function evaluateMultiChannelIdw(params: {
   readonly lowerClamp: Float64Array;
   readonly upperClamp: Float64Array;
   readonly oceanValue: number;
+  readonly useHimalayanBarrier?: boolean;
+  readonly useSahulBarrier?: boolean;
+  readonly useAtlanticBarrier?: boolean;
+  readonly useLocalLatCos?: boolean;
+  readonly anchorHimSide?: Int8Array;
+  readonly anchorSahulSide?: Int8Array;
+  readonly anchorAtlSide?: Int8Array;
 }): {
   readonly channelGrids: Float32Array[];
   readonly minVals: number[];
@@ -1339,6 +1346,13 @@ function evaluateMultiChannelIdw(params: {
     lowerClamp,
     upperClamp,
     oceanValue,
+    useHimalayanBarrier = false,
+    useSahulBarrier = false,
+    useAtlanticBarrier = false,
+    useLocalLatCos = false,
+    anchorHimSide,
+    anchorSahulSide,
+    anchorAtlSide,
   } = params;
   const n = anchors.length;
   const totalCells = cols * rows;
@@ -1365,7 +1379,10 @@ function evaluateMultiChannelIdw(params: {
   const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
   for (let c = 0; c < cols; c++) colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
 
+  const hasAnyBarrier = useHimalayanBarrier || useSahulBarrier || useAtlanticBarrier;
   const dySqRow = new Float64Array(n);
+  const pairCosRow = new Float64Array(n);
+  const crossedRow = new Uint8Array(n);
   const acc = new Float64Array(channelCount);
 
   for (let r = 0; r < rows; r++) {
@@ -1373,6 +1390,9 @@ function evaluateMultiChannelIdw(params: {
     for (let i = 0; i < n; i++) {
       const dy = lat - anchorLats[i];
       dySqRow[i] = dy * dy;
+      pairCosRow[i] = useLocalLatCos
+        ? Math.max(0.25, Math.cos((((lat + anchorLats[i]) * 0.5) * Math.PI) / 180))
+        : cosMidLat;
     }
     const rowOffset = r * cols;
     for (let c = 0; c < cols; c++) {
@@ -1382,11 +1402,29 @@ function evaluateMultiChannelIdw(params: {
         continue;
       }
       const lon = colLons[c];
+      let anyNonCrossing = false;
+      if (hasAnyBarrier) {
+        const cellHimSide = useHimalayanBarrier ? himalayanBarrierSide(lon, lat) : 0;
+        const cellSahulSide = useSahulBarrier ? sahulBarrierSide(lon, lat) : 0;
+        const cellAtlSide = useAtlanticBarrier ? atlanticAmericasBarrierSide(lon, lat) : 0;
+        for (let i = 0; i < n; i++) {
+          const hSideI = anchorHimSide ? anchorHimSide[i] : 0;
+          const sSideI = anchorSahulSide ? anchorSahulSide[i] : 0;
+          const aSideI = anchorAtlSide ? anchorAtlSide[i] : 0;
+          const crosses =
+            (cellHimSide !== 0 && hSideI !== 0 && cellHimSide !== hSideI) ||
+            (cellSahulSide !== 0 && sSideI !== 0 && cellSahulSide !== sSideI) ||
+            (useAtlanticBarrier && cellAtlSide !== 0 && aSideI !== 0 && cellAtlSide !== aSideI);
+          crossedRow[i] = crosses ? 1 : 0;
+          if (!crosses) anyNonCrossing = true;
+        }
+      }
       let exactIdx = -1;
       let wSum = 0;
       acc.fill(0);
       for (let i = 0; i < n; i++) {
-        const dx = (lon - anchorLons[i]) * cosMidLat;
+        if (hasAnyBarrier && anyNonCrossing && crossedRow[i]) continue;
+        const dx = (lon - anchorLons[i]) * pairCosRow[i];
         const distSq = dx * dx + dySqRow[i];
         if (distSq <= 1e-18) {
           exactIdx = i;
@@ -1558,6 +1596,35 @@ export function solveMultiChannelKrigingGrids(
   const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
   const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
 
+  const useHimalayanBarrier = farFieldIdw && (safeRegion === 'south_asia' || safeRegion === 'world');
+  const useSahulBarrier = farFieldIdw && (safeRegion === 'southeast_asia' || safeRegion === 'world');
+  const checkAtlanticBarrier =
+    farFieldIdw && (safeRegion === 'world' || safeRegion === 'americas');
+  const useLocalLatCos = farFieldIdw && safeRegion === 'world';
+
+  const anchorLons = new Float64Array(n);
+  const anchorLats = new Float64Array(n);
+  const anchorHimSide = new Int8Array(n);
+  const anchorSahulSide = new Int8Array(n);
+  const anchorAtlSide = new Int8Array(n);
+  let hasAtlPos = false;
+  let hasAtlNeg = false;
+
+  for (let i = 0; i < n; i++) {
+    const ai = declustered[i];
+    anchorLons[i] = ai.lon;
+    anchorLats[i] = ai.lat;
+    anchorHimSide[i] = useHimalayanBarrier ? himalayanBarrierSide(ai.lon, ai.lat) : 0;
+    anchorSahulSide[i] = useSahulBarrier ? sahulBarrierSide(ai.lon, ai.lat) : 0;
+    if (checkAtlanticBarrier) {
+      const aSide = atlanticAmericasBarrierSide(ai.lon, ai.lat);
+      anchorAtlSide[i] = aSide;
+      if (aSide === 1) hasAtlPos = true;
+      else if (aSide === -1) hasAtlNeg = true;
+    }
+  }
+  const useAtlanticBarrier = checkAtlanticBarrier && hasAtlPos && hasAtlNeg;
+
   if (n < 4) {
     const idw = evaluateMultiChannelIdw({
       anchors: declustered,
@@ -1570,6 +1637,13 @@ export function solveMultiChannelKrigingGrids(
       lowerClamp,
       upperClamp,
       oceanValue,
+      useHimalayanBarrier,
+      useSahulBarrier,
+      useAtlanticBarrier,
+      useLocalLatCos,
+      anchorHimSide,
+      anchorSahulSide,
+      anchorAtlSide,
     });
     const res: MultiChannelKrigingGridResult = {
       region: safeRegion,
@@ -1601,11 +1675,6 @@ export function solveMultiChannelKrigingGrids(
   const diag = Math.sqrt(spanLon * spanLon + spanLat * spanLat);
   const nugget = n >= 16 ? 0.1 : 0.04;
   const totalSill = 1 + nugget;
-  const useHimalayanBarrier = farFieldIdw && (safeRegion === 'south_asia' || safeRegion === 'world');
-  const useSahulBarrier = farFieldIdw && (safeRegion === 'southeast_asia' || safeRegion === 'world');
-  const checkAtlanticBarrier =
-    farFieldIdw && (safeRegion === 'world' || safeRegion === 'americas');
-  const useLocalLatCos = farFieldIdw && safeRegion === 'world';
   const range =
     farFieldIdw && safeRegion === 'world'
       ? Math.max(8, Math.min(26, diag * 0.52))
@@ -1615,30 +1684,8 @@ export function solveMultiChannelKrigingGrids(
   const barrierPenaltyDeg = Math.max(range + 4, 28);
   const barrierPenaltySq = barrierPenaltyDeg * barrierPenaltyDeg;
 
-  const anchorLons = new Float64Array(n);
-  const anchorLats = new Float64Array(n);
-  const anchorHimSide = new Int8Array(n);
-  const anchorSahulSide = new Int8Array(n);
-  const anchorAtlSide = new Int8Array(n);
-  let hasAtlPos = false;
-  let hasAtlNeg = false;
   const m = n + 1;
   const mat = new Float64Array(m * m);
-
-  for (let i = 0; i < n; i++) {
-    const ai = declustered[i];
-    anchorLons[i] = ai.lon;
-    anchorLats[i] = ai.lat;
-    anchorHimSide[i] = useHimalayanBarrier ? himalayanBarrierSide(ai.lon, ai.lat) : 0;
-    anchorSahulSide[i] = useSahulBarrier ? sahulBarrierSide(ai.lon, ai.lat) : 0;
-    if (checkAtlanticBarrier) {
-      const aSide = atlanticAmericasBarrierSide(ai.lon, ai.lat);
-      anchorAtlSide[i] = aSide;
-      if (aSide === 1) hasAtlPos = true;
-      else if (aSide === -1) hasAtlNeg = true;
-    }
-  }
-  const useAtlanticBarrier = checkAtlanticBarrier && hasAtlPos && hasAtlNeg;
 
   for (let i = 0; i < n; i++) {
     const ai = declustered[i];
@@ -1720,6 +1767,13 @@ export function solveMultiChannelKrigingGrids(
       lowerClamp,
       upperClamp,
       oceanValue,
+      useHimalayanBarrier,
+      useSahulBarrier,
+      useAtlanticBarrier,
+      useLocalLatCos,
+      anchorHimSide,
+      anchorSahulSide,
+      anchorAtlSide,
     });
     const res: MultiChannelKrigingGridResult = {
       region: safeRegion,
@@ -1777,6 +1831,8 @@ export function solveMultiChannelKrigingGrids(
   const knnMax = Math.min(n, 5);
   const knnIdx = new Int32Array(knnMax);
   const knnDistSq = new Float64Array(knnMax);
+  const anchorCrossedRow = new Uint8Array(n);
+  const sideBoundsCache = new Array<{ readonly lo: Float64Array; readonly hi: Float64Array } | undefined>(27);
 
   for (let r = 0; r < rows; r++) {
     const lat = bounds.maxLat - r * invRowsM1 * latSpan;
@@ -1826,7 +1882,10 @@ export function solveMultiChannelKrigingGrids(
       const cellHimSide = useHimalayanBarrier ? himalayanBarrierSide(lon, lat) : 0;
       const cellSahulSide = useSahulBarrier ? sahulBarrierSide(lon, lat) : 0;
       const cellAtlSide = useAtlanticBarrier ? atlanticAmericasBarrierSide(lon, lat) : 0;
-      let minEffDistSq = Infinity;
+      let minSameSideDistSq = Infinity;
+      let minCrossedDistSq = Infinity;
+      let anyNonCrossing = false;
+      let anyCrossed = false;
       let anyBlockedNear = false;
       for (let i = 0; i < n; i++) {
         const dx = (lon - anchorLons[i]) * pairCosRow[i];
@@ -1839,14 +1898,18 @@ export function solveMultiChannelKrigingGrids(
           (cellSahulSide !== 0 && sSideI !== 0 && cellSahulSide !== sSideI) ||
           (useAtlanticBarrier && cellAtlSide !== 0 && aSideI !== 0 && cellAtlSide !== aSideI);
         if (crosses) {
+          anchorCrossedRow[i] = 1;
+          anyCrossed = true;
           const effSq = rawDistSq + barrierPenaltySq;
           effDistSqRow[i] = effSq;
-          if (effSq < minEffDistSq) minEffDistSq = effSq;
+          if (effSq < minCrossedDistSq) minCrossedDistSq = effSq;
           if (rawDistSq < rangeSq) anyBlockedNear = true;
           continue;
         }
+        anchorCrossedRow[i] = 0;
+        anyNonCrossing = true;
         effDistSqRow[i] = rawDistSq;
-        if (rawDistSq < minEffDistSq) minEffDistSq = rawDistSq;
+        if (rawDistSq < minSameSideDistSq) minSameSideDistSq = rawDistSq;
         if (rawDistSq >= rangeSq) continue;
         let cov: number;
         if (rawDistSq <= 1e-18) {
@@ -1861,8 +1924,36 @@ export function solveMultiChannelKrigingGrids(
         }
       }
 
+      // Compute lazy per-side channel value envelope so the global Lagrange mean muByChannel
+      // can never leak cross-barrier channel values onto isolated continents or ocean sides.
+      let sideBounds: { readonly lo: Float64Array; readonly hi: Float64Array } | undefined;
+      if (anyCrossed && anyNonCrossing) {
+        const sig = (cellHimSide + 1) * 9 + (cellSahulSide + 1) * 3 + (cellAtlSide + 1);
+        sideBounds = sideBoundsCache[sig];
+        if (!sideBounds) {
+          const lo = new Float64Array(kCount);
+          const hi = new Float64Array(kCount);
+          lo.fill(Infinity);
+          hi.fill(-Infinity);
+          for (let i = 0; i < n; i++) {
+            if (anchorCrossedRow[i]) continue;
+            const base = i * kCount;
+            for (let k = 0; k < kCount; k++) {
+              const v = anchorFlatVals[base + k];
+              if (v < lo[k]) lo[k] = v;
+              if (v > hi[k]) hi[k] = v;
+            }
+          }
+          sideBounds = { lo, hi };
+          sideBoundsCache[sig] = sideBounds;
+        }
+      }
+
+      const minEffDistSq = anyNonCrossing ? minSameSideDistSq : minCrossedDistSq;
+
       // Smoothly blend far-field (and cross-barrier-shadow) cells toward K-nearest-neighbor local IDW
-      // (K = 5, p = 4.0) using squared distances (zero Math.sqrt calls in far-field loop).
+      // (K = 5, p = 4.0) using squared distances, strictly excluding cross-barrier anchors whenever
+      // at least one non-crossing anchor exists.
       if (anyBlockedNear || minEffDistSq > blendStartSq) {
         const minEffDist = Math.sqrt(minEffDistSq);
         const idwBlend = anyBlockedNear
@@ -1874,6 +1965,7 @@ export function solveMultiChannelKrigingGrids(
           let worstPos = 0;
           let worstVal = -1;
           for (let i = 0; i < n; i++) {
+            if (anyNonCrossing && anchorCrossedRow[i]) continue;
             const dSq = effDistSqRow[i];
             if (filled < knnMax) {
               knnIdx[filled] = i;
@@ -1920,7 +2012,9 @@ export function solveMultiChannelKrigingGrids(
           }
           const krigBlend = 1 - idwBlend;
           for (let k = 0; k < kCount; k++) {
-            const krigVal = Math.min(upperClamp[k], Math.max(lowerClamp[k], acc[k]));
+            const kLo = sideBounds ? Math.max(lowerClamp[k], sideBounds.lo[k]) : lowerClamp[k];
+            const kHi = sideBounds ? Math.min(upperClamp[k], sideBounds.hi[k]) : upperClamp[k];
+            const krigVal = Math.min(kHi, Math.max(kLo, acc[k]));
             const blended = krigBlend * krigVal + idwBlend * idwAcc[k];
             const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], blended));
             channelGrids[k][cellIdx] = clamped;
@@ -1932,7 +2026,9 @@ export function solveMultiChannelKrigingGrids(
       }
 
       for (let k = 0; k < kCount; k++) {
-        const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], acc[k]));
+        const kLo = sideBounds ? Math.max(lowerClamp[k], sideBounds.lo[k]) : lowerClamp[k];
+        const kHi = sideBounds ? Math.min(upperClamp[k], sideBounds.hi[k]) : upperClamp[k];
+        const clamped = Math.min(kHi, Math.max(kLo, acc[k]));
         channelGrids[k][cellIdx] = clamped;
         if (clamped < minVals[k]) minVals[k] = clamped;
         if (clamped > maxVals[k]) maxVals[k] = clamped;
@@ -2185,7 +2281,9 @@ export function filterModernSurfaceAnchors<T extends ModernSurfaceFilterAnchor>(
     kept.push(a);
   }
 
-  return kept.length >= Math.min(4, count) ? kept : anchors;
+  return kept.length > 0 && (nonSoloAnchors.length > 0 || kept.length >= Math.min(4, count))
+    ? kept
+    : anchors;
 }
 
 function computeClusterTrimmedMean(
@@ -2195,7 +2293,7 @@ function computeClusterTrimmedMean(
   if (finite.length === 0) {
     return { surfaceValue: members[0]?.value ?? 0, surfaceWeight: 1 };
   }
-  const hasMulti = finite.some(m => m.effN >= 3);
+  const hasMulti = finite.some(m => m.effN >= 2);
   const pool = hasMulti ? finite.filter(m => m.effN >= 2) : finite;
   const active = pool.length > 0 ? pool : finite;
 

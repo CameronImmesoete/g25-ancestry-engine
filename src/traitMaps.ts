@@ -1286,7 +1286,11 @@ export function computeTraitMapSurface(
 
   const maxObserved = envelopeAnchors.reduce((mx, a) => (a.value > mx ? a.value : mx), 0.1);
   const scaleCeil = Math.min(1, Math.max(0.25, Math.ceil(maxObserved * 10) / 10));
-  const settlementEpoch = resolveSettlementEpoch(epoch, options.populations);
+  const baseSettlement = resolveSettlementEpoch(epoch, options.populations);
+  const settlementEpoch =
+    baseSettlement === 'modern' && options.extraModern && options.extraModern.length > 0
+      ? resolveSettlementEpoch(epoch, options.extraModern)
+      : baseSettlement;
 
   const solved = solveScalarKrigingGrid(envelopeAnchors, safeRegion, {
     maxScale: scaleCeil,

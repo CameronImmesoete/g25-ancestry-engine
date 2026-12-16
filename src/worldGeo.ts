@@ -1423,7 +1423,7 @@ const LATE_SETTLED_ISLAND_BOXES: readonly LateSettledIslandBox[] = [
   // New Zealand (Aotearoa): Polynesian settlement c. 1250 to 1300 CE (Wilmshurst et al. 2008).
   { id: 'new_zealand', minLon: 166.0, maxLon: 179.0, minLat: -47.6, maxLat: -34.0, firstSettledRank: SETTLEMENT_EPOCH_RANK.medieval },
   // Madagascar and Comoros: Austronesian and Bantu settlement c. 500 to 800 CE.
-  { id: 'madagascar', minLon: 43.0, maxLon: 50.8, minLat: -25.8, maxLat: -11.7, firstSettledRank: SETTLEMENT_EPOCH_RANK.migration },
+  { id: 'madagascar', minLon: 43.0, maxLon: 50.8, minLat: -25.8, maxLat: -11.2, firstSettledRank: SETTLEMENT_EPOCH_RANK.migration },
   // Azores: Portuguese settlement c. 1430s CE.
   { id: 'azores', minLon: -31.5, maxLon: -24.7, minLat: 36.8, maxLat: 39.9, firstSettledRank: SETTLEMENT_EPOCH_RANK.modern },
   // Madeira: Portuguese settlement c. 1420s CE (north of Canary Islands at lat <= 29.3).

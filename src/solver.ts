@@ -38,6 +38,7 @@ import {
   filterAncientByScope,
   filterIndigenousModernPopulations,
   filterModernByScope,
+  isPost1492ColonialOrAdmixed,
   getPeripheryScopes,
   listModernGroups,
   MODERN_PARENT_GROUP_ORDER,
@@ -2330,22 +2331,34 @@ export function buildGroupCentroids(
     } else {
       combinedModern = modern;
     }
-    const eraFilteredModern = addedSet.has('Americas Post-1492 Admixed')
-      ? combinedModern
-      : filterIndigenousModernPopulations(combinedModern);
+    const eraFilteredModern = filterIndigenousModernPopulations(combinedModern);
+    const isAltEraModern = eraFilteredModern === combinedModern;
     const baseScoped =
       options.worldScope && options.worldScope !== 'global'
         ? filterModernByScope(eraFilteredModern, options.worldScope, Boolean(options.includePeriphery))
         : eraFilteredModern;
     const scopedIds = new Set(baseScoped.map(m => m.id));
+    const addedPool =
+      !isAltEraModern && addedSet.has('Americas Post-1492 Admixed')
+        ? combinedModern
+        : eraFilteredModern;
     const effectiveModern =
       addedSet.size > 0
         ? [
             ...baseScoped,
-            ...eraFilteredModern.filter(m => {
+            ...addedPool.filter(m => {
               if (scopedIds.has(m.id)) return false;
               const gk = granularity === 'subgroup' ? (m.subgroup ?? m.macroGroup) : m.macroGroup;
-              return addedSet.has(gk) || addedSet.has(m.macroGroup);
+              if (!addedSet.has(gk) && !addedSet.has(m.macroGroup)) return false;
+              if (
+                !isAltEraModern &&
+                isPost1492ColonialOrAdmixed(m) &&
+                gk !== 'Americas Post-1492 Admixed' &&
+                m.macroGroup !== 'Americas Post-1492 Admixed'
+              ) {
+                return false;
+              }
+              return true;
             }),
           ]
         : baseScoped;
@@ -2631,12 +2644,19 @@ interface MapPieHashItem {
   readonly lat: number;
   readonly lon: number;
   readonly coords: G25Vector;
+  readonly display?: string;
+  readonly rawKey?: string;
+  readonly country?: string;
   readonly parentGroup?: string;
   readonly subgroup?: string;
   readonly macroGroup?: string;
   readonly epoch?: string;
   readonly worldScope?: string;
   readonly models?: readonly string[];
+  readonly isDemographicComposite?: boolean;
+  readonly isConstituentStratum?: boolean;
+  readonly alternativeEra?: string;
+  readonly constituents?: readonly { readonly sourceId: string; readonly weight: number }[];
 }
 
 const MAX_PIE_STR_HASH_ENTRIES = 32768;
@@ -2693,6 +2713,28 @@ function getArrayCacheSignature(arr: readonly MapPieHashItem[] | undefined): str
     if (item.macroGroup !== undefined) hashStringField(item.macroGroup, 4, state);
     if (item.epoch !== undefined) hashStringField(item.epoch, 5, state);
     if (item.worldScope !== undefined) hashStringField(item.worldScope, 6, state);
+    if (item.display !== undefined) hashStringField(item.display, 8, state);
+    if (item.rawKey !== undefined) hashStringField(item.rawKey, 9, state);
+    if (item.country !== undefined) hashStringField(item.country, 10, state);
+    if (item.alternativeEra !== undefined) hashStringField(item.alternativeEra, 11, state);
+    const eraFlags =
+      (item.isDemographicComposite ? 1 : 0) | (item.isConstituentStratum ? 2 : 0);
+    state[0] = Math.imul(state[0] ^ (eraFlags + 0x55), 0x01000193);
+    state[1] = Math.imul(state[1] ^ (eraFlags * 17 + 0x33), 0x85ebca6b);
+    const constituents = item.constituents;
+    if (constituents !== undefined) {
+      const cLen = constituents.length;
+      state[0] = Math.imul(state[0] ^ cLen, 0x01000193);
+      state[1] = Math.imul(state[1] ^ cLen, 0x85ebca6b);
+      for (let ci = 0; ci < cLen; ci++) {
+        hashStringField(constituents[ci].sourceId, 12, state);
+        f64[0] = constituents[ci].weight + 0;
+        state[0] = Math.imul(state[0] ^ u32[0], 0x01000193);
+        state[0] = Math.imul(state[0] ^ u32[1], 0x01000193);
+        state[1] = Math.imul(state[1] ^ u32[1], 0x85ebca6b);
+        state[1] = Math.imul(state[1] ^ u32[0], 0x85ebca6b);
+      }
+    }
     const models = item.models;
     if (models !== undefined) {
       const mLen = models.length;

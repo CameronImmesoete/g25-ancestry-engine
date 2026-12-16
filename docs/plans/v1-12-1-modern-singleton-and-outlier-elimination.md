@@ -23,5 +23,5 @@ owner: CameronImmesoete
 ## Verification
 
 - `node scripts/build-aadr-v17-corpus.mjs --input-dir <dir> --write`
-- `npm run check:all` (`lint`, `typecheck`, `build`, `test:coverage` with `102/102` passing, `< 50 ms` LRU cache hit, `>= 95%` lines, `check:policy`, `check:leaks = 0`)
+- `npm run check:all` (`lint`, `typecheck`, `build`, `test:coverage` with `106/106` passing, `< 50 ms` LRU cache hit, `>= 95%` lines, `check:policy`, `check:leaks = 0`)
 - Explicit `m20-10` regression suite in `tests/mapMatrixAudit.test.mjs` verifying zero remaining extreme `n <= 2` (`d > 0.12, z > 4.5`) modern subgroup outliers across all `7` shards, smooth unwarped Extremadura `(39.0, -6.0)` and Southern England `(51.5, -1.0)` surfaces even under hostile synthetic `HG01527` and `HG01791` injection across Distance Heatmap, Mix Heatmap, Hybrid Territories, and Y-DNA Frequency Heatmap, and direct unit tests for `collapseCoLocatedAnchors` and `filterModernSurfaceAnchors`.

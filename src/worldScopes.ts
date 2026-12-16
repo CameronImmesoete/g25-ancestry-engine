@@ -592,6 +592,10 @@ const POST_1492_COLONIAL_NAME_RE = new RegExp(
 const NEW_WORLD_POST1492_MIXED_RE =
   /\((?:[^)]*(?:european|ssa|latin[-_ ]?american|coloured|metis|amarelo)[^)]*mixed)\)|(?:european|latin[-_ ]?american|coloured|metis)[-_ ]mixed/i;
 
+/** Post-colonial East Asian / Japanese diaspora admixture suffixes specifically inside Oceanian & Papuan cohorts. */
+const OCEANIAN_POST1492_MIXED_RE =
+  /\((?:[^)]*(?:east[-_ ]?asian|japanese)[^)]*mixed)\)|(?:east[-_ ]?asian|japanese)[-_ ]mixed/i;
+
 function isAlternativeModernEraEntry(pop: ModernPopulation): boolean {
   const rec = pop as {
     readonly isDemographicComposite?: boolean;
@@ -617,6 +621,9 @@ export function isPost1492ColonialOrAdmixed(pop: ModernPopulation): boolean {
   if (ADMIXED_AADR_AMERICAS_IDS.has(pop.id)) return true;
   const hay = `${pop.id} ${pop.rawKey} ${pop.display}`;
   if (POST_1492_COLONIAL_NAME_RE.test(hay)) return true;
+  if (pop.macroGroup === 'Oceanian & Papuan' && OCEANIAN_POST1492_MIXED_RE.test(hay)) {
+    return true;
+  }
   const scope = inferModernWorldScope(pop);
   const inColonialZone =
     scope === 'americas' ||
@@ -706,10 +713,11 @@ export function listModernGroups(
   const rawPops = isLegacyArray
     ? (granularityOrPops as readonly ModernPopulation[])
     : populations;
+  const eraPops = filterIndigenousModernPopulations(rawPops);
   const scopedPops =
     worldScope === 'global'
-      ? rawPops
-      : filterModernByScope(rawPops, worldScope, includePeriphery);
+      ? eraPops
+      : filterModernByScope(eraPops, worldScope, includePeriphery);
 
   const byGroup = new Map<string, { parentGroup: string; cohortCount: number; sampleCount: number }>();
   for (let i = 0; i < scopedPops.length; i++) {
