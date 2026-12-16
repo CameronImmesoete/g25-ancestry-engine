@@ -765,7 +765,7 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
     match: ctx =>
       isNonDiaspora(ctx) &&
       isIberian(ctx) &&
-      /\b(?:andalus\w*|andaluc\w*|murci\w*|extremadur\w*|portug\w*|algarv\w*|minho|alentej\w*|azore\w*|madeir\w*|canar\w*|gibraltar\w*|mod_es_and|mod_portuguese|mod_pt_)\b/.test(
+      /(?:\b(?:andalus\w*|andaluc\w*|murci\w*|extremadur\w*|portug\w*|algarv\w*|minho|alentej\w*|azore\w*|madeir\w*|canar\w*|gibraltar\w*|mod_es_and|mod_portuguese)\b|\bmod_pt_)/.test(
         ctx.idDisplay,
       ),
     pins: {

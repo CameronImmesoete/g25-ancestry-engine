@@ -67,6 +67,45 @@ export interface AncientShardTsvPayload {
   readonly tsv: string;
 }
 
+function resolveScopeShortCode(scope: RegionalWorldScopeId): string {
+  if (typeof scope !== 'string' || !Object.hasOwn(SCOPE_SHORT_CODE, scope)) {
+    throw new RangeError(`Invalid shard regional scope: ${String(scope)}`);
+  }
+  return SCOPE_SHORT_CODE[scope];
+}
+
+function assertStringTable(arr: unknown, label: string): readonly string[] {
+  if (!Array.isArray(arr)) {
+    throw new RangeError(`Missing string table array "${label}" in compressed shard payload`);
+  }
+  for (let i = 0; i < arr.length; i++) {
+    if (typeof arr[i] !== 'string') {
+      throw new RangeError(`Non-string entry in compressed shard table "${label}" at index ${i}`);
+    }
+  }
+  return arr as readonly string[];
+}
+
+function assertYShareTable(arr: unknown): readonly Readonly<Record<string, number>>[] {
+  if (!Array.isArray(arr)) {
+    throw new RangeError('Missing Y-share table array "y" in compressed shard payload');
+  }
+  for (let i = 0; i < arr.length; i++) {
+    const entry = arr[i];
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      throw new RangeError(`Invalid Y-share entry in compressed shard table at index ${i}`);
+    }
+    const keys = Object.keys(entry as Record<string, unknown>);
+    for (let k = 0; k < keys.length; k++) {
+      const val = (entry as Record<string, unknown>)[keys[k]];
+      if (typeof val !== 'number' || !Number.isFinite(val)) {
+        throw new RangeError(`Invalid Y-share frequency in compressed shard table at index ${i}`);
+      }
+    }
+  }
+  return arr as readonly Readonly<Record<string, number>>[];
+}
+
 /** Format a corpus rawKey into a clean human-readable display string without sample count suffixes. */
 export function formatShardDisplay(rawKey: string): string {
   return rawKey
@@ -155,7 +194,7 @@ export function decodeDeltaZigZagG25Vectors(
     throw new RangeError(`Invalid compressed shard vector count: ${count}`);
   }
   const needed = count * G25_BYTES_PER_VECTOR;
-  if (byteOffset < 0 || byteOffset + needed > bytes.length) {
+  if (!Number.isInteger(byteOffset) || byteOffset < 0 || byteOffset + needed > bytes.length) {
     throw new RangeError(
       `Compressed shard vector buffer truncated (offset=${byteOffset}, need=${needed}, len=${bytes.length})`,
     );
@@ -199,7 +238,7 @@ function decodeModernShardRows(
   vecs: readonly G25Vector[],
   lines: readonly string[],
 ): readonly ModernPopulation[] {
-  const scopeCode = SCOPE_SHORT_CODE[scope];
+  const scopeCode = resolveScopeShortCode(scope);
   const out: ModernPopulation[] = new Array(lines.length);
 
   for (let i = 0; i < lines.length; i++) {
@@ -280,7 +319,7 @@ function decodeAncientShardRows(
   vecs: readonly G25Vector[],
   lines: readonly string[],
 ): readonly AncientCohort[] {
-  const scopeCode = SCOPE_SHORT_CODE[scope];
+  const scopeCode = resolveScopeShortCode(scope);
   const out: AncientCohort[] = new Array(lines.length);
 
   for (let i = 0; i < lines.length; i++) {
@@ -363,6 +402,7 @@ function decodeAncientShardRows(
  * Optional `yShareOpt` indexes `payload.tYShare` for empirical AADR-sequenced modern Y-DNA shares.
  */
 export function decodeModernShardTsv(payload: ModernShardTsvPayload): readonly ModernPopulation[] {
+  resolveScopeShortCode(payload.scope);
   const raw = payload.tsv.replace(/^\r?\n+|\r?\n+$/g, '');
   if (raw.length === 0) {
     decodeG25VectorsFromBase64(payload.vectorsB64, 0);
@@ -390,6 +430,7 @@ export function decodeModernShardTsv(payload: ModernShardTsvPayload): readonly M
  * Omitted `idSpec` derives deterministic unique ID `a17_<ep3>_<scopeCode>_<rowIdx>`.
  */
 export function decodeAncientShardTsv(payload: AncientShardTsvPayload): readonly AncientCohort[] {
+  resolveScopeShortCode(payload.scope);
   const raw = payload.tsv.replace(/^\r?\n+|\r?\n+$/g, '');
   if (raw.length === 0) {
     decodeG25VectorsFromBase64(payload.vectorsB64, 0);
@@ -439,6 +480,7 @@ export function decodeCompressedShardPayload(
   scope: RegionalWorldScopeId,
   payloadZ64: string,
 ): DecodedCompressedShard {
+  resolveScopeShortCode(scope);
   const bytes = inflateRawBase64(payloadZ64);
   if (bytes.length < 24) {
     throw new RangeError(`Truncated compressed shard header (${bytes.length} bytes)`);
@@ -474,24 +516,22 @@ export function decodeCompressedShardPayload(
   const ancVecs = decodeDeltaZigZagG25Vectors(bytes, off, ancCount);
 
   const parsed: unknown = JSON.parse(tablesStr);
-  if (typeof parsed !== 'object' || parsed === null) {
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new RangeError('Invalid compressed shard string-table JSON');
   }
-  const tbl = parsed as CompressedShardTables;
-  if (
-    !Array.isArray(tbl.p) ||
-    !Array.isArray(tbl.c) ||
-    !Array.isArray(tbl.mp) ||
-    !Array.isArray(tbl.ms) ||
-    !Array.isArray(tbl.ci) ||
-    !Array.isArray(tbl.ap) ||
-    !Array.isArray(tbl.as) ||
-    !Array.isArray(tbl.d) ||
-    !Array.isArray(tbl.pr) ||
-    !Array.isArray(tbl.y)
-  ) {
-    throw new RangeError('Missing string table array in compressed shard payload');
-  }
+  const rawTbl = parsed as Record<string, unknown>;
+  const tbl: CompressedShardTables = {
+    p: assertStringTable(rawTbl.p, 'p'),
+    c: assertStringTable(rawTbl.c, 'c'),
+    mp: assertStringTable(rawTbl.mp, 'mp') as readonly ModernParentGroup[],
+    ms: assertStringTable(rawTbl.ms, 'ms') as readonly ModernSubgroup[],
+    ci: assertStringTable(rawTbl.ci, 'ci'),
+    ap: assertStringTable(rawTbl.ap, 'ap'),
+    as: assertStringTable(rawTbl.as, 'as'),
+    d: assertStringTable(rawTbl.d, 'd'),
+    pr: assertStringTable(rawTbl.pr, 'pr'),
+    y: assertYShareTable(rawTbl.y),
+  };
 
   const modRaw = modTsv.replace(/^\r?\n+|\r?\n+$/g, '');
   const modLines = modRaw.length > 0 ? modRaw.split(/\r?\n/) : [];

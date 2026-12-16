@@ -593,6 +593,10 @@ describe('Pure-TS RFC 1951 raw-DEFLATE decoder (src/inflateRaw.ts) & compressed 
     assert.deepEqual(decodeDeltaZigZagG25Vectors(new Uint8Array(0), 0, 0), []);
     assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(10), 0, 1), RangeError);
     assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(10), 0, -1), RangeError);
+    assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(50), Number.NaN, 1), RangeError);
+    assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(50), 0.5, 1), RangeError);
+    assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(50), Number.POSITIVE_INFINITY, 1), RangeError);
+    assert.throws(() => decodeDeltaZigZagG25Vectors(new Uint8Array(50), -1, 1), RangeError);
 
     // Full G25\x01 binary envelope round-trip
     const tablesBuf = Buffer.from(
@@ -653,5 +657,61 @@ describe('Pure-TS RFC 1951 raw-DEFLATE decoder (src/inflateRaw.ts) & compressed 
       () => decodeCompressedShardPayload('europe', deflateRawSync(badCount, { level: 9 }).toString('base64')),
       RangeError,
     );
+
+    // Untrusted / prototype scope keys fail closed across all shard decoders
+    for (const badScope of ['toString', '__proto__', 'constructor', 'invalid_scope']) {
+      assert.throws(() => decodeCompressedShardPayload(badScope, z64), RangeError);
+      assert.throws(
+        () =>
+          decodeModernShardTsv({
+            scope: badScope,
+            tPrefix: ['A'],
+            tCountry: ['X'],
+            tModParent: ['Germanic'],
+            tModSub: ['Northwest Germanic (North Sea)'],
+            tCit: ['aadr_v66'],
+            vectorsB64: encodeG25VectorsToBase64([modVecs[0]]),
+            tsv: '0~S1\t0\t0\t0\t52500\t13400\t1\t0',
+          }),
+        RangeError,
+      );
+      assert.throws(
+        () =>
+          decodeAncientShardTsv({
+            scope: badScope,
+            tPrefix: ['A'],
+            tCountry: ['X'],
+            tAncParent: ['Germanic'],
+            tAncSub: ['North Germanic'],
+            tDate: ['~500 CE'],
+            tCit: ['aadr_v66'],
+            tPreset: ['migration_period_europe'],
+            tYShare: [{ 'I1-M253': 1 }],
+            vectorsB64: encodeG25VectorsToBase64([ancVecs[0]]),
+            tsv: '0~S1\t0\t0\t0\t0\t1\t55000\t12000\t0\t2\t0\t0',
+          }),
+        RangeError,
+      );
+    }
+
+    // Malformed compressed JSON table element types fail closed with RangeError
+    const makeBadTblEnv = tblObj => {
+      const tb = Buffer.from(JSON.stringify(tblObj), 'utf8');
+      const h = Buffer.alloc(24);
+      h.writeUInt32LE(SHARD_PAYLOAD_MAGIC, 0);
+      h.writeUInt32LE(tb.length, 4);
+      h.writeUInt32LE(0, 8);
+      h.writeUInt32LE(0, 12);
+      h.writeUInt32LE(0, 16);
+      h.writeUInt32LE(0, 20);
+      return deflateRawSync(Buffer.concat([h, tb]), { level: 9 }).toString('base64');
+    };
+    const validEmptyTbl = { p: [], c: [], mp: [], ms: [], ci: [], ap: [], as: [], d: [], pr: [], y: [] };
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, p: [42] })), RangeError);
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, y: [null] })), RangeError);
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, y: [42] })), RangeError);
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, y: [['bad']] })), RangeError);
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, y: [{ 'I1': 'bad' }] })), RangeError);
+    assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv([])), RangeError);
   });
 });

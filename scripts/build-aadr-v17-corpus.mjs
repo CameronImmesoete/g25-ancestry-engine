@@ -6985,6 +6985,16 @@ async function main() {
 
     if (worldScope === 'europe') {
       if (ep === 'iron_age') {
+        if (parentGroup === 'Celtic') {
+          if (subgroup === 'Insular Celtic (Brittonic)') {
+            parentGroup = 'Insular Celtic';
+            subgroup = /scotland|pict|orkney|ireland|gaelic/i.test(rawLower)
+              ? 'Gaelic & Pictish (Scotland & Ireland)'
+              : 'Brythonic (Britain & Wales)';
+          } else {
+            parentGroup = 'Continental Celtic';
+          }
+        }
         if (
           /rostov_hillfort|temernik|tanais|bosporan|sarmat/i.test(rawLower) &&
           (subgroup === 'Early Slavic' || subgroup === 'Dacian / North Paleo-Balkan')

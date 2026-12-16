@@ -234,7 +234,7 @@ function collectTerritoryPoints(
     }));
   }
 
-  const filtered = cohorts.filter(c => cohortMatchesEpoch(c, epoch));
+  const filtered = cohorts.filter(c => c.models.length > 0 && cohortMatchesEpoch(c, epoch));
   return filtered.map(c => ({
     id: c.id,
     display: c.display,

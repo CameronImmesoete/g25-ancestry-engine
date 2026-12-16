@@ -6272,7 +6272,7 @@ describe('v1.10.1 P0 Zero-Freeze Performance Hotfix: Precomputed-Gram Simplex QP
     const piesHitMs = performance.now() - tHit0;
     assert.equal(piesHit.length, savedLen);
     assert.deepEqual(piesHit[0].slices, piesCold[0].slices);
-    assert.ok(piesHitMs < 100, `AncestryPies LRU cache hit took ${piesHitMs.toFixed(1)} ms`);
+    assert.ok(piesHitMs < 50, `AncestryPies LRU cache hit took ${piesHitMs.toFixed(1)} ms`);
 
     // Full Europe shard zero-freeze ceilings for HybridTerritories, RgbBlend, and MigrationFlow
     const tHyb0 = performance.now();

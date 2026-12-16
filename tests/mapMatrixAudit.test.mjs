@@ -146,8 +146,93 @@ describe('m20-9: Permanent Every-Map Matrix Audit (8 scopes x 4 ancient epochs x
             `cross-epoch or unapproved group "${group}" leaked into global ${epoch} ${granularity} centroids`,
           );
         }
+
+        // listEpochGroups must also exclude purity-rejected models:[] cohorts across global and europe scopes
+        for (const sc of ['global', 'europe']) {
+          const catalog = solver.listEpochGroups(
+            epoch,
+            granularity,
+            [...datasets.ANCIENT_COHORTS, ...extraWithOutlier],
+            datasets.MODERN_POPULATIONS,
+            sc,
+          );
+          const catalogNames = catalog.map(e => e.group);
+          assert.equal(catalogNames.includes('Synthetic Purity Rejected Parent'), false);
+          assert.equal(catalogNames.includes('Synthetic Purity Rejected Subgroup'), false);
+          if (epoch === 'iron_age') {
+            assert.equal(catalogNames.includes('Celtic'), false, `${sc} listEpochGroups leaked legacy Celtic`);
+            assert.equal(
+              catalogNames.includes('Insular Celtic (Brittonic)'),
+              false,
+              `${sc} listEpochGroups leaked legacy Insular Celtic (Brittonic)`,
+            );
+          }
+        }
       }
     }
+
+    // Global buildGroupCentroids with addedGroups must NEVER admit models:[] purity-rejected cohorts
+    const baseBaltic = solver
+      .buildGroupCentroids('migration', 'parent', {
+        worldScope: 'global',
+        extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      })
+      .find(c => c.group === 'Baltic');
+    const addedBaltic = solver
+      .buildGroupCentroids('migration', 'parent', {
+        worldScope: 'global',
+        extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+        addedGroups: ['Baltic'],
+      })
+      .find(c => c.group === 'Baltic');
+    assert.ok(baseBaltic && addedBaltic);
+    let balticDiffSq = 0;
+    for (let k = 0; k < 25; k++) {
+      const d = baseBaltic.coords[k] - addedBaltic.coords[k];
+      balticDiffSq += d * d;
+    }
+    assert.ok(Math.sqrt(balticDiffSq) < 1e-12, `addedGroups shifted Global Migration Baltic by ${Math.sqrt(balticDiffSq)}`);
+
+    // Cross-epoch addedGroups must reject models:[], respect parent exclusions, and deduplicate duplicate cohort IDs
+    const dupCohort = datasets.ANCIENT_COHORTS.find(c => c.epoch === 'medieval' && c.parentGroup === 'Viking / Norse');
+    assert.ok(dupCohort);
+    const crossExcluded = solver.buildGroupCentroids('migration', 'subgroup', {
+      worldScope: 'global',
+      excludedGroups: ['Viking / Norse'],
+      addedGroups: [dupCohort.subgroup],
+      extraAncient: [dupCohort],
+    });
+    assert.equal(
+      crossExcluded.some(c => c.group === dupCohort.subgroup),
+      false,
+      'cross-epoch addedGroups bypassed parent excludedGroups',
+    );
+    const crossSingle = solver
+      .buildGroupCentroids('migration', 'subgroup', {
+        worldScope: 'global',
+        addedGroups: [dupCohort.subgroup],
+      })
+      .find(c => c.group === dupCohort.subgroup);
+    const crossDup = solver
+      .buildGroupCentroids('migration', 'subgroup', {
+        worldScope: 'global',
+        addedGroups: [dupCohort.subgroup],
+        extraAncient: [dupCohort, syntheticOutlier],
+      })
+      .find(c => c.group === dupCohort.subgroup);
+    assert.ok(crossSingle && crossDup);
+    assert.deepEqual(crossDup.coords, crossSingle.coords, 'cross-epoch addedGroups failed to deduplicate cohort IDs');
+
+    // computeMapAncestryPies('modern', 'iron_age', 'world') without worldScope infers 'global' (not Europe-only)
+    const worldPiesDefault = solver.computeMapAncestryPies('modern', 'iron_age', 'world');
+    const worldGroups = new Set();
+    for (const pt of worldPiesDefault) {
+      for (const s of pt.slices) worldGroups.add(s.key);
+    }
+    assert.ok(
+      worldGroups.size >= 25,
+      `computeMapAncestryPies('modern', 'iron_age', 'world') without worldScope emitted only ${worldGroups.size} groups`,
+    );
   });
 
   it('enforces zero dead/stale availSet pinning targets in src/knownGroupPinning.ts across all epochs and granularities', () => {
@@ -172,6 +257,7 @@ describe('m20-9: Permanent Every-Map Matrix Audit (8 scopes x 4 ancient epochs x
       }
     }
     for (const c of extendedCorpus.ALL_ANCIENT_COHORTS) {
+      if (c.models.length === 0) continue;
       for (const ep of ANCIENT_EPOCHS) {
         if (solver.cohortMatchesEpoch(c, ep)) {
           epAll[ep].parent.add(c.parentGroup);
@@ -273,6 +359,17 @@ describe('m20-9: Permanent Every-Map Matrix Audit (8 scopes x 4 ancient epochs x
         );
       }
     }
+    // Verify mod_pt_* prefix ID matching resolves region:iberian_south_atlantic without display fallback
+    const migEuSubGroups = new Set(
+      solver.listEpochGroups('migration', 'subgroup', datasets.ANCIENT_COHORTS, datasets.MODERN_POPULATIONS, 'europe').map(g => g.group),
+    );
+    const ptPin = pinning.resolveKnownGroupPins(
+      { id: 'mod_pt_alg', display: 'Sample', macroGroup: 'Romance', subgroup: 'Ibero-Romance' },
+      'migration',
+      'subgroup',
+      migEuSubGroups,
+    );
+    assert.equal(ptPin.ruleId, 'region:iberian_south_atlantic');
   });
 
   it('enforces authentic regional geocoding for French Alsace, English Cornwall, and European modern centroids plus MENA 1900 Anatolia retention', () => {
@@ -473,8 +570,25 @@ describe('m20-9: Permanent Every-Map Matrix Audit (8 scopes x 4 ancient epochs x
 
   it('audits People Group Territories and Predominant Y-DNA across all 8 scopes, all epochs, both granularities, and all 3 modern eras with zero NaN and valid land coverage', () => {
     const gridSize = { cols: 20, rows: 14 };
+    const EXTENDED_BY_EPOCH = Object.fromEntries(
+      ANCIENT_EPOCHS.map(ep => [
+        ep,
+        [
+          ...extendedCorpus.EXTENDED_ANCIENT_COHORTS.filter(c => solver.cohortMatchesEpoch(c, ep)),
+          {
+            ...datasets.ANCIENT_COHORTS[0],
+            id: `x_synthetic_terr_outlier_${ep}`,
+            parentGroup: 'Synthetic Territory Outlier Parent',
+            subgroup: 'Synthetic Territory Outlier Subgroup',
+            epoch: ep,
+            models: [],
+          },
+        ],
+      ]),
+    );
 
     // People Group Territories: 8 scopes x 4 ancient epochs x 2 granularities + 8 scopes x 3 modern eras x 2 granularities
+    const PREHISTORIC_CB_EXTRAS = new Set(['Funnelbeaker (TRB)', 'Globular Amphora']);
     for (const scope of ALL_SCOPES) {
       const region = SCOPE_TO_REGION[scope];
       for (const granularity of GRANULARITIES) {
@@ -482,8 +596,18 @@ describe('m20-9: Permanent Every-Map Matrix Audit (8 scopes x 4 ancient epochs x
           const terr = territories.computePeopleGroupTerritories(epoch, granularity, region, {
             worldScope: scope,
             gridSize,
+            extraAncient: EXTENDED_BY_EPOCH[epoch],
           });
           assert.ok(terr.groups.length >= 1, `Territories ${scope}/${epoch}/${granularity} emitted 0 groups`);
+          const allowedTerr = ALLOWED_EPOCH_GROUPS[epoch][granularity];
+          for (const grp of terr.groups) {
+            const ok =
+              allowedTerr.has(grp.key) || (epoch === 'copper_bronze' && PREHISTORIC_CB_EXTRAS.has(grp.key));
+            assert.ok(
+              ok,
+              `Territories ${scope}/${epoch}/${granularity} leaked unapproved/legacy group "${grp.key}"`,
+            );
+          }
           assertFiniteFloatArray(terr.confidenceGrid, `Territories ${scope}/${epoch}/${granularity} confidenceGrid`);
           if (terr.channelGrids) {
             for (let g = 0; g < terr.channelGrids.length; g++) {

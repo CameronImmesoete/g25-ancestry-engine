@@ -2143,6 +2143,8 @@ export function epochToPresetId(
 /** Infer an explicit regional WorldScopeId when a dedicated regional MapRegionId is passed. */
 function inferRegionalScopeFromMapRegion(region: MapRegionId): WorldScopeId | undefined {
   switch (region) {
+    case 'world':
+      return 'global';
     case 'mena':
     case 'south_asia':
     case 'east_asia':
@@ -2240,7 +2242,7 @@ export function listEpochGroups(
     effectiveScope === 'global'
       ? cohorts
       : filterAncientByScope(cohorts, effectiveScope, includePeriphery);
-  const subset = scopedCohorts.filter(c => cohortMatchesEpoch(c, epoch));
+  const subset = scopedCohorts.filter(c => c.models.length > 0 && cohortMatchesEpoch(c, epoch));
   const raw = listAvailableGroups(granularity, subset);
   const byName = new Map(raw.map(item => [item.group, item]));
   const ordered: GroupCatalogEntry[] = [];
@@ -2411,7 +2413,7 @@ export function buildGroupCentroids(
     for (let i = 0; i < combinedAncient.length; i++) {
       const c = combinedAncient[i];
       if (seenCohortIds.has(c.id)) continue;
-      if (!cohortMatchesEpoch(c, sourceEpoch)) continue;
+      if (c.models.length === 0 || !cohortMatchesEpoch(c, sourceEpoch)) continue;
       const gk = granularity === 'parent' ? c.parentGroup : c.subgroup;
       if (excludedSet.has(gk) || excludedSet.has(c.parentGroup)) continue;
       const isAdded = addedSet.has(gk) || addedSet.has(c.parentGroup);
@@ -2429,8 +2431,10 @@ export function buildGroupCentroids(
         if (excludedSet.has(addedGroup) || grouped.has(addedGroup)) continue;
         for (let i = 0; i < combinedAncient.length; i++) {
           const c = combinedAncient[i];
+          if (seenCohortIds.has(c.id) || c.models.length === 0) continue;
           const gk = granularity === 'parent' ? c.parentGroup : c.subgroup;
-          if (gk !== addedGroup) continue;
+          if (gk !== addedGroup || excludedSet.has(c.parentGroup)) continue;
+          seenCohortIds.add(c.id);
           const list = grouped.get(gk);
           if (list) list.push(c.coords);
           else grouped.set(gk, [c.coords]);
@@ -2613,6 +2617,8 @@ const PIES_HASH_U32 = new Uint32Array(PIES_HASH_F64.buffer);
 /** Clear the bounded runtime LRU cache used by `computeMapAncestryPies`. */
 export function clearMapPiesCache(): void {
   PIES_LRU_CACHE.clear();
+  PIE_STR_H1.clear();
+  PIE_STR_H2.clear();
 }
 
 interface MapPieHashItem {
@@ -2628,24 +2634,37 @@ interface MapPieHashItem {
   readonly models?: readonly string[];
 }
 
+const MAX_PIE_STR_HASH_ENTRIES = 32768;
+const PIE_STR_H1 = new Map<string, number>();
+const PIE_STR_H2 = new Map<string, number>();
+
 function hashStringField(
-  s: string | undefined,
+  s: string,
+  tag: number,
   state: Uint32Array,
 ): void {
-  let h1 = state[0];
-  let h2 = state[1];
-  if (s !== undefined) {
+  let sh1 = PIE_STR_H1.get(s);
+  let sh2: number;
+  if (sh1 !== undefined) {
+    sh2 = PIE_STR_H2.get(s) ?? 0;
+  } else {
     const slen = s.length;
-    h1 = Math.imul(h1 ^ slen, 0x01000193);
-    h2 = Math.imul(h2 ^ slen, 0x85ebca6b);
+    sh1 = (0x811c9dc5 ^ slen) | 0;
+    sh2 = (0x050c5d1f ^ slen) | 0;
     for (let j = 0; j < slen; j++) {
       const ch = s.charCodeAt(j);
-      h1 = Math.imul(h1 ^ ch, 0x01000193);
-      h2 = Math.imul(h2 ^ (ch + j + 1), 0x85ebca6b);
+      sh1 = Math.imul(sh1 ^ ch, 0x01000193);
+      sh2 = Math.imul(sh2 ^ (ch + j + 1), 0x85ebca6b);
     }
+    if (PIE_STR_H1.size >= MAX_PIE_STR_HASH_ENTRIES) {
+      PIE_STR_H1.clear();
+      PIE_STR_H2.clear();
+    }
+    PIE_STR_H1.set(s, sh1);
+    PIE_STR_H2.set(s, sh2);
   }
-  state[0] = Math.imul(h1 ^ 0x1f, 0x01000193);
-  state[1] = Math.imul(h2 ^ 0x1f, 0x85ebca6b);
+  state[0] = Math.imul((state[0] ^ tag ^ sh1), 0x01000193);
+  state[1] = Math.imul((state[1] ^ (tag * 31) ^ sh2), 0x85ebca6b);
 }
 
 const PIES_HASH_STATE = new Uint32Array(2);
@@ -2663,18 +2682,18 @@ function getArrayCacheSignature(arr: readonly MapPieHashItem[] | undefined): str
     const item = arr[i];
     state[0] = h1;
     state[1] = h2;
-    hashStringField(item.id, state);
-    hashStringField(item.parentGroup, state);
-    hashStringField(item.subgroup, state);
-    hashStringField(item.macroGroup, state);
-    hashStringField(item.epoch, state);
-    hashStringField(item.worldScope, state);
+    hashStringField(item.id, 1, state);
+    if (item.parentGroup !== undefined) hashStringField(item.parentGroup, 2, state);
+    if (item.subgroup !== undefined) hashStringField(item.subgroup, 3, state);
+    if (item.macroGroup !== undefined) hashStringField(item.macroGroup, 4, state);
+    if (item.epoch !== undefined) hashStringField(item.epoch, 5, state);
+    if (item.worldScope !== undefined) hashStringField(item.worldScope, 6, state);
     const models = item.models;
     if (models !== undefined) {
       const mLen = models.length;
       state[0] = Math.imul(state[0] ^ mLen, 0x01000193);
       state[1] = Math.imul(state[1] ^ mLen, 0x85ebca6b);
-      for (let m = 0; m < mLen; m++) hashStringField(models[m], state);
+      for (let m = 0; m < mLen; m++) hashStringField(models[m], 7, state);
     } else {
       state[0] = Math.imul(state[0] ^ 0x1e, 0x01000193);
       state[1] = Math.imul(state[1] ^ 0x1e, 0x85ebca6b);
@@ -2682,13 +2701,13 @@ function getArrayCacheSignature(arr: readonly MapPieHashItem[] | undefined): str
     h1 = state[0];
     h2 = state[1];
 
-    f64[0] = item.lat === 0 ? 0 : item.lat;
+    f64[0] = item.lat + 0;
     h1 = Math.imul(h1 ^ u32[0], 0x01000193);
     h1 = Math.imul(h1 ^ u32[1], 0x01000193);
     h2 = Math.imul(h2 ^ u32[1], 0x85ebca6b);
     h2 = Math.imul(h2 ^ u32[0], 0x85ebca6b);
 
-    f64[0] = item.lon === 0 ? 0 : item.lon;
+    f64[0] = item.lon + 0;
     h1 = Math.imul(h1 ^ u32[0], 0x01000193);
     h1 = Math.imul(h1 ^ u32[1], 0x01000193);
     h2 = Math.imul(h2 ^ u32[1], 0x85ebca6b);
@@ -2696,8 +2715,7 @@ function getArrayCacheSignature(arr: readonly MapPieHashItem[] | undefined): str
 
     const c = item.coords;
     for (let d = 0; d < G25_DIMENSIONS; d++) {
-      const v = c[d];
-      f64[0] = v === 0 ? 0 : v;
+      f64[0] = c[d] + 0;
       const lo = u32[0];
       const hi = u32[1];
       h1 = Math.imul(h1 ^ lo, 0x01000193);
