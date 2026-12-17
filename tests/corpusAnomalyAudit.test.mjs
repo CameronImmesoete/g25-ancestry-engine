@@ -212,22 +212,42 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     const idwWest = sampleCell(mcIdw3, -176, 66);
     assert.ok(idwWest > 0.85, `Expected antimeridian n=3 IDW fallback > 0.85 across +/-180, got ${idwWest}`);
 
-    // >180-anchor Ward antimeridian merge must keep centroid at +/-180, never teleporting onto lon=0 (Ghana)
-    const wardAnchors = [
-      { lon: 179.5, lat: 8, values: [1, 0], weight: 1 },
-      { lon: -179.5, lat: 8, values: [1, 0], weight: 1 },
+    // >180-anchor Ward antimeridian merge must keep centroids at +/-180 (high on Fiji & Chukotka land, <0.05 in Ghana)
+    assert.equal(
+      g25.atlanticAmericasBarrierSide(180, 66),
+      g25.atlanticAmericasBarrierSide(-180, 66),
+      'atlanticAmericasBarrierSide must be continuous across +/-180 in Chukotka',
+    );
+    const wardFijiAnchors = [
+      { lon: 179.5, lat: -17.5, values: [1, 0], weight: 1 },
+      { lon: -179.5, lat: -17.5, values: [1, 0], weight: 1 },
+    ];
+    const wardChukAnchors = [
+      { lon: 179.5, lat: 66, values: [1, 0], weight: 1 },
+      { lon: -179.5, lat: 66, values: [1, 0], weight: 1 },
     ];
     for (let i = 0; i < 241; i++) {
       const lon = -160 + ((i * 37) % 320);
       const lat = -45 + ((i * 19) % 110);
-      wardAnchors.push({ lon, lat, values: [0, 1], weight: 1 });
+      wardFijiAnchors.push({ lon, lat, values: [0, 1], weight: 1 });
+      wardChukAnchors.push({ lon, lat, values: [0, 1], weight: 1 });
     }
-    const mcWard = g25.solveMultiChannelKrigingGrids(wardAnchors, 2, 'world', {
+    const mcWardFiji = g25.solveMultiChannelKrigingGrids(wardFijiAnchors, 2, 'world', {
       gridSize: { cols: 144, rows: 72 },
       farFieldIdw: true,
     });
-    const ghanaLeak = sampleCell(mcWard, 0, 8);
-    assert.ok(ghanaLeak < 0.05, `Antimeridian Ward merge must not teleport centroid to Prime Meridian Ghana, got ${ghanaLeak}`);
+    const ghanaLeak = sampleCell(mcWardFiji, 0, 8);
+    const fijiRetained = sampleCell(mcWardFiji, 178, -17.5);
+    assert.ok(ghanaLeak < 0.05, `Antimeridian Ward merge must not teleport centroid to Ghana, got ${ghanaLeak}`);
+    assert.ok(fijiRetained > 0.7, `Antimeridian Ward merge must retain high signal on Fiji land, got ${fijiRetained}`);
+
+    const mcWardChuk = g25.solveMultiChannelKrigingGrids(wardChukAnchors, 2, 'world', {
+      gridSize: { cols: 144, rows: 72 },
+      farFieldIdw: true,
+    });
+    const chukE = sampleCell(mcWardChuk, 178, 66);
+    const chukW = sampleCell(mcWardChuk, -178, 66);
+    assert.ok(chukE > 0.65 && chukW > 0.65, `Chukotka Ward antimeridian land must stay continuous across +/-180, got ${chukE} / ${chukW}`);
   });
 
   it('H1-B-04 & H1-B-08: enforces extreme-float/overflow guards across parser, solver, PCA, Kriging, and CSV formula neutralization', () => {
@@ -237,8 +257,10 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     assert.equal(hostile.errors.length, 1);
     assert.equal(hostile.errors[0].code, 'non_finite');
 
-    // Overflow-safe vectorNorm and NaN-propagating euclideanDistance
+    // Overflow-safe & subnormal-safe vectorNorm and NaN-propagating euclideanDistance
     assert.ok(Number.isFinite(g25.vectorNorm(Array(25).fill(1e200))));
+    assert.equal(g25.vectorNorm([1e-320, ...Array(24).fill(0)]), 1e-320);
+    assert.equal(g25.euclideanDistance([1e-320, ...Array(24).fill(0)], Array(25).fill(0)), 1e-320);
     assert.ok(Number.isNaN(g25.euclideanDistance([Number.NaN, ...Array(24).fill(0)], Array(25).fill(0))));
     assert.ok(Number.isNaN(g25.euclideanDistance([Infinity, ...Array(24).fill(0)], [Infinity, ...Array(24).fill(0)])));
 
@@ -302,6 +324,25 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
       }
     }
     assert.ok(landChecked > 50);
+
+    // Multi-channel Kriging also clamps extreme finite values to finite Float32 range
+    const mcHuge = g25.solveMultiChannelKrigingGrids(
+      [
+        { lon: 10, lat: 50, values: [1e50, -1e50], weight: 1 },
+        { lon: 20, lat: 50, values: [-1e50, 1e50], weight: 1 },
+        { lon: 15, lat: 55, values: [0, 0], weight: 1 },
+        { lon: 5, lat: 48, values: [1e50, 0], weight: 1 },
+      ],
+      2,
+      'europe',
+      { gridSize: { cols: 24, rows: 16 }, clampMin: Number.NEGATIVE_INFINITY, clampMax: Number.POSITIVE_INFINITY },
+    );
+    for (let i = 0; i < mcHuge.landMask.length; i++) {
+      if (mcHuge.landMask[i]) {
+        assert.equal(Number.isFinite(mcHuge.channelGrids[0][i]), true);
+        assert.equal(Number.isFinite(mcHuge.channelGrids[1][i]), true);
+      }
+    }
 
     // H1-B-08 CSV formula injection neutralization in formatG25Line
     for (const prefix of ['=HYPERLINK("https://evil.example","Click")', '+SUM(A1:A2)', '-1+1', '@SUM(1,1)']) {

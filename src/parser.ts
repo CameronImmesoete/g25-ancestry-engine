@@ -23,9 +23,8 @@ export function vectorNorm(coords: readonly number[]): number {
   if (maxAbs === 0) return 0;
   let sumSq = 0;
   if (maxAbs > 1e150 || maxAbs < 1e-150) {
-    const inv = 1 / maxAbs;
     for (let i = 0; i < coords.length; i++) {
-      const scaled = coords[i] * inv;
+      const scaled = coords[i] / maxAbs;
       sumSq += scaled * scaled;
     }
     return maxAbs * Math.sqrt(sumSq);

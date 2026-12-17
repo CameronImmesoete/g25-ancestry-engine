@@ -1890,6 +1890,7 @@ export function solveMultiChannelKrigingGrids(
     return cloneMultiChannelKrigingResult(cached);
   }
 
+  const FLOAT32_MAX_FINITE = 3.4028234e38;
   const lowerClamp = new Float64Array(kCount);
   const upperClamp = new Float64Array(kCount);
   for (let k = 0; k < kCount; k++) {
@@ -1900,8 +1901,10 @@ export function solveMultiChannelKrigingGrids(
       if (v < mn) mn = v;
       if (v > mx) mx = v;
     }
-    lowerClamp[k] = Math.max(clampMin, mn);
-    upperClamp[k] = Math.min(clampMax, Math.max(lowerClamp[k], mx));
+    const rawLo = Math.max(clampMin, mn);
+    const rawHi = Math.min(clampMax, Math.max(rawLo, mx));
+    lowerClamp[k] = Math.min(FLOAT32_MAX_FINITE, Math.max(-FLOAT32_MAX_FINITE, rawLo));
+    upperClamp[k] = Math.min(FLOAT32_MAX_FINITE, Math.max(lowerClamp[k], rawHi));
   }
 
   const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
@@ -2348,7 +2351,7 @@ export function solveMultiChannelKrigingGrids(
       }
     }
     for (let k = 0; k < kCount; k++) {
-      subLo[k] = Math.max(lowerClamp[k], subLo[k]);
+      subLo[k] = Math.min(upperClamp[k], Math.max(lowerClamp[k], subLo[k]));
       subHi[k] = Math.min(upperClamp[k], Math.max(subLo[k], subHi[k]));
     }
 

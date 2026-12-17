@@ -93,10 +93,9 @@ export function euclideanDistance(a: readonly number[], b: readonly number[]): n
   }
   if (maxAbs === 0) return 0;
   if (!Number.isFinite(maxAbs)) return Number.POSITIVE_INFINITY;
-  const inv = 1 / maxAbs;
   let scaledSq = 0;
   for (let k = 0; k < G25_DIMENSIONS; k++) {
-    const s = (a[k] - b[k]) * inv;
+    const s = (a[k] - b[k]) / maxAbs;
     scaledSq += s * s;
   }
   return maxAbs * Math.sqrt(scaledSq);

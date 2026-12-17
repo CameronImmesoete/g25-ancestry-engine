@@ -1759,8 +1759,8 @@ export function resolveSettlementEpoch(
 export function atlanticAmericasBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
   if (
     (lon >= -170.0 && lon <= -32.0 && (lat >= 25.0 || lon >= -118.0)) ||
-    (lat >= 67.2 && lon <= -10.5) ||
-    (lat >= 63.0 && lat < 67.2 && lon <= -26.5)
+    (lat >= 67.2 && lon >= -170.0 && lon <= -10.5) ||
+    (lat >= 63.0 && lat < 67.2 && lon >= -170.0 && lon <= -26.5)
   ) {
     return 1;
   }
