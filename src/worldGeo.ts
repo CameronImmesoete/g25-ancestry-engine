@@ -1666,6 +1666,50 @@ export function isNonEuropeanMedShore(lon: number, lat: number): boolean {
 }
 
 /**
+ * Return true when `(lon, lat)` lies on European or northern Eurasian steppe landmass
+ * strictly outside MENA, Anatolia, and Transcaucasia/Greater Caucasus when
+ * `worldScope === 'mena'` and `includePeriphery` is false: Iberia, France, Italy, Sardinia,
+ * Corsica, Sicily, Malta, Greece, Crete (including eastern Crete up to `26.5E`), and the
+ * Balkans west of the Dardanelles (`lon < 26.2`) north of the Mediterranean Sea midline
+ * (preserving Morocco, Algeria, Tunisia, Libya, Egypt, and the Canary Islands south of the
+ * midline), eastern Bulgaria and Romania (`26.2 <= lon < 29.0` and `lat > 42.0`, preserving
+ * Istanbul and Western Anatolia), and Europe or Eurasian steppe north of the Black Sea,
+ * Greater Caucasus crest, and northern Caspian (`lon >= 26.2` and `lat > 43.8`).
+ */
+export function isEuropeanLandOutsideMena(lon: number, lat: number): boolean {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
+  if (lon < 26.2 || (lon < 26.5 && lat < 36.0)) {
+    return lat > mediterraneanMidlineLat(lon);
+  }
+  if (lon < 29.0 && lat > 42.0) return true;
+  return lat > 43.8;
+}
+
+function caspianMidlineLon(lat: number): number {
+  if (lat <= 37.5) return 51.6;
+  if (lat <= 40.4) return 51.6 + ((lat - 37.5) / 2.9) * (51.5 - 51.6);
+  if (lat <= 43.6) return 51.5 + ((lat - 40.4) / 3.2) * (49.5 - 51.5);
+  if (lat <= 47.2) return 49.5 + ((lat - 43.6) / 3.6) * (49.9 - 49.5);
+  return 49.9;
+}
+
+/**
+ * Return -1 for Transcaucasia, Eastern Anatolia, Azerbaijan, Dagestan, and western Caspian
+ * shores (38E..midline, 37.5N..47.2N) and 1 for western Turkmenistan, Mangystau, and western
+ * Kazakhstan east of the Caspian Sea (midline..64E, 37.5N..47.2N), keeping Northern Iran
+ * south of 37.5N and the Volga-Ural steppe north of 47.2N at 0 for overland continuity.
+ */
+export function caspianSeaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || lat < 37.5 || lat > 47.2) {
+    return 0;
+  }
+  const mid = caspianMidlineLon(lat);
+  if (lon >= 38.0 && lon < mid) return -1;
+  if (lon >= mid && lon <= 64.0) return 1;
+  return 0;
+}
+
+/**
  * Return -1 for the Arabian Peninsula / Oman / Yemen / western Persian Gulf shore and 1 for
  * Makran / Balochistan / Pakistan / India east of the Gulf of Oman and Arabian Sea, keeping
  * the northern Iranian Plateau (lat > 26.8) at 0 for overland continuity.
@@ -1808,6 +1852,11 @@ export function crossesBiogeographicBarrier(
     const j1 = japanArchipelagoBarrierSide(lon1, lat1);
     const j2 = japanArchipelagoBarrierSide(lon2, lat2);
     if (j1 !== 0 && j2 !== 0 && j1 !== j2) return true;
+  }
+  if (region === 'mena' || region === 'world') {
+    const cp1 = caspianSeaBarrierSide(lon1, lat1);
+    const cp2 = caspianSeaBarrierSide(lon2, lat2);
+    if (cp1 !== 0 && cp2 !== 0 && cp1 !== cp2) return true;
   }
   return false;
 }

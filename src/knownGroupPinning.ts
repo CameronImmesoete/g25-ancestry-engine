@@ -1584,7 +1584,55 @@ const ANCIENT_GROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     iron_age: { parent: [p('Iberian', 0.60, 'Direct Iron Age Iberian continuity')], subgroup: [p('Iberian', 0.55, 'Iron Age Iberian continuity')] },
     copper_bronze: { parent: [p('Iberian BA', 0.55, 'Iberian Bronze Age continuity')], subgroup: [p('Iberian Argaric BA', 0.50, 'Iberian Argaric BA continuity')] },
   },
+  'North American & Arctic Ancient': {
+    medieval: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Medieval North American continuity')] },
+    migration: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Indigenous North American continuity across ancient epochs')] },
+    iron_age: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Iron Age North American continuity')] },
+    copper_bronze: { parent: [p('North American & Arctic Ancient', 0.76, 'Archaic North American continuity')] },
+  },
 };
+
+/**
+ * South American ancient parent groups and subgroups excluded from modeling targets
+ * located north or west of the Darien Gap and Isthmus of Panama so North American and
+ * Mesoamerican populations model with local lineages rather than borrowing across 6,000 km.
+ */
+export const TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS: ReadonlySet<string> = new Set<string>([
+  'Andean Ancient',
+  'South American Lowland & Cone',
+  'Pre-Inca & Moche/Tiwanaku Andes',
+  'Late Intermediate & Inca Horizon',
+  'Northern Andes (Colombia / Muisca)',
+  'Brazil Coastal & Amazonian',
+  'Pampas & Patagonian Cone',
+]);
+
+/**
+ * Modern South American macro-groups and subgroups that must never have South American
+ * ancient source groups excluded even if a sample lies near the Caribbean rim.
+ */
+export const TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS: ReadonlySet<string> = new Set<string>([
+  'Andean & South American',
+  'Andean',
+  'Amazonian & Southern Cone',
+]);
+
+/**
+ * Return true when `(lon, lat)` lies in the Americas north or west of the Darien Gap and
+ * Isthmus of Panama (North America, Greenland, Mesoamerica, Central America, and Caribbean),
+ * strictly excluding South American mainland sites (Colombia, Venezuela, Andes, Amazon, Cone)
+ * and Old World Atlantic islands (Iceland, Canaries, Europe).
+ */
+export function isTransIsthmusNorthOfPanama(lon: number, lat: number): boolean {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
+  if (lon >= -170.0 && lon <= -52.0 && (lat >= 12.0 || (lat >= 8.5 && lon <= -77.5))) {
+    return true;
+  }
+  if (lon > -52.0 && lon <= -25.0 && lat >= 59.0) {
+    return true;
+  }
+  return false;
+}
 
 function extractActivePins(
   epochSpec:
@@ -1831,13 +1879,17 @@ export function resolveKnownGroupPins(
           selfGroup === 'Rouran, Turkic & Kushan Steppe' ||
           selfGroup === 'Northern Wei & Hexi Corridor' ||
           selfGroup === 'Rouran & Gokturk Steppe');
+      const isNorthAmericanSelfEpoch =
+        selfGroup === 'North American & Arctic Ancient';
       const minShare = isEastAsiaWesternMigration
         ? 0.74
-        : granularity === 'subgroup'
-          ? 0.62
-          : HIGH_FIDELITY_SELF_EPOCH_GROUPS.has(selfGroup)
-            ? 0.58
-            : 0.55;
+        : isNorthAmericanSelfEpoch
+          ? 0.76
+          : granularity === 'subgroup'
+            ? 0.62
+            : HIGH_FIDELITY_SELF_EPOCH_GROUPS.has(selfGroup)
+              ? 0.58
+              : 0.55;
       return {
         lowerBounds: { [selfGroup]: minShare },
         appliedPins: [
@@ -1873,6 +1925,33 @@ export function resolveKnownGroupPins(
     }
   } else {
     const key = ctx.parentGroup || ctx.macroGroup;
+    if (
+      granularity === 'subgroup' &&
+      key === 'North American & Arctic Ancient' &&
+      ctx.subgroup &&
+      availSet.has(ctx.subgroup)
+    ) {
+      const isPaleoEskimoMedievalMismatch =
+        ctx.subgroup === 'Alaska Athabaskan & Beringian' &&
+        ((ctx.targetEpoch === 'medieval' &&
+          (sourceBasis === 'copper_bronze' || sourceBasis === 'iron_age')) ||
+          ((ctx.targetEpoch === 'copper_bronze' || ctx.targetEpoch === 'iron_age') &&
+            sourceBasis === 'medieval'));
+      const minShare = isPaleoEskimoMedievalMismatch ? 0.30 : 0.60;
+      return {
+        lowerBounds: { [ctx.subgroup]: minShare },
+        appliedPins: [
+          {
+            group: ctx.subgroup,
+            minShare,
+            rationale: isPaleoEskimoMedievalMismatch
+              ? 'Conservative symmetric Beringian lower bound between Paleo-Eskimo and Medieval Na-Dene/Aleut cohorts'
+              : 'Direct cross-epoch North American subgroup continuity preserving Arctic, Western, and SW/NE lineages',
+          },
+        ],
+        ruleId: `ancient_subgroup:${ctx.subgroup}`,
+      };
+    }
     if (key && Object.hasOwn(ANCIENT_GROUP_PINS, key)) {
       const resolved = extractActivePins(ANCIENT_GROUP_PINS[key][sourceBasis], granularity, availSet);
       if (resolved) {

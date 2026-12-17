@@ -27,7 +27,10 @@ import {
 import { ANCIENT_COHORTS, G25_MODEL_PRESETS, MODERN_POPULATIONS } from './datasets.js';
 import {
   DEFAULT_SOURCE_BASIS,
+  isTransIsthmusNorthOfPanama,
   resolveKnownGroupPins,
+  TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS,
+  TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS,
   type KnownGroupPin,
   type KnownPinConstituent,
 } from './knownGroupPinning.js';
@@ -2917,6 +2920,30 @@ export function computeMapAncestryPies(
   const prepared = prepareCentroidSimplex(centroids);
   const centroidGroups = centroids.map(c => c.group);
 
+  let preparedNorthOfPanama: PreparedCentroidSimplex | null | undefined;
+  let northOfPanamaGroups: readonly string[] | undefined;
+  const getNorthOfPanamaPanel = (): {
+    readonly preparedPanel: PreparedCentroidSimplex;
+    readonly panelGroups: readonly string[];
+  } | null => {
+    if (preparedNorthOfPanama === undefined) {
+      const hasSaSource = centroids.some(c => TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(c.group));
+      if (!hasSaSource) {
+        preparedNorthOfPanama = null;
+      } else {
+        const filtered = centroids.filter(c => !TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(c.group));
+        if (filtered.length > 0) {
+          preparedNorthOfPanama = prepareCentroidSimplex(filtered);
+          northOfPanamaGroups = filtered.map(c => c.group);
+        } else {
+          preparedNorthOfPanama = null;
+        }
+      }
+    }
+    if (!preparedNorthOfPanama || !northOfPanamaGroups) return null;
+    return { preparedPanel: preparedNorthOfPanama, panelGroups: northOfPanamaGroups };
+  };
+
   // Build fast constituent metadata lookup for 1900 CE / 2026 demographic composites so
   // resolveKnownGroupPins receives exact macroGroup / subgroup weights when sourceBasis === 'modern'.
   let modernById: Map<string, ModernPopulation> | null = null;
@@ -2967,11 +2994,17 @@ export function computeMapAncestryPies(
       readonly isDemographicComposite?: boolean;
       readonly constituents?: readonly KnownPinConstituent[];
     },
+    panelOverride?: {
+      readonly preparedPanel: PreparedCentroidSimplex;
+      readonly panelGroups: readonly string[];
+    } | null,
   ): {
     readonly distance: number;
     readonly slices: readonly { readonly key: string; readonly share: number }[];
     readonly appliedPins?: readonly KnownGroupPin[];
   } => {
+    const activePrepared = panelOverride ? panelOverride.preparedPanel : prepared;
+    const activeGroups = panelOverride ? panelOverride.panelGroups : centroidGroups;
     let lowerBounds: Readonly<Record<string, number>> | undefined;
     let appliedPins: readonly KnownGroupPin[] = [];
     if (knownGroupPinning && pinDescriptor) {
@@ -2979,20 +3012,20 @@ export function computeMapAncestryPies(
         { ...pinDescriptor, targetEpoch: mapEpoch },
         sourceBasis,
         granularity,
-        centroidGroups,
+        activeGroups,
       );
       if (resolvedPins.appliedPins.length > 0) {
         lowerBounds = resolvedPins.lowerBounds;
         appliedPins = resolvedPins.appliedPins;
       }
     }
-    const solved = solveCentroidSimplex(prepared, target, adcPenalty, lowerBounds);
+    const solved = solveCentroidSimplex(activePrepared, target, adcPenalty, lowerBounds);
     const weights = solved.weights;
     const slices: { key: string; share: number }[] = [];
     for (let i = 0; i < weights.length; i++) {
       const share = weights[i];
       if (share >= 0.005) {
-        slices.push({ key: centroidGroups[i], share });
+        slices.push({ key: activeGroups[i], share });
       }
     }
     slices.sort((a, b) => b.share - a.share || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
@@ -3012,6 +3045,7 @@ export function computeMapAncestryPies(
       lat <= bounds.maxLat);
 
   const out: MapAncestryPiePoint[] = [];
+  const restrictSouthAmericaNorthOfPanama = knownGroupPinning && sourceBasis !== 'modern';
   if (mapEpoch === 'modern') {
     for (let i = 0; i < effectiveModern.length; i++) {
       const m = effectiveModern[i];
@@ -3019,15 +3053,37 @@ export function computeMapAncestryPies(
       const isComposite = Boolean(
         (m as { readonly isDemographicComposite?: boolean }).isDemographicComposite,
       );
-      const res = fastFit(m.coords, {
-        id: m.id,
-        display: m.display,
-        country: m.country,
-        macroGroup: m.macroGroup,
-        subgroup: m.subgroup,
-        isDemographicComposite: isComposite,
-        constituents: isComposite ? resolveCompositeConstituents(m) : undefined,
-      });
+      const constituents = isComposite ? resolveCompositeConstituents(m) : undefined;
+      const hasSaConstituent = Boolean(
+        constituents?.some(
+          c =>
+            Number.isFinite(c.weight) &&
+            c.weight > 0 &&
+            ((c.macroGroup && TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(c.macroGroup)) ||
+              (c.subgroup && TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(c.subgroup))),
+        ),
+      );
+      const panelOverride =
+        restrictSouthAmericaNorthOfPanama &&
+        isTransIsthmusNorthOfPanama(m.lon, m.lat) &&
+        !hasSaConstituent &&
+        !TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(m.macroGroup) &&
+        (!m.subgroup || !TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(m.subgroup))
+          ? getNorthOfPanamaPanel()
+          : null;
+      const res = fastFit(
+        m.coords,
+        {
+          id: m.id,
+          display: m.display,
+          country: m.country,
+          macroGroup: m.macroGroup,
+          subgroup: m.subgroup,
+          isDemographicComposite: isComposite,
+          constituents,
+        },
+        panelOverride,
+      );
       out.push({
         id: m.id,
         display: m.display,
@@ -3048,13 +3104,24 @@ export function computeMapAncestryPies(
       const c = effectiveCohorts[i];
       if (!cohortMatchesEpoch(c, mapEpoch)) continue;
       if (!inBounds(c.lon, c.lat)) continue;
-      const res = fastFit(c.coords, {
-        id: c.id,
-        display: c.display,
-        country: c.region,
-        parentGroup: c.parentGroup,
-        subgroup: c.subgroup,
-      });
+      const panelOverride =
+        restrictSouthAmericaNorthOfPanama &&
+        isTransIsthmusNorthOfPanama(c.lon, c.lat) &&
+        !TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(c.parentGroup) &&
+        !TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(c.subgroup)
+          ? getNorthOfPanamaPanel()
+          : null;
+      const res = fastFit(
+        c.coords,
+        {
+          id: c.id,
+          display: c.display,
+          country: c.region,
+          parentGroup: c.parentGroup,
+          subgroup: c.subgroup,
+        },
+        panelOverride,
+      );
       out.push({
         id: c.id,
         display: c.display,
