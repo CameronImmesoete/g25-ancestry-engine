@@ -2407,6 +2407,49 @@ describe('v1.12.2 Pass-2 Blind Visual Cartographic & Scientific Fixes (All 5 Eng
     });
     assert.notEqual(sampleHybridCell(glCb, 30.3, 120.2).primary, 'Jomon & Japanese Archipelago', 'Global CB Hangzhou must never be Jomon');
     assert.notEqual(sampleHybridCell(glCb, 28.0, 120.7).primary, 'Jomon & Japanese Archipelago', 'Global CB Wenzhou must never be Jomon');
+
+    // Pass-3 Review Finding 1: computePeopleGroupTerritories enforces all 8 biogeographic barriers + non-European Med shore masking
+    const amMedTerr = territories.computePeopleGroupTerritories('medieval', 'parent', 'americas', {
+      worldScope: 'americas',
+      extraAncient: allAnc,
+    });
+    for (const [city, lat, lon] of [['Orlando FL', 28.5, -81.4], ['Tampa FL', 27.9, -82.5], ['Jacksonville FL', 30.3, -81.7]]) {
+      assert.notEqual(sampleTerrCell(amMedTerr, lat, lon), 'Mesoamerican & Caribbean Ancient', `Territories americas/medieval ${city} must not bleed across Straits of Florida`);
+    }
+    const saIaTerr = territories.computePeopleGroupTerritories('iron_age', 'parent', 'south_asia', {
+      worldScope: 'south_asia',
+      extraAncient: allAnc,
+    });
+    for (const [city, lat, lon] of [['Delhi', 28.6, 77.2], ['Lucknow', 26.8, 80.9], ['Patna', 25.6, 85.1]]) {
+      assert.notEqual(sampleTerrCell(saIaTerr, lat, lon), 'Himalayan IA', `Territories south_asia/iron_age ${city} must not bleed Himalayan IA`);
+    }
+    const glIaTerr = territories.computePeopleGroupTerritories('iron_age', 'parent', 'world', {
+      worldScope: 'global',
+      extraAncient: allAnc,
+    });
+    assert.notEqual(sampleTerrCell(glIaTerr, -3.5, 136.0), 'Island SEA & Taiwan Ancient', 'Territories global/iron_age West Papua must not bleed Island SEA');
+    assert.notEqual(sampleTerrCell(glIaTerr, -12.5, 131.0), 'Island SEA & Taiwan Ancient', 'Territories global/iron_age Darwin must not bleed Island SEA');
+    const euMigTerrNoPeriph = territories.computePeopleGroupTerritories('migration', 'parent', 'europe', {
+      worldScope: 'europe',
+      includePeriphery: false,
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleTerrCell(euMigTerrNoPeriph, 35.5, 38.0), 'NONE', 'Territories europe/migration (!includePeriphery) must mask Syria');
+    assert.equal(sampleTerrCell(euMigTerrNoPeriph, 33.9, 35.5), 'NONE', 'Territories europe/migration (!includePeriphery) must mask Lebanon');
+
+    // Pass-3 Review Finding 2: solveMultiChannelKrigingGrids (farFieldIdw: true) reports solverUsed === 'idw_fallback' when all LU solves overflow/fail
+    const overflowRes = kriging.solveMultiChannelKrigingGrids(
+      [
+        { lon: 5, lat: 50, values: [1e308], weight: 1 },
+        { lon: 10, lat: 51, values: [-1e308], weight: 1 },
+        { lon: 15, lat: 49, values: [1e308], weight: 1 },
+        { lon: 20, lat: 52, values: [-1e308], weight: 1 },
+      ],
+      1,
+      'europe',
+      { farFieldIdw: true, gridSize: { cols: 12, rows: 8 }, clampMin: -1e308, clampMax: 1e308 },
+    );
+    assert.equal(overflowRes.solverUsed, 'idw_fallback', 'farFieldIdw all-LU-failure fallback must report solverUsed = idw_fallback');
   });
 
   it('Fix 5 & Fix 6: Regularizes Romania (< 15% Baltic), 1900 Warsaw (Slavic >= 72%), East Asia Migration Tibet/Qinghai, Americas Patagonia (>= 60%), and Africa scope label', () => {

@@ -2002,6 +2002,7 @@ export function solveMultiChannelKrigingGrids(
   }
 
   let totalLuFactorizations = 0;
+  let krigingSubsystems = 0;
   const subBySig = new Map<number, MultiChannelDualSubsystem>();
   const subBySubsetKey = new Map<string, MultiChannelDualSubsystem>();
 
@@ -2163,6 +2164,7 @@ export function solveMultiChannelKrigingGrids(
       }
     }
 
+    krigingSubsystems += 1;
     return {
       count: sn,
       mode: 'kriging',
@@ -2475,7 +2477,7 @@ export function solveMultiChannelKrigingGrids(
     minVals,
     maxVals,
     anchorCount: n,
-    solverUsed: totalLuFactorizations > 0 ? 'dual_kriging' : 'idw_fallback',
+    solverUsed: krigingSubsystems > 0 ? 'dual_kriging' : 'idw_fallback',
     luFactorizations: totalLuFactorizations,
   };
   if (MULTI_KRIGING_LRU.size >= MAX_MULTI_KRIGING_LRU) {

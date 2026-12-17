@@ -16,14 +16,20 @@ import { filterModernSurfaceAnchors } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
 import {
   applyPreSettlementIslandMask,
+  arabianSeaBarrierSide,
   atlanticAmericasBarrierSide,
+  caribbeanNorthAmericaBarrierSide,
+  himalayanBarrierSide,
   indexPolygons,
+  isNonEuropeanMedShore,
   isPointOnLand,
   japanArchipelagoBarrierSide,
   MAP_REGION_BOUNDS,
   mediterraneanBarrierSide,
   polygonsForRegion,
   resolveSettlementEpoch,
+  sahulBarrierSide,
+  southAmericaNorthAmericaBarrierSide,
   type SettlementEpochId,
 } from './worldGeo.js';
 import {
@@ -380,7 +386,8 @@ export function computePeopleGroupTerritories(
 
   const padLon = (bounds.maxLon - bounds.minLon) * 0.16;
   const padLat = (bounds.maxLat - bounds.minLat) * 0.16;
-  const activePts =
+  const maskNonEuropeanMed = options.worldScope === 'europe' && !options.includePeriphery;
+  const boundedPts =
     safeRegion === 'world'
       ? allPts
       : allPts.filter(
@@ -390,6 +397,12 @@ export function computePeopleGroupTerritories(
             p.lat >= bounds.minLat - padLat &&
             p.lat <= bounds.maxLat + padLat,
         );
+  const activePts = maskNonEuropeanMed
+    ? (() => {
+        const euOnly = boundedPts.filter(p => !isNonEuropeanMedShore(p.lon, p.lat));
+        return euOnly.length > 0 ? euOnly : boundedPts;
+      })()
+    : boundedPts;
 
   // Build ordered group map
   const groupKeys: string[] = [];
@@ -473,17 +486,29 @@ export function computePeopleGroupTerritories(
   const ptGroupIdx = new Int32Array(ptCount);
   const ptWeight = new Float64Array(ptCount);
   const ptAtlSide = new Int8Array(ptCount);
-  const ptJapSide = new Int8Array(ptCount);
+  const ptHimSide = new Int8Array(ptCount);
+  const ptSahulSide = new Int8Array(ptCount);
   const ptMedSide = new Int8Array(ptCount);
+  const ptArabSide = new Int8Array(ptCount);
+  const ptCaribSide = new Int8Array(ptCount);
+  const ptSaNaSide = new Int8Array(ptCount);
+  const ptJapSide = new Int8Array(ptCount);
   let hasAtlPos = false;
   let hasAtlNeg = false;
   const checkAtlBarrier = safeRegion === 'world' || safeRegion === 'americas';
-  const useJapBarrier = safeRegion === 'east_asia' || safeRegion === 'world';
+  const useHimBarrier =
+    safeRegion === 'south_asia' || safeRegion === 'east_asia' || safeRegion === 'world';
+  const useSahulBarrier = safeRegion === 'southeast_asia' || safeRegion === 'world';
   const useMedBarrier =
     safeRegion === 'europe' ||
     safeRegion === 'mediterranean' ||
     safeRegion === 'mena' ||
     safeRegion === 'world';
+  const useArabBarrier =
+    safeRegion === 'south_asia' || safeRegion === 'mena' || safeRegion === 'world';
+  const useCaribBarrier = safeRegion === 'americas' || safeRegion === 'world';
+  const useSaNaBarrier = safeRegion === 'americas' || safeRegion === 'world';
+  const useJapBarrier = safeRegion === 'east_asia' || safeRegion === 'world';
   for (let i = 0; i < ptCount; i++) {
     const b = declustered[i];
     ptLon[i] = b.lonSum / b.nSum;
@@ -497,8 +522,13 @@ export function computePeopleGroupTerritories(
       if (side === 1) hasAtlPos = true;
       else if (side === -1) hasAtlNeg = true;
     }
-    if (useJapBarrier) ptJapSide[i] = japanArchipelagoBarrierSide(ptLon[i], ptLat[i]);
+    if (useHimBarrier) ptHimSide[i] = himalayanBarrierSide(ptLon[i], ptLat[i]);
+    if (useSahulBarrier) ptSahulSide[i] = sahulBarrierSide(ptLon[i], ptLat[i]);
     if (useMedBarrier) ptMedSide[i] = mediterraneanBarrierSide(ptLon[i], ptLat[i]);
+    if (useArabBarrier) ptArabSide[i] = arabianSeaBarrierSide(ptLon[i], ptLat[i]);
+    if (useCaribBarrier) ptCaribSide[i] = caribbeanNorthAmericaBarrierSide(ptLon[i], ptLat[i]);
+    if (useSaNaBarrier) ptSaNaSide[i] = southAmericaNorthAmericaBarrierSide(ptLon[i], ptLat[i]);
+    if (useJapBarrier) ptJapSide[i] = japanArchipelagoBarrierSide(ptLon[i], ptLat[i]);
   }
   const useAtlBarrier = checkAtlBarrier && hasAtlPos && hasAtlNeg;
 
@@ -523,9 +553,15 @@ export function computePeopleGroupTerritories(
       if (!landMask[cellIdx]) continue;
       const lonFrac = cols > 1 ? c / (cols - 1) : 0;
       const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
+      if (maskNonEuropeanMed && isNonEuropeanMedShore(lon, lat)) continue;
       const cellAtlSide = useAtlBarrier ? atlanticAmericasBarrierSide(lon, lat) : 0;
-      const cellJapSide = useJapBarrier ? japanArchipelagoBarrierSide(lon, lat) : 0;
+      const cellHimSide = useHimBarrier ? himalayanBarrierSide(lon, lat) : 0;
+      const cellSahulSide = useSahulBarrier ? sahulBarrierSide(lon, lat) : 0;
       const cellMedSide = useMedBarrier ? mediterraneanBarrierSide(lon, lat) : 0;
+      const cellArabSide = useArabBarrier ? arabianSeaBarrierSide(lon, lat) : 0;
+      const cellCaribSide = useCaribBarrier ? caribbeanNorthAmericaBarrierSide(lon, lat) : 0;
+      const cellSaNaSide = useSaNaBarrier ? southAmericaNorthAmericaBarrierSide(lon, lat) : 0;
+      const cellJapSide = useJapBarrier ? japanArchipelagoBarrierSide(lon, lat) : 0;
 
       scores.fill(0);
       groupSum.fill(0);
@@ -536,10 +572,25 @@ export function computePeopleGroupTerritories(
         if (useAtlBarrier && cellAtlSide !== 0 && ptAtlSide[i] !== 0 && cellAtlSide !== ptAtlSide[i]) {
           continue;
         }
-        if (useJapBarrier && cellJapSide !== 0 && ptJapSide[i] !== 0 && cellJapSide !== ptJapSide[i]) {
+        if (useHimBarrier && cellHimSide !== 0 && ptHimSide[i] !== 0 && cellHimSide !== ptHimSide[i]) {
+          continue;
+        }
+        if (useSahulBarrier && cellSahulSide !== 0 && ptSahulSide[i] !== 0 && cellSahulSide !== ptSahulSide[i]) {
           continue;
         }
         if (useMedBarrier && cellMedSide !== 0 && ptMedSide[i] !== 0 && cellMedSide !== ptMedSide[i]) {
+          continue;
+        }
+        if (useArabBarrier && cellArabSide !== 0 && ptArabSide[i] !== 0 && cellArabSide !== ptArabSide[i]) {
+          continue;
+        }
+        if (useCaribBarrier && cellCaribSide !== 0 && ptCaribSide[i] !== 0 && cellCaribSide !== ptCaribSide[i]) {
+          continue;
+        }
+        if (useSaNaBarrier && cellSaNaSide !== 0 && ptSaNaSide[i] !== 0 && cellSaNaSide !== ptSaNaSide[i]) {
+          continue;
+        }
+        if (useJapBarrier && cellJapSide !== 0 && ptJapSide[i] !== 0 && cellJapSide !== ptJapSide[i]) {
           continue;
         }
         const dx = (lon - ptLon[i]) * cosMidLat;
