@@ -2769,31 +2769,59 @@ describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA Euro
     assert.equal(sampleTerrCell(menaMigTerr, 39.0, 35.0), 'Late Antique Anatolia', 'MENA Territories Anatolia preserved');
     assert.equal(sampleTerrCell(menaMigTerr, 41.7, 44.8), 'Late Antique Caucasus', 'MENA Territories Tbilisi preserved');
 
-    // Empty-input landMask parity on MENA and Europe (!includePeriphery) for both Hybrid and People Group Territories
+    // Empty-input landMask parity on MENA and Europe (!includePeriphery) with includePeriphery=true counterfactuals
     const emptyMenaHyb = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
       worldScope: 'mena',
       includePeriphery: false,
       cohorts: [],
     });
+    const emptyMenaHybPeriph = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: true,
+      cohorts: [],
+    });
+    assert.equal(sampleHybridCell(emptyMenaHybPeriph, 41.9, 12.5).land, 1, 'Counterfactual empty MENA Hybrid Rome is real land');
     assert.equal(sampleHybridCell(emptyMenaHyb, 41.9, 12.5).land, 0, 'Empty MENA Hybrid masks Rome landMask');
     assert.equal(sampleHybridCell(emptyMenaHyb, 30.0, 31.2).land, 1, 'Empty MENA Hybrid preserves Cairo landMask');
+
     const emptyEuHyb = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'europe', {
       worldScope: 'europe',
       includePeriphery: false,
       cohorts: [],
     });
-    assert.equal(sampleHybridCell(emptyEuHyb, 33.5, -7.5).land, 0, 'Empty Europe Hybrid masks Morocco landMask');
+    const emptyEuHybPeriph = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'europe', {
+      worldScope: 'europe',
+      includePeriphery: true,
+      cohorts: [],
+    });
+    for (const [place, lat, lon] of [['Northern Morocco', 34.5, -5.0], ['Syria', 35.5, 38.0]]) {
+      assert.equal(sampleHybridCell(emptyEuHybPeriph, lat, lon).land, 1, `Counterfactual empty Europe Hybrid ${place} is real land`);
+      assert.equal(sampleHybridCell(emptyEuHyb, lat, lon).land, 0, `Empty Europe Hybrid masks ${place} landMask`);
+    }
     assert.equal(sampleHybridCell(emptyEuHyb, 41.9, 12.5).land, 1, 'Empty Europe Hybrid preserves Rome landMask');
+
     const emptyMenaTerr = territories.computePeopleGroupTerritories('migration', 'parent', 'mena', {
       worldScope: 'mena',
       includePeriphery: false,
       cohorts: [],
     });
+    const emptyMenaTerrPeriph = territories.computePeopleGroupTerritories('migration', 'parent', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: true,
+      cohorts: [],
+    });
+    assert.equal(sampleTerrMask(emptyMenaTerrPeriph, 41.9, 12.5), 1, 'Counterfactual empty MENA Territories Rome is real land');
     assert.equal(sampleTerrMask(emptyMenaTerr, 41.9, 12.5), 0, 'Empty MENA Territories masks Rome landMask');
     assert.equal(sampleTerrMask(emptyMenaTerr, 30.0, 31.2), 1, 'Empty MENA Territories preserves Cairo landMask');
+
     const emptyEuTerr = territories.computePeopleGroupTerritories('migration', 'parent', 'europe', {
       worldScope: 'europe',
       includePeriphery: false,
+      cohorts: [],
+    });
+    const emptyEuTerrPeriph = territories.computePeopleGroupTerritories('migration', 'parent', 'europe', {
+      worldScope: 'europe',
+      includePeriphery: true,
       cohorts: [],
     });
     const sampleEuTerrMask = (res, lat, lon) => {
@@ -2802,6 +2830,7 @@ describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA Euro
       const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
       return landMask[r * cols + c];
     };
+    assert.equal(sampleEuTerrMask(emptyEuTerrPeriph, 35.5, 38.0), 1, 'Counterfactual empty Europe Territories Syria is real land');
     assert.equal(sampleEuTerrMask(emptyEuTerr, 35.5, 38.0), 0, 'Empty Europe Territories masks Syria landMask');
     assert.equal(sampleEuTerrMask(emptyEuTerr, 41.9, 12.5), 1, 'Empty Europe Territories preserves Rome landMask');
   });
