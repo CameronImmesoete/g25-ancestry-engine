@@ -40,6 +40,7 @@ import {
   applyPreSettlementIslandMask,
   crossesBiogeographicBarrier,
   indexPolygons,
+  isEuropeanLandOutsideMena,
   isNonEuropeanMedShore,
   isPointOnLand,
   MAP_REGION_BOUNDS,
@@ -1822,12 +1823,18 @@ export function computeHybridTerritoryMap(
   });
 
   const maskNonEuropeanMed = resolvedScope === 'europe' && !includePeriphery;
+  const maskEuropeanOutsideMena = resolvedScope === 'mena' && !includePeriphery;
   const pies = maskNonEuropeanMed
     ? (() => {
         const euOnly = rawPies.filter(p => !isNonEuropeanMedShore(p.lon, p.lat));
         return euOnly.length > 0 ? euOnly : rawPies;
       })()
-    : rawPies;
+    : maskEuropeanOutsideMena
+      ? (() => {
+          const menaOnly = rawPies.filter(p => !isEuropeanLandOutsideMena(p.lon, p.lat));
+          return menaOnly.length > 0 ? menaOnly : rawPies;
+        })()
+      : rawPies;
 
   // Discover active groups with meaningful presence across sites.
   const maxShareByGroup = new Map<string, number>();
@@ -1943,9 +1950,10 @@ export function computeHybridTerritoryMap(
   const landMask: Uint8Array = solvedMulti.landMask;
 
   // Mask non-European Mediterranean southern/eastern shore cells when Europe scope excludes periphery,
+  // mask European and northern Eurasian steppe landmass when MENA scope excludes periphery,
   // and mask unsampled far-field ancient voids beyond calibrated barrier-aware support radius.
   const applyAncientSupportMask = epoch !== 'modern';
-  if (maskNonEuropeanMed || applyAncientSupportMask) {
+  if (maskNonEuropeanMed || maskEuropeanOutsideMena || applyAncientSupportMask) {
     const supportRadiusKm = safeRegion === 'world' ? 1450 : 950;
     const maxLatDeg = supportRadiusKm / 110.5;
     const lonSpan = bounds.maxLon - bounds.minLon;
@@ -1971,6 +1979,10 @@ export function computeHybridTerritoryMap(
         if (!landMask[cellIdx]) continue;
         const lon = colLons[c];
         if (maskNonEuropeanMed && isNonEuropeanMedShore(lon, lat)) {
+          landMask[cellIdx] = 0;
+          continue;
+        }
+        if (maskEuropeanOutsideMena && isEuropeanLandOutsideMena(lon, lat)) {
           landMask[cellIdx] = 0;
           continue;
         }

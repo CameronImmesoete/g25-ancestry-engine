@@ -38,8 +38,8 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     );
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.12.2');
-    assert.equal(pkg.version, '1.12.2');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.12.3');
+    assert.equal(pkg.version, '1.12.3');
     assert.equal(pkg.license, 'Apache-2.0');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.doi, '10.7910/DVN/FFIDCW');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.md5, '548b011b4adbcd46f0ff66b957c59c3f');
@@ -1234,7 +1234,7 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     // MCP JSON-RPC 2.0 protocol + all 17 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'g25-ancestry-engine');
-    assert.equal(initResp.result.serverInfo.version, '1.12.2');
+    assert.equal(initResp.result.serverInfo.version, '1.12.3');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
@@ -2279,7 +2279,7 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     assert.ok(totalGzipBytes <= 1_310_720, `Combined gzipped dist/shard*.js is ${totalGzipBytes} bytes (ceiling 1,310,720 / 1.25 MiB)`);
 
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '1.12.2');
+    assert.equal(manifest.version, '1.12.3');
     assert.equal(manifest.totalCoreCount, 701);
     assert.equal(manifest.totalShardCount, 17_299);
     assert.equal(manifest.totalCombinedCount, extCorpus.EXTENDED_CORPUS_STATS.totalCombinedCount);
@@ -2435,7 +2435,7 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     // Scope-targeted shard loading in CLI and MCP
     const cliStats = await runCli(['catalog', '--kind', 'stats', '--json']);
     assert.equal(cliStats.exitCode, 0);
-    assert.equal(cliStats.data.manifest.version, '1.12.2');
+    assert.equal(cliStats.data.manifest.version, '1.12.3');
     assert.equal(cliStats.data.stats.totalCombinedCount, 18_000);
 
     const cliScopesExt = await runCli(['catalog', '--kind', 'scopes', '--extended', '--json']);
@@ -3114,9 +3114,9 @@ describe('v1.8.0 180 Traits, 15 Trait Maps, Migration & Iron Age Refinements, Ne
     assert.equal(yJ1.points.find(p => p.id === 'mod_polish')?.isClusterWinner, false);
   });
 
-  it('verifies v1.12.2 Wave 4 massive all-epoch all-region scale-up across all 35 cells with zero orphans and < 200 KB per-shard RFC 1951 deflate ceiling', () => {
+  it('verifies v1.12.3 Wave 4 massive all-epoch all-region scale-up across all 35 cells with zero orphans and < 200 KB per-shard RFC 1951 deflate ceiling', () => {
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '1.12.2');
+    assert.equal(manifest.version, '1.12.3');
     assert.equal(manifest.totalCombinedCount, 18_000, `expected 18,000 combined cohorts, got ${manifest.totalCombinedCount}`);
     assert.equal(manifest.totalIndividuals, 63_366, `expected 63,366 individuals, got ${manifest.totalIndividuals}`);
     assert.ok(manifest.regions.europe.totalByEpoch.copper_bronze >= 2_670);

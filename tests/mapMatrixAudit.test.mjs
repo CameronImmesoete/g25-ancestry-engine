@@ -2531,5 +2531,284 @@ describe('v1.12.2 Pass-2 Blind Visual Cartographic & Scientific Fixes (All 5 Eng
   });
 });
 
+describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA European Exclusion, Caspian Barrier, & Americas Trans-Isthmus Restriction)', () => {
+  function sampleHybridCell(res, lat, lon) {
+    const { bounds, cols, rows, primaryIdx, secondaryIdx, primaryShare, secondaryShare, landMask, groupKeys, channelGrids } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const idx = r * cols + c;
+    const shares = {};
+    for (let k = 0; k < groupKeys.length; k++) {
+      shares[groupKeys[k]] = channelGrids[k][idx];
+    }
+    return {
+      land: landMask[idx],
+      primary: primaryIdx[idx] >= 0 ? groupKeys[primaryIdx[idx]] : 'NONE',
+      secondary: secondaryIdx[idx] >= 0 ? groupKeys[secondaryIdx[idx]] : null,
+      primaryShare: primaryShare[idx],
+      secondaryShare: secondaryShare[idx],
+      shares,
+    };
+  }
+
+  function sampleTerrCell(res, lat, lon) {
+    const { bounds, cols, rows, groupIndexGrid, groups } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const g = groupIndexGrid[r * cols + c];
+    return g >= 0 ? groups[g].label : 'NONE';
+  }
+
+  it('Fix 1: Excludes European landmass and northern Caspian steppe on MENA (!includePeriphery) and enforces Caspian Sea water-crossing barrier', () => {
+    const allAnc = extendedCorpus.EXTENDED_ANCIENT_COHORTS;
+    const allMod = extendedCorpus.EXTENDED_MODERN_POPULATIONS;
+
+    // 1a. Direct unit checks on isEuropeanLandOutsideMena and caspianSeaBarrierSide re-exports
+    assert.equal(typeof g25Index.isEuropeanLandOutsideMena, 'function');
+    assert.equal(typeof g25Index.caspianSeaBarrierSide, 'function');
+    assert.equal(worldGeo.isEuropeanLandOutsideMena(Number.NaN, 40.0), false);
+    assert.equal(worldGeo.caspianSeaBarrierSide(Number.NaN, 40.0), 0);
+
+    for (const [place, lat, lon] of [
+      ['Madrid', 40.4, -3.7],
+      ['Gibraltar', 36.14, -5.35],
+      ['Rome', 41.9, 12.5],
+      ['Sicily', 37.5, 14.0],
+      ['Sardinia', 40.0, 9.0],
+      ['Athens', 38.0, 23.7],
+      ['Central Greece', 39.0, 22.0],
+      ['Crete', 35.2, 24.9],
+      ['Varna Bulgaria', 43.2, 27.9],
+      ['Crimea', 45.0, 34.0],
+      ['Western Kazakhstan', 44.5, 52.0],
+      ['Northern Kazakhstan Steppe', 47.5, 55.0],
+    ]) {
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(lon, lat), true, `${place} must be excluded outside MENA`);
+    }
+    for (const [place, lat, lon] of [
+      ['Morocco Casablanca', 33.5, -7.5],
+      ['Morocco Tangier', 35.77, -5.8],
+      ['Algiers', 36.75, 3.05],
+      ['Tunis', 36.85, 10.32],
+      ['Bizerte', 37.27, 9.87],
+      ['Istanbul', 41.0, 29.0],
+      ['Izmir', 38.4, 27.1],
+      ['Anatolia', 39.0, 35.0],
+      ['Cyprus', 35.0, 33.2],
+      ['Damascus', 33.5, 36.3],
+      ['Cairo', 30.0, 31.2],
+      ['Tehran', 35.7, 51.4],
+      ['Tbilisi', 41.7, 44.8],
+      ['Baku', 40.4, 49.9],
+    ]) {
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(lon, lat), false, `${place} must be preserved inside MENA`);
+    }
+
+    assert.equal(worldGeo.caspianSeaBarrierSide(49.9, 40.4), -1, 'Baku sits west of Caspian (-1)');
+    assert.equal(worldGeo.caspianSeaBarrierSide(48.62, 40.63), -1, 'Shamakhi Azerbaijan sits west of Caspian (-1)');
+    assert.equal(worldGeo.caspianSeaBarrierSide(44.8, 41.7), -1, 'Tbilisi sits west of Caspian (-1)');
+    assert.equal(worldGeo.caspianSeaBarrierSide(53.0, 40.0), 1, 'Turkmenbashi sits east of Caspian (+1)');
+    assert.equal(worldGeo.caspianSeaBarrierSide(51.2, 43.6), 1, 'Mangystau sits east of Caspian (+1)');
+    assert.equal(worldGeo.caspianSeaBarrierSide(51.4, 35.7), 0, 'Tehran sits on south overland bridge (0)');
+    assert.equal(worldGeo.crossesBiogeographicBarrier(48.62, 40.63, 51.2, 43.6, 'mena'), true, 'Shamakhi to Mangystau crosses Caspian Sea');
+    assert.equal(worldGeo.crossesBiogeographicBarrier(48.62, 40.63, 51.2, 43.6, 'world'), true, 'Global Shamakhi to Mangystau crosses Caspian Sea');
+    assert.equal(worldGeo.crossesBiogeographicBarrier(48.62, 40.63, 51.4, 35.7, 'mena'), false, 'Shamakhi to Tehran overland south of Caspian');
+    assert.equal(worldGeo.crossesBiogeographicBarrier(51.4, 35.7, 58.4, 37.9, 'mena'), false, 'Tehran to Ashgabat overland south/east of Caspian');
+
+    // 1b. MENA Migration Hybrid Territories (includePeriphery=false): Europe & northern Kazakhstan steppe cleanly masked
+    const menaMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      extraAncient: allAnc,
+    });
+    for (const [place, lat, lon] of [
+      ['Madrid', 40.4, -3.7],
+      ['Rome', 41.9, 12.5],
+      ['Athens', 38.0, 23.7],
+      ['Central Greece', 39.0, 22.0],
+      ['Sicily', 37.5, 14.0],
+      ['Crete', 35.2, 24.9],
+      ['Varna Bulgaria', 43.2, 27.9],
+      ['Northern Kazakhstan Steppe (47.5, 55.0)', 47.5, 55.0],
+      ['Northern Kazakhstan Steppe (44.8, 55.0)', 44.8, 55.0],
+      ['Western Kazakhstan Steppe (44.5, 52.0)', 44.5, 52.0],
+    ]) {
+      const cell = sampleHybridCell(menaMig, lat, lon);
+      assert.equal(cell.primary, 'NONE', `mena/migration (!includePeriphery) ${place} must be masked NONE (got ${cell.primary})`);
+      assert.equal(cell.land, 0, `mena/migration (!includePeriphery) ${place} landMask must be 0`);
+    }
+    for (const pt of menaMig.points) {
+      assert.equal(
+        worldGeo.isEuropeanLandOutsideMena(pt.lon, pt.lat),
+        false,
+        `mena/migration (!includePeriphery) site ${pt.id} (${pt.lat}, ${pt.lon}) must be excluded`,
+      );
+    }
+    for (const lbl of menaMig.labels) {
+      assert.equal(
+        worldGeo.isEuropeanLandOutsideMena(lbl.lon, lbl.lat),
+        false,
+        `mena/migration (!includePeriphery) label "${lbl.label}" must not appear outside MENA`,
+      );
+    }
+    assert.notEqual(
+      sampleHybridCell(menaMig, 43.6, 51.2).primary,
+      'Late Antique Caucasus',
+      'Caspian Sea barrier must prevent Caucasus sites from jumping east onto Mangystau',
+    );
+    for (const [place, lat, lon] of [
+      ['Anatolia', 39.0, 35.0],
+      ['Western Anatolia Izmir', 38.4, 27.1],
+      ['Cyprus', 35.0, 33.2],
+      ['Damascus', 33.5, 36.3],
+      ['Cairo', 30.0, 31.2],
+      ['Tehran', 35.7, 51.4],
+      ['Tbilisi', 41.7, 44.8],
+      ['Baku', 40.4, 49.9],
+      ['Central Morocco Marrakech', 31.6, -8.0],
+    ]) {
+      const cell = sampleHybridCell(menaMig, lat, lon);
+      assert.equal(cell.land, 1, `mena/migration (!includePeriphery) must preserve ${place} landMask`);
+      assert.notEqual(cell.primary, 'NONE', `mena/migration (!includePeriphery) must populate ${place}`);
+    }
+
+    // 1c. MENA Modern-over-Migration & Copper/Bronze Hybrid Territories plus People Group Territories (!includePeriphery)
+    const menaModMig = advancedMaps.computeHybridTerritoryMap('modern', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      extraAncient: allAnc,
+      extraModern: allMod,
+    });
+    for (const [place, lat, lon] of [
+      ['Madrid', 40.4, -3.7],
+      ['Rome', 41.9, 12.5],
+      ['Central Greece', 39.0, 22.0],
+      ['Northern Kazakhstan Steppe', 47.5, 55.0],
+    ]) {
+      const cell = sampleHybridCell(menaModMig, lat, lon);
+      assert.equal(cell.primary, 'NONE', `mena/modern-over-migration (!includePeriphery) ${place} must be masked NONE`);
+      assert.equal(cell.land, 0, `mena/modern-over-migration (!includePeriphery) ${place} landMask must be 0`);
+    }
+    for (const [place, lat, lon] of [
+      ['Morocco Casablanca', 33.5, -7.5],
+      ['Algiers', 36.5, 3.1],
+      ['Tunis', 36.5, 10.0],
+      ['Anatolia', 39.0, 35.0],
+      ['Damascus', 33.5, 36.3],
+      ['Cairo', 30.0, 31.2],
+      ['Tehran', 35.7, 51.4],
+      ['Tbilisi', 41.7, 44.8],
+    ]) {
+      const cell = sampleHybridCell(menaModMig, lat, lon);
+      assert.equal(cell.land, 1, `mena/modern-over-migration (!includePeriphery) must preserve ${place}`);
+      assert.notEqual(cell.primary, 'NONE', `mena/modern-over-migration (!includePeriphery) must populate ${place}`);
+    }
+
+    const menaMigTerr = territories.computePeopleGroupTerritories('migration', 'parent', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleTerrCell(menaMigTerr, 40.4, -3.7), 'NONE', 'MENA Territories Madrid masked');
+    assert.equal(sampleTerrCell(menaMigTerr, 41.9, 12.5), 'NONE', 'MENA Territories Rome masked');
+    assert.equal(sampleTerrCell(menaMigTerr, 39.0, 22.0), 'NONE', 'MENA Territories Greece masked');
+    assert.equal(sampleTerrCell(menaMigTerr, 47.5, 55.0), 'NONE', 'MENA Territories Northern Kazakhstan masked');
+    assert.equal(sampleTerrCell(menaMigTerr, 39.0, 35.0), 'Late Antique Anatolia', 'MENA Territories Anatolia preserved');
+    assert.equal(sampleTerrCell(menaMigTerr, 41.7, 44.8), 'Late Antique Caucasus', 'MENA Territories Tbilisi preserved');
+  });
+
+  it('Fix 2: Blocks trans-Isthmus South American sources from North American ancient sites across Global and Americas Iron Age and Migration maps', () => {
+    const allAnc = extendedCorpus.EXTENDED_ANCIENT_COHORTS;
+
+    assert.equal(typeof g25Index.isTransIsthmusNorthOfPanama, 'function');
+    assert.equal(pinning.isTransIsthmusNorthOfPanama(Number.NaN, 36.5), false);
+    assert.equal(pinning.isTransIsthmusNorthOfPanama(-119.5, 36.5), true, 'California is north of Panama');
+    assert.equal(pinning.isTransIsthmusNorthOfPanama(-79.5, 9.0), true, 'Panama west of Darien Gap');
+    assert.equal(pinning.isTransIsthmusNorthOfPanama(-69.64, 10.03), false, 'Venezuela is south/east of Darien Gap');
+    assert.equal(pinning.isTransIsthmusNorthOfPanama(-72.5, -13.2), false, 'Peru is in South America');
+    assert.equal(pinning.isTransIsthmusNorthOfPanama(-16.6, 28.3), false, 'Canary Islands are Old World');
+
+    for (const [scope, reg] of [['global', 'world'], ['americas', 'americas']]) {
+      for (const ep of ['iron_age', 'migration']) {
+        const res = advancedMaps.computeHybridTerritoryMap(ep, ep, reg, {
+          granularity: 'parent',
+          worldScope: scope,
+          extraAncient: allAnc,
+        });
+        for (const [place, lat, lon] of [
+          ['California', 36.5, -119.5],
+          ['Nevada', 39.9, -118.5],
+          ['Oregon', 44.0, -121.0],
+        ]) {
+          const cell = sampleHybridCell(res, lat, lon);
+          assert.equal(cell.land, 1, `${scope}/${ep} ${place} must remain populated land`);
+          assert.equal(
+            cell.shares['Andean Ancient'] ?? 0,
+            0,
+            `${scope}/${ep} ${place} must have 0% Andean Ancient (got ${cell.shares['Andean Ancient']})`,
+          );
+          assert.equal(
+            cell.shares['South American Lowland & Cone'] ?? 0,
+            0,
+            `${scope}/${ep} ${place} must have 0% South American Lowland & Cone (got ${cell.shares['South American Lowland & Cone']})`,
+          );
+          assert.equal(
+            cell.primary,
+            'North American & Arctic Ancient',
+            `${scope}/${ep} ${place} primary must be North American & Arctic Ancient (got ${cell.primary})`,
+          );
+          assert.equal(
+            cell.secondary,
+            null,
+            `${scope}/${ep} ${place} must win cleanly as solid territory (got secondary ${cell.secondary})`,
+          );
+        }
+
+        for (const [place, lat, lon] of [['Utah', 40.0, -111.5], ['Arizona', 34.0, -111.5]]) {
+          const cell = sampleHybridCell(res, lat, lon);
+          assert.equal(cell.shares['Andean Ancient'] ?? 0, 0, `${scope}/${ep} ${place} must have 0% Andean Ancient`);
+          assert.equal(cell.shares['South American Lowland & Cone'] ?? 0, 0, `${scope}/${ep} ${place} must have 0% South American Lowland & Cone`);
+        }
+
+        for (const pt of res.points) {
+          if (pt.lon <= -55 && pt.lat >= 23) {
+            for (const sl of pt.slices) {
+              assert.equal(
+                pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(sl.key),
+                false,
+                `${scope}/${ep} North American site ${pt.id} must not borrow South American group ${sl.key}`,
+              );
+            }
+          }
+        }
+
+        const peru = sampleHybridCell(res, -13.2, -72.5);
+        assert.equal(peru.primary, 'Andean Ancient', `${scope}/${ep} Peru must remain Andean Ancient`);
+        assert.ok((peru.shares['Andean Ancient'] ?? 0) >= 0.75, `${scope}/${ep} Peru Andean Ancient share must be >= 75%`);
+      }
+    }
+
+    // Subgroup granularity check: Global Iron Age California & Nevada have 0% South American subgroup shares
+    const glIaSub = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'world', {
+      granularity: 'subgroup',
+      worldScope: 'global',
+      extraAncient: allAnc,
+    });
+    for (const [place, lat, lon] of [['California', 36.5, -119.5], ['Nevada', 39.9, -118.5]]) {
+      const cell = sampleHybridCell(glIaSub, lat, lon);
+      for (const saSub of [
+        'Pre-Inca & Moche/Tiwanaku Andes',
+        'Late Intermediate & Inca Horizon',
+        'Northern Andes (Colombia / Muisca)',
+        'Brazil Coastal & Amazonian',
+        'Pampas & Patagonian Cone',
+      ]) {
+        assert.equal(cell.shares[saSub] ?? 0, 0, `global/iron_age subgroup ${place} must have 0% ${saSub}`);
+      }
+    }
+  });
+});
+
+
 
 

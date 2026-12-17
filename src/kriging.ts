@@ -20,6 +20,7 @@ import {
   arabianSeaBarrierSide,
   atlanticAmericasBarrierSide,
   caribbeanNorthAmericaBarrierSide,
+  caspianSeaBarrierSide,
   himalayanBarrierSide,
   indexPolygons,
   isPointOnLand,
@@ -1354,6 +1355,7 @@ function evaluateMultiChannelIdw(params: {
   readonly useCaribNaBarrier?: boolean;
   readonly useSaNaBarrier?: boolean;
   readonly useJapanBarrier?: boolean;
+  readonly useCaspianBarrier?: boolean;
   readonly useLocalLatCos?: boolean;
   readonly anchorHimSide?: Int8Array;
   readonly anchorSahulSide?: Int8Array;
@@ -1363,6 +1365,7 @@ function evaluateMultiChannelIdw(params: {
   readonly anchorCaribSide?: Int8Array;
   readonly anchorSaNaSide?: Int8Array;
   readonly anchorJapSide?: Int8Array;
+  readonly anchorCaspSide?: Int8Array;
 }): {
   readonly channelGrids: Float32Array[];
   readonly minVals: number[];
@@ -1387,6 +1390,7 @@ function evaluateMultiChannelIdw(params: {
     useCaribNaBarrier = false,
     useSaNaBarrier = false,
     useJapanBarrier = false,
+    useCaspianBarrier = false,
     useLocalLatCos = false,
     anchorHimSide,
     anchorSahulSide,
@@ -1396,6 +1400,7 @@ function evaluateMultiChannelIdw(params: {
     anchorCaribSide,
     anchorSaNaSide,
     anchorJapSide,
+    anchorCaspSide,
   } = params;
   const n = anchors.length;
   const totalCells = cols * rows;
@@ -1430,7 +1435,8 @@ function evaluateMultiChannelIdw(params: {
     useArabianSeaBarrier ||
     useCaribNaBarrier ||
     useSaNaBarrier ||
-    useJapanBarrier;
+    useJapanBarrier ||
+    useCaspianBarrier;
   const dySqRow = new Float64Array(n);
   const pairCosRow = new Float64Array(n);
   const crossedRow = new Uint8Array(n);
@@ -1463,6 +1469,7 @@ function evaluateMultiChannelIdw(params: {
         const cellCaribSide = useCaribNaBarrier ? caribbeanNorthAmericaBarrierSide(lon, lat) : 0;
         const cellSaNaSide = useSaNaBarrier ? southAmericaNorthAmericaBarrierSide(lon, lat) : 0;
         const cellJapSide = useJapanBarrier ? japanArchipelagoBarrierSide(lon, lat) : 0;
+        const cellCaspSide = useCaspianBarrier ? caspianSeaBarrierSide(lon, lat) : 0;
         for (let i = 0; i < n; i++) {
           const hSideI = anchorHimSide ? anchorHimSide[i] : 0;
           const sSideI = anchorSahulSide ? anchorSahulSide[i] : 0;
@@ -1472,6 +1479,7 @@ function evaluateMultiChannelIdw(params: {
           const cSideI = anchorCaribSide ? anchorCaribSide[i] : 0;
           const snSideI = anchorSaNaSide ? anchorSaNaSide[i] : 0;
           const jSideI = anchorJapSide ? anchorJapSide[i] : 0;
+          const cpSideI = anchorCaspSide ? anchorCaspSide[i] : 0;
           const crosses =
             (cellHimSide !== 0 && hSideI !== 0 && cellHimSide !== hSideI) ||
             (cellSahulSide !== 0 && sSideI !== 0 && cellSahulSide !== sSideI) ||
@@ -1480,7 +1488,8 @@ function evaluateMultiChannelIdw(params: {
             (cellArabSide !== 0 && arSideI !== 0 && cellArabSide !== arSideI) ||
             (cellCaribSide !== 0 && cSideI !== 0 && cellCaribSide !== cSideI) ||
             (cellSaNaSide !== 0 && snSideI !== 0 && cellSaNaSide !== snSideI) ||
-            (cellJapSide !== 0 && jSideI !== 0 && cellJapSide !== jSideI);
+            (cellJapSide !== 0 && jSideI !== 0 && cellJapSide !== jSideI) ||
+            (cellCaspSide !== 0 && cpSideI !== 0 && cellCaspSide !== cpSideI);
           crossedRow[i] = crosses ? 1 : 0;
           if (!crosses) anyNonCrossing = true;
         }
@@ -1678,6 +1687,8 @@ export function solveMultiChannelKrigingGrids(
   const useCaribNaBarrier = farFieldIdw && (safeRegion === 'americas' || safeRegion === 'world');
   const useSaNaBarrier = farFieldIdw && (safeRegion === 'americas' || safeRegion === 'world');
   const useJapanBarrier = farFieldIdw && (safeRegion === 'east_asia' || safeRegion === 'world');
+  const useCaspianBarrier =
+    farFieldIdw && (safeRegion === 'mena' || safeRegion === 'world');
   const useLocalLatCos = farFieldIdw && safeRegion === 'world';
 
   const anchorLons = new Float64Array(n);
@@ -1690,6 +1701,7 @@ export function solveMultiChannelKrigingGrids(
   const anchorCaribSide = new Int8Array(n);
   const anchorSaNaSide = new Int8Array(n);
   const anchorJapSide = new Int8Array(n);
+  const anchorCaspSide = new Int8Array(n);
   let hasAtlPos = false;
   let hasAtlNeg = false;
 
@@ -1710,6 +1722,7 @@ export function solveMultiChannelKrigingGrids(
     anchorCaribSide[i] = useCaribNaBarrier ? caribbeanNorthAmericaBarrierSide(ai.lon, ai.lat) : 0;
     anchorSaNaSide[i] = useSaNaBarrier ? southAmericaNorthAmericaBarrierSide(ai.lon, ai.lat) : 0;
     anchorJapSide[i] = useJapanBarrier ? japanArchipelagoBarrierSide(ai.lon, ai.lat) : 0;
+    anchorCaspSide[i] = useCaspianBarrier ? caspianSeaBarrierSide(ai.lon, ai.lat) : 0;
   }
   const useAtlanticBarrier = checkAtlanticBarrier && hasAtlPos && hasAtlNeg;
 
@@ -1733,6 +1746,7 @@ export function solveMultiChannelKrigingGrids(
       useCaribNaBarrier,
       useSaNaBarrier,
       useJapanBarrier,
+      useCaspianBarrier,
       useLocalLatCos,
       anchorHimSide,
       anchorSahulSide,
@@ -1742,6 +1756,7 @@ export function solveMultiChannelKrigingGrids(
       anchorCaribSide,
       anchorSaNaSide,
       anchorJapSide,
+      anchorCaspSide,
     });
     const res: MultiChannelKrigingGridResult = {
       region: safeRegion,
@@ -2192,6 +2207,7 @@ export function solveMultiChannelKrigingGrids(
     cellCaribSide: number,
     cellSaNaSide: number,
     cellJapSide: number,
+    cellCaspSide: number,
   ): MultiChannelDualSubsystem => {
     const cachedSub = subBySig.get(sig);
     if (cachedSub) return cachedSub;
@@ -2206,6 +2222,7 @@ export function solveMultiChannelKrigingGrids(
       const cSideI = anchorCaribSide[i];
       const snSideI = anchorSaNaSide[i];
       const jSideI = anchorJapSide[i];
+      const cpSideI = anchorCaspSide[i];
       const crosses =
         (cellHimSide !== 0 && hSideI !== 0 && cellHimSide !== hSideI) ||
         (cellSahulSide !== 0 && sSideI !== 0 && cellSahulSide !== sSideI) ||
@@ -2214,7 +2231,8 @@ export function solveMultiChannelKrigingGrids(
         (cellArabSide !== 0 && arSideI !== 0 && cellArabSide !== arSideI) ||
         (cellCaribSide !== 0 && cSideI !== 0 && cellCaribSide !== cSideI) ||
         (cellSaNaSide !== 0 && snSideI !== 0 && cellSaNaSide !== snSideI) ||
-        (cellJapSide !== 0 && jSideI !== 0 && cellJapSide !== jSideI);
+        (cellJapSide !== 0 && jSideI !== 0 && cellJapSide !== jSideI) ||
+        (cellCaspSide !== 0 && cpSideI !== 0 && cellCaspSide !== cpSideI);
       if (!crosses) subIndices.push(i);
     }
 
@@ -2263,8 +2281,10 @@ export function solveMultiChannelKrigingGrids(
       const cellCaribSide = useCaribNaBarrier ? caribbeanNorthAmericaBarrierSide(lon, lat) : 0;
       const cellSaNaSide = useSaNaBarrier ? southAmericaNorthAmericaBarrierSide(lon, lat) : 0;
       const cellJapSide = useJapanBarrier ? japanArchipelagoBarrierSide(lon, lat) : 0;
+      const cellCaspSide = useCaspianBarrier ? caspianSeaBarrierSide(lon, lat) : 0;
 
       const sig =
+        ((cellCaspSide + 1) << 16) |
         ((cellHimSide + 1) << 14) |
         ((cellSahulSide + 1) << 12) |
         ((cellAtlSide + 1) << 10) |
@@ -2284,6 +2304,7 @@ export function solveMultiChannelKrigingGrids(
         cellCaribSide,
         cellSaNaSide,
         cellJapSide,
+        cellCaspSide,
       );
       const sn = sub.count;
       const sLons = sub.lons;

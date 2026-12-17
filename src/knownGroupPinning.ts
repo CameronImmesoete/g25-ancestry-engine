@@ -1584,7 +1584,44 @@ const ANCIENT_GROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     iron_age: { parent: [p('Iberian', 0.60, 'Direct Iron Age Iberian continuity')], subgroup: [p('Iberian', 0.55, 'Iron Age Iberian continuity')] },
     copper_bronze: { parent: [p('Iberian BA', 0.55, 'Iberian Bronze Age continuity')], subgroup: [p('Iberian Argaric BA', 0.50, 'Iberian Argaric BA continuity')] },
   },
+  'North American & Arctic Ancient': {
+    migration: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Indigenous North American continuity across ancient epochs')], subgroup: [p('Western North America (California / Great Basin)', 0.60, 'North American subgroup continuity')] },
+    iron_age: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Iron Age North American continuity')], subgroup: [p('Western North America (California / Great Basin)', 0.60, 'Iron Age North American subgroup continuity')] },
+    copper_bronze: { parent: [p('North American & Arctic Ancient', 0.76, 'Archaic North American continuity')], subgroup: [p('Western North America (California / Great Basin)', 0.60, 'Archaic North American subgroup continuity')] },
+  },
 };
+
+/**
+ * South American ancient parent groups and subgroups excluded from modeling ancient sites
+ * located north of the Isthmus of Panama so temperate North American and Mesoamerican
+ * populations model with local lineages rather than borrowing across 6,000 km to cancel Arctic drift.
+ */
+export const TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS: ReadonlySet<string> = new Set<string>([
+  'Andean Ancient',
+  'South American Lowland & Cone',
+  'Pre-Inca & Moche/Tiwanaku Andes',
+  'Late Intermediate & Inca Horizon',
+  'Northern Andes (Colombia / Muisca)',
+  'Brazil Coastal & Amazonian',
+  'Pampas & Patagonian Cone',
+]);
+
+/**
+ * Return true when `(lon, lat)` lies in the Americas north or west of the Darien Gap and
+ * Isthmus of Panama (North America, Greenland, Mesoamerica, Central America, and Caribbean),
+ * strictly excluding South American mainland sites (Colombia, Venezuela, Andes, Amazon, Cone)
+ * and Old World Atlantic islands (Iceland, Canaries, Europe).
+ */
+export function isTransIsthmusNorthOfPanama(lon: number, lat: number): boolean {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
+  if (lon >= -170.0 && lon <= -52.0 && (lat >= 12.0 || (lat >= 8.5 && lon <= -77.5))) {
+    return true;
+  }
+  if (lon > -52.0 && lon <= -25.0 && lat >= 59.0) {
+    return true;
+  }
+  return false;
+}
 
 function extractActivePins(
   epochSpec:
@@ -1831,13 +1868,17 @@ export function resolveKnownGroupPins(
           selfGroup === 'Rouran, Turkic & Kushan Steppe' ||
           selfGroup === 'Northern Wei & Hexi Corridor' ||
           selfGroup === 'Rouran & Gokturk Steppe');
+      const isNorthAmericanSelfEpoch =
+        selfGroup === 'North American & Arctic Ancient';
       const minShare = isEastAsiaWesternMigration
         ? 0.74
-        : granularity === 'subgroup'
-          ? 0.62
-          : HIGH_FIDELITY_SELF_EPOCH_GROUPS.has(selfGroup)
-            ? 0.58
-            : 0.55;
+        : isNorthAmericanSelfEpoch
+          ? 0.76
+          : granularity === 'subgroup'
+            ? 0.62
+            : HIGH_FIDELITY_SELF_EPOCH_GROUPS.has(selfGroup)
+              ? 0.58
+              : 0.55;
       return {
         lowerBounds: { [selfGroup]: minShare },
         appliedPins: [
