@@ -2669,10 +2669,13 @@ describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA Euro
       );
     }
     const mangystau = sampleHybridCell(menaMig, 43.6, 51.2);
-    assert.equal(mangystau.land, 1, 'Mangystau east of Caspian must remain populated land');
-    assert.notEqual(mangystau.primary, 'NONE', 'Mangystau east of Caspian must be populated');
+    assert.equal(mangystau.land, 0, 'Mangystau north of 40.5N east of 51E must be masked when includePeriphery=false');
+    assert.equal(mangystau.primary, 'NONE', 'Mangystau north of 40.5N east of 51E must be NONE when includePeriphery=false');
+    const mangystauPeriph = sampleHybridCell(menaMigPeriph, 43.6, 51.2);
+    assert.equal(mangystauPeriph.land, 1, 'Mangystau east of Caspian must remain populated land when includePeriphery=true');
+    assert.notEqual(mangystauPeriph.primary, 'NONE', 'Mangystau east of Caspian must be populated when includePeriphery=true');
     assert.notEqual(
-      mangystau.primary,
+      mangystauPeriph.primary,
       'Late Antique Caucasus',
       'Caspian Sea barrier must prevent Caucasus sites from jumping east onto Mangystau',
     );
@@ -3076,6 +3079,507 @@ describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA Euro
       assert.equal(pt.slices[0]?.key, 'North American & Arctic Ancient', `global ${targetEp}/medieval ${cohortId} must stay North American & Arctic Ancient`);
       assert.ok((pt.slices[0]?.share ?? 0) >= 0.75, `global ${targetEp}/medieval ${cohortId} North American share must be >= 0.75`);
     }
+  });
+});
+
+describe('v1.12.4 Pass-4 Blind Visual Cartographic Fixes (Caspian Cutout, MENA Thrace/Kazakh Tightening, & Caribbean-South America Barrier)', () => {
+  function sampleHybridCell(res, lat, lon) {
+    const { bounds, cols, rows, primaryIdx, secondaryIdx, landMask, groupKeys, channelGrids } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const idx = r * cols + c;
+    const shares = {};
+    for (let k = 0; k < groupKeys.length; k++) {
+      shares[groupKeys[k]] = channelGrids[k][idx];
+    }
+    return {
+      land: landMask[idx],
+      primary: primaryIdx[idx] >= 0 ? groupKeys[primaryIdx[idx]] : 'NONE',
+      secondary: secondaryIdx[idx] >= 0 ? groupKeys[secondaryIdx[idx]] : null,
+      shares,
+    };
+  }
+
+  it('Fix 1: Cuts out the Caspian Sea as water across isPointOnLand and all surfaces while preserving 100% of shore cities and empirical cohorts', () => {
+    assert.ok(Array.isArray(g25Index.CASPIAN_SEA_POLYGON), 'CASPIAN_SEA_POLYGON must be exported from index.js');
+    assert.equal(typeof g25Index.isPointInCaspianSea, 'function', 'isPointInCaspianSea must be exported from index.js');
+    assert.equal(g25Index.CASPIAN_SEA_POLYGON, worldGeo.CASPIAN_SEA_POLYGON);
+
+    const poly = worldGeo.CASPIAN_SEA_POLYGON;
+    assert.equal(poly.length % 2, 0, 'CASPIAN_SEA_POLYGON must store flat [lon, lat] pairs');
+    const pairCount = poly.length / 2;
+    const uniqueVerts = pairCount - 1;
+    assert.equal(uniqueVerts, 37, `expected 37 unique vertices in CASPIAN_SEA_POLYGON, got ${uniqueVerts}`);
+    assert.equal(poly[0], poly[poly.length - 2], 'CASPIAN_SEA_POLYGON must be closed (lon)');
+    assert.equal(poly[1], poly[poly.length - 1], 'CASPIAN_SEA_POLYGON must be closed (lat)');
+
+    // Clockwise orientation in north-up (lon, lat) space has strictly negative signed area
+    let signedArea2 = 0;
+    let minLon = Infinity;
+    let maxLon = -Infinity;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    for (let i = 0; i < uniqueVerts; i++) {
+      const x1 = poly[2 * i];
+      const y1 = poly[2 * i + 1];
+      const x2 = poly[2 * (i + 1)];
+      const y2 = poly[2 * (i + 1) + 1];
+      signedArea2 += x1 * y2 - x2 * y1;
+      if (x1 < minLon) minLon = x1;
+      if (x1 > maxLon) maxLon = x1;
+      if (y1 < minLat) minLat = y1;
+      if (y1 > maxLat) maxLat = y1;
+    }
+    assert.ok(signedArea2 < -40, `CASPIAN_SEA_POLYGON must be clockwise (negative signed area2, got ${signedArea2})`);
+    assert.ok(minLon >= 46.5 && minLon <= 46.8, `Caspian minLon expected ~46.6E, got ${minLon}`);
+    assert.ok(maxLon >= 54.0 && maxLon <= 54.2, `Caspian maxLon expected ~54.1E, got ${maxLon}`);
+    assert.ok(minLat >= 36.5 && minLat <= 36.7, `Caspian minLat expected ~36.6N, got ${minLat}`);
+    assert.ok(maxLat >= 46.9 && maxLat <= 47.2, `Caspian maxLat expected ~47.1N, got ${maxLat}`);
+
+    // Zero self-intersections
+    const ccw = (px, py, qx, qy, rx, ry) => (ry - py) * (qx - px) - (qy - py) * (rx - px);
+    const segsIntersect = (ax, ay, bx, by, cx, cy, dx, dy) => {
+      const d1 = ccw(ax, ay, bx, by, cx, cy);
+      const d2 = ccw(ax, ay, bx, by, dx, dy);
+      const d3 = ccw(cx, cy, dx, dy, ax, ay);
+      const d4 = ccw(cx, cy, dx, dy, bx, by);
+      return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+    };
+    for (let i = 0; i < uniqueVerts; i++) {
+      for (let j = i + 2; j < uniqueVerts; j++) {
+        if (i === 0 && j === uniqueVerts - 1) continue;
+        assert.equal(
+          segsIntersect(
+            poly[2 * i], poly[2 * i + 1], poly[2 * (i + 1)], poly[2 * (i + 1) + 1],
+            poly[2 * j], poly[2 * j + 1], poly[2 * (j + 1)], poly[2 * (j + 1) + 1],
+          ),
+          false,
+          `CASPIAN_SEA_POLYGON edges ${i} and ${j} must not self-intersect`,
+        );
+      }
+    }
+
+    assert.equal(worldGeo.isPointInCaspianSea(Number.NaN, 41.0), false);
+    assert.equal(worldGeo.isPointInCaspianSea(50.5, Number.NaN), false);
+    assert.equal(worldGeo.isPointInCaspianSea(10.0, 50.0), false);
+
+    const indexedWorld = worldGeo.indexPolygons(worldGeo.WORLD_LAND_POLYGONS);
+    for (const [place, lon, lat] of [
+      ['Mid-Caspian North', 50.5, 41.0],
+      ['Mid-Caspian South', 51.2, 39.5],
+      ['Northern Caspian Basin', 50.0, 45.5],
+      ['Southern Caspian Basin', 51.5, 38.0],
+      ['Garabogazkol Lagoon', 53.5, 41.2],
+    ]) {
+      assert.equal(worldGeo.isPointInCaspianSea(lon, lat), true, `${place} must be inside Caspian Sea`);
+      assert.equal(worldGeo.isPointOnLand(lon, lat, indexedWorld), false, `${place} must return isPointOnLand=false`);
+    }
+
+    for (const [city, lon, lat] of [
+      ['Baku', 49.87, 40.41],
+      ['Derbent', 48.29, 42.06],
+      ['Bandar-e Anzali', 49.46, 37.47],
+      ['Gorgan', 54.44, 36.84],
+      ['Aktau', 51.17, 43.65],
+      ['Astrakhan', 48.04, 46.35],
+      ['Atyrau', 51.88, 47.11],
+      ['Makhachkala', 47.50, 42.98],
+      ['Turkmenbashi', 52.98, 40.02],
+      ['Babolsar', 52.65, 36.70],
+      ['Fort-Shevchenko', 50.26, 44.51],
+    ]) {
+      assert.equal(worldGeo.isPointInCaspianSea(lon, lat), false, `Shore city ${city} must stay outside Caspian Sea`);
+      assert.equal(worldGeo.isPointOnLand(lon, lat, indexedWorld), true, `Shore city ${city} must stay on land`);
+    }
+
+    // Zero unique empirical cohorts or alternative modern composites across core, all regional shards, modern_1900, and modern_2026 fall inside Caspian water
+    const uniqueSitesById = new Map();
+    for (const s of [
+      ...datasets.ANCIENT_COHORTS,
+      ...datasets.MODERN_POPULATIONS,
+      ...extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      ...extendedCorpus.EXTENDED_MODERN_POPULATIONS,
+      ...POPULATIONS_BY_ERA.modern_1900,
+      ...POPULATIONS_BY_ERA.modern_2026,
+    ]) {
+      uniqueSitesById.set(s.id, s);
+    }
+    assert.equal(uniqueSitesById.size, 18_088, 'expected 18,088 unique cohorts (18,000 empirical + 88 era composites)');
+    const droppedSites = [...uniqueSitesById.values()].filter(s => worldGeo.isPointInCaspianSea(s.lon, s.lat));
+    assert.deepEqual(
+      droppedSites.map(s => `${s.id}(${s.lon},${s.lat})`),
+      [],
+      'Zero real cohorts may fall inside isPointInCaspianSea',
+    );
+
+    // Mid-Caspian cells are masked (landMask === 0) on Kriging, Hybrid Territories, People Group Territories, RGB Blend, and Y-DNA
+    const menaMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    for (const [place, lon, lat] of [['Mid-Caspian (50.5, 41.0)', 50.5, 41.0], ['Mid-Caspian (51.2, 39.5)', 51.2, 39.5]]) {
+      const cell = sampleHybridCell(menaMig, lat, lon);
+      assert.equal(cell.land, 0, `${place} must have landMask=0 on MENA Hybrid Territories`);
+      assert.equal(cell.primary, 'NONE', `${place} must have primary=NONE on MENA Hybrid Territories`);
+    }
+    const sampleGridMask = (grid, lat, lon) => {
+      const c = Math.max(0, Math.min(grid.cols - 1, Math.round(((lon - grid.bounds.minLon) / (grid.bounds.maxLon - grid.bounds.minLon)) * (grid.cols - 1))));
+      const r = Math.max(0, Math.min(grid.rows - 1, Math.round(((grid.bounds.maxLat - lat) / (grid.bounds.maxLat - grid.bounds.minLat)) * (grid.rows - 1))));
+      return grid.landMask[r * grid.cols + c];
+    };
+    const menaTerr = territories.computePeopleGroupTerritories('migration', 'parent', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleGridMask(menaTerr, 41.0, 50.5), 0, 'Mid-Caspian must be water on People Group Territories');
+    assert.equal(sampleGridMask(menaTerr, 39.5, 51.2), 0, 'Mid-Caspian South must be water on People Group Territories');
+    const menaKrig = kriging.computeKrigingHeatmap(datasets.MODERN_POPULATIONS[0].coords, 'mena', 0.12);
+    assert.equal(sampleGridMask(menaKrig, 41.0, 50.5), 0, 'Mid-Caspian must be water on Kriging Heatmap');
+    const menaY = advancedMaps.computePredominantYdnaMap('modern', 'mena', { granularity: 'macro' });
+    assert.equal(sampleGridMask(menaY, 41.0, 50.5), 0, 'Mid-Caspian must be water on Predominant Y-DNA');
+  });
+
+  it('Fix 2: Masks European Thrace and Northern Kazakh steppe on MENA (!includePeriphery) while preserving Asian Anatolia, Caucasus, Iran, and Turkmenistan south of 40.5N', () => {
+    const allAnc = extendedCorpus.EXTENDED_ANCIENT_COHORTS;
+
+    // Predicate checks for European Thrace and Kazakh steppe
+    for (const [place, lon, lat] of [
+      ['Edirne', 26.56, 41.68],
+      ['Alexandroupoli', 25.87, 40.85],
+      ['Tekirdag', 27.51, 40.98],
+      ['Burgas', 27.47, 42.50],
+      ['Mangystau/Aktau', 52.5, 43.0],
+      ['Western Kazakhstan', 57.0, 42.5],
+    ]) {
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(lon, lat), true, `${place} must be masked outside MENA`);
+    }
+
+    // Predicate checks for preserved Asian Anatolia, Caucasus, Iran, and Turkmenistan south of 40.5N
+    for (const [place, lon, lat] of [
+      ['Troy', 26.24, 39.96],
+      ['Canakkale', 26.41, 40.15],
+      ['Izmir', 27.14, 38.42],
+      ['Bursa', 29.06, 40.18],
+      ['Asian Istanbul', 29.05, 41.00],
+      ['Ankara', 32.86, 39.93],
+      ['Tbilisi', 44.79, 41.72],
+      ['Baku', 49.87, 40.41],
+      ['Tehran', 51.39, 35.69],
+      ['Ashgabat', 58.38, 37.95],
+      ['Sasanian Iran Vestemin', 53.75, 36.25],
+    ]) {
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(lon, lat), false, `${place} must remain unmasked inside MENA`);
+    }
+
+    const menaMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      extraAncient: allAnc,
+    });
+    const menaMigPeriph = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: true,
+      extraAncient: allAnc,
+    });
+
+    // Masked on MENA (!includePeriphery) and real land counterfactual when includePeriphery=true
+    for (const [place, lon, lat] of [
+      ['Edirne', 26.56, 41.68],
+      ['Alexandroupoli', 25.87, 40.85],
+      ['Tekirdag', 27.51, 40.98],
+      ['Burgas', 27.47, 42.50],
+      ['Mangystau/Aktau', 52.5, 43.0],
+      ['Western Kazakhstan', 57.0, 42.5],
+    ]) {
+      const masked = sampleHybridCell(menaMig, lat, lon);
+      assert.equal(masked.land, 0, `MENA (!periphery) ${place} must have landMask=0`);
+      assert.equal(masked.primary, 'NONE', `MENA (!periphery) ${place} must have primary=NONE`);
+      const periph = sampleHybridCell(menaMigPeriph, lat, lon);
+      assert.equal(periph.land, 1, `Counterfactual MENA (periphery=true) ${place} must be real land`);
+    }
+
+    // Preserved Asian Anatolia, Caucasus, Iran, and Turkmenistan landmarks remain landMask === 1 and populated
+    for (const [place, lon, lat] of [
+      ['Canakkale', 26.41, 40.15],
+      ['Izmir', 27.14, 38.42],
+      ['Bursa', 29.06, 40.18],
+      ['Ankara', 32.86, 39.93],
+      ['Tbilisi', 44.79, 41.72],
+      ['Baku', 49.87, 40.41],
+      ['Tehran', 51.39, 35.69],
+      ['Ashgabat', 58.38, 37.95],
+      ['Sasanian Iran Vestemin', 53.75, 36.25],
+    ]) {
+      const preserved = sampleHybridCell(menaMig, lat, lon);
+      assert.equal(preserved.land, 1, `MENA (!periphery) ${place} must keep landMask=1`);
+      assert.notEqual(preserved.primary, 'NONE', `MENA (!periphery) ${place} must stay populated`);
+    }
+
+    // Exhaustive grid assertions on MENA migration (!includePeriphery)
+    let northKazPainted = 0;
+    let east51CaucPrimary = 0;
+    let caspianTurkmenCaucAny = 0;
+    let outsideMenaPainted = 0;
+    for (let r = 0; r < menaMig.rows; r++) {
+      const lat = menaMig.bounds.maxLat - (r / (menaMig.rows - 1)) * (menaMig.bounds.maxLat - menaMig.bounds.minLat);
+      for (let c = 0; c < menaMig.cols; c++) {
+        const lon = menaMig.bounds.minLon + (c / (menaMig.cols - 1)) * (menaMig.bounds.maxLon - menaMig.bounds.minLon);
+        const idx = r * menaMig.cols + c;
+        if (!menaMig.landMask[idx]) continue;
+        if (worldGeo.isEuropeanLandOutsideMena(lon, lat)) outsideMenaPainted++;
+        if (lon >= 51.0 && lat > 40.5) northKazPainted++;
+        const p = menaMig.primaryIdx[idx] >= 0 ? menaMig.groupKeys[menaMig.primaryIdx[idx]] : 'NONE';
+        const sec = menaMig.secondaryIdx[idx] >= 0 ? menaMig.groupKeys[menaMig.secondaryIdx[idx]] : null;
+        if (lon >= 51.0 && p === 'Late Antique Caucasus') east51CaucPrimary++;
+        if (lon >= 51.0 && lon <= 64.0 && (p === 'Late Antique Caucasus' || sec === 'Late Antique Caucasus')) {
+          caspianTurkmenCaucAny++;
+        }
+      }
+    }
+    assert.equal(outsideMenaPainted, 0, 'MENA (!periphery) must paint 0 cells where isEuropeanLandOutsideMena is true');
+    assert.equal(northKazPainted, 0, 'MENA (!periphery) must paint 0 cells east of 51.0E and north of 40.5N');
+    assert.equal(east51CaucPrimary, 0, 'MENA migration east of 51.0E must have 0 Late Antique Caucasus primary cells');
+    assert.equal(
+      caspianTurkmenCaucAny,
+      0,
+      'MENA migration across Iran/Turkmenistan (51.0E..64.0E) must have 0 Late Antique Caucasus primary or secondary cells',
+    );
+  });
+
+  it('Fix 3: Blocks Caribbean-to-Northern-South-America sea bleed while preserving overland Darien continuity', () => {
+    const allAnc = extendedCorpus.EXTENDED_ANCIENT_COHORTS;
+
+    assert.equal(typeof g25Index.caribbeanSouthAmericaBarrierSide, 'function');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(Number.NaN, 10.0), 0);
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-69.53, 18.71), 1, 'Dominican Republic must be Caribbean (+1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-66.54, 18.12), 1, 'Puerto Rico must be Caribbean (+1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-81.5, 23.04), 1, 'Cuba must be Caribbean (+1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-76.96, 26.53), 1, 'Northern Bahamas Abaco must be Caribbean (+1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-68.99, 12.17), 1, 'Curacao must be Caribbean (+1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-74.8, 10.9), -1, 'Northern Colombia must be SA (-1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-69.3, 10.1), -1, 'Northern Venezuela must be SA (-1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-74.1, 4.6), -1, 'Bogota Colombia must be SA (-1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-78.69, 1.45), -1, 'Coastal Ecuador must be SA (-1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-50.94, -5.76), -1, 'Brazil south of -5S must be SA (-1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-79.5, 9.0), 0, 'Panama stays neutral (0) for overland Darien continuity');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-89.14, 14.84), 0, 'Honduras Copan stays neutral (0)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-83.98, 15.18), 0, 'Eastern Honduras Mosquito Coast stays neutral (0)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-83.98, 13.78), 0, 'Eastern Nicaragua Mosquito Coast stays neutral (0)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-80.2, 25.8), 0, 'Miami Florida stays neutral (0)');
+
+    assert.equal(worldGeo.crossesBiogeographicBarrier(-69.53, 18.71, -69.3, 10.1, 'americas'), true, 'Dominican Republic to Venezuela crosses Caribbean Sea');
+    assert.equal(worldGeo.crossesBiogeographicBarrier(-76.96, 26.53, -64.15, 10.99, 'americas'), true, 'Northern Bahamas to Venezuela crosses Caribbean Sea');
+    assert.equal(worldGeo.crossesBiogeographicBarrier(-68.99, 12.17, -69.3, 10.1, 'americas'), true, 'Curacao to mainland Venezuela crosses Caribbean Sea');
+    assert.equal(worldGeo.crossesBiogeographicBarrier(-66.54, 18.12, -74.8, 10.9, 'world'), true, 'Puerto Rico to Colombia crosses Caribbean Sea on world scope');
+    assert.equal(worldGeo.crossesBiogeographicBarrier(-79.5, 9.0, -74.1, 4.6, 'americas'), false, 'Panama to Colombia preserves overland Darien continuity');
+
+    // Direct Multi-Channel Kriging (n >= 4) and IDW fallback (n < 4) isolation counterfactuals
+    const krigIso = kriging.solveMultiChannelKrigingGrids(
+      [
+        { lon: -69.53, lat: 18.71, values: [1, 0], weight: 10 },
+        { lon: -66.54, lat: 18.12, values: [1, 0], weight: 10 },
+        { lon: -81.5, lat: 23.04, values: [1, 0], weight: 10 },
+        { lon: -74.2, lat: 4.6, values: [0, 1], weight: 10 },
+        { lon: -73.4, lat: 5.5, values: [0, 1], weight: 10 },
+        { lon: -75.2, lat: -12.0, values: [0, 1], weight: 10 },
+        { lon: -68.7, lat: -16.6, values: [0, 1], weight: 10 },
+      ],
+      2,
+      'americas',
+      { farFieldIdw: true, gridSize: { cols: 72, rows: 50 }, clampMin: 0, clampMax: 1 },
+    );
+    const idwIso = kriging.solveMultiChannelKrigingGrids(
+      [
+        { lon: -69.53, lat: 18.71, values: [1, 0], weight: 10 },
+        { lon: -74.2, lat: 4.6, values: [0, 1], weight: 10 },
+      ],
+      2,
+      'americas',
+      { farFieldIdw: true, gridSize: { cols: 72, rows: 50 }, clampMin: 0, clampMax: 1 },
+    );
+    assert.equal(idwIso.solverUsed, 'idw_fallback');
+    for (const [label, grid] of [['dual_kriging', krigIso], ['idw_fallback', idwIso]]) {
+      let checkedVenCells = 0;
+      for (let r = 0; r < grid.rows; r++) {
+        const lat = grid.bounds.maxLat - (r / (grid.rows - 1)) * (grid.bounds.maxLat - grid.bounds.minLat);
+        for (let c = 0; c < grid.cols; c++) {
+          const lon = grid.bounds.minLon + (c / (grid.cols - 1)) * (grid.bounds.maxLon - grid.bounds.minLon);
+          if (lon < -72.5 || lon > -64.0 || lat < 7.0 || lat > 11.5) continue;
+          const idx = r * grid.cols + c;
+          if (!grid.landMask[idx]) continue;
+          checkedVenCells++;
+          assert.equal(
+            grid.channelGrids[0][idx],
+            0,
+            `${label} Caribbean anchor must have 0 bleed onto Venezuela (${lon.toFixed(1)}, ${lat.toFixed(1)})`,
+          );
+        }
+      }
+      assert.ok(checkedVenCells >= 3, `${label} must test >= 3 real Venezuela land cells`);
+    }
+
+    // Non-circular geographic shock counterfactual across americas/migration, world/migration, and americas/medieval:
+    // select Caribbean islands (including Northern Bahamas & Curacao) and mainland South America (including Ecuador, Peru, & Brazil south of -5S)
+    // by independent geographic rules, not by calling caribbeanSouthAmericaBarrierSide.
+    const isIndependentCaribbeanIsland = (lon, lat) =>
+      (lat >= 19.2 && lat <= 24.5 && lon >= -85.0 && lon <= -59.0) ||
+      (lat >= 12.6 && lat < 19.2 && lon >= -80.0 && lon <= -59.0) ||
+      (lat > 24.1 && lat <= 27.6 && lon > -79.55 && lon <= -69.5) ||
+      (lat >= 11.9 && lat <= 12.6 && lon >= -69.5 && lon <= -68.0);
+    const isIndependentMainlandSouthAmerica = (lon, lat) =>
+      !isIndependentCaribbeanIsland(lon, lat) &&
+      lon >= -81.5 &&
+      lon <= -34.0 &&
+      lat >= -55.0 &&
+      lat <= 11.8 &&
+      (lat < 8.0 || lon >= -77.0);
+
+    const amMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'americas', {
+      worldScope: 'americas',
+      extraAncient: allAnc,
+    });
+    const amMed = advancedMaps.computeHybridTerritoryMap('medieval', 'medieval', 'americas', {
+      worldScope: 'americas',
+      extraAncient: allAnc,
+    });
+    const worldMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'world', {
+      worldScope: 'global',
+      extraAncient: allAnc,
+    });
+
+    for (const [label, res, region] of [
+      ['americas/migration', amMig, 'americas'],
+      ['americas/medieval', amMed, 'americas'],
+      ['world/migration', worldMig, 'world'],
+    ]) {
+      const baseAnchors = res.points.map(pt => ({
+        lon: pt.lon,
+        lat: pt.lat,
+        weight: pt.n ?? 1,
+        values: res.groupKeys.map(k => pt.slices.find(s => s.key === k)?.share ?? 0),
+      }));
+      let shockedCount = 0;
+      const shockedAnchors = baseAnchors.map(a => {
+        if (isIndependentCaribbeanIsland(a.lon, a.lat)) {
+          shockedCount++;
+          return { ...a, values: res.groupKeys.map((_, k) => (k === 0 ? 1 : 0)) };
+        }
+        return a;
+      });
+      const minShocked = region === 'world' ? 3 : 20;
+      assert.ok(shockedCount >= minShocked, `${label} must shock >= ${minShocked} Caribbean island anchors, got ${shockedCount}`);
+
+      const kBase = kriging.solveMultiChannelKrigingGrids(baseAnchors, res.groupKeys.length, region, {
+        farFieldIdw: true,
+        gridSize: { cols: res.cols, rows: res.rows },
+        clampMin: 0,
+        clampMax: 1,
+      });
+      const kShock = kriging.solveMultiChannelKrigingGrids(shockedAnchors, res.groupKeys.length, region, {
+        farFieldIdw: true,
+        gridSize: { cols: res.cols, rows: res.rows },
+        clampMin: 0,
+        clampMax: 1,
+      });
+      let maxSaDiff = 0;
+      let checkedSa = 0;
+      let checkedSouthOfMinus5 = 0;
+      for (let r = 0; r < res.rows; r++) {
+        const lat = res.bounds.maxLat - (r / (res.rows - 1)) * (res.bounds.maxLat - res.bounds.minLat);
+        for (let c = 0; c < res.cols; c++) {
+          const lon = res.bounds.minLon + (c / (res.cols - 1)) * (res.bounds.maxLon - res.bounds.minLon);
+          if (!isIndependentMainlandSouthAmerica(lon, lat)) continue;
+          const idx = r * res.cols + c;
+          if (!res.landMask[idx]) continue;
+          checkedSa++;
+          if (lat < -5.0) checkedSouthOfMinus5++;
+          for (let k = 0; k < res.groupKeys.length; k++) {
+            const d = Math.abs(kBase.channelGrids[k][idx] - kShock.channelGrids[k][idx]);
+            if (d > maxSaDiff) maxSaDiff = d;
+          }
+        }
+      }
+      assert.ok(checkedSa >= 100, `${label} expected >= 100 South America mainland cells, got ${checkedSa}`);
+      assert.ok(checkedSouthOfMinus5 >= 50, `${label} expected >= 50 South America cells south of -5S, got ${checkedSouthOfMinus5}`);
+      assert.ok(
+        maxSaDiff < 1e-12,
+        `${label}: perturbing all Caribbean pins (incl. Northern Bahamas & Curacao) must cause 0 change across mainland South America (got ${maxSaDiff})`,
+      );
+    }
+
+    // On real americas/medieval hybrid territories, Northern Bahamas & Curacao isolation keeps northern Venezuela predominantly South American (not swamped by Mesoamerican)
+    let medVenTotal = 0;
+    let medVenSouthAmerican = 0;
+    for (let r = 0; r < amMed.rows; r++) {
+      const lat = amMed.bounds.maxLat - (r / (amMed.rows - 1)) * (amMed.bounds.maxLat - amMed.bounds.minLat);
+      if (lat < 8.0 || lat > 11.5) continue;
+      for (let c = 0; c < amMed.cols; c++) {
+        const lon = amMed.bounds.minLon + (c / (amMed.cols - 1)) * (amMed.bounds.maxLon - amMed.bounds.minLon);
+        if (lon < -72.0 || lon > -62.0) continue;
+        const idx = r * amMed.cols + c;
+        if (!amMed.landMask[idx]) continue;
+        medVenTotal++;
+        const primary = amMed.primaryIdx[idx] >= 0 ? amMed.groupKeys[amMed.primaryIdx[idx]] : 'NONE';
+        if (primary === 'South American Lowland & Cone' || primary === 'Andean Ancient') {
+          medVenSouthAmerican++;
+        }
+      }
+    }
+    assert.ok(medVenTotal >= 15, `americas/medieval expected >= 15 northern Venezuela cells, got ${medVenTotal}`);
+    assert.ok(
+      medVenSouthAmerican / medVenTotal >= 0.85,
+      `americas/medieval northern Venezuela must be >= 85% South American (got ${medVenSouthAmerican}/${medVenTotal})`,
+    );
+
+    // On real americas/migration hybrid territories, northern Venezuela (~9.6N, -70W..-65W) wins Andean Ancient (never Mesoamerican), while Dominican Republic stays Mesoamerican
+    let checkedVenMainland = 0;
+    for (let r = 0; r < amMig.rows; r++) {
+      const lat = amMig.bounds.maxLat - (r / (amMig.rows - 1)) * (amMig.bounds.maxLat - amMig.bounds.minLat);
+      if (lat < 8.0 || lat > 10.2) continue;
+      for (let c = 0; c < amMig.cols; c++) {
+        const lon = amMig.bounds.minLon + (c / (amMig.cols - 1)) * (amMig.bounds.maxLon - amMig.bounds.minLon);
+        if (lon < -70.0 || lon > -65.0) continue;
+        const idx = r * amMig.cols + c;
+        if (!amMig.landMask[idx]) continue;
+        checkedVenMainland++;
+        const primary = amMig.primaryIdx[idx] >= 0 ? amMig.groupKeys[amMig.primaryIdx[idx]] : 'NONE';
+        assert.equal(
+          primary,
+          'Andean Ancient',
+          `Americas migration Venezuela (${lon.toFixed(2)}, ${lat.toFixed(2)}) must win Andean Ancient, got ${primary}`,
+        );
+      }
+    }
+    assert.ok(checkedVenMainland >= 5, `expected >= 5 Venezuela mainland cells around ~10N, got ${checkedVenMainland}`);
+    const domRep = sampleHybridCell(amMig, 18.71, -69.53);
+    assert.equal(domRep.primary, 'Mesoamerican & Caribbean Ancient', 'Dominican Republic must remain Mesoamerican & Caribbean Ancient');
+
+    // On Americas Migration People Group Territories, 100% of painted cells across northern Colombia/Venezuela (~9N..12N, -72.6W..-65W) are Andean Ancient
+    const amTerr = territories.computePeopleGroupTerritories('migration', 'parent', 'americas', {
+      worldScope: 'americas',
+      extraAncient: allAnc,
+    });
+    let terrVenCount = 0;
+    for (let r = 0; r < amTerr.rows; r++) {
+      const lat = amTerr.bounds.maxLat - (r / (amTerr.rows - 1)) * (amTerr.bounds.maxLat - amTerr.bounds.minLat);
+      if (lat < 9.0 || lat > 12.0) continue;
+      for (let c = 0; c < amTerr.cols; c++) {
+        const lon = amTerr.bounds.minLon + (c / (amTerr.cols - 1)) * (amTerr.bounds.maxLon - amTerr.bounds.minLon);
+        if (lon < -72.7 || lon > -65.0) continue;
+        const idx = r * amTerr.cols + c;
+        const g = amTerr.groupIndexGrid[idx];
+        if (g < 0) continue;
+        terrVenCount++;
+        assert.equal(
+          amTerr.groups[g].label,
+          'Andean Ancient',
+          `Americas Migration Territories northern Colombia/Venezuela (${lon.toFixed(2)}, ${lat.toFixed(2)}) must be Andean Ancient`,
+        );
+      }
+    }
+    assert.ok(terrVenCount >= 10, `expected >= 10 Venezuela territory cells, got ${terrVenCount}`);
   });
 });
 

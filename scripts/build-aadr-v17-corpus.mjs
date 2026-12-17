@@ -5691,7 +5691,7 @@ import { decodeCompressedShardPayload } from './shardDecode.js';
 
 /**
  * Regional Global25 corpus shard for world scope "${scope}" (RFC 1951 raw-DEFLATE binary TSV + ZigZag Int16).
- * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.3) using Harvard Reich Lab
+ * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.4) using Harvard Reich Lab
  * AADR v66.p1 (CC0-1.0), Poseidon 2023-2026 archives, Ajeje/ilabv G25-Ancients, Akbari 2026, Davidski G25, and preserved cohorts.
  */
 
@@ -5871,7 +5871,7 @@ import { decodeCompressedShardPayload } from './shardDecode.js';
 
 /**
  * Europe epoch sub-shard for "modern" (RFC 1951 raw-DEFLATE binary TSV + ZigZag Int16).
- * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.3).
+ * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.4).
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = "europe";
@@ -5956,7 +5956,7 @@ import { decodeCompressedShardPayload } from './shardDecode.js';
 
 /**
  * Europe epoch sub-shard for "${epoch}" (RFC 1951 raw-DEFLATE binary TSV + ZigZag Int16).
- * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.3).
+ * Generated deterministically by scripts/build-aadr-v17-corpus.mjs (v1.12.4).
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = "europe";
@@ -6113,7 +6113,7 @@ function renderCorpusShardsSource(shardStatsByScope, overallStats) {
   }
 
   const manifest = {
-    version: '1.12.3',
+    version: '1.12.4',
     aadrRelease: 'v66.p1 (10.7910/DVN/FFIDCW) + Poseidon 2023-2026 + Audited Wave 4 Studies (RFC 1951 Deflate Shards)',
     regions: regionManifest,
     totalCoreCount: overallStats.coreModernCount + overallStats.coreAncientCount,
@@ -9067,7 +9067,7 @@ async function main() {
   };
 
   // ---- Print Audit Report ----
-  console.log('\n=== v1.12.3 7 Regions x 5 Epochs Matrix (Core + Shard = Total | Indivs | Y-DNA) ===');
+  console.log('\n=== v1.12.4 7 Regions x 5 Epochs Matrix (Core + Shard = Total | Indivs | Y-DNA) ===');
   for (const s of REGIONAL_SCOPES) {
     const st = renderedShards[s].stats;
     for (const ep of ALL_EPOCHS) {

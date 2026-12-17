@@ -2,6 +2,14 @@
 
 All notable changes to `g25-ancestry-engine` are documented in this file.
 
+## [1.12.4] - 2026-12-17
+
+### Fixed
+
+- **Caspian Sea Inland-Water Cutout (`src/worldGeo.ts`, re-exported via `src/index.ts`):** Added and exported the clockwise Natural Earth 1:50m `CASPIAN_SEA_POLYGON` (`37` unique vertices covering `46.68E..54.10E`, `36.64N..47.05N`, including Garabogazkol Lagoon, Absheron Peninsula, and Mangyshlak shorelines) and fast scalar bounding-box-guarded `isPointInCaspianSea(lon, lat)` helper, updating `isPointOnLand(lon, lat, indexed)` to treat Caspian water as non-land across Kriging, Hybrid Territories, People Group Territories, RGB Blend, Predominant Y-DNA, and label land guards while preserving all coastal cities and `100%` of the `18,088` unique cohorts (`18,000` empirical + `88` era composites).
+- **MENA European Thrace and Northern Kazakh Steppe Masking (`src/worldGeo.ts`):** Added piecewise-linear `marmaraThraceLat(lon)` tracing the Dardanelles, Sea of Marmara, and Bosphorus (`(26.2, 40.08)` -> `(26.75, 40.50)` -> `(28.0, 40.98)` -> `(29.08, 41.22)`) and extended `isEuropeanLandOutsideMena(lon, lat)` to mask European Thrace (`26.2 <= lon < 29.08`, `lat > marmaraThraceLat(lon)`) and the northern Kazakh steppe east of the Caspian (`lon >= 51.0`, `lat > 40.5`), eliminating European Thrace Anatolia bleed and artificial northern Kazakh steppe patches on MENA (`!includePeriphery`) maps while keeping Troy, Canakkale, Bursa, Izmir, Asian Istanbul, Ankara, Transcaucasia, Iran, and Turkmenistan south of `40.5N` intact.
+- **Caribbean-to-South-America Sea-Crossing Barrier (`src/worldGeo.ts`, `src/kriging.ts`, `src/territories.ts`):** Added and exported `caribbeanSouthAmericaBarrierSide(lon, lat)` separating Caribbean islands (`+1`: Cuba and Cayman Islands `19.2N..24.5N, -85.0W..-59.0W`, Jamaica/Hispaniola/Puerto Rico/Lesser Antilles `12.6N..19.2N, -80.0W..-59.0W`, Lucayan/Northern Bahamas `24.1N..27.6N, -79.55W..-69.5W`, and Curacao/Bonaire `11.9N..12.6N, -69.5W..-68.0W`) from mainland South America east or south of the Darien land bridge (`-1`: `-82.0W..-33.0W, -56.0S..12.5N` where `lat < 8.5 || lon >= -77.2`) while keeping mainland Central America (including Eastern Honduras and Nicaragua) and Panama west of `-77.2W` at `0` for overland Darien continuity, and wired it into `crossesBiogeographicBarrier`, SPD per-subset Dual Kriging and IDW fallback (`src/kriging.ts`), and `computePeopleGroupTerritories` (`src/territories.ts`) so Caribbean island pins cannot bleed southward across the Caribbean Sea onto South America.
+
 ## [1.12.3] - 2026-12-16
 
 ### Fixed
