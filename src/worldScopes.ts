@@ -331,8 +331,8 @@ export const WORLD_SCOPES: readonly WorldScopeMeta[] = [
   },
   {
     id: 'sub_saharan_africa',
-    label: 'Sub-Saharan Africa',
-    shortLabel: 'Africa (SSA)',
+    label: 'Africa',
+    shortLabel: 'Africa',
     defaultRegion: 'sub_saharan_africa',
     defaultPresetId: 'sub_saharan_africa_iron_age',
     presetIds: [

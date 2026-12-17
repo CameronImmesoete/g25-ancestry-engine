@@ -894,7 +894,7 @@ describe('v1.12.1 Blind Visual Scientific & Cartographic Regression Audit (All 1
   });
 
   it('Fix 7, Fix 8, Fix 9, & Fix 10: South Asia barrier, SEA/Global Sahul, Modern/Migration Americas, Medieval Honshu/Kyushu Japan, and zero far-field reversion', () => {
-    // Fix 7: South Asia IA & Migration Peninsular India != Himalayan IA / Tibetan Plateau IA
+    // Fix 7: South Asia IA & Migration keep sampled Northern India/Punjab Swat/Late Antique and never bleed Himalayan IA into lowland/peninsular/coastal cells
     const saIa = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'south_asia', {
       granularity: 'parent',
       extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
@@ -903,21 +903,34 @@ describe('v1.12.1 Blind Visual Scientific & Cartographic Regression Audit (All 1
       granularity: 'parent',
       extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
     });
-    for (const [city, lat, lon] of [['Delhi', 28.6, 77.2], ['Mumbai', 19.1, 72.9], ['Deccan', 17.0, 77.0], ['SriLanka', 7.8, 80.7]]) {
+    for (const [city, lat, lon] of [['Delhi', 28.6, 77.2], ['Lahore', 31.5, 74.3]]) {
       assert.equal(sampleHybridPrimary(saIa, lat, lon), 'Swat Valley IA', `South Asia IA ${city}`);
       assert.equal(sampleHybridPrimary(saMig, lat, lon), 'Late Antique South Asia', `South Asia Migration ${city}`);
     }
+    for (const [city, lat, lon] of [['Mumbai', 19.1, 72.9], ['Deccan', 17.0, 77.0], ['SriLanka', 7.8, 80.7]]) {
+      assert.equal(sampleHybridPrimary(saIa, lat, lon), 'NONE', `South Asia IA unsampled ${city} cleanly masked`);
+      assert.equal(sampleHybridPrimary(saMig, lat, lon), 'NONE', `South Asia Migration unsampled ${city} cleanly masked`);
+    }
     assert.equal(sampleHybridPrimary(saIa, 29.0, 83.9), 'Himalayan IA', 'Mustang IA stays Himalayan IA');
 
-    // Fix 8: SE Asia IA & Migration + Global IA PNG & Australia = Sahul & Melanesian
-    for (const ep of ['iron_age', 'migration']) {
-      const sea = advancedMaps.computeHybridTerritoryMap(ep, ep, 'southeast_asia', {
-        granularity: 'parent',
-        extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
-      });
-      assert.equal(sampleHybridPrimary(sea, -6.0, 144.0), 'Sahul & Melanesian', `SEA ${ep} PNG`);
-      assert.equal(sampleHybridPrimary(sea, -15.0, 134.0), 'Sahul & Melanesian', `SEA ${ep} Northern Australia`);
-    }
+    // Fix 8: SE Asia IA PNG = Sahul & Melanesian; SE Asia Migration Vanuatu/Australia Sahul = Sahul & Melanesian while unsampled far-field cells stay cleanly masked (never Island SEA)
+    const seaIa = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'southeast_asia', {
+      granularity: 'parent',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleHybridPrimary(seaIa, -6.0, 144.0), 'Sahul & Melanesian', 'SEA iron_age PNG');
+    assert.equal(sampleHybridPrimary(seaIa, -15.0, 134.0), 'NONE', 'SEA iron_age unsampled Northern Australia cleanly masked');
+    const seaMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'southeast_asia', {
+      granularity: 'parent',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleHybridPrimary(seaMig, -6.0, 144.0), 'NONE', 'SEA migration unsampled PNG cleanly masked');
+    assert.equal(sampleHybridPrimary(seaMig, -15.0, 134.0), 'NONE', 'SEA migration unsampled Northern Australia cleanly masked');
+    const globMigSahul = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'world', {
+      granularity: 'parent',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+    });
+    assert.equal(sampleHybridPrimary(globMigSahul, -35.8, 144.4), 'Sahul & Melanesian', 'Global migration Murray-Darling Australia');
 
     // Fix 9: Modern Americas Peru/Bolivia = Andean & South American; Migration Patagonia = South American Lowland & Cone
     const amMod = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'americas', {
@@ -936,7 +949,7 @@ describe('v1.12.1 Blind Visual Scientific & Cartographic Regression Audit (All 1
     assert.equal(sampleHybridPrimary(amMig, -48.0, -70.0), 'South American Lowland & Cone', 'Migration Patagonia');
     assert.equal(sampleHybridPrimary(amMig, -54.0, -68.5), 'South American Lowland & Cone', 'Migration Tierra del Fuego');
 
-    // Fix 10: Medieval East Asia Honshu & Kyushu shaded as Medieval Japan + Global IA far-field sanity
+    // Fix 10: Medieval East Asia Honshu & Kyushu shaded as Medieval Japan + Global IA sampled & void-masked sanity
     const eaMedTerr = territories.computePeopleGroupTerritories('medieval', 'parent', 'east_asia', {
       worldScope: 'east_asia',
       extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
@@ -949,12 +962,13 @@ describe('v1.12.1 Blind Visual Scientific & Cartographic Regression Audit (All 1
       granularity: 'parent',
       extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
     });
-    assert.equal(sampleHybridPrimary(globIa, 17.0, 77.0), 'Swat Valley IA', 'Global IA Deccan India');
+    assert.equal(sampleHybridPrimary(globIa, 28.6, 77.2), 'Swat Valley IA', 'Global IA Delhi India');
     assert.equal(sampleHybridPrimary(globIa, -6.0, 144.0), 'Sahul & Melanesian', 'Global IA PNG');
-    assert.equal(sampleHybridPrimary(globIa, -25.0, 134.0), 'Sahul & Melanesian', 'Global IA Australia');
+    assert.equal(sampleHybridPrimary(globIa, -25.0, 134.0), 'NONE', 'Global IA unsampled Central Australia cleanly masked');
     assert.equal(sampleHybridPrimary(globIa, 63.0, 125.0), 'Siberian IA', 'Global IA Siberia Yakutia');
     assert.equal(sampleHybridPrimary(globIa, 27.0, 17.0), 'North African & Egyptian IA', 'Global IA Libya');
-    assert.equal(sampleHybridPrimary(globIa, 15.0, -4.0), 'West & Central African Forager', 'Global IA Mali');
+    assert.equal(sampleHybridPrimary(globIa, 6.0, 10.0), 'West & Central African Forager', 'Global IA Cameroon Shum Laka');
+    assert.equal(sampleHybridPrimary(globIa, 15.0, -4.0), 'NONE', 'Global IA unsampled Mali cleanly masked');
   });
 });
 
@@ -1426,10 +1440,16 @@ describe('m20-11: Pre-Settlement Uninhabited Island Masking Across All Epochs & 
 
       assert.equal(hWorld.landMask[wIceIdx], expectedMask, `Global Hybrid Iceland mask in ${ep}`);
       assert.equal(kWorld.landMask[wIceIdx], expectedMask, `Global Kriging Iceland mask in ${ep}`);
-      assert.equal(hWorld.landMask[wNzIdx], expectedMask, `Global Hybrid NZ mask in ${ep}`);
       assert.equal(kWorld.landMask[wNzIdx], expectedMask, `Global Kriging NZ mask in ${ep}`);
-      assert.equal(hWorld.landMask[wGrnIdx], 1, `Global Hybrid Greenland settled in ${ep}`);
-      assert.equal(hWorld.landMask[wAusIdx], 1, `Global Hybrid Australia settled in ${ep}`);
+      assert.equal(kWorld.landMask[wGrnIdx], 1, `Global Kriging Greenland settled in ${ep}`);
+      assert.equal(kWorld.landMask[wAusIdx], 1, `Global Kriging Australia settled in ${ep}`);
+      if (ep === 'modern') {
+        assert.equal(hWorld.landMask[wNzIdx], 1, 'Global Hybrid NZ settled in modern');
+        assert.equal(hWorld.landMask[wGrnIdx], 1, 'Global Hybrid Greenland settled in modern');
+        assert.equal(hWorld.landMask[wAusIdx], 1, 'Global Hybrid Australia settled in modern');
+      } else if (!expectIcelandSettled) {
+        assert.equal(hWorld.landMask[wNzIdx], 0, `Global Hybrid NZ masked in ${ep}`);
+      }
     }
 
     // Migration Flow: copper_bronze -> migration masks Iceland; migration -> medieval unmasks Iceland arrival
@@ -2086,6 +2106,428 @@ describe('m20-16: Indigenous Modern Americas, Oceania & Southern Africa Purity (
       }
     }
     assert.ok(maxMigOptIn > 0.2, `computeMigrationFlow explicit Americas Post-1492 Admixed opt-in must produce non-zero surface (> 0.2), got ${maxMigOptIn}`);
+  });
+});
+
+describe('v1.12.2 Pass-2 Blind Visual Cartographic & Scientific Fixes (All 5 Engine Defects + Africa Scope Label)', () => {
+  function sampleHybridCell(res, lat, lon) {
+    const { bounds, cols, rows, primaryIdx, secondaryIdx, primaryShare, secondaryShare, landMask, groupKeys, channelGrids } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const idx = r * cols + c;
+    const shares = {};
+    for (let k = 0; k < groupKeys.length; k++) {
+      shares[groupKeys[k]] = channelGrids[k][idx];
+    }
+    return {
+      land: landMask[idx],
+      primary: primaryIdx[idx] >= 0 ? groupKeys[primaryIdx[idx]] : 'NONE',
+      secondary: secondaryIdx[idx] >= 0 ? groupKeys[secondaryIdx[idx]] : null,
+      primaryShare: primaryShare[idx],
+      secondaryShare: secondaryShare[idx],
+      shares,
+    };
+  }
+
+  function sampleTerrCell(res, lat, lon) {
+    const { bounds, cols, rows, groupIndexGrid, groups } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const g = groupIndexGrid[r * cols + c];
+    return g >= 0 ? groups[g].label : 'NONE';
+  }
+
+  it('Fix 1: Enforces support-radius void masking and sea-crossing resistance across Americas, Global, Europe (!includePeriphery), and SSA Hybrid Territories', () => {
+    const allAnc = extendedCorpus.EXTENDED_ANCIENT_COHORTS;
+    const allMod = extendedCorpus.EXTENDED_MODERN_POPULATIONS;
+
+    // 1a. Americas & Global Iron Age / Migration: Greenland, Quebec, Ohio NEVER Mesoamerican/Caribbean; US SW NEVER Andean Ancient
+    for (const [scope, reg] of [['americas', 'americas'], ['global', 'world']]) {
+      for (const ep of ['iron_age', 'migration']) {
+        const res = advancedMaps.computeHybridTerritoryMap(ep, ep, reg, {
+          worldScope: scope,
+          extraAncient: allAnc,
+        });
+        for (const [place, lat, lon] of [['Greenland', 64.2, -51.7], ['Quebec', 50.0, -70.0], ['Ohio', 40.0, -83.0]]) {
+          const cell = sampleHybridCell(res, lat, lon);
+          assert.equal(
+            /Mesoamerican|Caribbean|Taino/i.test(cell.primary),
+            false,
+            `${scope}/${ep} ${place} must never be Mesoamerican/Caribbean (got ${cell.primary})`,
+          );
+          assert.ok(
+            cell.primary === 'NONE' || /North American/i.test(cell.primary),
+            `${scope}/${ep} ${place} must be masked NONE or Indigenous North American (got ${cell.primary})`,
+          );
+        }
+        const swCell = sampleHybridCell(res, 35.0, -105.0);
+        assert.notEqual(swCell.primary, 'Andean Ancient', `${scope}/${ep} California/Texas must never be Andean Ancient`);
+      }
+    }
+
+    // 1b. Europe Hybrid Territories with includePeriphery=false cleanly masks North Africa and Levant while preserving Iberia/Sicily/Crete/Cyprus/Anatolia
+    for (const [ep, basis] of [['modern', 'migration'], ['migration', 'migration'], ['iron_age', 'iron_age']]) {
+      const res = advancedMaps.computeHybridTerritoryMap(ep, basis, 'europe', {
+        worldScope: 'europe',
+        includePeriphery: false,
+        extraAncient: allAnc,
+        extraModern: ep === 'modern' ? allMod : undefined,
+      });
+      for (const [place, lat, lon] of [['Morocco', 33.5, -7.5], ['Tunisia North', 36.0, 9.5], ['Tunisia South', 33.0, 10.0], ['Syria', 35.5, 38.0]]) {
+        const cell = sampleHybridCell(res, lat, lon);
+        assert.equal(cell.primary, 'NONE', `europe/${ep} (!includePeriphery) ${place} must be masked NONE (got ${cell.primary})`);
+        assert.equal(cell.land, 0, `europe/${ep} (!includePeriphery) ${place} landMask must be 0`);
+      }
+      for (const [place, lat, lon] of [['Cadiz', 36.5, -6.2], ['Sicily', 37.5, 14.0], ['Crete', 35.2, 24.9], ['Cyprus', 35.0, 33.2], ['Ankara', 39.9, 32.9]]) {
+        const cell = sampleHybridCell(res, lat, lon);
+        assert.notEqual(cell.primary, 'NONE', `europe/${ep} (!includePeriphery) must preserve ${place}`);
+      }
+      for (const lbl of res.labels) {
+        assert.equal(
+          worldGeo.isNonEuropeanMedShore(lbl.lon, lbl.lat),
+          false,
+          `europe/${ep} (!includePeriphery) emitted label "${lbl.label}" on non-European shore (${lbl.lat}, ${lbl.lon})`,
+        );
+      }
+    }
+
+    // 1c. Global IA & Migration: Western Sahara/Mauritania and Senegal NEVER Iberian; Tunisia/Libya NEVER Late Antique Anatolia or Italic Roman
+    for (const ep of ['iron_age', 'migration']) {
+      const gl = advancedMaps.computeHybridTerritoryMap(ep, ep, 'world', {
+        worldScope: 'global',
+        extraAncient: allAnc,
+      });
+      assert.notEqual(sampleHybridCell(gl, 20.0, -14.0).primary, 'Iberian', `global/${ep} Mauritania must never be Iberian`);
+      assert.notEqual(sampleHybridCell(gl, 14.7, -17.0).primary, 'Iberian', `global/${ep} Senegal must never be Iberian`);
+      const libya = sampleHybridCell(gl, 32.0, 13.0).primary;
+      assert.notEqual(libya, 'Late Antique Anatolia', `global/${ep} Libya must never be Late Antique Anatolia`);
+      assert.notEqual(libya, 'Italic Roman', `global/${ep} Libya must never be Italic Roman`);
+    }
+
+    // 1c-bis. Review Finding 1: Bahamas islands east of Straits of Florida (-79.55W) stay Caribbean (-1), never bleeding onto Florida or Georgia in Medieval Americas/Global
+    for (const [scope, reg] of [['americas', 'americas'], ['global', 'world']]) {
+      const medRes = advancedMaps.computeHybridTerritoryMap('medieval', 'medieval', reg, {
+        worldScope: scope,
+        extraAncient: allAnc,
+      });
+      for (const [place, lat, lon] of [['Miami FL', 25.8, -80.2], ['Orlando FL', 28.5, -81.4], ['Jacksonville FL', 30.3, -81.7], ['Georgia US', 32.5, -83.5]]) {
+        const cell = sampleHybridCell(medRes, lat, lon);
+        assert.equal(
+          /Mesoamerican|Caribbean|Taino|Andean/i.test(cell.primary),
+          false,
+          `${scope}/medieval ${place} must never bleed Caribbean or Andean from Bahamas (got ${cell.primary})`,
+        );
+        assert.equal(
+          Boolean(cell.secondary && /Mesoamerican|Caribbean|Taino|Andean/i.test(cell.secondary)),
+          false,
+          `${scope}/medieval ${place} must not hybrid-stripe Caribbean or Andean from Bahamas (got ${cell.secondary})`,
+        );
+      }
+    }
+    assert.equal(worldGeo.caribbeanNorthAmericaBarrierSide(-77.35, 25.05), -1, 'Bahamas New Providence must be Caribbean (-1)');
+    assert.equal(worldGeo.caribbeanNorthAmericaBarrierSide(-80.2, 25.8), 1, 'Miami Florida must be North America (+1)');
+
+    // 1c-ter. Review Finding 2: Levantine overland continuity (Beirut/Sidon/Tyre/Jerusalem stay unsplit at medSide 0 -> Levantine IA in MENA IA; Sidon masked on europe !includePeriphery)
+    assert.equal(worldGeo.crossesBiogeographicBarrier(35.5, 33.89, 35.2, 33.27, 'mena'), false, 'Beirut to Tyre overland must not cross sea barrier');
+    assert.equal(worldGeo.crossesBiogeographicBarrier(35.37, 33.56, 35.21, 31.77, 'mena'), false, 'Sidon to Jerusalem overland must not cross sea barrier');
+    assert.equal(worldGeo.isNonEuropeanMedShore(35.38, 33.46), true, 'Sidon Lebanon must be masked on non-periphery Europe');
+    assert.equal(worldGeo.isNonEuropeanMedShore(34.59, 35.7), false, 'Eastern Cyprus Cape Andreas must remain preserved on Europe');
+    const menaIa = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'mena', {
+      worldScope: 'mena',
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(menaIa, 33.79, 35.5).primary, 'Levantine IA', 'MENA Iron Age Beirut must be Levantine IA');
+    assert.equal(sampleHybridCell(menaIa, 33.42, 35.5).primary, 'Levantine IA', 'MENA Iron Age Sidon/Tyre must be Levantine IA');
+    const medEuNoPeriph = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'mediterranean', {
+      worldScope: 'europe',
+      includePeriphery: false,
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(medEuNoPeriph, 33.46, 35.38).primary, 'NONE', 'Europe !includePeriphery on Mediterranean viewport must mask Sidon');
+
+    // 1c-quater. Pass-2 Review Finding 1 (SPD per-barrier-subset Dual Kriging): zero Eastern Med / MENA / Gibraltar / Mandalay inversions
+    const glIaSpd = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'world', {
+      worldScope: 'global',
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(glIaSpd, 39.4, 33.5).primary, 'Anatolian IA', 'Global IA Ankara must be Anatolian IA (not inverted Levantine)');
+    assert.equal(sampleHybridCell(glIaSpd, 38.3, 31.7).primary, 'Anatolian IA', 'Global IA Konya must be Anatolian IA');
+    assert.equal(sampleHybridCell(glIaSpd, 31.8, 35.3).primary, 'Levantine IA', 'Global IA Jerusalem must be Levantine IA');
+    assert.equal(sampleHybridCell(glIaSpd, 34.0, 37.1).primary, 'Levantine IA', 'Global IA Damascus must be Levantine IA');
+    assert.ok(
+      (sampleHybridCell(glIaSpd, 29.6, 31.7).shares['North African & Egyptian IA'] ?? 0) >= 0.35,
+      'Global IA Cairo must retain strong North African & Egyptian IA share (>= 35%, zero inversion)',
+    );
+    assert.equal(sampleHybridCell(glIaSpd, 27.0, 17.0).primary, 'North African & Egyptian IA', 'Global IA Libya must be North African & Egyptian IA');
+
+    const menaMigSpd = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(menaMigSpd, 21.1, 30.7).primary, 'Late Antique Egypt & Nile', 'MENA Migration Kulubnarti must be Late Antique Egypt & Nile');
+    assert.ok(
+      (sampleHybridCell(menaMigSpd, 30.0, 31.2).shares['Late Antique Egypt & Nile'] ?? 0) >= 0.30,
+      'MENA Migration Cairo must retain strong Late Antique Egypt & Nile share (>= 30%, zero inversion)',
+    );
+    assert.equal(sampleHybridCell(menaMigSpd, 33.9, 35.5).primary, 'Byzantine Levant & Arabia', 'MENA Migration Beirut must be Byzantine Levant & Arabia');
+    assert.equal(sampleHybridCell(menaMigSpd, 31.8, 35.2).primary, 'Byzantine Levant & Arabia', 'MENA Migration Jerusalem must be Byzantine Levant & Arabia');
+
+    const menaMedSpd = advancedMaps.computeHybridTerritoryMap('medieval', 'medieval', 'mena', {
+      worldScope: 'mena',
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(menaMedSpd, 21.1, 30.7).primary, 'Medieval Egypt & Nile', 'MENA Medieval Kulubnarti must be Medieval Egypt & Nile');
+    assert.ok(
+      (sampleHybridCell(menaMedSpd, 30.0, 31.2).shares['Medieval Egypt & Nile'] ?? 0) >= 0.30,
+      'MENA Medieval Cairo must retain strong Medieval Egypt & Nile share (>= 30%, zero inversion)',
+    );
+    assert.equal(sampleHybridCell(menaMedSpd, 33.9, 35.5).primary, 'Medieval Levant & Arabia', 'MENA Medieval Beirut must be Medieval Levant & Arabia');
+    assert.equal(sampleHybridCell(menaMedSpd, 31.8, 35.2).primary, 'Medieval Levant & Arabia', 'MENA Medieval Jerusalem must be Medieval Levant & Arabia');
+
+    const medCbSpd = advancedMaps.computeHybridTerritoryMap('copper_bronze', 'copper_bronze', 'mediterranean', {
+      worldScope: 'europe',
+      includePeriphery: true,
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(medCbSpd, 36.14, -5.35).primary, 'Iberian BA', 'Mediterranean Copper/Bronze Gibraltar must stay Iberian BA');
+
+    const saModSpd = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'south_asia', {
+      worldScope: 'south_asia',
+      extraModern: allMod,
+    });
+    assert.equal(sampleHybridCell(saModSpd, 21.9, 96.1).primary, 'Himalayan & Munda', 'South Asia Modern Mandalay must stay Himalayan & Munda');
+
+    // 1d. SSA Migration Hybrid Territories: unsampled West Africa (Senegal/Ghana/Nigeria) is NOT East African Pastoralist & Cushitic
+    const ssaMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'sub_saharan_africa', {
+      worldScope: 'sub_saharan_africa',
+      extraAncient: allAnc,
+    });
+    for (const [place, lat, lon] of [['Ghana', 10.0, -5.0], ['Senegal', 14.7, -17.0], ['Nigeria', 9.0, 7.0]]) {
+      const cell = sampleHybridCell(ssaMig, lat, lon);
+      assert.notEqual(cell.primary, 'East African Pastoralist & Cushitic', `SSA Migration ${place} must not extrapolate East African Pastoralist`);
+      assert.equal(cell.primary, 'NONE', `SSA Migration unsampled ${place} must be cleanly masked NONE`);
+    }
+    assert.equal(sampleHybridCell(ssaMig, 0.0, 36.0).primary, 'East African Pastoralist & Cushitic', 'SSA Migration sampled Kenya preserved');
+  });
+
+  it('Fix 2: Enforces continuous Pamir-Karakoram-Himalaya barrier with 0% Himalayan IA in coastal Balochistan/Oman and smooth central Pakistan transition', () => {
+    const allAnc = extendedCorpus.EXTENDED_ANCIENT_COHORTS;
+    for (const ep of ['iron_age', 'migration']) {
+      const sa = advancedMaps.computeHybridTerritoryMap(ep, ep, 'south_asia', {
+        worldScope: 'south_asia',
+        extraAncient: allAnc,
+      });
+      const bal = sampleHybridCell(sa, 25.5, 64.0);
+      const oman = sampleHybridCell(sa, 23.0, 58.5);
+      assert.equal(bal.shares['Himalayan IA'] ?? 0, 0, `South Asia ${ep} coastal Balochistan must have 0% Himalayan IA`);
+      assert.equal(oman.shares['Himalayan IA'] ?? 0, 0, `South Asia ${ep} Oman must have 0% Himalayan IA`);
+      assert.equal(oman.primary, 'NONE', `South Asia ${ep} Oman must be masked NONE`);
+
+      // Verify smooth non-oscillating transition across Central Pakistan (lat=30, lon=66..76) with < 3% Himalayan IA
+      const prevShares = [];
+      for (let lon = 66; lon <= 76; lon += 1) {
+        const cell = sampleHybridCell(sa, 30.0, lon);
+        assert.ok((cell.shares['Himalayan IA'] ?? 0) < 0.03, `South Asia ${ep} central Pakistan (30, ${lon}) Himalayan share too high: ${cell.shares['Himalayan IA']}`);
+        prevShares.push(cell.primaryShare);
+      }
+      // Verify no abrupt single-degree sawtooth jump > 0.35 across central Pakistan
+      for (let i = 1; i < prevShares.length; i++) {
+        assert.ok(
+          Math.abs(prevShares[i] - prevShares[i - 1]) < 0.35,
+          `South Asia ${ep} sawtooth jump across central Pakistan: ${prevShares.join(', ')}`,
+        );
+      }
+    }
+  });
+
+  it('Fix 3: Unifies Global Iron Age Anatolian taxonomy to strictly one parent group (Anatolian IA) and zero self-hybrids', () => {
+    const allAnc = extendedCorpus.EXTENDED_ANCIENT_COHORTS;
+    const glIaParent = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'world', {
+      granularity: 'parent',
+      worldScope: 'global',
+      extraAncient: allAnc,
+    });
+    const anatParentGroups = glIaParent.groupKeys.filter(g => /anatol/i.test(g));
+    assert.deepEqual(anatParentGroups, ['Anatolian IA'], `Expected strictly 1 Global IA Anatolian parent group, got ${JSON.stringify(anatParentGroups)}`);
+    assert.equal(
+      glIaParent.hybridZones.some(z => /anatol/i.test(z.primaryKey) && /anatol/i.test(z.secondaryKey)),
+      false,
+      'Global IA must have 0 Anatolian/Anatolian self-hybrid zones',
+    );
+
+    const glIaSub = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'world', {
+      granularity: 'subgroup',
+      worldScope: 'global',
+      extraAncient: allAnc,
+    });
+    const anatSubGroups = glIaSub.groupKeys.filter(g => /anatol/i.test(g));
+    assert.deepEqual(anatSubGroups, ['Anatolian IA & Hellenistic'], `Expected strictly 1 Global IA Anatolian subgroup, got ${JSON.stringify(anatSubGroups)}`);
+  });
+
+  it('Fix 4: Enforces Sea of Japan / Korea Strait / La Perouse Strait isolation for Medieval Japan', () => {
+    const allAnc = extendedCorpus.EXTENDED_ANCIENT_COHORTS;
+    const eaMedTerr = territories.computePeopleGroupTerritories('medieval', 'parent', 'east_asia', {
+      worldScope: 'east_asia',
+      extraAncient: allAnc,
+    });
+    assert.notEqual(sampleTerrCell(eaMedTerr, 46.0, 136.0), 'Medieval Japan', 'Russian Primorye must never be Medieval Japan');
+    assert.notEqual(sampleTerrCell(eaMedTerr, 43.5, 133.0), 'Medieval Japan', 'Vladivostok Primorye must never be Medieval Japan');
+    assert.notEqual(sampleTerrCell(eaMedTerr, 50.0, 143.0), 'Medieval Japan', 'Sakhalin must never be Medieval Japan');
+    assert.equal(sampleTerrCell(eaMedTerr, 35.7, 139.0), 'Medieval Japan', 'Honshu Tokyo must be Medieval Japan');
+    assert.equal(sampleTerrCell(eaMedTerr, 33.2, 130.8), 'Medieval Japan', 'Kyushu must be Medieval Japan');
+    const jpEntry = eaMedTerr.groups.find(g => g.label === 'Medieval Japan');
+    assert.ok(jpEntry && jpEntry.centroidLat >= 32 && jpEntry.centroidLat <= 41 && jpEntry.centroidLon >= 132 && jpEntry.centroidLon <= 141,
+      `Medieval Japan label centroid must sit on Japanese Archipelago, got (${jpEntry?.centroidLat}, ${jpEntry?.centroidLon})`);
+
+    const eaMedHyb = advancedMaps.computeHybridTerritoryMap('medieval', 'medieval', 'east_asia', {
+      worldScope: 'east_asia',
+      extraAncient: allAnc,
+    });
+    assert.notEqual(sampleHybridCell(eaMedHyb, 46.0, 136.0).primary, 'Medieval Japan', 'Hybrid Primorye must never be Medieval Japan');
+    assert.notEqual(sampleHybridCell(eaMedHyb, 50.0, 143.0).primary, 'Medieval Japan', 'Hybrid Sakhalin must never be Medieval Japan');
+    assert.equal(sampleHybridCell(eaMedHyb, 35.7, 139.0).primary, 'Medieval Japan', 'Hybrid Honshu must be Medieval Japan');
+
+    // Pass-2 Review Finding 2: East China Sea / Taiwan Strait seal keeps Medieval Japan & Jomon strictly off Taiwan and Mainland China
+    for (const [place, lat, lon] of [
+      ['Taipei Taiwan', 25.0, 121.5],
+      ['Kaohsiung Taiwan', 22.6, 120.3],
+      ['Fuzhou China', 26.1, 119.3],
+      ['Wenzhou China', 28.0, 120.7],
+      ['Hangzhou China', 30.3, 120.2],
+      ['Wuhan China', 30.6, 114.3],
+      ['Shijiazhuang China', 38.0, 114.5],
+    ]) {
+      assert.notEqual(sampleTerrCell(eaMedTerr, lat, lon), 'Medieval Japan', `Territories ${place} must never be Medieval Japan`);
+      assert.notEqual(sampleHybridCell(eaMedHyb, lat, lon).primary, 'Medieval Japan', `Hybrid ${place} must never be Medieval Japan`);
+      assert.notEqual(sampleHybridCell(eaMedHyb, lat, lon).secondary, 'Medieval Japan', `Hybrid ${place} must never hybridize with Medieval Japan`);
+    }
+    const glCb = advancedMaps.computeHybridTerritoryMap('copper_bronze', 'copper_bronze', 'world', {
+      worldScope: 'global',
+      extraAncient: allAnc,
+    });
+    assert.notEqual(sampleHybridCell(glCb, 30.3, 120.2).primary, 'Jomon & Japanese Archipelago', 'Global CB Hangzhou must never be Jomon');
+    assert.notEqual(sampleHybridCell(glCb, 28.0, 120.7).primary, 'Jomon & Japanese Archipelago', 'Global CB Wenzhou must never be Jomon');
+
+    // Pass-3 Review Finding 1: computePeopleGroupTerritories enforces all 8 biogeographic barriers + non-European Med shore masking
+    const amMedTerr = territories.computePeopleGroupTerritories('medieval', 'parent', 'americas', {
+      worldScope: 'americas',
+      extraAncient: allAnc,
+    });
+    for (const [city, lat, lon] of [['Orlando FL', 28.5, -81.4], ['Tampa FL', 27.9, -82.5], ['Jacksonville FL', 30.3, -81.7]]) {
+      assert.notEqual(sampleTerrCell(amMedTerr, lat, lon), 'Mesoamerican & Caribbean Ancient', `Territories americas/medieval ${city} must not bleed across Straits of Florida`);
+    }
+    const saIaTerr = territories.computePeopleGroupTerritories('iron_age', 'parent', 'south_asia', {
+      worldScope: 'south_asia',
+      extraAncient: allAnc,
+    });
+    for (const [city, lat, lon] of [['Delhi', 28.6, 77.2], ['Lucknow', 26.8, 80.9], ['Patna', 25.6, 85.1]]) {
+      assert.notEqual(sampleTerrCell(saIaTerr, lat, lon), 'Himalayan IA', `Territories south_asia/iron_age ${city} must not bleed Himalayan IA`);
+    }
+    const glIaTerr = territories.computePeopleGroupTerritories('iron_age', 'parent', 'world', {
+      worldScope: 'global',
+      extraAncient: allAnc,
+    });
+    assert.notEqual(sampleTerrCell(glIaTerr, -3.5, 136.0), 'Island SEA & Taiwan Ancient', 'Territories global/iron_age West Papua must not bleed Island SEA');
+    assert.notEqual(sampleTerrCell(glIaTerr, -12.5, 131.0), 'Island SEA & Taiwan Ancient', 'Territories global/iron_age Darwin must not bleed Island SEA');
+    const euMigTerrNoPeriph = territories.computePeopleGroupTerritories('migration', 'parent', 'europe', {
+      worldScope: 'europe',
+      includePeriphery: false,
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleTerrCell(euMigTerrNoPeriph, 35.5, 38.0), 'NONE', 'Territories europe/migration (!includePeriphery) must mask Syria');
+    assert.equal(sampleTerrCell(euMigTerrNoPeriph, 33.9, 35.5), 'NONE', 'Territories europe/migration (!includePeriphery) must mask Lebanon');
+
+    // Pass-3 Review Finding 2: solveMultiChannelKrigingGrids (farFieldIdw: true) reports solverUsed === 'idw_fallback' when all LU solves overflow/fail
+    const overflowRes = kriging.solveMultiChannelKrigingGrids(
+      [
+        { lon: 5, lat: 50, values: [1e308], weight: 1 },
+        { lon: 10, lat: 51, values: [-1e308], weight: 1 },
+        { lon: 15, lat: 49, values: [1e308], weight: 1 },
+        { lon: 20, lat: 52, values: [-1e308], weight: 1 },
+      ],
+      1,
+      'europe',
+      { farFieldIdw: true, gridSize: { cols: 12, rows: 8 }, clampMin: -1e308, clampMax: 1e308 },
+    );
+    assert.equal(overflowRes.solverUsed, 'idw_fallback', 'farFieldIdw all-LU-failure fallback must report solverUsed = idw_fallback');
+  });
+
+  it('Fix 5 & Fix 6: Regularizes Romania (< 15% Baltic), 1900 Warsaw (Slavic >= 72%), East Asia Migration Tibet/Qinghai, Americas Patagonia (>= 60%), and Africa scope label', () => {
+    const allAnc = extendedCorpus.EXTENDED_ANCIENT_COHORTS;
+    const allMod = extendedCorpus.EXTENDED_MODERN_POPULATIONS;
+
+    // 5a. Modern & 2026 Romania: < 15% Baltic, modeled cleanly as Romance / Slavic / Hellenic & Paleo-Balkan
+    const pop2026 = POPULATIONS_BY_ERA.modern_2026;
+    for (const [label, pops, extraMod] of [['Modern', datasets.MODERN_POPULATIONS, allMod], ['2026', pop2026, undefined]]) {
+      const eu = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'europe', {
+        worldScope: 'europe',
+        populations: pops,
+        extraModern: extraMod,
+      });
+      for (const [city, lat, lon] of [['Bucharest', 44.4, 26.1], ['Transylvania', 46.5, 24.5]]) {
+        const cell = sampleHybridCell(eu, lat, lon);
+        assert.ok((cell.shares.Baltic ?? 0) < 0.15, `${label} Romania ${city} Baltic share must be < 15%, got ${cell.shares.Baltic}`);
+        assert.notEqual(cell.secondary, 'Baltic', `${label} Romania ${city} must not form Romance/Baltic hybrid`);
+      }
+      const romPie = eu.points.find(p => p.id === 'mod_romanian');
+      assert.ok(romPie, `${label} must include mod_romanian`);
+      const baltPie = romPie.slices.find(s => s.key === 'Baltic')?.share ?? 0;
+      assert.ok(baltPie < 0.15, `${label} mod_romanian Baltic share must be < 15%, got ${baltPie}`);
+    }
+
+    // 5b. 1900 CE Central Poland (Warsaw): Slavic stays dominant at >= 72% on Congress Poland composite with zero Hellenic bullseye
+    const pop1900 = POPULATIONS_BY_ERA.modern_1900;
+    const eu1900 = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'europe', {
+      worldScope: 'europe',
+      includePeriphery: false,
+      populations: pop1900,
+    });
+    const warsawPie = eu1900.points.find(p => p.id === 'm1900_eu_congress_poland');
+    assert.ok(warsawPie, '1900 Europe must include m1900_eu_congress_poland');
+    const warsawSlavic = warsawPie.slices.find(s => s.key === 'Slavic')?.share ?? 0;
+    assert.ok(warsawSlavic >= 0.72, `1900 Congress Poland Slavic share must be >= 72%, got ${warsawSlavic}`);
+    for (const [city, lat, lon] of [['Warsaw', 52.23, 21.01], ['Lodz', 52.1, 19.3]]) {
+      const cell = sampleHybridCell(eu1900, lat, lon);
+      assert.equal(cell.primary, 'Slavic', `1900 ${city} must be Slavic, got ${cell.primary}`);
+      assert.ok((cell.shares['Hellenic & Paleo-Balkan'] ?? 0) < 0.15, `1900 ${city} must not have Hellenic bullseye`);
+    }
+
+    // 5c. East Asia Migration Tibet / Qinghai / Sichuan: Three Kingdoms Korea & Kofun Japan never wins or stripes Tibet/Qinghai/Sichuan
+    for (const targetEp of ['migration', 'modern']) {
+      const ea = advancedMaps.computeHybridTerritoryMap(targetEp, 'migration', 'east_asia', {
+        worldScope: 'east_asia',
+        extraAncient: allAnc,
+        extraModern: targetEp === 'modern' ? allMod : undefined,
+      });
+      for (const [place, lat, lon] of [['Tibet', 30.0, 91.0], ['Qinghai', 35.0, 98.0], ['Sichuan', 30.5, 104.0]]) {
+        const cell = sampleHybridCell(ea, lat, lon);
+        assert.notEqual(cell.primary, 'Three Kingdoms Korea & Kofun Japan', `EA ${targetEp}/mig ${place} must not be Korea/Japan`);
+        assert.notEqual(cell.secondary, 'Three Kingdoms Korea & Kofun Japan', `EA ${targetEp}/mig ${place} must not hybridize with Korea/Japan`);
+      }
+    }
+
+    // 5d. Modern Americas Patagonia / Tierra del Fuego / Pampas: South American Lowland & Cone >= 60% across both americas and global scopes
+    for (const [scope, reg] of [['americas', 'americas'], ['global', 'world']]) {
+      const res = advancedMaps.computeHybridTerritoryMap('modern', 'migration', reg, {
+        worldScope: scope,
+        extraAncient: allAnc,
+        extraModern: allMod,
+      });
+      for (const [place, lat, lon] of [['Patagonia', -48.0, -70.0], ['Tierra del Fuego', -54.0, -68.5], ['Pampas', -38.0, -65.0]]) {
+        const cell = sampleHybridCell(res, lat, lon);
+        assert.equal(cell.primary, 'South American Lowland & Cone', `${scope} Mod/Mig ${place} primary must be South American Lowland & Cone`);
+        assert.ok(
+          (cell.shares['South American Lowland & Cone'] ?? 0) >= 0.60,
+          `${scope} Mod/Mig ${place} South American Lowland & Cone share must be >= 60%, got ${cell.shares['South American Lowland & Cone']}`,
+        );
+      }
+    }
+
+    // 6. User-directed scope label update: sub_saharan_africa displays as "Africa" while preserving internal ID
+    const africaScope = worldScopes.getWorldScope('sub_saharan_africa');
+    assert.equal(africaScope.id, 'sub_saharan_africa');
+    assert.equal(africaScope.label, 'Africa');
+    assert.equal(africaScope.shortLabel, 'Africa');
   });
 });
 

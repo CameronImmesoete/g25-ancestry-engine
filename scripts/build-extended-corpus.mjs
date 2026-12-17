@@ -2422,7 +2422,7 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
         return pickRegionalPreset('east_asia', epoch, 'Han & Warring States', 'Central & Shandong Han Dynasty');
       }
       if (/caucasian|iranian_plateau/i.test(prof)) {
-        if (lat > 45) return pickEuroUnpromoted('Anatolian', 'Anatolian & East Med');
+        if (lat > 45) return pickEuroUnpromoted('Anatolian IA', 'Anatolian IA & Hellenistic');
         return pickRegionalPreset('mena', epoch, 'Caucasian IA', 'Urartian & South Caucasus IA');
       }
       if (/etruscan/i.test(prof)) return pick('Italic', 'Etruscan');
@@ -2433,7 +2433,7 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
         return pick('Hellenic', 'Classical & Hellenistic Greek');
       }
       if (/anatolian|east_med/i.test(prof) && !/levantine|punic/i.test(prof)) {
-        return pick('Anatolian', 'Anatolian & East Med');
+        return pick('Anatolian IA', 'Anatolian IA & Hellenistic');
       }
       if (/punic|levantine|phoenician|mesopotamian|syrio/i.test(prof)) {
         return pick('Punic-Levantine', 'Punic & Levantine');
@@ -2473,7 +2473,7 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
     if (/punic|phoenician|philistine/i.test(lower) || geoArea === 'levant_arabia') {
       return pick('Punic-Levantine', 'Punic & Levantine');
     }
-    if (geoArea === 'anatolia') return pick('Anatolian', 'Anatolian & East Med');
+    if (geoArea === 'anatolia') return pick('Anatolian IA', 'Anatolian IA & Hellenistic');
     if (geoArea === 'aegean' || /greek|hellenistic|classical/i.test(lower) && geoArea === 'italy' && /himera|sicily/i.test(lower)) {
       return pick('Hellenic', 'Classical & Hellenistic Greek');
     }

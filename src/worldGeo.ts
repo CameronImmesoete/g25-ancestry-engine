@@ -1579,3 +1579,236 @@ export function atlanticAmericasBarrierSide(lon: number, lat: number): -1 | 0 | 
   return -1;
 }
 
+/**
+ * Continuous piecewise-linear latitude trace of the Pamir-Karakoram-Himalaya-Hengduan
+ * crest (68E to 105E) separating highland Tibetan/Trans-Himalayan cohorts from lowland
+ * Indus, Balochistan, Indo-Gangetic, and Arabian Sea cohorts without endpoint wraparound.
+ */
+export function himalayanCrestLat(lon: number): number {
+  if (lon <= 68.0) return 37.8;
+  if (lon <= 72.5) return 37.8 + ((lon - 68.0) / 4.5) * (36.2 - 37.8);
+  if (lon <= 76.5) return 36.2 + ((lon - 72.5) / 4.0) * (33.2 - 36.2);
+  if (lon <= 78.5) return 33.2 + ((lon - 76.5) / 2.0) * (31.1 - 33.2);
+  if (lon <= 79.8) return 31.1 + ((lon - 78.5) / 1.3) * (30.5 - 31.1);
+  if (lon <= 83.5) return 30.5 + ((lon - 79.8) / 3.7) * (28.5 - 30.5);
+  if (lon <= 88.0) return 28.5 + ((lon - 83.5) / 4.5) * (27.6 - 28.5);
+  if (lon <= 95.0) return 27.6 + ((lon - 88.0) / 7.0) * (28.5 - 27.6);
+  if (lon <= 105.0) return 28.5 + ((lon - 95.0) / 10.0) * (29.2 - 28.5);
+  return 29.2;
+}
+
+/**
+ * Return 1 for Tibetan / Karakoram / Trans-Himalayan Highland, -1 for Lowland South Asia,
+ * Indus, Balochistan, Makran, and Arabian Sea coast (55E..96E), and 0 elsewhere.
+ */
+export function himalayanBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (lon >= 73.5 && lon <= 105.0 && lat >= himalayanCrestLat(lon) && lat <= 45.5) {
+    return 1;
+  }
+  if (lon >= 55.0 && lon <= 96.0 && lat >= 5.0 && lat < himalayanCrestLat(lon)) {
+    return -1;
+  }
+  return 0;
+}
+
+/**
+ * Return 1 for Pleistocene Sahul (New Guinea + Australia + Tasmania) across Lydekker/Weber's Line,
+ * -1 for Sunda/Wallacea/Taiwan/Philippines/Micronesia north and west of the deep oceanic trenches,
+ * and 0 elsewhere (including Melanesia/Vanuatu east of 155E which connects directly to Sahul).
+ */
+export function sahulBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (lon >= 112.0 && lon <= 155.0 && lat >= -45.0 && lat <= -0.5 && (lat <= -10.5 || lon >= 130.5)) {
+    return 1;
+  }
+  if (lon >= 92.0 && lon <= 152.0 && lat >= -10.5 && lat <= 28.0 && (lat > 0.5 || lon < 130.0)) {
+    return -1;
+  }
+  return 0;
+}
+
+/** Piecewise-linear Mediterranean Sea mid-channel latitude trace from Gibraltar to the Levantine Sea. */
+export function mediterraneanMidlineLat(lon: number): number {
+  if (lon <= -5.5) return 35.9;
+  if (lon <= 0.0) return 35.9 + ((lon + 5.5) / 5.5) * (36.6 - 35.9);
+  if (lon <= 10.5) return 36.6 + (lon / 10.5) * (37.75 - 36.6);
+  if (lon <= 11.8) return 37.75 + ((lon - 10.5) / 1.3) * (36.5 - 37.75);
+  if (lon <= 16.0) return 36.5 + ((lon - 11.8) / 4.2) * (34.3 - 36.5);
+  if (lon <= 24.0) return 34.3 + ((lon - 16.0) / 8.0) * (33.8 - 34.3);
+  if (lon <= 35.5) return 33.8 + ((lon - 24.0) / 11.5) * (33.4 - 33.8);
+  return 33.4;
+}
+
+/**
+ * Return 1 for Southern/Mediterranean Europe, Cyprus, and Western/Central Anatolia north of the
+ * Mediterranean Sea midline (up to 34.8E, strictly west of coastal Lebanon), -1 for North Africa,
+ * Sahara, and West Africa south of the Mediterranean Sea (-18.5E..32.5E, west of Suez), and 0
+ * elsewhere so the overland Egypt-Sinai-Levant-Anatolia bridge remains unbroken.
+ */
+export function mediterraneanBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (lon >= -11.0 && lon <= 34.8 && lat >= mediterraneanMidlineLat(lon) && lat <= 56.0) {
+    return 1;
+  }
+  if (lon >= -18.5 && lon <= 32.5 && lat >= 0.0 && lat < mediterraneanMidlineLat(lon)) {
+    return -1;
+  }
+  return 0;
+}
+
+/**
+ * Return true when `(lon, lat)` lies on non-European southern or eastern Mediterranean
+ * shore landmasses (Maghreb/North Africa, Egypt, Israel/Palestine, Lebanon, or Syria/Levant),
+ * while preserving Iberia, Balearics, Sardinia, Sicily, Malta, Crete, Cyprus (<= 34.59E), and Anatolia.
+ */
+export function isNonEuropeanMedShore(lon: number, lat: number): boolean {
+  if (lon > 34.8 && lat < 36.8) return true;
+  if (lon >= -18.5 && lon <= 34.8 && lat < mediterraneanMidlineLat(lon)) return true;
+  return false;
+}
+
+/**
+ * Return -1 for the Arabian Peninsula / Oman / Yemen / western Persian Gulf shore and 1 for
+ * Makran / Balochistan / Pakistan / India east of the Gulf of Oman and Arabian Sea, keeping
+ * the northern Iranian Plateau (lat > 26.8) at 0 for overland continuity.
+ */
+export function arabianSeaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (
+    lon >= 36.0 &&
+    lon <= 60.5 &&
+    lat >= 11.0 &&
+    lat <= 26.8 &&
+    (lon <= 51.0 || lat < 26.5 - Math.max(0, lon - 56.0) * 0.45)
+  ) {
+    return -1;
+  }
+  if (lon >= 60.5 && lon <= 96.0 && lat >= 5.0 && lat <= 37.0) {
+    return 1;
+  }
+  return 0;
+}
+
+function isGulfOrCaribbeanSouth(lon: number, lat: number): boolean {
+  if (lon >= -91.5 && lon <= -59.0 && lat >= 10.0 && lat <= 24.1) return true;
+  if (lon > -79.55 && lon <= -69.5 && lat > 24.1 && lat <= 27.6) return true;
+  return false;
+}
+
+/**
+ * Return -1 for Caribbean, Lucayan, and Yucatan Gulf-south shores (Cuba, Bahamas east of the
+ * Straits of Florida at lon > -79.55, Yucatan east of -91.5W, Hispaniola, Puerto Rico, Jamaica,
+ * Lesser Antilles) and 1 for North America and Greenland north of the Gulf/Straits of Florida
+ * (preserving mainland Florida and the Florida Keys at lon <= -79.55), keeping Central and
+ * Western Mexico (lon < -91.5) at 0 for overland Rio Grande continuity.
+ */
+export function caribbeanNorthAmericaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (isGulfOrCaribbeanSouth(lon, lat)) {
+    return -1;
+  }
+  if (lon >= -170.0 && lon <= -10.5 && lat >= 24.4 && lat <= 84.0) {
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * Return -1 for South America south/east of the Darien Gap and 1 for North America and
+ * Greenland north of 24N (excluding Bahamas islands east of the Straits of Florida),
+ * keeping Mesoamerica (12.5N..24N) and the Bahamas at 0 so South American Andean cohorts
+ * cannot jump across the Gulf/Caribbean into the United States or Canada.
+ */
+export function southAmericaNorthAmericaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (lon >= -82.0 && lon <= -33.0 && lat >= -56.0 && lat <= 12.5 && (lat < 8.5 || lon > -77.5)) {
+    return -1;
+  }
+  if (
+    lon >= -170.0 &&
+    lon <= -10.5 &&
+    lat >= 24.0 &&
+    lat <= 84.0 &&
+    !isGulfOrCaribbeanSouth(lon, lat)
+  ) {
+    return 1;
+  }
+  return 0;
+}
+
+function japanWestMidlineLon(lat: number): number {
+  if (lat <= 33.0) return 128.5;
+  if (lat <= 34.8) return 128.5 + ((lat - 33.0) / 1.8) * (129.5 - 128.5);
+  if (lat <= 36.0) return 129.5 + ((lat - 34.8) / 1.2) * (130.5 - 129.5);
+  if (lat <= 39.5) return 130.5 + ((lat - 36.0) / 3.5) * (134.0 - 130.5);
+  if (lat <= 43.0) return 134.0 + ((lat - 39.5) / 3.5) * (139.0 - 134.0);
+  if (lat <= 45.65) return 139.0 + ((lat - 43.0) / 2.65) * (140.5 - 139.0);
+  return 140.5;
+}
+
+/**
+ * Return 1 for the Japanese Archipelago (Kyushu, Shikoku, Honshu, Hokkaido, Ryukyu) across
+ * the East China Sea, Korea Strait, Sea of Japan, and La Perouse Strait, and -1 everywhere
+ * outside the archipelago (Taiwan, Mainland China, Korea, Manchuria, Russian Primorye, and
+ * Sakhalin), forming a strictly two-sided partition with zero overland bridge.
+ */
+export function japanArchipelagoBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (
+    (lat >= 31.0 && lat <= 45.65 && lon >= japanWestMidlineLon(lat) && lon <= 146.5) ||
+    (lat >= 24.0 && lat < 31.0 && lon >= 123.5 && lon <= 132.0)
+  ) {
+    return 1;
+  }
+  return -1;
+}
+
+/**
+ * Return true when two geographic points cross any active sea, strait, or mountain
+ * biogeographic barrier for `region`.
+ */
+export function crossesBiogeographicBarrier(
+  lon1: number,
+  lat1: number,
+  lon2: number,
+  lat2: number,
+  region: MapRegionId,
+): boolean {
+  if (region === 'world' || region === 'americas') {
+    const a1 = atlanticAmericasBarrierSide(lon1, lat1);
+    const a2 = atlanticAmericasBarrierSide(lon2, lat2);
+    if (a1 !== 0 && a2 !== 0 && a1 !== a2) return true;
+    const c1 = caribbeanNorthAmericaBarrierSide(lon1, lat1);
+    const c2 = caribbeanNorthAmericaBarrierSide(lon2, lat2);
+    if (c1 !== 0 && c2 !== 0 && c1 !== c2) return true;
+    const sa1 = southAmericaNorthAmericaBarrierSide(lon1, lat1);
+    const sa2 = southAmericaNorthAmericaBarrierSide(lon2, lat2);
+    if (sa1 !== 0 && sa2 !== 0 && sa1 !== sa2) return true;
+  }
+  if (region === 'south_asia' || region === 'east_asia' || region === 'world') {
+    const h1 = himalayanBarrierSide(lon1, lat1);
+    const h2 = himalayanBarrierSide(lon2, lat2);
+    if (h1 !== 0 && h2 !== 0 && h1 !== h2) return true;
+  }
+  if (region === 'southeast_asia' || region === 'world') {
+    const s1 = sahulBarrierSide(lon1, lat1);
+    const s2 = sahulBarrierSide(lon2, lat2);
+    if (s1 !== 0 && s2 !== 0 && s1 !== s2) return true;
+  }
+  if (
+    region === 'europe' ||
+    region === 'mediterranean' ||
+    region === 'mena' ||
+    region === 'world'
+  ) {
+    const m1 = mediterraneanBarrierSide(lon1, lat1);
+    const m2 = mediterraneanBarrierSide(lon2, lat2);
+    if (m1 !== 0 && m2 !== 0 && m1 !== m2) return true;
+  }
+  if (region === 'south_asia' || region === 'mena' || region === 'world') {
+    const ar1 = arabianSeaBarrierSide(lon1, lat1);
+    const ar2 = arabianSeaBarrierSide(lon2, lat2);
+    if (ar1 !== 0 && ar2 !== 0 && ar1 !== ar2) return true;
+  }
+  if (region === 'east_asia' || region === 'world') {
+    const j1 = japanArchipelagoBarrierSide(lon1, lat1);
+    const j2 = japanArchipelagoBarrierSide(lon2, lat2);
+    if (j1 !== 0 && j2 !== 0 && j1 !== j2) return true;
+  }
+  return false;
+}
+
