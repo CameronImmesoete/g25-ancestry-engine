@@ -3348,32 +3348,32 @@ describe('v1.12.4 Pass-4 Blind Visual Cartographic Fixes (Caspian Cutout, MENA T
     );
   });
 
-  it('Fix 3: Blocks Caribbean-to-Northern-South-America sea bleed while preserving overland Darien continuity', () => {
+  it('Fix 3: Blocks Caribbean and Darien-Gap-to-Northern-South-America bleed across Kriging, IDW, Hybrid Territories, and People Group Territories', () => {
     const allAnc = extendedCorpus.EXTENDED_ANCIENT_COHORTS;
 
     assert.equal(typeof g25Index.caribbeanSouthAmericaBarrierSide, 'function');
     assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(Number.NaN, 10.0), 0);
-    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-69.53, 18.71), 1, 'Dominican Republic must be Caribbean (+1)');
-    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-66.54, 18.12), 1, 'Puerto Rico must be Caribbean (+1)');
-    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-81.5, 23.04), 1, 'Cuba must be Caribbean (+1)');
-    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-76.96, 26.53), 1, 'Northern Bahamas Abaco must be Caribbean (+1)');
-    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-68.99, 12.17), 1, 'Curacao must be Caribbean (+1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-69.53, 18.71), 1, 'Dominican Republic must be Caribbean/Mesoamerica (+1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-66.54, 18.12), 1, 'Puerto Rico must be Caribbean/Mesoamerica (+1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-81.5, 23.04), 1, 'Cuba must be Caribbean/Mesoamerica (+1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-76.96, 26.53), 1, 'Northern Bahamas Abaco must be Caribbean/Mesoamerica (+1)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-68.99, 12.17), 1, 'Curacao must be Caribbean/Mesoamerica (+1)');
     assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-74.8, 10.9), -1, 'Northern Colombia must be SA (-1)');
     assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-69.3, 10.1), -1, 'Northern Venezuela must be SA (-1)');
     assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-74.1, 4.6), -1, 'Bogota Colombia must be SA (-1)');
     assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-78.69, 1.45), -1, 'Coastal Ecuador must be SA (-1)');
     assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-50.94, -5.76), -1, 'Brazil south of -5S must be SA (-1)');
-    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-79.5, 9.0), 0, 'Panama stays neutral (0) for overland Darien continuity');
-    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-89.14, 14.84), 0, 'Honduras Copan stays neutral (0)');
-    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-83.98, 15.18), 0, 'Eastern Honduras Mosquito Coast stays neutral (0)');
-    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-83.98, 13.78), 0, 'Eastern Nicaragua Mosquito Coast stays neutral (0)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-79.5, 9.0), 1, 'Panama west of Darien Gap must be side +1');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-89.14, 14.84), 1, 'Honduras Copan must be side +1');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-83.98, 15.18), 1, 'Eastern Honduras Mosquito Coast must be side +1');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-83.98, 13.78), 1, 'Eastern Nicaragua Mosquito Coast must be side +1');
     assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-80.2, 25.8), 0, 'Miami Florida stays neutral (0)');
 
     assert.equal(worldGeo.crossesBiogeographicBarrier(-69.53, 18.71, -69.3, 10.1, 'americas'), true, 'Dominican Republic to Venezuela crosses Caribbean Sea');
     assert.equal(worldGeo.crossesBiogeographicBarrier(-76.96, 26.53, -64.15, 10.99, 'americas'), true, 'Northern Bahamas to Venezuela crosses Caribbean Sea');
     assert.equal(worldGeo.crossesBiogeographicBarrier(-68.99, 12.17, -69.3, 10.1, 'americas'), true, 'Curacao to mainland Venezuela crosses Caribbean Sea');
     assert.equal(worldGeo.crossesBiogeographicBarrier(-66.54, 18.12, -74.8, 10.9, 'world'), true, 'Puerto Rico to Colombia crosses Caribbean Sea on world scope');
-    assert.equal(worldGeo.crossesBiogeographicBarrier(-79.5, 9.0, -74.1, 4.6, 'americas'), false, 'Panama to Colombia preserves overland Darien continuity');
+    assert.equal(worldGeo.crossesBiogeographicBarrier(-79.5, 9.0, -74.1, 4.6, 'americas'), true, 'Panama to Colombia crosses Darien Gap barrier');
 
     // Direct Multi-Channel Kriging (n >= 4) and IDW fallback (n < 4) isolation counterfactuals
     const krigIso = kriging.solveMultiChannelKrigingGrids(
@@ -3434,7 +3434,7 @@ describe('v1.12.4 Pass-4 Blind Visual Cartographic Fixes (Caspian Cutout, MENA T
       lon <= -34.0 &&
       lat >= -55.0 &&
       lat <= 11.8 &&
-      (lat < 8.0 || lon >= -77.0);
+      (lat < 7.0 || lon >= -77.0);
 
     const amMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'americas', {
       worldScope: 'americas',
@@ -3582,6 +3582,699 @@ describe('v1.12.4 Pass-4 Blind Visual Cartographic Fixes (Caspian Cutout, MENA T
     assert.ok(terrVenCount >= 10, `expected >= 10 Venezuela territory cells, got ${terrVenCount}`);
   });
 });
+
+describe('v1.12.5 Pass-5 Blind Visual Cartographic Fixes (MENA Non-MENA Scope Exclusion, Kopet Dag/Transoxiana Masking, & Darien Gap Barrier)', () => {
+  function sampleHybridCell(res, lat, lon) {
+    const { bounds, cols, rows, primaryIdx, secondaryIdx, landMask, groupKeys } = res;
+    const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+    const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+    const idx = r * cols + c;
+    return {
+      land: landMask[idx],
+      primary: primaryIdx[idx] >= 0 ? groupKeys[primaryIdx[idx]] : 'NONE',
+      secondary: secondaryIdx[idx] >= 0 ? groupKeys[secondaryIdx[idx]] : null,
+    };
+  }
+
+  function sampleGridMask(grid, lat, lon) {
+    const c = Math.max(0, Math.min(grid.cols - 1, Math.round(((lon - grid.bounds.minLon) / (grid.bounds.maxLon - grid.bounds.minLon)) * (grid.cols - 1))));
+    const r = Math.max(0, Math.min(grid.rows - 1, Math.round(((grid.bounds.maxLat - lat) / (grid.bounds.maxLat - grid.bounds.minLat)) * (grid.rows - 1))));
+    return grid.landMask[r * grid.cols + c];
+  }
+
+  it('Fix 1: Excludes non-MENA Central Asian cohorts (eas_mig_ca_kushan) and Transoxiana from MENA-only surfaces while preserving Kopet Dag/Iran', async () => {
+    assert.equal(typeof g25Index.isExcludedNonMenaCohort, 'function');
+
+    const kushan = datasets.ANCIENT_COHORTS.find(c => c.id === 'eas_mig_ca_kushan');
+    const vestemin = datasets.ANCIENT_COHORTS.find(c => c.id === 'mena_mig_irn_vestemin');
+    assert.ok(kushan, 'expected eas_mig_ca_kushan in core ANCIENT_COHORTS');
+    assert.ok(vestemin, 'expected mena_mig_irn_vestemin in core ANCIENT_COHORTS');
+    assert.equal(worldScopes.isExcludedNonMenaCohort(kushan), true);
+    assert.equal(worldScopes.isExcludedNonMenaCohort(vestemin), false);
+    assert.equal(worldScopes.isExcludedNonMenaCohort({ id: 'eas_synthetic_probe' }), true);
+    assert.equal(worldScopes.isExcludedNonMenaCohort({ id: 'sas_synthetic_probe' }), true);
+    assert.equal(worldScopes.isExcludedNonMenaCohort({ id: 'sea_synthetic_probe' }), true);
+    assert.equal(worldScopes.isExcludedNonMenaCohort({ id: 'eu_synthetic_probe' }), true);
+    assert.equal(worldScopes.isExcludedNonMenaCohort({ id: 'amr_synthetic_probe' }), true);
+    assert.equal(worldScopes.isExcludedNonMenaCohort({ id: 'ssa_synthetic_probe' }), true);
+    assert.equal(worldScopes.isExcludedNonMenaCohort({ id: 'custom_mena_probe' }), false);
+
+    // Kopet Dag smooth diagonal & Transoxiana predicate verification
+    for (const [place, lon, lat] of [
+      ['Rabat Uzbekistan (eas_mig_ca_kushan)', 66.95, 38.10],
+      ['Samarkand Uzbekistan', 66.96, 39.65],
+      ['Tashkent Uzbekistan', 69.24, 41.30],
+      ['Dushanbe Tajikistan', 68.78, 38.56],
+      ['Mazar-i-Sharif Afghanistan', 67.11, 36.71],
+      ['Kabul Northern Edge', 69.17, 34.53],
+      ['Karakum North of Kopet Dag', 59.00, 40.00],
+      ['Mangystau Aktau', 52.50, 43.00],
+    ]) {
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(lon, lat), true, `${place} must be masked outside MENA`);
+    }
+    for (const [place, lon, lat] of [
+      ['Ashgabat', 58.38, 37.95],
+      ['Mashhad', 59.61, 36.26],
+      ['Tehran', 51.39, 35.69],
+      ['Vestemin', 53.75, 36.25],
+      ['Turkmenbashi', 53.00, 40.00],
+      ['Baku', 49.87, 40.41],
+      ['Tbilisi', 44.79, 41.72],
+    ]) {
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(lon, lat), false, `${place} must stay unmasked inside MENA`);
+    }
+
+    const menaShard = await corpusShards.loadRegionShard('mena');
+    const allMenaAnc = [...datasets.ANCIENT_COHORTS, ...menaShard.ancientCohorts];
+    const ancById = new Map(allMenaAnc.map(c => [c.id, c]));
+
+    const mena = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      granularity: 'parent',
+      extraAncient: menaShard.ancientCohorts,
+      extraModern: menaShard.modernPopulations,
+    });
+    const menaPeriph = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: true,
+      granularity: 'parent',
+      extraAncient: menaShard.ancientCohorts,
+      extraModern: menaShard.modernPopulations,
+    });
+
+    assert.equal(
+      mena.points.some(pt => pt.id === 'eas_mig_ca_kushan'),
+      false,
+      'eas_mig_ca_kushan must not appear in MENA-only Hybrid Territories points',
+    );
+    for (const pt of mena.points) {
+      const ref = ancById.get(pt.id);
+      assert.ok(ref, `expected cohort ${pt.id} in MENA/core corpus`);
+      assert.equal(ref.worldScope, 'mena', `MENA-only Hybrid point ${pt.id} must have worldScope=mena`);
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(pt.lon, pt.lat), false, `MENA-only point ${pt.id} must sit inside MENA mask`);
+    }
+
+    // ZERO land cells east of 51.0E may have Late Antique Caucasus as primary OR secondary
+    let east51CaucCells = 0;
+    for (let r = 0; r < mena.rows; r++) {
+      for (let c = 0; c < mena.cols; c++) {
+        const lon = mena.bounds.minLon + (c / (mena.cols - 1)) * (mena.bounds.maxLon - mena.bounds.minLon);
+        if (lon <= 51.0) continue;
+        const idx = r * mena.cols + c;
+        if (!mena.landMask[idx]) continue;
+        const primary = mena.primaryIdx[idx] >= 0 ? mena.groupKeys[mena.primaryIdx[idx]] : 'NONE';
+        const secondary = mena.secondaryIdx[idx] >= 0 ? mena.groupKeys[mena.secondaryIdx[idx]] : null;
+        if (primary === 'Late Antique Caucasus' || secondary === 'Late Antique Caucasus') {
+          east51CaucCells++;
+        }
+      }
+    }
+    assert.equal(east51CaucCells, 0, 'MENA migration east of 51.0E must have 0 Late Antique Caucasus primary or secondary cells');
+
+    // ZERO labels east of 51.0E may contain Caucasus
+    const east51CaucLabels = mena.labels.filter(l => l.lon > 51.0 && /caucasus/i.test(l.label));
+    assert.deepEqual(east51CaucLabels, [], 'MENA migration east of 51.0E must have 0 Caucasus labels');
+
+    // Preserved Iranian & Kopet Dag landmarks remain landMask === 1 and populated
+    for (const [place, lon, lat] of [
+      ['Ashgabat', 58.38, 37.95],
+      ['Mashhad', 59.61, 36.26],
+      ['Tehran', 51.39, 35.69],
+      ['Vestemin', 53.75, 36.25],
+    ]) {
+      const cell = sampleHybridCell(mena, lat, lon);
+      assert.equal(cell.land, 1, `MENA-only ${place} must stay unmasked (landMask=1)`);
+      assert.notEqual(cell.primary, 'NONE', `MENA-only ${place} must remain populated`);
+    }
+
+    // Transoxiana masked on MENA-only, with includePeriphery=true proving real land counterfactual
+    for (const [place, lon, lat] of [
+      ['Rabat Uzbekistan', 66.95, 38.10],
+      ['Samarkand', 66.96, 39.65],
+      ['Dushanbe', 68.78, 38.56],
+      ['Mazar-i-Sharif', 67.11, 36.71],
+    ]) {
+      const masked = sampleHybridCell(mena, lat, lon);
+      assert.equal(masked.land, 0, `MENA-only ${place} must have landMask=0`);
+      assert.equal(masked.primary, 'NONE', `MENA-only ${place} must have primary=NONE`);
+      const periph = sampleHybridCell(menaPeriph, lat, lon);
+      assert.equal(periph.land, 1, `Counterfactual MENA (includePeriphery=true) ${place} must be real land`);
+    }
+
+    // AddedGroups path excludes non-MENA target cohorts AND preserves exact multi-epoch & cross-epoch centroids
+    const menaWithAdded = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      addedGroups: ['Hellenic'],
+      extraAncient: menaShard.ancientCohorts,
+      extraModern: menaShard.modernPopulations,
+      gridSize: { cols: 72, rows: 48 },
+    });
+    assert.equal(
+      menaWithAdded.points.some(pt => pt.id === 'eas_mig_ca_kushan'),
+      false,
+      'MENA-only Hybrid Territories with addedGroups must still exclude eas_mig_ca_kushan',
+    );
+    const refMigAddedPies = solver.computeMapAncestryPies('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      addedGroups: ['Hellenic'],
+      extraAncient: menaShard.ancientCohorts,
+      extraModern: menaShard.modernPopulations,
+    });
+    const refByIdAdded = new Map(refMigAddedPies.map(p => [p.id, p]));
+    let maxHellenicDiff = 0;
+    for (const pt of menaWithAdded.points) {
+      const ref = refByIdAdded.get(pt.id);
+      assert.ok(ref, `expected ${pt.id} in reference MENA migration addedGroups pies`);
+      const hShare = pt.slices.find(s => s.key === 'Hellenic')?.share ?? 0;
+      const rShare = ref.slices.find(s => s.key === 'Hellenic')?.share ?? 0;
+      maxHellenicDiff = Math.max(maxHellenicDiff, Math.abs(hShare - rShare));
+    }
+    assert.ok(
+      maxHellenicDiff < 1e-9,
+      `MENA-only addedGroups=['Hellenic'] must preserve exact multi-epoch centroid parity (maxDiff=${maxHellenicDiff})`,
+    );
+
+    // Cross-epoch addedGroups (Yamnaya Steppe, native masked Maykop & North Caucasus BA) stay active on IA/IA MENA-only
+    const menaIaCrossEpoch = advancedMaps.computeRgbBlendMap(
+      'iron_age',
+      'iron_age',
+      'mena',
+      ['Yamnaya Steppe', 'Maykop & North Caucasus BA'],
+      {
+        worldScope: 'mena',
+        includePeriphery: false,
+        metric: 'admixture',
+        granularity: 'subgroup',
+        extraAncient: menaShard.ancientCohorts,
+        gridSize: { cols: 48, rows: 32 },
+      },
+    );
+    const maxYamnaya = Math.max(...menaIaCrossEpoch.points.map(p => p.shares['Yamnaya Steppe'] ?? 0));
+    const maxMaykop = Math.max(...menaIaCrossEpoch.points.map(p => p.shares['Maykop & North Caucasus BA'] ?? 0));
+    assert.ok(maxYamnaya > 0.2, `Cross-epoch Yamnaya Steppe addedGroup must stay active on MENA IA/IA (got ${maxYamnaya})`);
+    assert.ok(maxMaykop > 0.2, `Cross-epoch Maykop & North Caucasus BA addedGroup must stay active on MENA IA/IA (got ${maxMaykop})`);
+    assert.equal(
+      menaIaCrossEpoch.points.some(pt => pt.id === 'mena_cb_cau_maykop'),
+      false,
+      'Cross-epoch Maykop centroid cohort must remain excluded from MENA IA/IA target points',
+    );
+
+    // Disjoint-epoch MENA-only addedGroups preserves masked North Caucasus epoch shard cohorts in centroid synthesis
+    const menaMedMigAdded = advancedMaps.computeHybridTerritoryMap('medieval', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      addedGroups: ['Medieval Caucasus'],
+      extraAncient: menaShard.ancientCohorts,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    const refMedMigAdded = solver.computeMapAncestryPies('medieval', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      addedGroups: ['Medieval Caucasus'],
+      extraAncient: menaShard.ancientCohorts,
+    });
+    const refMedMigById = new Map(refMedMigAdded.map(p => [p.id, p]));
+    let maxDisjointAddedDiff = 0;
+    for (const pt of menaMedMigAdded.points) {
+      const ref = refMedMigById.get(pt.id);
+      assert.ok(ref, `expected ${pt.id} in reference medieval/migration addedGroups pies`);
+      const hShare = pt.slices.find(s => s.key === 'Medieval Caucasus')?.share ?? 0;
+      const rShare = ref.slices.find(s => s.key === 'Medieval Caucasus')?.share ?? 0;
+      maxDisjointAddedDiff = Math.max(maxDisjointAddedDiff, Math.abs(hShare - rShare));
+    }
+    assert.ok(
+      maxDisjointAddedDiff < 1e-9,
+      `Disjoint-epoch MENA-only addedGroups=['Medieval Caucasus'] must preserve exact centroid parity (maxDiff=${maxDisjointAddedDiff})`,
+    );
+    assert.equal(
+      menaMedMigAdded.points.some(pt => worldGeo.isEuropeanLandOutsideMena(pt.lon, pt.lat)),
+      false,
+      'Disjoint-epoch MENA-only addedGroups must exclude all outside-MENA target points',
+    );
+
+    // Cross-surface parity: RGB Blend (affinity & admixture), Predominant Y-DNA, and People Group Territories
+    for (const metric of ['affinity', 'admixture']) {
+      const rgb = advancedMaps.computeRgbBlendMap('migration', 'migration', 'mena', [], {
+        worldScope: 'mena',
+        includePeriphery: false,
+        metric,
+        extraAncient: menaShard.ancientCohorts,
+        extraModern: menaShard.modernPopulations,
+        gridSize: { cols: 72, rows: 48 },
+      });
+      assert.equal(rgb.points.some(pt => pt.id === 'eas_mig_ca_kushan'), false, `MENA RGB (${metric}) must exclude eas_mig_ca_kushan`);
+      for (const pt of rgb.points) {
+        const ref = ancById.get(pt.id);
+        assert.equal(ref?.worldScope, 'mena', `MENA RGB (${metric}) point ${pt.id} must have worldScope=mena`);
+      }
+      assert.equal(sampleGridMask(rgb, 38.10, 66.95), 0, `MENA RGB (${metric}) must mask Rabat Uzbekistan`);
+      assert.equal(sampleGridMask(rgb, 36.26, 59.61), 1, `MENA RGB (${metric}) must keep Mashhad unmasked`);
+    }
+
+    const rgbMod = advancedMaps.computeRgbBlendMap('modern', 'modern', 'mena', [], {
+      worldScope: 'mena',
+      includePeriphery: false,
+      metric: 'affinity',
+      extraModern: menaShard.modernPopulations,
+      gridSize: { cols: 72, rows: 48 },
+    });
+    const allMenaMod = [...datasets.MODERN_POPULATIONS, ...menaShard.modernPopulations];
+    const modById = new Map(allMenaMod.map(m => [m.id, m]));
+    for (const pt of rgbMod.points) {
+      assert.equal(modById.get(pt.id)?.worldScope, 'mena', `MENA Modern RGB point ${pt.id} must have worldScope=mena`);
+    }
+    assert.equal(sampleGridMask(rgbMod, 38.10, 66.95), 0, 'MENA Modern RGB must mask Transoxiana');
+
+    const ydnaMig = advancedMaps.computePredominantYdnaMap('migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      extraAncient: menaShard.ancientCohorts,
+      extraModern: menaShard.modernPopulations,
+      gridSize: { cols: 72, rows: 48 },
+    });
+    assert.equal(ydnaMig.points.some(pt => pt.id === 'eas_mig_ca_kushan'), false, 'MENA Y-DNA must exclude eas_mig_ca_kushan');
+    for (const pt of ydnaMig.points) {
+      assert.equal(ancById.get(pt.id)?.worldScope, 'mena', `MENA Y-DNA point ${pt.id} must have worldScope=mena`);
+    }
+    assert.equal(sampleGridMask(ydnaMig, 38.10, 66.95), 0, 'MENA Y-DNA must mask Rabat Uzbekistan');
+    assert.equal(sampleGridMask(ydnaMig, 36.26, 59.61), 1, 'MENA Y-DNA must keep Mashhad unmasked');
+
+    // People Group Territories (both explicit worldScope='mena' and omitted worldScope on region='mena')
+    for (const opts of [
+      { worldScope: 'mena', includePeriphery: false, extraAncient: menaShard.ancientCohorts, gridSize: { cols: 72, rows: 48 } },
+      { includePeriphery: false, extraAncient: menaShard.ancientCohorts, gridSize: { cols: 72, rows: 48 } },
+    ]) {
+      const terr = territories.computePeopleGroupTerritories('migration', 'parent', 'mena', opts);
+      const allSiteIds = terr.groups.flatMap(g => g.sites.map(s => s.id));
+      assert.equal(allSiteIds.includes('eas_mig_ca_kushan'), false, 'MENA People Group Territories must exclude eas_mig_ca_kushan');
+      assert.equal(sampleGridMask(terr, 38.10, 66.95), 0, 'MENA People Group Territories must mask Rabat Uzbekistan');
+      assert.equal(sampleGridMask(terr, 36.26, 59.61), 1, 'MENA People Group Territories must keep Mashhad unmasked');
+    }
+
+    // Fail-closed synthetic-only non-MENA injection (proving zero fallback leakage)
+    const onlyKushanHyb = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      cohorts: [kushan],
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.equal(onlyKushanHyb.points.length, 0, 'MENA-only Hybrid Territories must admit 0 points when given only eas_mig_ca_kushan');
+    const onlyKushanY = advancedMaps.computePredominantYdnaMap('migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      cohorts: [kushan],
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.equal(onlyKushanY.points.length, 0, 'MENA-only Y-DNA must admit 0 points when given only eas_mig_ca_kushan');
+    assert.equal(sampleGridMask(onlyKushanY, 38.10, 66.95), 0, 'Empty MENA-only Y-DNA must still mask Transoxiana');
+    const onlyKushanTerr = territories.computePeopleGroupTerritories('migration', 'parent', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      cohorts: [kushan],
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.equal(onlyKushanTerr.groups.length, 0, 'MENA-only People Group Territories must admit 0 groups when given only eas_mig_ca_kushan');
+
+    // Sibling migration surfaces: computeMultiEpochMigrationAtlas (autosomal + ydna) & computeMigrationFlow (ydna + ancestry)
+    const atlasAuto = advancedMaps.computeMultiEpochMigrationAtlas(
+      'autosomal',
+      ['Sasanian Iran', 'Late Antique Caucasus'],
+      'mena',
+      {
+        worldScope: 'mena',
+        includePeriphery: false,
+        sourceBasis: 'migration',
+        stepMode: 'single_step',
+        fromEpoch: 'iron_age',
+        toEpoch: 'migration',
+        extraAncient: menaShard.ancientCohorts,
+        extraModern: menaShard.modernPopulations,
+        gridSize: { cols: 72, rows: 48 },
+      },
+    );
+    for (const a of atlasAuto.arrows) {
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(a.fromLon, a.fromLat), false, `Atlas autosomal arrow origin (${a.fromLon},${a.fromLat}) must stay inside MENA`);
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(a.toLon, a.toLat), false, `Atlas autosomal arrow target (${a.toLon},${a.toLat}) must stay inside MENA`);
+    }
+    assert.equal(sampleGridMask(atlasAuto.backgroundSurface, 38.10, 66.95), 0, 'Atlas autosomal must mask Rabat Uzbekistan');
+    assert.equal(sampleGridMask(atlasAuto.backgroundSurface, 38.00, 23.70), 0, 'Atlas autosomal must mask Athens');
+    assert.equal(sampleGridMask(atlasAuto.backgroundSurface, 36.26, 59.61), 1, 'Atlas autosomal must keep Mashhad unmasked');
+
+    const atlasY = advancedMaps.computeMultiEpochMigrationAtlas('ydna', ['J2', 'R1a'], 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      stepMode: 'single_step',
+      fromEpoch: 'iron_age',
+      toEpoch: 'migration',
+      extraAncient: menaShard.ancientCohorts,
+      extraModern: menaShard.modernPopulations,
+      gridSize: { cols: 72, rows: 48 },
+    });
+    for (const a of atlasY.arrows) {
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(a.toLon, a.toLat), false, `Atlas Y-DNA arrow target (${a.toLon},${a.toLat}) must stay inside MENA`);
+    }
+    assert.equal(sampleGridMask(atlasY.backgroundSurface, 38.10, 66.95), 0, 'Atlas Y-DNA must mask Rabat Uzbekistan');
+
+    const flowY = migration.computeMigrationFlow(
+      'iron_age',
+      'migration',
+      { kind: 'ydna', cladeIds: ['R1a'], granularity: 'macro' },
+      'mena',
+      {
+        worldScope: 'mena',
+        includePeriphery: false,
+        extraAncient: menaShard.ancientCohorts,
+        extraModern: menaShard.modernPopulations,
+        gridSize: { cols: 72, rows: 48 },
+      },
+    );
+    for (const v of flowY.vectors) {
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(v.toLon, v.toLat), false, `Migration flow Y-DNA vector target (${v.toLon},${v.toLat}) must stay inside MENA`);
+    }
+    assert.equal(sampleGridMask(flowY, 38.10, 66.95), 0, 'Migration flow Y-DNA must mask Rabat Uzbekistan');
+    assert.equal(sampleGridMask(flowY, 38.00, 23.70), 0, 'Migration flow Y-DNA must mask Athens');
+    assert.equal(sampleGridMask(flowY, 36.26, 59.61), 1, 'Migration flow Y-DNA must keep Mashhad unmasked');
+
+    const flowAnc = migration.computeMigrationFlow(
+      'iron_age',
+      'migration',
+      { kind: 'ancestry', group: 'Sasanian Iran', sourceBasis: 'migration', granularity: 'parent' },
+      'mena',
+      {
+        worldScope: 'mena',
+        includePeriphery: false,
+        extraAncient: menaShard.ancientCohorts,
+        extraModern: menaShard.modernPopulations,
+        gridSize: { cols: 72, rows: 48 },
+      },
+    );
+    for (const v of flowAnc.vectors) {
+      assert.equal(worldGeo.isEuropeanLandOutsideMena(v.toLon, v.toLat), false, `Migration flow ancestry vector target (${v.toLon},${v.toLat}) must stay inside MENA`);
+    }
+    assert.equal(sampleGridMask(flowAnc, 38.10, 66.95), 0, 'Migration flow ancestry must mask Rabat Uzbekistan');
+    // Masked outside-MENA cells in computeMigrationFlow must clear fromValues, toValues, and deltaValues to NaN
+    let flowCheckedOutside = 0;
+    for (let r = 0; r < flowAnc.rows; r++) {
+      const lat = flowAnc.bounds.maxLat - (r / (flowAnc.rows - 1)) * (flowAnc.bounds.maxLat - flowAnc.bounds.minLat);
+      for (let c = 0; c < flowAnc.cols; c++) {
+        const lon = flowAnc.bounds.minLon + (c / (flowAnc.cols - 1)) * (flowAnc.bounds.maxLon - flowAnc.bounds.minLon);
+        if (!worldGeo.isEuropeanLandOutsideMena(lon, lat)) continue;
+        const idx = r * flowAnc.cols + c;
+        flowCheckedOutside++;
+        assert.equal(flowAnc.landMask[idx], 0, 'Migration flow outside-MENA cell must have landMask=0');
+        assert.equal(Number.isNaN(flowAnc.deltaValues[idx]), true, 'Migration flow outside-MENA cell must have deltaValues=NaN');
+        assert.equal(Number.isNaN(flowAnc.fromValues[idx]), true, 'Migration flow outside-MENA cell must have fromValues=NaN');
+        assert.equal(Number.isNaN(flowAnc.toValues[idx]), true, 'Migration flow outside-MENA cell must have toValues=NaN');
+      }
+    }
+    assert.ok(flowCheckedOutside >= 200, `expected >= 200 outside-MENA cells checked on Migration Flow, got ${flowCheckedOutside}`);
+
+    // Core-only MENA subgroup source centroids (Maykop > 43.8N, Khazar > 43.8N) stay intact while targets remain masked
+    const coreCbSub = advancedMaps.computeHybridTerritoryMap('copper_bronze', 'copper_bronze', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      granularity: 'subgroup',
+      gridSize: { cols: 48, rows: 32 },
+    });
+    assert.equal(
+      coreCbSub.groupKeys.includes('Maykop & North Caucasus BA'),
+      true,
+      'Core-only MENA CB/CB subgroup must preserve Maykop & North Caucasus BA source centroid',
+    );
+    assert.equal(
+      coreCbSub.points.some(pt => pt.id === 'mena_cb_cau_maykop'),
+      false,
+      'Core-only MENA CB/CB subgroup must still exclude mena_cb_cau_maykop (> 43.8N) from target points',
+    );
+    const shardMedPar = advancedMaps.computeHybridTerritoryMap('medieval', 'medieval', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      granularity: 'parent',
+      extraAncient: menaShard.ancientCohorts,
+      gridSize: { cols: 48, rows: 32 },
+    });
+    const refMedPies = solver.computeMapAncestryPies('medieval', 'medieval', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      granularity: 'parent',
+      extraAncient: menaShard.ancientCohorts,
+    });
+    const hyb1112 = shardMedPar.points.find(pt => pt.id === 'a17_med_mn_1112');
+    const ref1112 = refMedPies.find(pt => pt.id === 'a17_med_mn_1112');
+    assert.ok(hyb1112 && ref1112, 'expected a17_med_mn_1112 in MENA Medieval points');
+    const hybCaucShare = hyb1112.slices.find(s => s.key === 'Medieval Caucasus')?.share ?? 0;
+    const refCaucShare = ref1112.slices.find(s => s.key === 'Medieval Caucasus')?.share ?? 0;
+    assert.ok(refCaucShare > 0.35, `expected a17_med_mn_1112 Medieval Caucasus > 0.35, got ${refCaucShare}`);
+    assert.ok(
+      Math.abs(hybCaucShare - refCaucShare) < 1e-9,
+      `MENA Med/Med must preserve exact full-panel Medieval Caucasus centroid (${hybCaucShare} vs ${refCaucShare})`,
+    );
+    assert.equal(
+      shardMedPar.points.some(pt => pt.id === 'mena_med_cau_khazar'),
+      false,
+      'MENA Med/Med must still exclude mena_med_cau_khazar (> 43.8N) from target points',
+    );
+
+    // MENA Modern RGB admixture & addedGroups must never re-inject suppressed n=1 singletons or bypass declustering
+    const rgbModAdmix = advancedMaps.computeRgbBlendMap('modern', 'modern', 'mena', [], {
+      worldScope: 'mena',
+      includePeriphery: false,
+      metric: 'admixture',
+      extraModern: menaShard.modernPopulations,
+      gridSize: { cols: 72, rows: 48 },
+    });
+    for (const suppressedId of ['m17_georgia_mn_717', 'm17_turkey_mn_858', 'm17_iraq_mn_661', 'm17_iran_mn_670']) {
+      assert.equal(
+        rgbModAdmix.points.some(pt => pt.id === suppressedId),
+        false,
+        `MENA Modern RGB admixture must not re-inject suppressed n=1 singleton ${suppressedId}`,
+      );
+    }
+    const hybModBase = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      extraModern: menaShard.modernPopulations,
+      gridSize: { cols: 72, rows: 48 },
+    });
+    const hybModAdded = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      addedGroups: ['Anatolian & Turkic', 'Iranic & Pamir'],
+      extraModern: menaShard.modernPopulations,
+      gridSize: { cols: 72, rows: 48 },
+    });
+    assert.equal(
+      hybModAdded.points.length,
+      hybModBase.points.length,
+      'Passing native MENA addedGroups must not bypass viewport declustering or re-inject suppressed singletons',
+    );
+
+    // Combined-shard viewport budget protection: passing ALL extended shards must not evict MENA sites
+    const rgbCombinedIa = advancedMaps.computeRgbBlendMap('iron_age', 'iron_age', 'mena', [], {
+      worldScope: 'mena',
+      includePeriphery: false,
+      metric: 'admixture',
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      gridSize: { cols: 72, rows: 48 },
+    });
+    assert.ok(
+      rgbCombinedIa.points.length >= 250,
+      `MENA RGB admixture with combined shards must retain >= 250 MENA Iron Age sites (got ${rgbCombinedIa.points.length})`,
+    );
+    const hybCombinedCbAdded = advancedMaps.computeHybridTerritoryMap('copper_bronze', 'copper_bronze', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      addedGroups: ['Aegean BA'],
+      extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
+      gridSize: { cols: 72, rows: 48 },
+    });
+    assert.ok(
+      hybCombinedCbAdded.points.length >= 450,
+      `MENA Hybrid Territories with addedGroups + combined shards must retain >= 450 Copper/Bronze sites (got ${hybCombinedCbAdded.points.length})`,
+    );
+    assert.equal(
+      hybCombinedCbAdded.points.some(pt => pt.id === 'eas_mig_ca_kushan'),
+      false,
+      'MENA Hybrid Territories with addedGroups + combined shards must exclude non-MENA targets',
+    );
+  });
+
+  it('Fix 2: Seals Darien Gap and Caribbean-to-Northern-South-America bleed across Americas and Global Hybrid Territories', async () => {
+    // Side +1: Panama west of Darien Gap, Central America, Mesoamerica, and Caribbean islands
+    for (const [place, lon, lat] of [
+      ['Panama a17_mig_am_797', -79.50, 9.00],
+      ['Panama a17_mig_am_791', -79.49, 9.01],
+      ['Panama Azuero Peninsula', -80.50, 7.60],
+      ['San Jose Costa Rica', -84.10, 9.90],
+      ['Mexico City', -99.13, 19.43],
+      ['Honduras Copan', -89.14, 14.84],
+      ['Dominican Republic', -69.53, 18.71],
+      ['Northern Bahamas Abaco', -76.96, 26.53],
+      ['Curacao', -68.99, 12.17],
+    ]) {
+      assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(lon, lat), 1, `${place} must return +1`);
+    }
+
+    // Side -1: Mainland South America east/south of Darien Gap
+    for (const [place, lon, lat] of [
+      ['Cartagena Colombia', -75.50, 10.40],
+      ['Barranquilla Colombia', -74.80, 11.00],
+      ['Maracaibo Venezuela', -71.60, 10.60],
+      ['Caracas Venezuela', -66.90, 10.50],
+      ['Tunja/Boyaca a17_mig_am_453', -73.36, 5.55],
+      ['Colombian Choco', -77.40, 7.50],
+      ['Darien Seam Uraba West (-77.55, 8.65)', -77.55, 8.65],
+      ['Darien Seam Uraba (-77.47, 8.63)', -77.47, 8.63],
+      ['Darien Seam Coast (-77.45, 8.55)', -77.45, 8.55],
+      ['Coastal Ecuador', -78.69, 1.45],
+      ['Lima Peru', -77.04, -12.05],
+    ]) {
+      assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(lon, lat), -1, `${place} must return -1`);
+    }
+
+    // Side 0: North America & Northern Mexico (preserves Rio Grande overland continuity)
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-80.20, 25.80), 0, 'Miami Florida stays neutral (0)');
+    assert.equal(worldGeo.caribbeanSouthAmericaBarrierSide(-100.00, 28.00), 0, 'Northern Mexico / Texas stays neutral (0)');
+    assert.equal(
+      worldGeo.crossesBiogeographicBarrier(-99.13, 19.43, -100.00, 28.00, 'americas'),
+      false,
+      'Central Mexico to Northern Mexico preserves overland Rio Grande continuity',
+    );
+    assert.equal(
+      worldGeo.crossesBiogeographicBarrier(-79.50, 9.00, -75.50, 10.40, 'americas'),
+      true,
+      'Panama to Cartagena crosses Darien Gap barrier on americas',
+    );
+    assert.equal(
+      worldGeo.crossesBiogeographicBarrier(-79.50, 9.00, -71.60, 10.60, 'world'),
+      true,
+      'Panama to Maracaibo crosses Darien Gap barrier on world',
+    );
+
+    const aShard = await corpusShards.loadRegionShard('americas');
+    const amMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'americas', {
+      worldScope: 'americas',
+      includePeriphery: false,
+      granularity: 'parent',
+      extraAncient: aShard.ancientCohorts,
+      extraModern: aShard.modernPopulations,
+    });
+    const worldMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'world', {
+      worldScope: 'global',
+      includePeriphery: false,
+      granularity: 'parent',
+      extraAncient: aShard.ancientCohorts,
+      extraModern: aShard.modernPopulations,
+    });
+
+    // Verify Panama anchors are still genuinely present and Central America remains Mesoamerican
+    assert.equal(amMig.points.some(pt => pt.id === 'a17_mig_am_797'), true, 'a17_mig_am_797 must remain present on Americas Migration');
+    assert.equal(amMig.points.some(pt => pt.id === 'a17_mig_am_791'), true, 'a17_mig_am_791 must remain present on Americas Migration');
+    assert.equal(
+      sampleHybridCell(amMig, 9.90, -84.10).primary,
+      'Mesoamerican & Caribbean Ancient',
+      'Costa Rica Central America must remain Mesoamerican & Caribbean Ancient',
+    );
+    assert.equal(
+      sampleHybridCell(amMig, 14.84, -89.14).primary,
+      'Mesoamerican & Caribbean Ancient',
+      'Honduras Copan Central America must remain Mesoamerican & Caribbean Ancient',
+    );
+
+    // Exhaustive northern Colombia & Venezuela check across BOTH Americas and Global scopes
+    for (const [label, res, minCells] of [
+      ['americas/migration', amMig, 15],
+      ['world/migration', worldMig, 5],
+    ]) {
+      let checked = 0;
+      let mesoPrimary = 0;
+      let mesoSecondary = 0;
+      for (let r = 0; r < res.rows; r++) {
+        const lat = res.bounds.maxLat - (r / (res.rows - 1)) * (res.bounds.maxLat - res.bounds.minLat);
+        if (lat < 7.0 || lat > 12.4) continue;
+        for (let c = 0; c < res.cols; c++) {
+          const lon = res.bounds.minLon + (c / (res.cols - 1)) * (res.bounds.maxLon - res.bounds.minLon);
+          if (lon < -77.2 || lon > -60.0) continue;
+          const idx = r * res.cols + c;
+          if (!res.landMask[idx]) continue;
+          checked++;
+          const primary = res.primaryIdx[idx] >= 0 ? res.groupKeys[res.primaryIdx[idx]] : 'NONE';
+          const secondary = res.secondaryIdx[idx] >= 0 ? res.groupKeys[res.secondaryIdx[idx]] : null;
+          if (primary === 'Mesoamerican & Caribbean Ancient') mesoPrimary++;
+          if (secondary === 'Mesoamerican & Caribbean Ancient') mesoSecondary++;
+        }
+      }
+      assert.ok(checked >= minCells, `${label}: expected >= ${minCells} northern Colombia/Venezuela land cells, got ${checked}`);
+      assert.equal(mesoPrimary, 0, `${label}: northern Colombia/Venezuela must have 0 Mesoamerican primary cells`);
+      assert.equal(mesoSecondary, 0, `${label}: northern Colombia/Venezuela must have 0 Mesoamerican secondary cells`);
+    }
+
+    // Non-circular Darien Gap shock counterfactual: perturbing Panama + Central America causes 0 delta on mainland South America
+    const baseAnchors = amMig.points.map(pt => ({
+      lon: pt.lon,
+      lat: pt.lat,
+      weight: pt.n ?? 1,
+      values: amMig.groupKeys.map(k => pt.slices.find(s => s.key === k)?.share ?? 0),
+    }));
+    let shockedCa = 0;
+    const shockedAnchors = baseAnchors.map(a => {
+      if (a.lon >= -118.0 && a.lon < -77.6 && a.lat >= 7.2 && a.lat <= 24.5) {
+        shockedCa++;
+        return { ...a, values: amMig.groupKeys.map((_, k) => (k === 0 ? 1 : 0)) };
+      }
+      return a;
+    });
+    assert.ok(shockedCa >= 5, `expected >= 5 Central America / Panama anchors to shock, got ${shockedCa}`);
+    const kBase = kriging.solveMultiChannelKrigingGrids(baseAnchors, amMig.groupKeys.length, 'americas', {
+      farFieldIdw: true,
+      gridSize: { cols: amMig.cols, rows: amMig.rows },
+      clampMin: 0,
+      clampMax: 1,
+    });
+    const kShock = kriging.solveMultiChannelKrigingGrids(shockedAnchors, amMig.groupKeys.length, 'americas', {
+      farFieldIdw: true,
+      gridSize: { cols: amMig.cols, rows: amMig.rows },
+      clampMin: 0,
+      clampMax: 1,
+    });
+    let maxSaDelta = 0;
+    let saChecked = 0;
+    for (let r = 0; r < amMig.rows; r++) {
+      const lat = amMig.bounds.maxLat - (r / (amMig.rows - 1)) * (amMig.bounds.maxLat - amMig.bounds.minLat);
+      for (let c = 0; c < amMig.cols; c++) {
+        const lon = amMig.bounds.minLon + (c / (amMig.cols - 1)) * (amMig.bounds.maxLon - amMig.bounds.minLon);
+        if (!(lon >= -77.2 && lon <= -34.0 && lat >= -55.0 && lat <= 11.8)) continue;
+        const idx = r * amMig.cols + c;
+        if (!amMig.landMask[idx]) continue;
+        saChecked++;
+        for (let k = 0; k < amMig.groupKeys.length; k++) {
+          const d = Math.abs(kBase.channelGrids[k][idx] - kShock.channelGrids[k][idx]);
+          if (d > maxSaDelta) maxSaDelta = d;
+        }
+      }
+    }
+    assert.ok(saChecked >= 100, `expected >= 100 mainland South America cells, got ${saChecked}`);
+    assert.ok(maxSaDelta < 1e-12, `perturbing Panama/Central America must cause 0 change in South America, got ${maxSaDelta}`);
+
+    // Fine-grid Darien seam verification (no neutral 0 wedge at (-77.47, 8.63))
+    const amFine = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'americas', {
+      worldScope: 'americas',
+      includePeriphery: false,
+      granularity: 'parent',
+      extraAncient: aShard.ancientCohorts,
+      extraModern: aShard.modernPopulations,
+      gridSize: { cols: 256, rows: 170 },
+    });
+    const seamCell = sampleHybridCell(amFine, 8.63, -77.47);
+    assert.equal(seamCell.land, 1, 'Fine-grid Darien seam cell (-77.47, 8.63) must be real land');
+    assert.notEqual(seamCell.primary, 'Mesoamerican & Caribbean Ancient', 'Fine-grid Darien seam cell must not bleed Mesoamerican primary');
+    assert.notEqual(seamCell.secondary, 'Mesoamerican & Caribbean Ancient', 'Fine-grid Darien seam cell must not bleed Mesoamerican secondary');
+  });
+});
+
 
 
 

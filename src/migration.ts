@@ -12,8 +12,17 @@ import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { computeHaplogroupMapPoints, getHaplogroupEntry } from './haplogroups.js';
 import { filterModernSurfaceAnchors, solveScalarKrigingGrid } from './kriging.js';
 import { computeMapAncestryPies } from './solver.js';
-import { MAP_REGION_BOUNDS, resolveSettlementEpoch } from './worldGeo.js';
-import { filterIndigenousModernPopulations } from './worldScopes.js';
+import {
+  isEuropeanLandOutsideMena,
+  MAP_REGION_BOUNDS,
+  resolveSettlementEpoch,
+} from './worldGeo.js';
+import {
+  filterAncientByScope,
+  filterIndigenousModernPopulations,
+  filterModernByScope,
+  isExcludedNonMenaCohort,
+} from './worldScopes.js';
 
 function nowMs(): number {
   const perf = (globalThis as { readonly performance?: { readonly now?: () => number } }).performance;
@@ -55,15 +64,26 @@ function collectEpochScalarPoints(
   extraModern?: readonly ModernPopulation[],
   knownGroupPinning?: boolean,
 ): readonly ScalarPoint[] {
+  const strictMenaOnly = worldScope === 'mena' && !includePeriphery;
   if (target.kind === 'ydna') {
     const combinedCohorts =
       extraAncient && extraAncient.length > 0 ? [...cohorts, ...extraAncient] : cohorts;
     const combinedModern =
       extraModern && extraModern.length > 0 ? [...modern, ...extraModern] : modern;
+    const scopedCohorts = strictMenaOnly
+      ? filterAncientByScope(combinedCohorts, 'mena', false).filter(
+          c => !isExcludedNonMenaCohort(c) && !isEuropeanLandOutsideMena(c.lon, c.lat),
+        )
+      : combinedCohorts;
+    const scopedModern = strictMenaOnly
+      ? filterModernByScope(combinedModern, 'mena', false).filter(
+          m => !isExcludedNonMenaCohort(m) && !isEuropeanLandOutsideMena(m.lon, m.lat),
+        )
+      : combinedModern;
     const cladeSet = new Set(target.cladeIds.map(id => getHaplogroupEntry(id)?.id ?? id));
     const pts = computeHaplogroupMapPoints(epoch, target.granularity, region, {
-      cohorts: combinedCohorts,
-      populations: combinedModern,
+      cohorts: scopedCohorts,
+      populations: scopedModern,
     });
     return pts.map(p => {
       let sum = 0;
@@ -80,7 +100,7 @@ function collectEpochScalarPoints(
     });
   }
 
-  const pies = computeMapAncestryPies(
+  const rawPies = computeMapAncestryPies(
     epoch,
     target.sourceBasis,
     region,
@@ -97,6 +117,30 @@ function collectEpochScalarPoints(
     cohorts,
     modern,
   );
+  const pies = strictMenaOnly
+    ? (() => {
+        const excludedIds = new Set<string>();
+        for (let i = 0; i < cohorts.length; i++) {
+          if (isExcludedNonMenaCohort(cohorts[i])) excludedIds.add(cohorts[i].id);
+        }
+        if (extraAncient) {
+          for (let i = 0; i < extraAncient.length; i++) {
+            if (isExcludedNonMenaCohort(extraAncient[i])) excludedIds.add(extraAncient[i].id);
+          }
+        }
+        for (let i = 0; i < modern.length; i++) {
+          if (isExcludedNonMenaCohort(modern[i])) excludedIds.add(modern[i].id);
+        }
+        if (extraModern) {
+          for (let i = 0; i < extraModern.length; i++) {
+            if (isExcludedNonMenaCohort(extraModern[i])) excludedIds.add(extraModern[i].id);
+          }
+        }
+        return rawPies.filter(
+          p => !excludedIds.has(p.id) && !isEuropeanLandOutsideMena(p.lon, p.lat),
+        );
+      })()
+    : rawPies;
   return pies.map(p => {
     const match = p.slices.find(s => s.key === target.group);
     return {
@@ -267,6 +311,7 @@ export function computeMigrationFlow(
   }
 
   const includePeriphery = Boolean(options.includePeriphery);
+  const maskEuropeanOutsideMena = resolvedScope === 'mena' && !includePeriphery;
   const fromPts = collectEpochScalarPoints(
     fromEpoch,
     target,
@@ -304,7 +349,7 @@ export function computeMigrationFlow(
         p.lat >= bounds.minLat - padLat &&
         p.lat <= bounds.maxLat + padLat,
     );
-    return sub.length >= 6 ? sub : pts;
+    return maskEuropeanOutsideMena || sub.length >= 6 ? sub : pts;
   };
 
   const fromActive = filterPad(fromPts);
@@ -324,9 +369,28 @@ export function computeMigrationFlow(
   const totalCells = fromSolved.cols * fromSolved.rows;
   const deltaValues = new Float32Array(totalCells);
   const mergedLandMask = new Uint8Array(totalCells);
+  const cols = fromSolved.cols;
+  const rows = fromSolved.rows;
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
+  const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
   let minDelta = 0;
   let maxDelta = 0;
   for (let i = 0; i < totalCells; i++) {
+    if (maskEuropeanOutsideMena) {
+      const r = Math.floor(i / cols);
+      const c = i - r * cols;
+      const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+      const lon = bounds.minLon + c * invColsM1 * lonSpan;
+      if (isEuropeanLandOutsideMena(lon, lat)) {
+        fromSolved.values[i] = Number.NaN;
+        toSolved.values[i] = Number.NaN;
+        deltaValues[i] = Number.NaN;
+        mergedLandMask[i] = 0;
+        continue;
+      }
+    }
     if (!toSolved.landMask[i] || !Number.isFinite(toSolved.values[i])) {
       deltaValues[i] = Number.NaN;
       mergedLandMask[i] = 0;

@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use g25-ancestry-engine in software, visualizations, or research, please credit Cam Immesoete using the metadata below."
 type: software
 title: "g25-ancestry-engine: Pure TypeScript Global25 Population Genetics, Kriging Cartography, and Local Genome Engine"
-version: 1.12.4
+version: 1.12.5
 date-released: 2026-12-17
 license: Apache-2.0
 url: "https://immesoete.cam/tools/g25/"

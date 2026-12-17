@@ -1778,19 +1778,28 @@ function marmaraThraceLat(lon: number): number {
   return 41.22;
 }
 
+function easternCaspianKopetDagLat(lon: number): number {
+  if (lon <= 51.0) return 40.5;
+  if (lon <= 61.2) return 40.5 - ((lon - 51.0) / 10.2) * 2.0;
+  return 38.5;
+}
+
 /**
- * Return true when `(lon, lat)` lies on European or northern Eurasian steppe landmass
- * strictly outside MENA, Anatolia, and Transcaucasia/Greater Caucasus when
- * `worldScope === 'mena'` and `includePeriphery` is false: Iberia, France, Italy, Sardinia,
- * Corsica, Sicily, Malta, Greece, Crete (including eastern Crete up to `26.5E`), and the
- * Balkans west of the Dardanelles (`lon < 26.2`) north of the Mediterranean Sea midline
- * (preserving Morocco, Algeria, Tunisia, Libya, Egypt, and the Canary Islands south of the
- * midline), European Thrace, eastern Bulgaria, and Romania (`26.2 <= lon < 29.08` and
+ * Return true when `(lon, lat)` lies on European, northern Eurasian steppe, or Transoxiana
+ * Central Asian landmass strictly outside MENA, Anatolia, and Transcaucasia/Greater Caucasus
+ * when `worldScope === 'mena'` and `includePeriphery` is false: Iberia, France, Italy,
+ * Sardinia, Corsica, Sicily, Malta, Greece, Crete (including eastern Crete up to `26.5E`),
+ * and the Balkans west of the Dardanelles (`lon < 26.2`) north of the Mediterranean Sea
+ * midline (preserving Morocco, Algeria, Tunisia, Libya, Egypt, and the Canary Islands south
+ * of the midline), European Thrace, eastern Bulgaria, and Romania (`26.2 <= lon < 29.08` and
  * `lat > marmaraThraceLat(lon)` tracing the Dardanelles, Sea of Marmara, and Bosphorus to
- * preserve Troy, Canakkale, Bursa, Izmir, and Asian Istanbul), the northern Kazakh steppe
- * east of the Caspian (`lon >= 51.0` and `lat > 40.5`, preserving Iran, Turkmenistan south
- * of `40.5N`, and Azerbaijan/Georgia/Armenia/North Caucasus up to `43.8N` west of `51.0E`),
- * and Europe or Eurasian steppe north of the Black Sea and Greater Caucasus crest (`lat > 43.8`).
+ * preserve Troy, Canakkale, Bursa, Izmir, and Asian Istanbul), Transoxiana and Central Asia
+ * east of eastern Iran and the Kopet Dag (`lon > 61.2 && lat > 34.5`, excluding Uzbekistan,
+ * Tajikistan, and northern Afghanistan), the northern Kazakh and Karakum steppe east of the
+ * Caspian along the smooth Kopet Dag diagonal from `(51.0, 40.5)` to `(61.2, 38.5)`
+ * (preserving Iran, Tehran, Vestemin, Mashhad, Ashgabat, Turkmenbashi, and
+ * Azerbaijan/Georgia/Armenia/North Caucasus up to `43.8N` west of `51.0E`), and Europe or
+ * Eurasian steppe north of the Black Sea and Greater Caucasus crest (`lat > 43.8`).
  */
 export function isEuropeanLandOutsideMena(lon: number, lat: number): boolean {
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
@@ -1798,7 +1807,8 @@ export function isEuropeanLandOutsideMena(lon: number, lat: number): boolean {
     return lat > mediterraneanMidlineLat(lon);
   }
   if (lon < 29.08 && lat > marmaraThraceLat(lon)) return true;
-  if (lon >= 51.0 && lat > 40.5) return true;
+  if (lon > 61.2 && lat > 34.5) return true;
+  if (lon >= 51.0 && lat > easternCaspianKopetDagLat(lon)) return true;
   return lat > 43.8;
 }
 
@@ -1873,12 +1883,14 @@ export function caribbeanNorthAmericaBarrierSide(lon: number, lat: number): -1 |
 /**
  * Return 1 for Caribbean islands (Cuba and Cayman Islands `19.2N..24.5N, -85.0W..-59.0W`,
  * Jamaica/Hispaniola/Puerto Rico/Lesser Antilles `12.6N..19.2N, -80.0W..-59.0W`,
- * Lucayan/Northern Bahamas `24.1N..27.6N, -79.55W..-69.5W`, and Curacao/Bonaire
- * `11.9N..12.6N, -69.5W..-68.0W`) and -1 for mainland South America east or south of the
- * Darien land bridge (`-82.0W..-33.0W, -56.0S..12.5N` where `lat < 8.5 || lon >= -77.2`),
- * keeping mainland Central America (including Eastern Honduras and Nicaragua) and Panama
- * west of `-77.2W` at 0 so overland Darien continuity remains intact while Caribbean pins
- * cannot bleed southward across the Caribbean Sea onto South America.
+ * Lucayan/Northern Bahamas `24.1N..27.6N, -79.55W..-69.5W`, Curacao/Bonaire
+ * `11.9N..12.6N, -69.5W..-68.0W`) and mainland Mesoamerica, Central America, Costa Rica,
+ * and Panama west of the Darien Gap (`-118.0W..-77.6W, 7.2N..24.5N`), and -1 for mainland
+ * South America east or south of the Darien Gap (`-77.6W..-33.0W, -56.0S..12.5N`, plus
+ * Pacific South America `-82.0W..-77.6W, -56.0S..7.2N`), keeping North America and Northern
+ * Mexico north of `24.5N` (including Florida) at 0 so overland Rio Grande continuity remains
+ * intact while neither Caribbean islands nor Panama/Central America anchors can bleed across
+ * the Caribbean Sea or Darien Gap into northern Colombia and Venezuela.
  */
 export function caribbeanSouthAmericaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return 0;
@@ -1886,11 +1898,15 @@ export function caribbeanSouthAmericaBarrierSide(lon: number, lat: number): -1 |
     (lat >= 19.2 && lat <= 24.5 && lon >= -85.0 && lon <= -59.0) ||
     (lat >= 12.6 && lat < 19.2 && lon >= -80.0 && lon <= -59.0) ||
     (lat > 24.1 && lat <= 27.6 && lon > -79.55 && lon <= -69.5) ||
-    (lat >= 11.9 && lat <= 12.6 && lon >= -69.5 && lon <= -68.0)
+    (lat >= 11.9 && lat <= 12.6 && lon >= -69.5 && lon <= -68.0) ||
+    (lon >= -118.0 && lon < -77.6 && lat >= 7.2 && lat <= 24.5)
   ) {
     return 1;
   }
-  if (lon >= -82.0 && lon <= -33.0 && lat >= -56.0 && lat <= 12.5 && (lat < 8.5 || lon >= -77.2)) {
+  if (
+    (lon >= -77.6 && lon <= -33.0 && lat >= -56.0 && lat <= 12.5) ||
+    (lon >= -82.0 && lon < -77.6 && lat >= -56.0 && lat < 7.2)
+  ) {
     return -1;
   }
   return 0;
