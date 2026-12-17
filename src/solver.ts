@@ -3057,8 +3057,10 @@ export function computeMapAncestryPies(
       const hasSaConstituent = Boolean(
         constituents?.some(
           c =>
-            (c.macroGroup && TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(c.macroGroup)) ||
-            (c.subgroup && TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(c.subgroup)),
+            Number.isFinite(c.weight) &&
+            c.weight > 0 &&
+            ((c.macroGroup && TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(c.macroGroup)) ||
+              (c.subgroup && TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(c.subgroup))),
         ),
       );
       const panelOverride =

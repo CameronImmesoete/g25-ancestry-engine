@@ -2768,6 +2768,42 @@ describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA Euro
     }
     assert.equal(sampleTerrCell(menaMigTerr, 39.0, 35.0), 'Late Antique Anatolia', 'MENA Territories Anatolia preserved');
     assert.equal(sampleTerrCell(menaMigTerr, 41.7, 44.8), 'Late Antique Caucasus', 'MENA Territories Tbilisi preserved');
+
+    // Empty-input landMask parity on MENA and Europe (!includePeriphery) for both Hybrid and People Group Territories
+    const emptyMenaHyb = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      cohorts: [],
+    });
+    assert.equal(sampleHybridCell(emptyMenaHyb, 41.9, 12.5).land, 0, 'Empty MENA Hybrid masks Rome landMask');
+    assert.equal(sampleHybridCell(emptyMenaHyb, 30.0, 31.2).land, 1, 'Empty MENA Hybrid preserves Cairo landMask');
+    const emptyEuHyb = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'europe', {
+      worldScope: 'europe',
+      includePeriphery: false,
+      cohorts: [],
+    });
+    assert.equal(sampleHybridCell(emptyEuHyb, 33.5, -7.5).land, 0, 'Empty Europe Hybrid masks Morocco landMask');
+    assert.equal(sampleHybridCell(emptyEuHyb, 41.9, 12.5).land, 1, 'Empty Europe Hybrid preserves Rome landMask');
+    const emptyMenaTerr = territories.computePeopleGroupTerritories('migration', 'parent', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      cohorts: [],
+    });
+    assert.equal(sampleTerrMask(emptyMenaTerr, 41.9, 12.5), 0, 'Empty MENA Territories masks Rome landMask');
+    assert.equal(sampleTerrMask(emptyMenaTerr, 30.0, 31.2), 1, 'Empty MENA Territories preserves Cairo landMask');
+    const emptyEuTerr = territories.computePeopleGroupTerritories('migration', 'parent', 'europe', {
+      worldScope: 'europe',
+      includePeriphery: false,
+      cohorts: [],
+    });
+    const sampleEuTerrMask = (res, lat, lon) => {
+      const { bounds, cols, rows, landMask } = res;
+      const c = Math.max(0, Math.min(cols - 1, Math.round(((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (cols - 1))));
+      const r = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (rows - 1))));
+      return landMask[r * cols + c];
+    };
+    assert.equal(sampleEuTerrMask(emptyEuTerr, 35.5, 38.0), 0, 'Empty Europe Territories masks Syria landMask');
+    assert.equal(sampleEuTerrMask(emptyEuTerr, 41.9, 12.5), 1, 'Empty Europe Territories preserves Rome landMask');
   });
 
   it('Fix 2: Blocks trans-Isthmus South American sources from North American ancient and modern-over-ancient sites and preserves cross-epoch subgroups', () => {
@@ -2885,6 +2921,21 @@ describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA Euro
       usWest2026.slices.some(s => pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(s.key)),
       false,
       'm2026_us_west (0% SA constituents) must not borrow South American ancient sources',
+    );
+    const usTexas2026 = gl2026Mig.find(p => p.id === 'm2026_us_texas');
+    assert.ok(usTexas2026, 'global 2026/migration must include m2026_us_texas');
+    assert.equal(
+      usTexas2026.slices.some(s => pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(s.key)),
+      false,
+      'm2026_us_texas (0% SA constituents) must not borrow South American ancient sources',
+    );
+    // Composites with documented South American constituents (m1900_caribbean: 5% mod_karitiana) retain SA slices
+    const carib1900 = gl1900Mig.find(p => p.id === 'm1900_caribbean');
+    assert.ok(carib1900, 'global 1900/migration must include m1900_caribbean');
+    assert.equal(
+      carib1900.slices.some(s => pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(s.key)),
+      true,
+      'm1900_caribbean with real South American constituent must remain unrestricted',
     );
 
     // Subgroup granularity check: Global Iron Age California & Nevada have 0% South American subgroup shares
