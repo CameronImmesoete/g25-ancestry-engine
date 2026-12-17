@@ -2906,6 +2906,47 @@ describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA Euro
     const chaco = medOverCbSub.find(p => p.id === 'amr_med_us_chaco');
     assert.ok(chaco, 'medieval over copper_bronze subgroup must include amr_med_us_chaco');
     assert.equal(chaco.slices[0]?.key, 'Southwest & Northeast (Chaco / Wendat)', 'Chaco Canyon must map to Southwest & Northeast (Chaco / Wendat)');
+
+    // Medieval Na-Dene Athabaskan over earlier Paleo-Eskimo subgroup panels stays tight (< 0.05) with 0% Taino
+    for (const [scope, reg] of [['global', 'world'], ['americas', 'americas']]) {
+      for (const basis of ['copper_bronze', 'iron_age']) {
+        const medSub = solver.computeMapAncestryPies('medieval', basis, reg, {
+          granularity: 'subgroup',
+          worldScope: scope,
+          extraAncient: allAnc,
+        });
+        const athMed = medSub.find(p => p.id === 'amr_med_us_athabaskan');
+        assert.ok(athMed, `${scope} medieval/${basis} subgroup must include amr_med_us_athabaskan`);
+        assert.ok(athMed.distance < 0.05, `${scope} medieval/${basis} amr_med_us_athabaskan distance must be < 0.05, got ${athMed.distance}`);
+        assert.equal(
+          athMed.slices.some(s => /Caribbean Ceramic|Taino/i.test(s.key)),
+          false,
+          `${scope} medieval/${basis} amr_med_us_athabaskan must have 0% Caribbean Ceramic (Taino)`,
+        );
+        assert.equal(
+          athMed.slices.some(s => pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(s.key)),
+          false,
+          `${scope} medieval/${basis} amr_med_us_athabaskan must have 0% South American subgroups`,
+        );
+      }
+    }
+
+    // Earlier-over-Medieval parent continuity covers all 4 ancient source bases symmetrically
+    for (const [targetEp, cohortId] of [
+      ['migration', 'amr_mig_us_california'],
+      ['iron_age', 'amr_ia_ca_dorset'],
+      ['copper_bronze', 'amr_cb_gl_saqqaq'],
+    ]) {
+      const overMed = solver.computeMapAncestryPies(targetEp, 'medieval', 'world', {
+        granularity: 'parent',
+        worldScope: 'global',
+        extraAncient: allAnc,
+      });
+      const pt = overMed.find(p => p.id === cohortId);
+      assert.ok(pt, `global ${targetEp}/medieval parent must include ${cohortId}`);
+      assert.equal(pt.slices[0]?.key, 'North American & Arctic Ancient', `global ${targetEp}/medieval ${cohortId} must stay North American & Arctic Ancient`);
+      assert.ok((pt.slices[0]?.share ?? 0) >= 0.75, `global ${targetEp}/medieval ${cohortId} North American share must be >= 0.75`);
+    }
   });
 });
 

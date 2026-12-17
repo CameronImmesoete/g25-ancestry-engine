@@ -1585,6 +1585,7 @@ const ANCIENT_GROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Iberian BA', 0.55, 'Iberian Bronze Age continuity')], subgroup: [p('Iberian Argaric BA', 0.50, 'Iberian Argaric BA continuity')] },
   },
   'North American & Arctic Ancient': {
+    medieval: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Medieval North American continuity')] },
     migration: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Indigenous North American continuity across ancient epochs')] },
     iron_age: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Iron Age North American continuity')] },
     copper_bronze: { parent: [p('North American & Arctic Ancient', 0.76, 'Archaic North American continuity')] },
@@ -1930,14 +1931,20 @@ export function resolveKnownGroupPins(
       ctx.subgroup &&
       availSet.has(ctx.subgroup)
     ) {
-      const minShare = 0.60;
+      const isMedievalNaDeneOverPaleoEskimo =
+        ctx.subgroup === 'Alaska Athabaskan & Beringian' &&
+        ctx.targetEpoch === 'medieval' &&
+        (sourceBasis === 'copper_bronze' || sourceBasis === 'iron_age');
+      const minShare = isMedievalNaDeneOverPaleoEskimo ? 0.30 : 0.60;
       return {
         lowerBounds: { [ctx.subgroup]: minShare },
         appliedPins: [
           {
             group: ctx.subgroup,
             minShare,
-            rationale: 'Direct cross-epoch North American subgroup continuity preserving Arctic, Western, and SW/NE lineages',
+            rationale: isMedievalNaDeneOverPaleoEskimo
+              ? 'Conservative Paleo-Eskimo/Beringian lower bound for Medieval Athabaskan and Aleut cohorts modeled over earlier Arctic panels'
+              : 'Direct cross-epoch North American subgroup continuity preserving Arctic, Western, and SW/NE lineages',
           },
         ],
         ruleId: `ancient_subgroup:${ctx.subgroup}`,
