@@ -2245,6 +2245,58 @@ describe('v1.12.2 Pass-2 Blind Visual Cartographic & Scientific Fixes (All 5 Eng
     });
     assert.equal(sampleHybridCell(medEuNoPeriph, 33.46, 35.38).primary, 'NONE', 'Europe !includePeriphery on Mediterranean viewport must mask Sidon');
 
+    // 1c-quater. Pass-2 Review Finding 1 (SPD per-barrier-subset Dual Kriging): zero Eastern Med / MENA / Gibraltar / Mandalay inversions
+    const glIaSpd = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'world', {
+      worldScope: 'global',
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(glIaSpd, 39.4, 33.5).primary, 'Anatolian IA', 'Global IA Ankara must be Anatolian IA (not inverted Levantine)');
+    assert.equal(sampleHybridCell(glIaSpd, 38.3, 31.7).primary, 'Anatolian IA', 'Global IA Konya must be Anatolian IA');
+    assert.equal(sampleHybridCell(glIaSpd, 31.8, 35.3).primary, 'Levantine IA', 'Global IA Jerusalem must be Levantine IA');
+    assert.equal(sampleHybridCell(glIaSpd, 34.0, 37.1).primary, 'Levantine IA', 'Global IA Damascus must be Levantine IA');
+    assert.ok(
+      (sampleHybridCell(glIaSpd, 29.6, 31.7).shares['North African & Egyptian IA'] ?? 0) >= 0.35,
+      'Global IA Cairo must retain strong North African & Egyptian IA share (>= 35%, zero inversion)',
+    );
+    assert.equal(sampleHybridCell(glIaSpd, 27.0, 17.0).primary, 'North African & Egyptian IA', 'Global IA Libya must be North African & Egyptian IA');
+
+    const menaMigSpd = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'mena', {
+      worldScope: 'mena',
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(menaMigSpd, 21.1, 30.7).primary, 'Late Antique Egypt & Nile', 'MENA Migration Kulubnarti must be Late Antique Egypt & Nile');
+    assert.ok(
+      (sampleHybridCell(menaMigSpd, 30.0, 31.2).shares['Late Antique Egypt & Nile'] ?? 0) >= 0.30,
+      'MENA Migration Cairo must retain strong Late Antique Egypt & Nile share (>= 30%, zero inversion)',
+    );
+    assert.equal(sampleHybridCell(menaMigSpd, 33.9, 35.5).primary, 'Byzantine Levant & Arabia', 'MENA Migration Beirut must be Byzantine Levant & Arabia');
+    assert.equal(sampleHybridCell(menaMigSpd, 31.8, 35.2).primary, 'Byzantine Levant & Arabia', 'MENA Migration Jerusalem must be Byzantine Levant & Arabia');
+
+    const menaMedSpd = advancedMaps.computeHybridTerritoryMap('medieval', 'medieval', 'mena', {
+      worldScope: 'mena',
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(menaMedSpd, 21.1, 30.7).primary, 'Medieval Egypt & Nile', 'MENA Medieval Kulubnarti must be Medieval Egypt & Nile');
+    assert.ok(
+      (sampleHybridCell(menaMedSpd, 30.0, 31.2).shares['Medieval Egypt & Nile'] ?? 0) >= 0.30,
+      'MENA Medieval Cairo must retain strong Medieval Egypt & Nile share (>= 30%, zero inversion)',
+    );
+    assert.equal(sampleHybridCell(menaMedSpd, 33.9, 35.5).primary, 'Medieval Levant & Arabia', 'MENA Medieval Beirut must be Medieval Levant & Arabia');
+    assert.equal(sampleHybridCell(menaMedSpd, 31.8, 35.2).primary, 'Medieval Levant & Arabia', 'MENA Medieval Jerusalem must be Medieval Levant & Arabia');
+
+    const medCbSpd = advancedMaps.computeHybridTerritoryMap('copper_bronze', 'copper_bronze', 'mediterranean', {
+      worldScope: 'europe',
+      includePeriphery: true,
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(medCbSpd, 36.14, -5.35).primary, 'Iberian BA', 'Mediterranean Copper/Bronze Gibraltar must stay Iberian BA');
+
+    const saModSpd = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'south_asia', {
+      worldScope: 'south_asia',
+      extraModern: allMod,
+    });
+    assert.equal(sampleHybridCell(saModSpd, 21.9, 96.1).primary, 'Himalayan & Munda', 'South Asia Modern Mandalay must stay Himalayan & Munda');
+
     // 1d. SSA Migration Hybrid Territories: unsampled West Africa (Senegal/Ghana/Nigeria) is NOT East African Pastoralist & Cushitic
     const ssaMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'sub_saharan_africa', {
       worldScope: 'sub_saharan_africa',
@@ -2334,6 +2386,27 @@ describe('v1.12.2 Pass-2 Blind Visual Cartographic & Scientific Fixes (All 5 Eng
     assert.notEqual(sampleHybridCell(eaMedHyb, 46.0, 136.0).primary, 'Medieval Japan', 'Hybrid Primorye must never be Medieval Japan');
     assert.notEqual(sampleHybridCell(eaMedHyb, 50.0, 143.0).primary, 'Medieval Japan', 'Hybrid Sakhalin must never be Medieval Japan');
     assert.equal(sampleHybridCell(eaMedHyb, 35.7, 139.0).primary, 'Medieval Japan', 'Hybrid Honshu must be Medieval Japan');
+
+    // Pass-2 Review Finding 2: East China Sea / Taiwan Strait seal keeps Medieval Japan & Jomon strictly off Taiwan and Mainland China
+    for (const [place, lat, lon] of [
+      ['Taipei Taiwan', 25.0, 121.5],
+      ['Kaohsiung Taiwan', 22.6, 120.3],
+      ['Fuzhou China', 26.1, 119.3],
+      ['Wenzhou China', 28.0, 120.7],
+      ['Hangzhou China', 30.3, 120.2],
+      ['Wuhan China', 30.6, 114.3],
+      ['Shijiazhuang China', 38.0, 114.5],
+    ]) {
+      assert.notEqual(sampleTerrCell(eaMedTerr, lat, lon), 'Medieval Japan', `Territories ${place} must never be Medieval Japan`);
+      assert.notEqual(sampleHybridCell(eaMedHyb, lat, lon).primary, 'Medieval Japan', `Hybrid ${place} must never be Medieval Japan`);
+      assert.notEqual(sampleHybridCell(eaMedHyb, lat, lon).secondary, 'Medieval Japan', `Hybrid ${place} must never hybridize with Medieval Japan`);
+    }
+    const glCb = advancedMaps.computeHybridTerritoryMap('copper_bronze', 'copper_bronze', 'world', {
+      worldScope: 'global',
+      extraAncient: allAnc,
+    });
+    assert.notEqual(sampleHybridCell(glCb, 30.3, 120.2).primary, 'Jomon & Japanese Archipelago', 'Global CB Hangzhou must never be Jomon');
+    assert.notEqual(sampleHybridCell(glCb, 28.0, 120.7).primary, 'Jomon & Japanese Archipelago', 'Global CB Wenzhou must never be Jomon');
   });
 
   it('Fix 5 & Fix 6: Regularizes Romania (< 15% Baltic), 1900 Warsaw (Slavic >= 72%), East Asia Migration Tibet/Qinghai, Americas Patagonia (>= 60%), and Africa scope label', () => {

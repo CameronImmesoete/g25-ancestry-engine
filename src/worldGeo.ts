@@ -1743,8 +1743,9 @@ function japanWestMidlineLon(lat: number): number {
 
 /**
  * Return 1 for the Japanese Archipelago (Kyushu, Shikoku, Honshu, Hokkaido, Ryukyu) across
- * the Korea Strait, Sea of Japan, and La Perouse Strait, -1 for mainland Korea, Manchuria,
- * Russian Primorye, and Sakhalin, and 0 elsewhere.
+ * the East China Sea, Korea Strait, Sea of Japan, and La Perouse Strait, and -1 everywhere
+ * outside the archipelago (Taiwan, Mainland China, Korea, Manchuria, Russian Primorye, and
+ * Sakhalin), forming a strictly two-sided partition with zero overland bridge.
  */
 export function japanArchipelagoBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
   if (
@@ -1753,10 +1754,7 @@ export function japanArchipelagoBarrierSide(lon: number, lat: number): -1 | 0 | 
   ) {
     return 1;
   }
-  if (lon >= 115.0 && lon <= 152.0 && lat >= 31.0 && lat <= 58.0) {
-    return -1;
-  }
-  return 0;
+  return -1;
 }
 
 /**
