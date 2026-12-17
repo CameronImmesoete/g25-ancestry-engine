@@ -3053,10 +3053,18 @@ export function computeMapAncestryPies(
       const isComposite = Boolean(
         (m as { readonly isDemographicComposite?: boolean }).isDemographicComposite,
       );
+      const constituents = isComposite ? resolveCompositeConstituents(m) : undefined;
+      const hasSaConstituent = Boolean(
+        constituents?.some(
+          c =>
+            (c.macroGroup && TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(c.macroGroup)) ||
+            (c.subgroup && TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(c.subgroup)),
+        ),
+      );
       const panelOverride =
         restrictSouthAmericaNorthOfPanama &&
-        !isComposite &&
         isTransIsthmusNorthOfPanama(m.lon, m.lat) &&
+        !hasSaConstituent &&
         !TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(m.macroGroup) &&
         (!m.subgroup || !TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(m.subgroup))
           ? getNorthOfPanamaPanel()
@@ -3070,7 +3078,7 @@ export function computeMapAncestryPies(
           macroGroup: m.macroGroup,
           subgroup: m.subgroup,
           isDemographicComposite: isComposite,
-          constituents: isComposite ? resolveCompositeConstituents(m) : undefined,
+          constituents,
         },
         panelOverride,
       );

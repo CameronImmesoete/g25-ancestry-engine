@@ -2668,8 +2668,11 @@ describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA Euro
         `mena/migration (!includePeriphery) label "${lbl.label}" must not appear outside MENA`,
       );
     }
+    const mangystau = sampleHybridCell(menaMig, 43.6, 51.2);
+    assert.equal(mangystau.land, 1, 'Mangystau east of Caspian must remain populated land');
+    assert.notEqual(mangystau.primary, 'NONE', 'Mangystau east of Caspian must be populated');
     assert.notEqual(
-      sampleHybridCell(menaMig, 43.6, 51.2).primary,
+      mangystau.primary,
       'Late Antique Caucasus',
       'Caspian Sea barrier must prevent Caucasus sites from jumping east onto Mangystau',
     );
@@ -2857,6 +2860,32 @@ describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA Euro
       assert.equal(ath.slices.some(s => pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(s.key)), false, 'mod_athabaskan must not borrow South American ancient sources');
       assert.equal(sampleHybridCell(modIa, -13.2, -72.5).primary, 'Andean Ancient', `${scope} modern/iron_age Peru stays Andean Ancient`);
     }
+
+    // Zero-SA demographic composites north of Panama (e.g. m2026_us_west, m1900_mx_central) also retain 0% South American ancient slices
+    const pop1900 = POPULATIONS_BY_ERA.modern_1900;
+    const pop2026 = POPULATIONS_BY_ERA.modern_2026;
+    const gl1900Mig = solver.computeMapAncestryPies('modern', 'migration', 'world', {
+      worldScope: 'global',
+      extraAncient: allAnc,
+    }, datasets.ANCIENT_COHORTS, pop1900);
+    const mx1900 = gl1900Mig.find(p => p.id === 'm1900_mx_central');
+    assert.ok(mx1900, 'global 1900/migration must include m1900_mx_central');
+    assert.equal(
+      mx1900.slices.some(s => pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(s.key)),
+      false,
+      'm1900_mx_central (0% SA constituents) must not borrow South American ancient sources',
+    );
+    const gl2026Mig = solver.computeMapAncestryPies('modern', 'migration', 'world', {
+      worldScope: 'global',
+      extraAncient: allAnc,
+    }, datasets.ANCIENT_COHORTS, pop2026);
+    const usWest2026 = gl2026Mig.find(p => p.id === 'm2026_us_west');
+    assert.ok(usWest2026, 'global 2026/migration must include m2026_us_west');
+    assert.equal(
+      usWest2026.slices.some(s => pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(s.key)),
+      false,
+      'm2026_us_west (0% SA constituents) must not borrow South American ancient sources',
+    );
 
     // Subgroup granularity check: Global Iron Age California & Nevada have 0% South American subgroup shares
     const glIaSub = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'world', {

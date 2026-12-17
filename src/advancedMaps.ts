@@ -1892,6 +1892,27 @@ export function computeHybridTerritoryMap(
 
   if (activeKeys.length === 0 || pies.length === 0) {
     const landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds, settlementEpoch).slice();
+    if (maskNonEuropeanMed || maskEuropeanOutsideMena) {
+      const lonSpan = bounds.maxLon - bounds.minLon;
+      const latSpan = bounds.maxLat - bounds.minLat;
+      const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
+      const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
+      for (let r = 0; r < rows; r++) {
+        const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+        const rowOff = r * cols;
+        for (let c = 0; c < cols; c++) {
+          const cellIdx = rowOff + c;
+          if (!landMask[cellIdx]) continue;
+          const lon = bounds.minLon + c * invColsM1 * lonSpan;
+          if (
+            (maskNonEuropeanMed && isNonEuropeanMedShore(lon, lat)) ||
+            (maskEuropeanOutsideMena && isEuropeanLandOutsideMena(lon, lat))
+          ) {
+            landMask[cellIdx] = 0;
+          }
+        }
+      }
+    }
     return {
       epoch,
       sourceBasis,

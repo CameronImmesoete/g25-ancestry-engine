@@ -441,6 +441,25 @@ export function computePeopleGroupTerritories(
   const confidenceGrid = new Float32Array(totalCells);
 
   if (gCount === 0) {
+    const emptyLandMask = landMask.slice();
+    if (maskNonEuropeanMed || maskEuropeanOutsideMena) {
+      for (let r = 0; r < rows; r++) {
+        const latFrac = rows > 1 ? r / (rows - 1) : 0;
+        const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
+        for (let c = 0; c < cols; c++) {
+          const cellIdx = r * cols + c;
+          if (!emptyLandMask[cellIdx]) continue;
+          const lonFrac = cols > 1 ? c / (cols - 1) : 0;
+          const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
+          if (
+            (maskNonEuropeanMed && isNonEuropeanMedShore(lon, lat)) ||
+            (maskEuropeanOutsideMena && isEuropeanLandOutsideMena(lon, lat))
+          ) {
+            emptyLandMask[cellIdx] = 0;
+          }
+        }
+      }
+    }
     return {
       epoch,
       granularity,
@@ -451,7 +470,7 @@ export function computePeopleGroupTerritories(
       groupIndexGrid,
       confidenceGrid,
       channelGrids: [],
-      landMask: landMask.slice(),
+      landMask: emptyLandMask,
       groups: [],
       boundaries: [],
       methodologyNote: TERRITORY_METHODOLOGY_NOTE,
