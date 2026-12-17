@@ -7078,7 +7078,7 @@ async function main() {
           parentGroup = 'Steppe Iranic';
           subgroup = 'Sarmatian';
         } else if (
-          subgroup === 'Anatolian & East Med' &&
+          (subgroup === 'Anatolian & East Med' || subgroup === 'Anatolian IA & Hellenistic') &&
           ['Italy', 'Serbia', 'Croatia', 'Greece', 'Spain', 'France', 'Austria', 'Hungary', 'Romania', 'Bulgaria', 'Albania'].includes(c.region)
         ) {
           if (c.region === 'Italy') {
@@ -7091,6 +7091,9 @@ async function main() {
             parentGroup = 'Paleo-Balkan';
             subgroup = 'Illyrian';
           }
+        } else if (parentGroup === 'Anatolian' || subgroup === 'Anatolian & East Med') {
+          parentGroup = 'Anatolian IA';
+          subgroup = 'Anatolian IA & Hellenistic';
         } else if (c.region === 'Finland' && parentGroup === 'Baltic') {
           parentGroup = 'Finnic';
           subgroup = 'Finnic / Uralic IA';

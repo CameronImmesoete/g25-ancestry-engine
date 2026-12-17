@@ -19,7 +19,9 @@ import {
   atlanticAmericasBarrierSide,
   indexPolygons,
   isPointOnLand,
+  japanArchipelagoBarrierSide,
   MAP_REGION_BOUNDS,
+  mediterraneanBarrierSide,
   polygonsForRegion,
   resolveSettlementEpoch,
   type SettlementEpochId,
@@ -72,6 +74,8 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   'Late Antique Anatolia': { color: '#9f1239', ink: '#ffffff' },
   'Byzantine Anatolia': { color: '#9f1239', ink: '#ffffff' },
   'Byzantine Anatolian': { color: '#9f1239', ink: '#ffffff' },
+  'Anatolian IA': { color: '#9f1239', ink: '#ffffff' },
+  'Anatolian IA & Hellenistic': { color: '#9f1239', ink: '#ffffff' },
   'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
   // Italic / Roman / Med (terracotta / amber / burgundy)
   Italic: { color: '#b45309', ink: '#ffffff' },
@@ -469,9 +473,17 @@ export function computePeopleGroupTerritories(
   const ptGroupIdx = new Int32Array(ptCount);
   const ptWeight = new Float64Array(ptCount);
   const ptAtlSide = new Int8Array(ptCount);
+  const ptJapSide = new Int8Array(ptCount);
+  const ptMedSide = new Int8Array(ptCount);
   let hasAtlPos = false;
   let hasAtlNeg = false;
   const checkAtlBarrier = safeRegion === 'world' || safeRegion === 'americas';
+  const useJapBarrier = safeRegion === 'east_asia' || safeRegion === 'world';
+  const useMedBarrier =
+    safeRegion === 'europe' ||
+    safeRegion === 'mediterranean' ||
+    safeRegion === 'mena' ||
+    safeRegion === 'world';
   for (let i = 0; i < ptCount; i++) {
     const b = declustered[i];
     ptLon[i] = b.lonSum / b.nSum;
@@ -485,6 +497,8 @@ export function computePeopleGroupTerritories(
       if (side === 1) hasAtlPos = true;
       else if (side === -1) hasAtlNeg = true;
     }
+    if (useJapBarrier) ptJapSide[i] = japanArchipelagoBarrierSide(ptLon[i], ptLat[i]);
+    if (useMedBarrier) ptMedSide[i] = mediterraneanBarrierSide(ptLon[i], ptLat[i]);
   }
   const useAtlBarrier = checkAtlBarrier && hasAtlPos && hasAtlNeg;
 
@@ -510,6 +524,8 @@ export function computePeopleGroupTerritories(
       const lonFrac = cols > 1 ? c / (cols - 1) : 0;
       const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
       const cellAtlSide = useAtlBarrier ? atlanticAmericasBarrierSide(lon, lat) : 0;
+      const cellJapSide = useJapBarrier ? japanArchipelagoBarrierSide(lon, lat) : 0;
+      const cellMedSide = useMedBarrier ? mediterraneanBarrierSide(lon, lat) : 0;
 
       scores.fill(0);
       groupSum.fill(0);
@@ -518,6 +534,12 @@ export function computePeopleGroupTerritories(
       let minDistSq = Infinity;
       for (let i = 0; i < ptCount; i++) {
         if (useAtlBarrier && cellAtlSide !== 0 && ptAtlSide[i] !== 0 && cellAtlSide !== ptAtlSide[i]) {
+          continue;
+        }
+        if (useJapBarrier && cellJapSide !== 0 && ptJapSide[i] !== 0 && cellJapSide !== ptJapSide[i]) {
+          continue;
+        }
+        if (useMedBarrier && cellMedSide !== 0 && ptMedSide[i] !== 0 && cellMedSide !== ptMedSide[i]) {
           continue;
         }
         const dx = (lon - ptLon[i]) * cosMidLat;

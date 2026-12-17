@@ -21,7 +21,7 @@ import {
 export const PROTOCOL_VERSION = '2024-11-05';
 export const SERVER_INFO = Object.freeze({
   name: 'g25-ancestry-engine',
-  version: '1.12.1',
+  version: '1.12.2',
 });
 
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;

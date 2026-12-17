@@ -17,12 +17,19 @@ import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { cohortMatchesEpoch, euclideanDistance } from './solver.js';
 import {
   applyPreSettlementIslandMask,
+  arabianSeaBarrierSide,
   atlanticAmericasBarrierSide,
+  caribbeanNorthAmericaBarrierSide,
+  himalayanBarrierSide,
   indexPolygons,
   isPointOnLand,
+  japanArchipelagoBarrierSide,
   MAP_REGION_BOUNDS,
+  mediterraneanBarrierSide,
   polygonsForRegion,
   resolveSettlementEpoch,
+  sahulBarrierSide,
+  southAmericaNorthAmericaBarrierSide,
   type SettlementEpochId,
 } from './worldGeo.js';
 import { filterIndigenousModernPopulations } from './worldScopes.js';
@@ -64,43 +71,6 @@ interface VariogramParams {
   readonly nugget: number;
   readonly sill: number;
   readonly range: number;
-}
-
-/** Piecewise-linear latitude trace of the Great Himalayan Crest separating Tibetan/Trans-Himalayan highlands from the lowland Indian subcontinent. */
-function himalayanCrestLat(lon: number): number {
-  if (lon <= 76.5) return 32.8;
-  if (lon <= 78.5) return 32.8 + ((lon - 76.5) / 2.0) * (31.1 - 32.8);
-  if (lon <= 79.8) return 31.1 + ((lon - 78.5) / 1.3) * (30.5 - 31.1);
-  if (lon <= 83.5) return 30.5 + ((lon - 79.8) / 3.7) * (28.5 - 30.5);
-  if (lon <= 88.0) return 28.5 + ((lon - 83.5) / 4.5) * (27.6 - 28.5);
-  if (lon <= 95.0) return 27.6 + ((lon - 88.0) / 7.0) * (28.5 - 27.6);
-  return 29.2;
-}
-
-/** Return 1 for Trans-Himalayan / Tibetan / Tarim Highland, -1 for Lowland Indian Subcontinent, 0 elsewhere. */
-function himalayanBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
-  if (lon >= 76.5 && lon <= 104.0 && lat >= himalayanCrestLat(lon) && lat <= 45.5) {
-    return 1;
-  }
-  if (lon >= 66.0 && lon <= 93.0 && lat >= 5.0 && lat < himalayanCrestLat(lon)) {
-    return -1;
-  }
-  return 0;
-}
-
-/**
- * Return 1 for Pleistocene Sahul (New Guinea + Australia + Tasmania) across Lydekker/Weber's Line,
- * -1 for Sunda/Wallacea/Taiwan/Philippines/Micronesia north and west of the deep oceanic trenches,
- * and 0 elsewhere (including Melanesia/Vanuatu east of 155E which connects directly to Sahul).
- */
-function sahulBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
-  if (lon >= 112.0 && lon <= 155.0 && lat >= -45.0 && lat <= -0.5 && (lat <= -10.5 || lon >= 130.5)) {
-    return 1;
-  }
-  if (lon >= 92.0 && lon <= 152.0 && lat >= -10.5 && lat <= 28.0 && (lat > 0.5 || lon < 130.0)) {
-    return -1;
-  }
-  return 0;
 }
 
 /** Smooth cubic Hermite ramp from 0 at edge0 to 1 at edge1. */
@@ -1379,10 +1349,20 @@ function evaluateMultiChannelIdw(params: {
   readonly useHimalayanBarrier?: boolean;
   readonly useSahulBarrier?: boolean;
   readonly useAtlanticBarrier?: boolean;
+  readonly useMedBarrier?: boolean;
+  readonly useArabianSeaBarrier?: boolean;
+  readonly useCaribNaBarrier?: boolean;
+  readonly useSaNaBarrier?: boolean;
+  readonly useJapanBarrier?: boolean;
   readonly useLocalLatCos?: boolean;
   readonly anchorHimSide?: Int8Array;
   readonly anchorSahulSide?: Int8Array;
   readonly anchorAtlSide?: Int8Array;
+  readonly anchorMedSide?: Int8Array;
+  readonly anchorArabSide?: Int8Array;
+  readonly anchorCaribSide?: Int8Array;
+  readonly anchorSaNaSide?: Int8Array;
+  readonly anchorJapSide?: Int8Array;
 }): {
   readonly channelGrids: Float32Array[];
   readonly minVals: number[];
@@ -1402,10 +1382,20 @@ function evaluateMultiChannelIdw(params: {
     useHimalayanBarrier = false,
     useSahulBarrier = false,
     useAtlanticBarrier = false,
+    useMedBarrier = false,
+    useArabianSeaBarrier = false,
+    useCaribNaBarrier = false,
+    useSaNaBarrier = false,
+    useJapanBarrier = false,
     useLocalLatCos = false,
     anchorHimSide,
     anchorSahulSide,
     anchorAtlSide,
+    anchorMedSide,
+    anchorArabSide,
+    anchorCaribSide,
+    anchorSaNaSide,
+    anchorJapSide,
   } = params;
   const n = anchors.length;
   const totalCells = cols * rows;
@@ -1432,7 +1422,15 @@ function evaluateMultiChannelIdw(params: {
   const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
   for (let c = 0; c < cols; c++) colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
 
-  const hasAnyBarrier = useHimalayanBarrier || useSahulBarrier || useAtlanticBarrier;
+  const hasAnyBarrier =
+    useHimalayanBarrier ||
+    useSahulBarrier ||
+    useAtlanticBarrier ||
+    useMedBarrier ||
+    useArabianSeaBarrier ||
+    useCaribNaBarrier ||
+    useSaNaBarrier ||
+    useJapanBarrier;
   const dySqRow = new Float64Array(n);
   const pairCosRow = new Float64Array(n);
   const crossedRow = new Uint8Array(n);
@@ -1460,14 +1458,29 @@ function evaluateMultiChannelIdw(params: {
         const cellHimSide = useHimalayanBarrier ? himalayanBarrierSide(lon, lat) : 0;
         const cellSahulSide = useSahulBarrier ? sahulBarrierSide(lon, lat) : 0;
         const cellAtlSide = useAtlanticBarrier ? atlanticAmericasBarrierSide(lon, lat) : 0;
+        const cellMedSide = useMedBarrier ? mediterraneanBarrierSide(lon, lat) : 0;
+        const cellArabSide = useArabianSeaBarrier ? arabianSeaBarrierSide(lon, lat) : 0;
+        const cellCaribSide = useCaribNaBarrier ? caribbeanNorthAmericaBarrierSide(lon, lat) : 0;
+        const cellSaNaSide = useSaNaBarrier ? southAmericaNorthAmericaBarrierSide(lon, lat) : 0;
+        const cellJapSide = useJapanBarrier ? japanArchipelagoBarrierSide(lon, lat) : 0;
         for (let i = 0; i < n; i++) {
           const hSideI = anchorHimSide ? anchorHimSide[i] : 0;
           const sSideI = anchorSahulSide ? anchorSahulSide[i] : 0;
           const aSideI = anchorAtlSide ? anchorAtlSide[i] : 0;
+          const mSideI = anchorMedSide ? anchorMedSide[i] : 0;
+          const arSideI = anchorArabSide ? anchorArabSide[i] : 0;
+          const cSideI = anchorCaribSide ? anchorCaribSide[i] : 0;
+          const snSideI = anchorSaNaSide ? anchorSaNaSide[i] : 0;
+          const jSideI = anchorJapSide ? anchorJapSide[i] : 0;
           const crosses =
             (cellHimSide !== 0 && hSideI !== 0 && cellHimSide !== hSideI) ||
             (cellSahulSide !== 0 && sSideI !== 0 && cellSahulSide !== sSideI) ||
-            (useAtlanticBarrier && cellAtlSide !== 0 && aSideI !== 0 && cellAtlSide !== aSideI);
+            (useAtlanticBarrier && cellAtlSide !== 0 && aSideI !== 0 && cellAtlSide !== aSideI) ||
+            (cellMedSide !== 0 && mSideI !== 0 && cellMedSide !== mSideI) ||
+            (cellArabSide !== 0 && arSideI !== 0 && cellArabSide !== arSideI) ||
+            (cellCaribSide !== 0 && cSideI !== 0 && cellCaribSide !== cSideI) ||
+            (cellSaNaSide !== 0 && snSideI !== 0 && cellSaNaSide !== snSideI) ||
+            (cellJapSide !== 0 && jSideI !== 0 && cellJapSide !== jSideI);
           crossedRow[i] = crosses ? 1 : 0;
           if (!crosses) anyNonCrossing = true;
         }
@@ -1649,10 +1662,22 @@ export function solveMultiChannelKrigingGrids(
   const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
   const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
 
-  const useHimalayanBarrier = farFieldIdw && (safeRegion === 'south_asia' || safeRegion === 'world');
+  const useHimalayanBarrier =
+    farFieldIdw && (safeRegion === 'south_asia' || safeRegion === 'east_asia' || safeRegion === 'world');
   const useSahulBarrier = farFieldIdw && (safeRegion === 'southeast_asia' || safeRegion === 'world');
   const checkAtlanticBarrier =
     farFieldIdw && (safeRegion === 'world' || safeRegion === 'americas');
+  const useMedBarrier =
+    farFieldIdw &&
+    (safeRegion === 'europe' ||
+      safeRegion === 'mediterranean' ||
+      safeRegion === 'mena' ||
+      safeRegion === 'world');
+  const useArabianSeaBarrier =
+    farFieldIdw && (safeRegion === 'south_asia' || safeRegion === 'mena' || safeRegion === 'world');
+  const useCaribNaBarrier = farFieldIdw && (safeRegion === 'americas' || safeRegion === 'world');
+  const useSaNaBarrier = farFieldIdw && (safeRegion === 'americas' || safeRegion === 'world');
+  const useJapanBarrier = farFieldIdw && (safeRegion === 'east_asia' || safeRegion === 'world');
   const useLocalLatCos = farFieldIdw && safeRegion === 'world';
 
   const anchorLons = new Float64Array(n);
@@ -1660,6 +1685,11 @@ export function solveMultiChannelKrigingGrids(
   const anchorHimSide = new Int8Array(n);
   const anchorSahulSide = new Int8Array(n);
   const anchorAtlSide = new Int8Array(n);
+  const anchorMedSide = new Int8Array(n);
+  const anchorArabSide = new Int8Array(n);
+  const anchorCaribSide = new Int8Array(n);
+  const anchorSaNaSide = new Int8Array(n);
+  const anchorJapSide = new Int8Array(n);
   let hasAtlPos = false;
   let hasAtlNeg = false;
 
@@ -1675,6 +1705,11 @@ export function solveMultiChannelKrigingGrids(
       if (aSide === 1) hasAtlPos = true;
       else if (aSide === -1) hasAtlNeg = true;
     }
+    anchorMedSide[i] = useMedBarrier ? mediterraneanBarrierSide(ai.lon, ai.lat) : 0;
+    anchorArabSide[i] = useArabianSeaBarrier ? arabianSeaBarrierSide(ai.lon, ai.lat) : 0;
+    anchorCaribSide[i] = useCaribNaBarrier ? caribbeanNorthAmericaBarrierSide(ai.lon, ai.lat) : 0;
+    anchorSaNaSide[i] = useSaNaBarrier ? southAmericaNorthAmericaBarrierSide(ai.lon, ai.lat) : 0;
+    anchorJapSide[i] = useJapanBarrier ? japanArchipelagoBarrierSide(ai.lon, ai.lat) : 0;
   }
   const useAtlanticBarrier = checkAtlanticBarrier && hasAtlPos && hasAtlNeg;
 
@@ -1693,10 +1728,20 @@ export function solveMultiChannelKrigingGrids(
       useHimalayanBarrier,
       useSahulBarrier,
       useAtlanticBarrier,
+      useMedBarrier,
+      useArabianSeaBarrier,
+      useCaribNaBarrier,
+      useSaNaBarrier,
+      useJapanBarrier,
       useLocalLatCos,
       anchorHimSide,
       anchorSahulSide,
       anchorAtlSide,
+      anchorMedSide,
+      anchorArabSide,
+      anchorCaribSide,
+      anchorSaNaSide,
+      anchorJapSide,
     });
     const res: MultiChannelKrigingGridResult = {
       region: safeRegion,
@@ -1745,6 +1790,11 @@ export function solveMultiChannelKrigingGrids(
     const hSideI = anchorHimSide[i];
     const sSideI = anchorSahulSide[i];
     const aSideI = anchorAtlSide[i];
+    const mSideI = anchorMedSide[i];
+    const arSideI = anchorArabSide[i];
+    const cSideI = anchorCaribSide[i];
+    const snSideI = anchorSaNaSide[i];
+    const jSideI = anchorJapSide[i];
     mat[i * m + n] = 1;
     mat[n * m + i] = 1;
     mat[i * m + i] = totalSill + nugget * 0.25;
@@ -1752,10 +1802,20 @@ export function solveMultiChannelKrigingGrids(
       const hSideJ = anchorHimSide[j];
       const sSideJ = anchorSahulSide[j];
       const aSideJ = anchorAtlSide[j];
+      const mSideJ = anchorMedSide[j];
+      const arSideJ = anchorArabSide[j];
+      const cSideJ = anchorCaribSide[j];
+      const snSideJ = anchorSaNaSide[j];
+      const jSideJ = anchorJapSide[j];
       const crossesBarrier =
         (hSideI !== 0 && hSideJ !== 0 && hSideI !== hSideJ) ||
         (sSideI !== 0 && sSideJ !== 0 && sSideI !== sSideJ) ||
-        (useAtlanticBarrier && aSideI !== 0 && aSideJ !== 0 && aSideI !== aSideJ);
+        (useAtlanticBarrier && aSideI !== 0 && aSideJ !== 0 && aSideI !== aSideJ) ||
+        (mSideI !== 0 && mSideJ !== 0 && mSideI !== mSideJ) ||
+        (arSideI !== 0 && arSideJ !== 0 && arSideI !== arSideJ) ||
+        (cSideI !== 0 && cSideJ !== 0 && cSideI !== cSideJ) ||
+        (snSideI !== 0 && snSideJ !== 0 && snSideI !== snSideJ) ||
+        (jSideI !== 0 && jSideJ !== 0 && jSideI !== jSideJ);
       let cov: number;
       if (crossesBarrier) {
         cov = 0;
@@ -1823,10 +1883,20 @@ export function solveMultiChannelKrigingGrids(
       useHimalayanBarrier,
       useSahulBarrier,
       useAtlanticBarrier,
+      useMedBarrier,
+      useArabianSeaBarrier,
+      useCaribNaBarrier,
+      useSaNaBarrier,
+      useJapanBarrier,
       useLocalLatCos,
       anchorHimSide,
       anchorSahulSide,
       anchorAtlSide,
+      anchorMedSide,
+      anchorArabSide,
+      anchorCaribSide,
+      anchorSaNaSide,
+      anchorJapSide,
     });
     const res: MultiChannelKrigingGridResult = {
       region: safeRegion,
@@ -1851,7 +1921,7 @@ export function solveMultiChannelKrigingGrids(
   }
 
   // Single geometric pass evaluating cov(cell, anchor_i) once per cell across all K channels,
-  // with smooth far-field blending into local nearest-neighbor IDW (power p = 3.5) beyond the
+  // with smooth far-field blending into local nearest-neighbor IDW (power p = 4.0) beyond the
   // variogram near-field so unsampled far-field cells never revert to the global mean muByChannel.
   const channelGrids: Float32Array[] = Array.from(
     { length: kCount },
@@ -1874,7 +1944,8 @@ export function solveMultiChannelKrigingGrids(
 
   const blendStart = Math.min(range * 0.45, safeRegion === 'world' ? 9.5 : 10.5);
   const blendEnd = Math.min(range * 0.9, safeRegion === 'world' ? 16.0 : 18.0);
-  const blendStartSq = blendStart * blendStart;
+  const atlBlendStart = Math.min(blendStart, 6.0);
+  const atlBlendEnd = Math.min(blendEnd, 12.5);
   const lonSpan = bounds.maxLon - bounds.minLon;
   const latSpan = bounds.maxLat - bounds.minLat;
   const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
@@ -1885,7 +1956,7 @@ export function solveMultiChannelKrigingGrids(
   const knnIdx = new Int32Array(knnMax);
   const knnDistSq = new Float64Array(knnMax);
   const anchorCrossedRow = new Uint8Array(n);
-  const sideBoundsCache = new Array<{ readonly lo: Float64Array; readonly hi: Float64Array } | undefined>(27);
+  const sideBoundsCache = new Map<number, { readonly lo: Float64Array; readonly hi: Float64Array }>();
 
   for (let r = 0; r < rows; r++) {
     const lat = bounds.maxLat - r * invRowsM1 * latSpan;
@@ -1935,28 +2006,43 @@ export function solveMultiChannelKrigingGrids(
       const cellHimSide = useHimalayanBarrier ? himalayanBarrierSide(lon, lat) : 0;
       const cellSahulSide = useSahulBarrier ? sahulBarrierSide(lon, lat) : 0;
       const cellAtlSide = useAtlanticBarrier ? atlanticAmericasBarrierSide(lon, lat) : 0;
+      const cellMedSide = useMedBarrier ? mediterraneanBarrierSide(lon, lat) : 0;
+      const cellArabSide = useArabianSeaBarrier ? arabianSeaBarrierSide(lon, lat) : 0;
+      const cellCaribSide = useCaribNaBarrier ? caribbeanNorthAmericaBarrierSide(lon, lat) : 0;
+      const cellSaNaSide = useSaNaBarrier ? southAmericaNorthAmericaBarrierSide(lon, lat) : 0;
+      const cellJapSide = useJapanBarrier ? japanArchipelagoBarrierSide(lon, lat) : 0;
       let minSameSideDistSq = Infinity;
       let minCrossedDistSq = Infinity;
+      let minBlockedRawDistSq = Infinity;
       let anyNonCrossing = false;
       let anyCrossed = false;
-      let anyBlockedNear = false;
       for (let i = 0; i < n; i++) {
         const dx = (lon - anchorLons[i]) * pairCosRow[i];
         const rawDistSq = dx * dx + dySqRow[i];
         const hSideI = anchorHimSide[i];
         const sSideI = anchorSahulSide[i];
         const aSideI = anchorAtlSide[i];
+        const mSideI = anchorMedSide[i];
+        const arSideI = anchorArabSide[i];
+        const cSideI = anchorCaribSide[i];
+        const snSideI = anchorSaNaSide[i];
+        const jSideI = anchorJapSide[i];
         const crosses =
           (cellHimSide !== 0 && hSideI !== 0 && cellHimSide !== hSideI) ||
           (cellSahulSide !== 0 && sSideI !== 0 && cellSahulSide !== sSideI) ||
-          (useAtlanticBarrier && cellAtlSide !== 0 && aSideI !== 0 && cellAtlSide !== aSideI);
+          (useAtlanticBarrier && cellAtlSide !== 0 && aSideI !== 0 && cellAtlSide !== aSideI) ||
+          (cellMedSide !== 0 && mSideI !== 0 && cellMedSide !== mSideI) ||
+          (cellArabSide !== 0 && arSideI !== 0 && cellArabSide !== arSideI) ||
+          (cellCaribSide !== 0 && cSideI !== 0 && cellCaribSide !== cSideI) ||
+          (cellSaNaSide !== 0 && snSideI !== 0 && cellSaNaSide !== snSideI) ||
+          (cellJapSide !== 0 && jSideI !== 0 && cellJapSide !== jSideI);
         if (crosses) {
           anchorCrossedRow[i] = 1;
           anyCrossed = true;
           const effSq = rawDistSq + barrierPenaltySq;
           effDistSqRow[i] = effSq;
           if (effSq < minCrossedDistSq) minCrossedDistSq = effSq;
-          if (rawDistSq < rangeSq) anyBlockedNear = true;
+          if (rawDistSq < minBlockedRawDistSq) minBlockedRawDistSq = rawDistSq;
           continue;
         }
         anchorCrossedRow[i] = 0;
@@ -1981,8 +2067,16 @@ export function solveMultiChannelKrigingGrids(
       // can never leak cross-barrier channel values onto isolated continents or ocean sides.
       let sideBounds: { readonly lo: Float64Array; readonly hi: Float64Array } | undefined;
       if (anyCrossed && anyNonCrossing) {
-        const sig = (cellHimSide + 1) * 9 + (cellSahulSide + 1) * 3 + (cellAtlSide + 1);
-        sideBounds = sideBoundsCache[sig];
+        const sig =
+          ((cellHimSide + 1) << 14) |
+          ((cellSahulSide + 1) << 12) |
+          ((cellAtlSide + 1) << 10) |
+          ((cellMedSide + 1) << 8) |
+          ((cellArabSide + 1) << 6) |
+          ((cellCaribSide + 1) << 4) |
+          ((cellSaNaSide + 1) << 2) |
+          (cellJapSide + 1);
+        sideBounds = sideBoundsCache.get(sig);
         if (!sideBounds) {
           const lo = new Float64Array(kCount);
           const hi = new Float64Array(kCount);
@@ -1998,20 +2092,30 @@ export function solveMultiChannelKrigingGrids(
             }
           }
           sideBounds = { lo, hi };
-          sideBoundsCache[sig] = sideBounds;
+          sideBoundsCache.set(sig, sideBounds);
         }
       }
 
       const minEffDistSq = anyNonCrossing ? minSameSideDistSq : minCrossedDistSq;
+      const cellBlendStart =
+        useAtlanticBarrier && cellAtlSide === 1 ? atlBlendStart : blendStart;
+      const cellBlendEnd =
+        useAtlanticBarrier && cellAtlSide === 1 ? atlBlendEnd : blendEnd;
+      const cellBlendStartSq = cellBlendStart * cellBlendStart;
 
-      // Smoothly blend far-field (and cross-barrier-shadow) cells toward K-nearest-neighbor local IDW
-      // (K = 5, p = 4.0) using squared distances, strictly excluding cross-barrier anchors whenever
-      // at least one non-crossing anchor exists.
-      if (anyBlockedNear || minEffDistSq > blendStartSq) {
+      // Smoothly blend far-field and barrier-shadow cells toward K-nearest-neighbor local IDW
+      // (K = 5, p = 4.0) with a C1-continuous barrier proximity ramp (no hard step at dist = range),
+      // strictly excluding cross-barrier anchors whenever at least one non-crossing anchor exists.
+      const blockedProximity =
+        minBlockedRawDistSq < rangeSq
+          ? 1 - smoothstep01(range * 0.72, range, Math.sqrt(minBlockedRawDistSq))
+          : 0;
+      if (blockedProximity > 0 || minEffDistSq > cellBlendStartSq) {
         const minEffDist = Math.sqrt(minEffDistSq);
-        const idwBlend = anyBlockedNear
-          ? Math.max(smoothstep01(blendStart, blendEnd, minEffDist), smoothstep01(2.5, 7.5, minEffDist))
-          : smoothstep01(blendStart, blendEnd, minEffDist);
+        const idwBlend = Math.max(
+          smoothstep01(cellBlendStart, cellBlendEnd, minEffDist),
+          blockedProximity * smoothstep01(2.5, 7.5, minEffDist),
+        );
         if (idwBlend > 0) {
           idwAcc.fill(0);
           let filled = 0;

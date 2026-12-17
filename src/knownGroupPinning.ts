@@ -664,20 +664,59 @@ const REGIONAL_OVERRIDE_RULES: readonly RegionalOverrideRule[] = [
       /\b(?:mapuche|wichi|chane|patagon\w*|pampas|selknam|yamana|argentin\w*|chile\w*|paraguay\w*|uruguay\w*)\b/.test(ctx.idDisplay),
     pins: {
       migration: {
-        parent: [p('South American Lowland & Cone', 0.60, 'Southern Cone and Pampas continuity (Posth 2018; Krettek 2026)')],
-        subgroup: [p('Pampas & Patagonian Cone', 0.55, 'Pampas and Patagonian Cone continuity')],
+        parent: [p('South American Lowland & Cone', 0.80, 'Southern Cone and Pampas continuity (Posth 2018; Krettek 2026)')],
+        subgroup: [p('Pampas & Patagonian Cone', 0.76, 'Pampas and Patagonian Cone continuity')],
       },
       iron_age: {
-        parent: [p('South American Lowland & Cone', 0.60, 'Iron-era Southern Cone and Pampas continuity')],
-        subgroup: [p('Pampas & Patagonian Cone', 0.55, 'Pampas and Patagonian Cone continuity')],
+        parent: [p('South American Lowland & Cone', 0.76, 'Iron-era Southern Cone and Pampas continuity')],
+        subgroup: [p('Pampas & Patagonian Cone', 0.72, 'Pampas and Patagonian Cone continuity')],
       },
       medieval: {
-        parent: [p('South American Lowland & Cone', 0.60, 'Late Pre-Columbian Southern Cone and Pampas continuity (Nakatsuka 2020; Krettek 2026)')],
-        subgroup: [p('Pampas & Patagonian Cone', 0.55, 'Pampas and Patagonian Cone continuity')],
+        parent: [p('South American Lowland & Cone', 0.76, 'Late Pre-Columbian Southern Cone and Pampas continuity (Nakatsuka 2020; Krettek 2026)')],
+        subgroup: [p('Pampas & Patagonian Cone', 0.72, 'Pampas and Patagonian Cone continuity')],
       },
       copper_bronze: {
-        parent: [p('South American Lowland & Cone', 0.60, 'Middle-Late Holocene Southern Cone and Pampas continuity (Krettek 2026)')],
-        subgroup: [p('Pampas & Patagonian Cone', 0.55, 'Pampas and Patagonian Cone continuity')],
+        parent: [p('South American Lowland & Cone', 0.76, 'Middle-Late Holocene Southern Cone and Pampas continuity (Krettek 2026)')],
+        subgroup: [p('Pampas & Patagonian Cone', 0.72, 'Pampas and Patagonian Cone continuity')],
+      },
+    },
+  },
+
+  // ---- GANSU / QINGHAI MONGOLIC & TIBETIC CONTACT ----
+  {
+    id: 'gansu_qinghai_mongolic',
+    match: ctx =>
+      isNonDiaspora(ctx) &&
+      (ctx.macroGroup === 'Steppe Mongolic & Turkic' || ctx.macroGroup === 'Tibetic & Highland') &&
+      /\b(?:bonan|baoan|dongxiang|yugur|tu)\b/.test(ctx.idDisplay),
+    pins: {
+      migration: {
+        parent: [
+          p('Rouran, Turkic & Kushan Steppe', 0.58, 'Mongolic and Hexi Steppe continuity in Gansu and Qinghai (Jeong 2020; Wang 2021)'),
+          p('Sixteen Kingdoms & Northern Wei', 0.28, 'Yellow River and Hexi Corridor Sino-Tibetan substrate preventing Kofun/Korea collinearity'),
+        ],
+        subgroup: [
+          p('Rouran & Gokturk Steppe', 0.55, 'Eastern Steppe continuity in Gansu and Qinghai'),
+          p('Northern Wei & Hexi Corridor', 0.28, 'Hexi Corridor substrate preventing Kofun/Korea collinearity'),
+        ],
+      },
+      iron_age: {
+        parent: [
+          p('Xiongnu & Eastern Steppe IA', 0.55, 'Eastern Steppe Iron Age continuity'),
+          p('Han & Warring States', 0.25, 'Hexi Corridor Yellow River substrate'),
+        ],
+        subgroup: [
+          p('Xiongnu Confederation', 0.50, 'Xiongnu Eastern Steppe continuity'),
+          p('Hexi Corridor & Gansu Han', 0.25, 'Hexi Corridor substrate'),
+        ],
+      },
+      medieval: {
+        parent: [p('Medieval Mongol & Uygur Steppe', 0.60, 'Medieval Mongol Steppe continuity in Gansu and Qinghai')],
+        subgroup: [p('Mongol Empire Steppe', 0.55, 'Mongol Empire Steppe continuity')],
+      },
+      copper_bronze: {
+        parent: [p('Yellow River LN-BA', 0.45, 'Upper Yellow River Qijia/Majiayao foundation')],
+        subgroup: [p('Upper Yellow River (Qijia / Majiayao)', 0.45, 'Upper Yellow River BA foundation')],
       },
     },
   },
@@ -1176,7 +1215,12 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Indus Periphery (IVC)', 0.50, 'Indus Periphery / AASI South Indian continuity (Narasimhan 2019)')], subgroup: [p('Indus Periphery (Shahr-i-Sokhta IVC)', 0.50, 'Indus Periphery core')] },
   },
   'Tibeto-Burman & Austroasiatic South Asia': {
-    migration: { parent: [p('Himalayan IA', 0.55, 'Himalayan Iron Age / Migration continuity (Jeong 2016)')], subgroup: [p('Himalayan Mustang IA (Mebrak / Samdzong)', 0.55, 'Himalayan Mustang continuity')] },
+    migration: {
+      parent: [p('Himalayan IA', 0.55, 'Himalayan Iron Age / Migration continuity (Jeong 2016)')],
+      subgroup: [p('Himalayan Mustang IA (Mebrak / Samdzong)', 0.55, 'Himalayan Mustang continuity')],
+      fallbackParent: [p('Sixteen Kingdoms & Northern Wei', 0.68, 'Sino-Tibetan Yellow River baseline when Himalayan IA is outside the regional panel')],
+      fallbackSubgroup: [p('Northern Wei & Hexi Corridor', 0.65, 'Northern Wei / Hexi baseline when Himalayan IA is outside the regional panel')],
+    },
     iron_age: { parent: [p('Himalayan IA', 0.55, 'Himalayan Iron Age continuity')], subgroup: [p('Himalayan Mustang IA (Mebrak / Samdzong)', 0.55, 'Himalayan Mustang IA continuity')] },
     medieval: { parent: [p('Medieval North India', 0.45, 'Medieval Himalayan Indian continuity')], subgroup: [p('Medieval Himalayan India (Roopkund / Himachal)', 0.45, 'Medieval Himalayan continuity')] },
     copper_bronze: { parent: [p('Indus Periphery (IVC)', 0.30, 'Bronze Age South Asian substrate')], subgroup: [p('Indus Periphery (Shahr-i-Sokhta IVC)', 0.30, 'Bronze Age South Asian substrate')] },
@@ -1234,8 +1278,8 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     migration: {
       parent: [p('Himalayan IA', 0.60, 'Himalayan & Tibetan Plateau continuity')],
       subgroup: [p('Himalayan Mustang IA (Mebrak / Samdzong)', 0.55, 'Himalayan continuity')],
-      fallbackParent: [p('Sixteen Kingdoms & Northern Wei', 0.45, 'Sino-Tibetan East Asian baseline when South Asia periphery is disabled')],
-      fallbackSubgroup: [p('Northern Wei & Hexi Corridor', 0.45, 'Hexi / Sino-Tibetan baseline when South Asia periphery is disabled')],
+      fallbackParent: [p('Sixteen Kingdoms & Northern Wei', 0.72, 'Sino-Tibetan East Asian baseline when South Asia periphery is disabled (prevents Kofun/Korea bleed into Tibet and Qinghai)')],
+      fallbackSubgroup: [p('Northern Wei & Hexi Corridor', 0.72, 'Hexi / Sino-Tibetan baseline when South Asia periphery is disabled')],
     },
     iron_age: { parent: [p('Tibetan Plateau IA', 0.65, 'Tibetan Highland Iron Age continuity (Wang 2021)')], subgroup: [p('Tibetan Highland IA', 0.65, 'Tibetan Highland IA continuity')] },
     medieval: { parent: [p('Medieval Tibetan Empire', 0.65, 'Medieval Tibetan Empire continuity')], subgroup: [p('Medieval Tibet & Tubo', 0.65, 'Medieval Tibet continuity')] },
@@ -1425,16 +1469,16 @@ const MODERN_SUBGROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Mesoamerican & Caribbean Ancient', 0.65, 'Early Formative Mesoamerican continuity')], subgroup: [p('Ancient Maya & Mesoamerica', 0.60, 'Mesoamerican continuity')] },
   },
   Andean: {
-    migration: { parent: [p('Andean Ancient', 0.65, 'Pre-Inca Moche / Tiwanaku Andean continuity (Nakatsuka 2020; Salazar 2023)')], subgroup: [p('Pre-Inca & Moche/Tiwanaku Andes', 0.60, 'Andean continuity')] },
+    migration: { parent: [p('Andean Ancient', 0.75, 'Pre-Inca Moche / Tiwanaku Andean continuity (Nakatsuka 2020; Salazar 2023)')], subgroup: [p('Pre-Inca & Moche/Tiwanaku Andes', 0.65, 'Andean continuity')] },
     iron_age: { parent: [p('Andean Ancient', 0.65, 'Iron Age Andean continuity (Nakatsuka 2020)')], subgroup: [p('Pre-Inca & Moche/Tiwanaku Andes', 0.60, 'Andean continuity')] },
     medieval: { parent: [p('Andean Ancient', 0.65, 'Late Intermediate & Inca Horizon continuity (Salazar 2023)')], subgroup: [p('Late Intermediate & Inca Horizon', 0.60, 'Inca Horizon Andean continuity')] },
     copper_bronze: { parent: [p('Andean Ancient', 0.60, 'Northern & Central Andean continuity (Sirak 2026)')], subgroup: [p('Northern Andes (Colombia / Muisca)', 0.55, 'Andean continuity')] },
   },
   'Amazonian & Southern Cone': {
-    migration: { parent: [p('South American Lowland & Cone', 0.60, 'South American Lowland & Patagonian Cone continuity')], subgroup: [p('Pampas & Patagonian Cone', 0.55, 'Southern Cone & Lowland continuity')] },
-    iron_age: { parent: [p('South American Lowland & Cone', 0.60, 'Brazil Coastal, Amazonian & Cone continuity')], subgroup: [p('Brazil Coastal & Amazonian', 0.50, 'Amazonian / Lowland continuity')] },
-    medieval: { parent: [p('South American Lowland & Cone', 0.60, 'Late Pre-Columbian Amazonian and Southern Cone continuity (Posth 2018; Krettek 2026)')], subgroup: [p('Brazil Coastal & Amazonian', 0.50, 'Brazil Coastal and Amazonian continuity (Posth 2018)')] },
-    copper_bronze: { parent: [p('South American Lowland & Cone', 0.60, 'Holocene Sambaqui, Amazonian, and Pampas continuity (Posth 2018; Krettek 2026)')], subgroup: [p('Brazil Coastal & Amazonian', 0.50, 'Brazil Coastal Sambaqui continuity (Posth 2018)')] },
+    migration: { parent: [p('South American Lowland & Cone', 0.72, 'South American Lowland & Patagonian Cone continuity')], subgroup: [p('Pampas & Patagonian Cone', 0.65, 'Southern Cone & Lowland continuity')] },
+    iron_age: { parent: [p('South American Lowland & Cone', 0.72, 'Brazil Coastal, Amazonian & Cone continuity')], subgroup: [p('Brazil Coastal & Amazonian', 0.55, 'Amazonian / Lowland continuity')] },
+    medieval: { parent: [p('South American Lowland & Cone', 0.72, 'Late Pre-Columbian Amazonian and Southern Cone continuity (Posth 2018; Krettek 2026)')], subgroup: [p('Brazil Coastal & Amazonian', 0.55, 'Brazil Coastal and Amazonian continuity (Posth 2018)')] },
+    copper_bronze: { parent: [p('South American Lowland & Cone', 0.72, 'Holocene Sambaqui, Amazonian, and Pampas continuity (Posth 2018; Krettek 2026)')], subgroup: [p('Brazil Coastal & Amazonian', 0.55, 'Brazil Coastal Sambaqui continuity (Posth 2018)')] },
   },
   'Americas Post-1492 Admixed': {
     migration: {
@@ -1521,7 +1565,7 @@ const ANCIENT_GROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Balkan & Carpathian BA', 0.45, 'Carpathian-Balkan Bronze Age foundation')], subgroup: [p('Carpathian-Balkan BA', 0.45, 'Carpathian-Balkan BA foundation')] },
   },
   'Late Antique Anatolia': {
-    iron_age: { parent: [p('Anatolian', 0.45, 'Iron Age Anatolian foundation')], subgroup: [p('Anatolian & East Med', 0.45, 'Iron Age Anatolian & East Med foundation')] },
+    iron_age: { parent: [p('Anatolian IA', 0.45, 'Iron Age Anatolian foundation')], subgroup: [p('Anatolian IA & Hellenistic', 0.45, 'Iron Age Anatolian & Hellenistic foundation')] },
     copper_bronze: { parent: [p('Anatolian & Levantine BA', 0.45, 'Bronze Age Anatolian foundation')], subgroup: [p('Anatolian & Levantine BA', 0.45, 'Bronze Age Anatolian foundation')] },
   },
   Slavic: {
@@ -1640,10 +1684,10 @@ export function resolveKnownGroupPins(
       for (const [grp, w] of weightsByGroup.entries()) {
         if (w < 0.15) continue;
         const floor =
-          w >= 0.85
-            ? Math.min(0.75, Math.max(0.65, w * 0.76))
+          w >= 0.75
+            ? Math.min(0.80, Math.max(0.72, w * 0.92))
             : w >= 0.65
-              ? Math.min(0.70, Math.max(0.55, w * 0.75))
+              ? Math.min(0.72, Math.max(0.55, w * 0.78))
               : w * 0.72;
         rawPins.push({
           group: grp,
@@ -1694,6 +1738,38 @@ export function resolveKnownGroupPins(
       (EXCLUDE_DIASPORA_RE.test(ctx.idDisplay) && !DEDICATED_DIASPORA_SUBGROUPS.has(ctx.subgroup))
     ) {
       return { lowerBounds: {}, appliedPins: [], ruleId: null };
+    }
+    if (
+      granularity === 'parent' &&
+      ctx.subgroup === 'Eastern Romance (Romanian & Moldovan)' &&
+      availSet.has('Romance') &&
+      availSet.has('Slavic')
+    ) {
+      const lowerBounds: Record<string, number> = {
+        Romance: 0.50,
+        Slavic: 0.28,
+      };
+      const appliedPins: KnownGroupPin[] = [
+        {
+          group: 'Romance',
+          minShare: 0.50,
+          rationale: 'Eastern Romance continuity in Romanians and Moldovans',
+        },
+        {
+          group: 'Slavic',
+          minShare: 0.28,
+          rationale: 'Documented Early Slavic Balkan-Carpathian component preventing Baltic simplex collinearity (Olalde 2023)',
+        },
+      ];
+      if (availSet.has('Hellenic & Paleo-Balkan')) {
+        lowerBounds['Hellenic & Paleo-Balkan'] = 0.10;
+        appliedPins.push({
+          group: 'Hellenic & Paleo-Balkan',
+          minShare: 0.10,
+          rationale: 'Paleo-Balkan substrate in Eastern Romance populations (Lazaridis 2022)',
+        });
+      }
+      return { lowerBounds, appliedPins, ruleId: 'modern_eastern_romance:parent' };
     }
     const selfGroup = granularity === 'subgroup' ? (ctx.subgroup || ctx.macroGroup) : ctx.macroGroup;
     if (selfGroup && availSet.has(selfGroup)) {
@@ -1749,8 +1825,15 @@ export function resolveKnownGroupPins(
         ? (ctx.subgroup || ctx.parentGroup || ctx.macroGroup)
         : (ctx.parentGroup || ctx.macroGroup);
     if (selfGroup && availSet.has(selfGroup)) {
-      const minShare =
-        granularity === 'subgroup'
+      const isEastAsiaWesternMigration =
+        sourceBasis === 'migration' &&
+        (selfGroup === 'Sixteen Kingdoms & Northern Wei' ||
+          selfGroup === 'Rouran, Turkic & Kushan Steppe' ||
+          selfGroup === 'Northern Wei & Hexi Corridor' ||
+          selfGroup === 'Rouran & Gokturk Steppe');
+      const minShare = isEastAsiaWesternMigration
+        ? 0.74
+        : granularity === 'subgroup'
           ? 0.62
           : HIGH_FIDELITY_SELF_EPOCH_GROUPS.has(selfGroup)
             ? 0.58
@@ -1766,6 +1849,27 @@ export function resolveKnownGroupPins(
         ],
         ruleId: `ancient_self:${selfGroup}`,
       };
+    }
+    if (
+      sourceBasis === 'migration' &&
+      (selfGroup === 'Himalayan IA' || selfGroup === 'Himalayan Mustang IA (Mebrak / Samdzong)')
+    ) {
+      const fallbackGroup =
+        granularity === 'subgroup' ? 'Northern Wei & Hexi Corridor' : 'Sixteen Kingdoms & Northern Wei';
+      if (availSet.has(fallbackGroup)) {
+        const minShare = 0.72;
+        return {
+          lowerBounds: { [fallbackGroup]: minShare },
+          appliedPins: [
+            {
+              group: fallbackGroup,
+              minShare,
+              rationale: 'Sino-Tibetan regional fallback preventing Kofun/Korea bleed when Himalayan IA is outside scope',
+            },
+          ],
+          ruleId: `ancient_self_fallback:${fallbackGroup}`,
+        };
+      }
     }
   } else {
     const key = ctx.parentGroup || ctx.macroGroup;

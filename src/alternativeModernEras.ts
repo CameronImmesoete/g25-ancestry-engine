@@ -708,7 +708,7 @@ const MODERN_1900_SPECS: readonly CompactRegionSpec[] = [
     id: 'm1900_eu_congress_poland', rawKey: 'Congress_Poland_1897_Composite',
     display: 'Congress Poland (Warsaw & Lodz, 1897)', country: 'Russian Empire',
     macroGroup: 'Slavic', subgroup: 'West Slavic', worldScope: 'europe',
-    lat: 52.23, lon: 21.01, sourceKey: 'ru_1897', replacesBaseIds: ['mod_polish'],
+    lat: 52.23, lon: 21.01, sourceKey: 'ru_1897', replacesBaseIds: ['mod_polish', 'mod_ashkenazi_poland'],
     constituents: [
       ['mod_polish', 'Polish Majority', 0.72],
       ['mod_ashkenazi_poland', 'Ashkenazi Jewish (14%)', 0.14],

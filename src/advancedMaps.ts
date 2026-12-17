@@ -38,7 +38,9 @@ import {
 } from './solver.js';
 import {
   applyPreSettlementIslandMask,
+  crossesBiogeographicBarrier,
   indexPolygons,
+  isNonEuropeanMedShore,
   isPointOnLand,
   MAP_REGION_BOUNDS,
   polygonsForRegion,
@@ -120,6 +122,8 @@ const NAMED_ADVANCED_SWATCHES: Readonly<Record<string, SwatchPair>> = {
   'Late Antique Anatolia': { color: '#9f1239', ink: '#ffffff' },
   'Byzantine Anatolia': { color: '#9f1239', ink: '#ffffff' },
   'Byzantine Anatolian': { color: '#9f1239', ink: '#ffffff' },
+  'Anatolian IA': { color: '#9f1239', ink: '#ffffff' },
+  'Anatolian IA & Hellenistic': { color: '#9f1239', ink: '#ffffff' },
   'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
   Italic: { color: '#b45309', ink: '#ffffff' },
   Romance: { color: '#b45309', ink: '#ffffff' },
@@ -1765,7 +1769,44 @@ export function computeHybridTerritoryMap(
     options.addedGroups?.includes('Americas Post-1492 Admixed') ? rawAllModern : allModern,
   );
 
-  const pies = computePiesWithSparseFallback(epoch, sourceBasis, safeRegion, {
+  const isUrbanDiasporaPop = (m: ModernPopulation): boolean => {
+    const rec = m as { readonly isDemographicComposite?: boolean };
+    if (rec.isDemographicComposite) return false;
+    return (
+      m.subgroup === 'Jewish Diaspora' ||
+      m.subgroup === 'Romani (European Diaspora)'
+    );
+  };
+  let hybridBaseModern: readonly ModernPopulation[] = baseModern;
+  let hybridExtraModern: readonly ModernPopulation[] | undefined = options.extraModern;
+  if (epoch === 'modern') {
+    const combinedForDiaspora =
+      options.extraModern && options.extraModern.length > 0
+        ? [...baseModern, ...options.extraModern]
+        : baseModern;
+    const nonDiaspora = combinedForDiaspora.filter(m => !isUrbanDiasporaPop(m));
+    if (nonDiaspora.length > 0 && nonDiaspora.length < combinedForDiaspora.length) {
+      const suppressedIds = new Set<string>();
+      for (let i = 0; i < combinedForDiaspora.length; i++) {
+        const m = combinedForDiaspora[i];
+        if (!isUrbanDiasporaPop(m)) continue;
+        for (let j = 0; j < nonDiaspora.length; j++) {
+          const o = nonDiaspora[j];
+          if (o.macroGroup === m.macroGroup) continue;
+          if (Math.hypot(o.lon - m.lon, o.lat - m.lat) <= 2.5) {
+            suppressedIds.add(m.id);
+            break;
+          }
+        }
+      }
+      if (suppressedIds.size > 0) {
+        hybridBaseModern = baseModern.filter(m => !suppressedIds.has(m.id));
+        hybridExtraModern = options.extraModern?.filter(m => !suppressedIds.has(m.id));
+      }
+    }
+  }
+
+  const rawPies = computePiesWithSparseFallback(epoch, sourceBasis, safeRegion, {
     granularity,
     presetId: options.presetId,
     worldScope: resolvedScope,
@@ -1775,10 +1816,18 @@ export function computeHybridTerritoryMap(
     adcPenalty,
     knownGroupPinning: options.knownGroupPinning,
     cohorts: baseCohorts,
-    populations: baseModern,
+    populations: hybridBaseModern,
     extraAncient: options.extraAncient,
-    extraModern: options.extraModern,
+    extraModern: hybridExtraModern,
   });
+
+  const maskNonEuropeanMed = resolvedScope === 'europe' && !includePeriphery;
+  const pies = maskNonEuropeanMed
+    ? (() => {
+        const euOnly = rawPies.filter(p => !isNonEuropeanMedShore(p.lon, p.lat));
+        return euOnly.length > 0 ? euOnly : rawPies;
+      })()
+    : rawPies;
 
   // Discover active groups with meaningful presence across sites.
   const maxShareByGroup = new Map<string, number>();
@@ -1892,6 +1941,58 @@ export function computeHybridTerritoryMap(
   );
   const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
   const landMask: Uint8Array = solvedMulti.landMask;
+
+  // Mask non-European Mediterranean southern/eastern shore cells when Europe scope excludes periphery,
+  // and mask unsampled far-field ancient voids beyond calibrated barrier-aware support radius.
+  const applyAncientSupportMask = epoch !== 'modern';
+  if (maskNonEuropeanMed || applyAncientSupportMask) {
+    const supportRadiusKm = safeRegion === 'world' ? 1450 : 950;
+    const maxLatDeg = supportRadiusKm / 110.5;
+    const lonSpan = bounds.maxLon - bounds.minLon;
+    const latSpan = bounds.maxLat - bounds.minLat;
+    const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
+    const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
+    const siteCount = pies.length;
+    const siteLats = new Float64Array(siteCount);
+    const siteLons = new Float64Array(siteCount);
+    for (let s = 0; s < siteCount; s++) {
+      siteLats[s] = pies[s].lat;
+      siteLons[s] = pies[s].lon;
+    }
+    const colLons = new Float64Array(cols);
+    for (let c = 0; c < cols; c++) {
+      colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
+    }
+    for (let r = 0; r < rows; r++) {
+      const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+      const rowOff = r * cols;
+      for (let c = 0; c < cols; c++) {
+        const cellIdx = rowOff + c;
+        if (!landMask[cellIdx]) continue;
+        const lon = colLons[c];
+        if (maskNonEuropeanMed && isNonEuropeanMedShore(lon, lat)) {
+          landMask[cellIdx] = 0;
+          continue;
+        }
+        if (applyAncientSupportMask) {
+          let supported = false;
+          for (let s = 0; s < siteCount; s++) {
+            if (Math.abs(lat - siteLats[s]) > maxLatDeg) continue;
+            if (crossesBiogeographicBarrier(lon, lat, siteLons[s], siteLats[s], safeRegion)) {
+              continue;
+            }
+            if (haversineKm(lat, lon, siteLats[s], siteLons[s]) <= supportRadiusKm) {
+              supported = true;
+              break;
+            }
+          }
+          if (!supported) {
+            landMask[cellIdx] = 0;
+          }
+        }
+      }
+    }
+  }
 
   const gCount = activeKeys.length;
   const solidCounts = new Int32Array(gCount);
