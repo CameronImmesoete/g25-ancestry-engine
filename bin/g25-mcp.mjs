@@ -2746,9 +2746,11 @@ export function attachStdioLoop(
   };
 
   const maybePause = () => {
-    if (!paused && pendingCount >= maxPending && typeof inputStream.pause === 'function') {
+    if (!paused && pendingCount >= maxPending) {
       paused = true;
-      inputStream.pause();
+      if (typeof inputStream.pause === 'function') {
+        inputStream.pause();
+      }
     }
   };
 
@@ -2848,7 +2850,7 @@ export function attachStdioLoop(
             return;
           }
           const headerText = buffer.subarray(0, sep.index).toString('ascii');
-          const match = headerText.match(/(?:^|\r?\n)content-length\s*:\s*(\d+)/i);
+          const match = headerText.match(/(?:^|\r?\n)content-length\s*:\s*(\d+)\s*(?:\r?\n|$)/i);
           if (!match) {
             setRemaining(buffer.subarray(sep.index + sep.sepLen));
             expectedHeaderBytes = -1;
@@ -2921,7 +2923,7 @@ export function attachStdioLoop(
       while (true) {
         const snapshot = chain;
         await snapshot;
-        if (snapshot === chain && pendingCount === 0 && bufferedBytes === 0) break;
+        if (snapshot === chain && pendingCount === 0 && (!ended || bufferedBytes === 0)) break;
       }
     },
   };

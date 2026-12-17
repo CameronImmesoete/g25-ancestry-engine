@@ -54,14 +54,16 @@ const SLOT_COUNT = 500;
 const ENSEMBLE_RUNS = 16;
 export const MAX_SOLVER_SOURCES = 1000;
 const MAX_EFFECTIVE_ADC_PENALTY = 1e6;
+const MAX_SOLVER_COORD_ABS = 1e6;
 
 function assertFiniteG25Vector(vec: readonly number[], label: string): void {
   if (!vec || vec.length !== G25_DIMENSIONS) {
     throw new RangeError(`${label} must have exactly ${G25_DIMENSIONS} coordinates.`);
   }
   for (let k = 0; k < G25_DIMENSIONS; k++) {
-    if (!Number.isFinite(vec[k])) {
-      throw new RangeError(`${label} coordinate [${k}] must be finite.`);
+    const v = vec[k];
+    if (!Number.isFinite(v) || Math.abs(v) > MAX_SOLVER_COORD_ABS) {
+      throw new RangeError(`${label} coordinate [${k}] must be finite with |v| <= ${MAX_SOLVER_COORD_ABS}.`);
     }
   }
 }
@@ -685,6 +687,7 @@ export function prepareCentroidSimplex(
 
   for (let i = 0; i < k; i++) {
     const c = bounded[i].coords;
+    assertFiniteG25Vector(c, `sources[${i}]`);
     const off = i * G25_DIMENSIONS;
     for (let d = 0; d < G25_DIMENSIONS; d++) {
       const v = c[d];

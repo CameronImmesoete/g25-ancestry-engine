@@ -178,6 +178,39 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
       assert.ok(groupIndexGrid[fIdx] >= 0, 'Fiji (178E,-18S) must not be left blank void on world territories');
       assert.ok(confidenceGrid[fIdx] > 0, 'Fiji (178E,-18S) must have positive territory confidence');
     }
+
+    // Multi-channel Kriging antimeridian parity (farFieldIdw: false AND n=3 IDW fallback) on Chukotka land cells
+    const chukAnchors4 = [
+      { lon: 179, lat: 66, values: [1, 0], weight: 1 },
+      { lon: -178, lat: 66, values: [1, 0], weight: 1 },
+      { lon: 140, lat: 66, values: [0, 1], weight: 1 },
+      { lon: -140, lat: 66, values: [0, 1], weight: 1 },
+    ];
+    const mcNoFar = g25.solveMultiChannelKrigingGrids(chukAnchors4, 2, 'world', {
+      gridSize: { cols: 144, rows: 72 },
+      farFieldIdw: false,
+    });
+    const sampleCell = (grid, lon, lat) => {
+      const c = Math.max(0, Math.min(grid.cols - 1, Math.round(((lon - grid.bounds.minLon) / (grid.bounds.maxLon - grid.bounds.minLon)) * (grid.cols - 1))));
+      const r = Math.max(0, Math.min(grid.rows - 1, Math.round(((grid.bounds.maxLat - lat) / (grid.bounds.maxLat - grid.bounds.minLat)) * (grid.rows - 1))));
+      return grid.channelGrids[0][r * grid.cols + c];
+    };
+    const vEast = sampleCell(mcNoFar, 177, 66);
+    const vWest = sampleCell(mcNoFar, -176, 66);
+    assert.ok(vEast > 0.85 && vWest > 0.85, `Expected antimeridian Kriging (farFieldIdw:false) > 0.85 on both sides, got ${vEast} / ${vWest}`);
+
+    const chukAnchors3 = [
+      { lon: 179, lat: 66, values: [1, 0], weight: 1 },
+      { lon: 100, lat: 66, values: [0, 1], weight: 1 },
+      { lon: -100, lat: 66, values: [0, 1], weight: 1 },
+    ];
+    const mcIdw3 = g25.solveMultiChannelKrigingGrids(chukAnchors3, 2, 'world', {
+      gridSize: { cols: 144, rows: 72 },
+      farFieldIdw: false,
+      atlanticBarrier: false,
+    });
+    const idwWest = sampleCell(mcIdw3, -176, 66);
+    assert.ok(idwWest > 0.85, `Expected antimeridian n=3 IDW fallback > 0.85 across +/-180, got ${idwWest}`);
   });
 
   it('H1-B-04 & H1-B-08: enforces extreme-float/overflow guards across parser, solver, PCA, Kriging, and CSV formula neutralization', () => {
@@ -202,6 +235,10 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     assert.throws(() => g25.fitAdmixture(srcs, nanVec, 'T', 0), RangeError);
     assert.throws(() => g25.fitAdmixture(srcs, ones, 'T', -1), RangeError);
     assert.throws(() => g25.fitAdmixture(srcs, ones, 'T', Number.POSITIVE_INFINITY), RangeError);
+    assert.throws(
+      () => g25.prepareCentroidSimplex([{ id: 'x', label: 'X', group: 'X', coords: Array(25).fill(1e160) }]),
+      RangeError,
+    );
     const fitHugeAdc = g25.fitAdmixture(srcs, ones, 'T', 1e300);
     assert.equal(fitHugeAdc.shares.find(s => s.group === 'B')?.share, 1);
     assert.ok(fitHugeAdc.distance < 1e-12);
@@ -465,6 +502,17 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
         assert.ok(bOutText.includes(`"id":${id}`), `${mode} burst EOF dropped response id=${id}`);
       }
     }
+
+    // Malformed Content-Length header with trailing garbage must be rejected cleanly with -32700
+    const badIn = new PassThrough();
+    const badOut = new PassThrough();
+    const badChunks = [];
+    badOut.on('data', c => badChunks.push(c));
+    const badCtrl = attachStdioLoop(badIn, badOut);
+    badIn.end(Buffer.from('Content-Length: 10abc\r\n\r\n{"jsonrpc":"2.0","id":1}', 'utf8'));
+    await badCtrl.whenIdle();
+    const badOutText = Buffer.concat(badChunks).toString('utf8');
+    assert.ok(badOutText.includes('-32700'), `Expected -32700 for malformed Content-Length: 10abc, got: ${badOutText}`);
 
     // H2-B-13: dynamic exact modern population count in MCP tool descriptions & 1.13.0 version parity
     assert.equal(CLI_VERSION, '1.13.0');

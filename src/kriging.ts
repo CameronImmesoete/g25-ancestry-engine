@@ -1377,7 +1377,9 @@ function deduplicateMultiChannelAnchors(
     const nearestIdx = new Int32Array(m);
     const nearestCost = new Float64Array(m);
     const pairCost = (i: number, j: number, limit = Infinity): number => {
-      const dx = (cLon[i] - cLon[j]) * cosMidLat;
+      let dLon = cLon[i] - cLon[j];
+      if (dLon > 180 || dLon < -180) dLon = wrapLonDelta(dLon);
+      const dx = dLon * cosMidLat;
       const dy = cLat[i] - cLat[j];
       const ci = cCount[i];
       const cj = cCount[j];
@@ -1727,7 +1729,9 @@ function evaluateMultiChannelIdw(params: {
       acc.fill(0);
       for (let i = 0; i < n; i++) {
         if (hasAnyBarrier && anyNonCrossing && crossedRow[i]) continue;
-        const dx = (lon - anchorLons[i]) * pairCosRow[i];
+        let dLon = lon - anchorLons[i];
+        if (dLon > 180 || dLon < -180) dLon = wrapLonDelta(dLon);
+        const dx = dLon * pairCosRow[i];
         const distSq = dx * dx + dySqRow[i];
         if (distSq <= 1e-18) {
           exactIdx = i;
@@ -2148,7 +2152,9 @@ export function solveMultiChannelKrigingGrids(
         const lon = colLons[c];
         for (let k = 0; k < kCount; k++) acc[k] = muByChannel[k];
         for (let i = 0; i < n; i++) {
-          const dx = (lon - anchorLons[i]) * cosMidLat;
+          let dLon = lon - anchorLons[i];
+          if (dLon > 180 || dLon < -180) dLon = wrapLonDelta(dLon);
+          const dx = dLon * cosMidLat;
           const distSq = dx * dx + dySqRow[i];
           if (distSq >= rangeSq) continue;
           let cov: number;
@@ -2262,11 +2268,28 @@ export function solveMultiChannelKrigingGrids(
     }
   }
 
+  let minMultiAncLon = Infinity;
+  let maxMultiAncLon = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const al = anchorLons[i];
+    if (al < minMultiAncLon) minMultiAncLon = al;
+    if (al > maxMultiAncLon) maxMultiAncLon = al;
+  }
+  const multiNeedsWrap =
+    !(bounds.maxLon - minMultiAncLon <= 180 && maxMultiAncLon - bounds.minLon <= 180);
+  const colLonsScaled = !useSphereChord && !multiNeedsWrap ? new Float64Array(cols) : null;
+  if (colLonsScaled) {
+    for (let c = 0; c < cols; c++) colLonsScaled[c] = colLons[c] * cosMidLat;
+  }
+
   interface MultiChannelDualSubsystem {
     readonly count: number;
     readonly mode: 'kriging' | 'idw';
     readonly lons: Float64Array;
+    readonly lonsScaled: Float64Array | null;
     readonly lats: Float64Array;
+    readonly dySqRow: Float64Array;
+    lastRow: number;
     readonly xs: Float64Array | null;
     readonly ys: Float64Array | null;
     readonly zs: Float64Array | null;
@@ -2287,7 +2310,9 @@ export function solveMultiChannelKrigingGrids(
   const buildDualSubsystem = (subIndices: readonly number[]): MultiChannelDualSubsystem => {
     const sn = subIndices.length;
     const subLons = new Float64Array(sn);
+    const subLonsScaled = !useSphereChord && !multiNeedsWrap ? new Float64Array(sn) : null;
     const subLats = new Float64Array(sn);
+    const subDySqRow = new Float64Array(sn);
     const subXs = useSphereChord ? new Float64Array(sn) : null;
     const subYs = useSphereChord ? new Float64Array(sn) : null;
     const subZs = useSphereChord ? new Float64Array(sn) : null;
@@ -2301,6 +2326,7 @@ export function solveMultiChannelKrigingGrids(
     for (let i = 0; i < sn; i++) {
       const orig = subIndices[i];
       subLons[i] = anchorLons[orig];
+      if (subLonsScaled) subLonsScaled[i] = anchorLons[orig] * cosMidLat;
       subLats[i] = anchorLats[orig];
       subWeights[i] = anchorIdwWeight[orig];
       if (useSphereChord && subXs && subYs && subZs && anchorX && anchorY && anchorZ) {
@@ -2322,23 +2348,28 @@ export function solveMultiChannelKrigingGrids(
       subHi[k] = Math.min(upperClamp[k], Math.max(subLo[k], subHi[k]));
     }
 
+    const makeIdwSub = (): MultiChannelDualSubsystem => ({
+      count: sn,
+      mode: 'idw',
+      lons: subLons,
+      lonsScaled: subLonsScaled,
+      lats: subLats,
+      dySqRow: subDySqRow,
+      lastRow: -1,
+      xs: subXs,
+      ys: subYs,
+      zs: subZs,
+      weights: subWeights,
+      flatVals: subFlatVals,
+      alpha: null,
+      mu: null,
+      activeChannels: null,
+      lo: subLo,
+      hi: subHi,
+    });
+
     if (sn < 4) {
-      return {
-        count: sn,
-        mode: 'idw',
-        lons: subLons,
-        lats: subLats,
-        xs: subXs,
-        ys: subYs,
-        zs: subZs,
-        weights: subWeights,
-        flatVals: subFlatVals,
-        alpha: null,
-        mu: null,
-        activeChannels: null,
-        lo: subLo,
-        hi: subHi,
-      };
+      return makeIdwSub();
     }
 
     const subNugget = sn >= 16 ? 0.1 : 0.04;
@@ -2362,22 +2393,7 @@ export function solveMultiChannelKrigingGrids(
     totalLuFactorizations += 1;
     const sfac = luFactorize(smat, sm, false);
     if (sfac.singular) {
-      return {
-        count: sn,
-        mode: 'idw',
-        lons: subLons,
-        lats: subLats,
-        xs: subXs,
-        ys: subYs,
-        zs: subZs,
-        weights: subWeights,
-        flatVals: subFlatVals,
-        alpha: null,
-        mu: null,
-        activeChannels: null,
-        lo: subLo,
-        hi: subHi,
-      };
+      return makeIdwSub();
     }
 
     const sAlpha = new Float64Array(sn * kCount);
@@ -2400,44 +2416,14 @@ export function solveMultiChannelKrigingGrids(
       luSolve(sfac, srhs, ssol);
       const mu = ssol[sn];
       if (!Number.isFinite(mu)) {
-        return {
-          count: sn,
-          mode: 'idw',
-          lons: subLons,
-          lats: subLats,
-          xs: subXs,
-          ys: subYs,
-          zs: subZs,
-          weights: subWeights,
-          flatVals: subFlatVals,
-          alpha: null,
-          mu: null,
-          activeChannels: null,
-          lo: subLo,
-          hi: subHi,
-        };
+        return makeIdwSub();
       }
       sMu[k] = mu;
       let colNonZero = false;
       for (let i = 0; i < sn; i++) {
         const ai = ssol[i];
         if (!Number.isFinite(ai)) {
-          return {
-            count: sn,
-            mode: 'idw',
-            lons: subLons,
-            lats: subLats,
-            xs: subXs,
-            ys: subYs,
-            zs: subZs,
-            weights: subWeights,
-            flatVals: subFlatVals,
-            alpha: null,
-            mu: null,
-            activeChannels: null,
-            lo: subLo,
-            hi: subHi,
-          };
+          return makeIdwSub();
         }
         sAlpha[i * kCount + k] = ai;
         if (ai !== 0) colNonZero = true;
@@ -2450,7 +2436,10 @@ export function solveMultiChannelKrigingGrids(
       count: sn,
       mode: 'kriging',
       lons: subLons,
+      lonsScaled: subLonsScaled,
       lats: subLats,
+      dySqRow: subDySqRow,
+      lastRow: -1,
       xs: subXs,
       ys: subYs,
       zs: subZs,
@@ -2458,7 +2447,7 @@ export function solveMultiChannelKrigingGrids(
       flatVals: subFlatVals,
       alpha: sAlpha,
       mu: sMu,
-      activeChannels: new Int32Array(activeList),
+      activeChannels: activeList.length < kCount ? new Int32Array(activeList) : null,
       lo: subLo,
       hi: subHi,
     };
@@ -2601,7 +2590,9 @@ export function solveMultiChannelKrigingGrids(
             const dz = cellZ - sZs[i];
             distSq = (dx * dx + dy * dy + dz * dz) * RAD_TO_DEG_SQ;
           } else {
-            const dx = (lon - sLons[i]) * cosMidLat;
+            let dLon = lon - sLons[i];
+            if (dLon > 180 || dLon < -180) dLon = wrapLonDelta(dLon);
+            const dx = dLon * cosMidLat;
             const dy = lat - sLats[i];
             distSq = dx * dx + dy * dy;
           }
@@ -2642,39 +2633,93 @@ export function solveMultiChannelKrigingGrids(
       for (let k = 0; k < kCount; k++) acc[k] = sMu[k];
 
       let minDistSq = Infinity;
-      for (let i = 0; i < sn; i++) {
-        let distSq: number;
-        if (useSphereChord && sXs && sYs && sZs) {
-          const dx = cellX - sXs[i];
-          const dy = cellY - sYs[i];
-          const dz = cellZ - sZs[i];
-          distSq = (dx * dx + dy * dy + dz * dz) * RAD_TO_DEG_SQ;
-        } else {
-          let dLon = lon - sLons[i];
-          if (dLon > 180 || dLon < -180) dLon = wrapLonDelta(dLon);
-          const dx = dLon * cosMidLat;
-          const dy = lat - sLats[i];
-          distSq = dx * dx + dy * dy;
-        }
-        subDistSq[i] = distSq;
-        if (distSq < minDistSq) minDistSq = distSq;
-        if (distSq >= rangeSq) continue;
-        let cov: number;
-        if (distSq <= 1e-18) {
-          cov = subTotalSill;
-        } else {
-          const u = Math.sqrt(distSq) * invRange;
-          cov = 1 - 1.5 * u + 0.5 * u * u * u;
-        }
-        const base = i * kCount;
-        if (sActive) {
-          for (let aIdx = 0; aIdx < activeLen; aIdx++) {
-            const k = sActive[aIdx];
-            acc[k] += cov * sAlpha[base + k];
+      const sLonsScaled = sub.lonsScaled;
+      if (colLonsScaled && sLonsScaled) {
+        const sDySq = sub.dySqRow;
+        if (sub.lastRow !== r) {
+          for (let i = 0; i < sn; i++) {
+            const dy = lat - sLats[i];
+            sDySq[i] = dy * dy;
           }
-        } else {
-          for (let k = 0; k < kCount; k++) {
-            acc[k] += cov * sAlpha[base + k];
+          sub.lastRow = r;
+        }
+        const lonScaled = colLonsScaled[c];
+        for (let i = 0; i < sn; i++) {
+          const dx = lonScaled - sLonsScaled[i];
+          const distSq = dx * dx + sDySq[i];
+          subDistSq[i] = distSq;
+          if (distSq < minDistSq) minDistSq = distSq;
+          if (distSq >= rangeSq) continue;
+          let cov: number;
+          if (distSq <= 1e-18) {
+            cov = subTotalSill;
+          } else {
+            const u = Math.sqrt(distSq) * invRange;
+            cov = 1 - 1.5 * u + 0.5 * u * u * u;
+          }
+          const base = i * kCount;
+          if (sActive) {
+            for (let aIdx = 0; aIdx < activeLen; aIdx++) {
+              const k = sActive[aIdx];
+              acc[k] += cov * sAlpha[base + k];
+            }
+          } else {
+            let k = 0;
+            const kLim4 = kCount - 3;
+            for (; k < kLim4; k += 4) {
+              acc[k] += cov * sAlpha[base + k];
+              acc[k + 1] += cov * sAlpha[base + k + 1];
+              acc[k + 2] += cov * sAlpha[base + k + 2];
+              acc[k + 3] += cov * sAlpha[base + k + 3];
+            }
+            for (; k < kCount; k++) {
+              acc[k] += cov * sAlpha[base + k];
+            }
+          }
+        }
+      } else {
+        for (let i = 0; i < sn; i++) {
+          let distSq: number;
+          if (useSphereChord && sXs && sYs && sZs) {
+            const dx = cellX - sXs[i];
+            const dy = cellY - sYs[i];
+            const dz = cellZ - sZs[i];
+            distSq = (dx * dx + dy * dy + dz * dz) * RAD_TO_DEG_SQ;
+          } else {
+            let dLon = lon - sLons[i];
+            if (dLon > 180 || dLon < -180) dLon = wrapLonDelta(dLon);
+            const dx = dLon * cosMidLat;
+            const dy = lat - sLats[i];
+            distSq = dx * dx + dy * dy;
+          }
+          subDistSq[i] = distSq;
+          if (distSq < minDistSq) minDistSq = distSq;
+          if (distSq >= rangeSq) continue;
+          let cov: number;
+          if (distSq <= 1e-18) {
+            cov = subTotalSill;
+          } else {
+            const u = Math.sqrt(distSq) * invRange;
+            cov = 1 - 1.5 * u + 0.5 * u * u * u;
+          }
+          const base = i * kCount;
+          if (sActive) {
+            for (let aIdx = 0; aIdx < activeLen; aIdx++) {
+              const k = sActive[aIdx];
+              acc[k] += cov * sAlpha[base + k];
+            }
+          } else {
+            let k = 0;
+            const kLim4 = kCount - 3;
+            for (; k < kLim4; k += 4) {
+              acc[k] += cov * sAlpha[base + k];
+              acc[k + 1] += cov * sAlpha[base + k + 1];
+              acc[k + 2] += cov * sAlpha[base + k + 2];
+              acc[k + 3] += cov * sAlpha[base + k + 3];
+            }
+            for (; k < kCount; k++) {
+              acc[k] += cov * sAlpha[base + k];
+            }
           }
         }
       }
