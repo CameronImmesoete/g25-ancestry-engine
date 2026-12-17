@@ -211,6 +211,23 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     });
     const idwWest = sampleCell(mcIdw3, -176, 66);
     assert.ok(idwWest > 0.85, `Expected antimeridian n=3 IDW fallback > 0.85 across +/-180, got ${idwWest}`);
+
+    // >180-anchor Ward antimeridian merge must keep centroid at +/-180, never teleporting onto lon=0 (Ghana)
+    const wardAnchors = [
+      { lon: 179.5, lat: 8, values: [1, 0], weight: 1 },
+      { lon: -179.5, lat: 8, values: [1, 0], weight: 1 },
+    ];
+    for (let i = 0; i < 241; i++) {
+      const lon = -160 + ((i * 37) % 320);
+      const lat = -45 + ((i * 19) % 110);
+      wardAnchors.push({ lon, lat, values: [0, 1], weight: 1 });
+    }
+    const mcWard = g25.solveMultiChannelKrigingGrids(wardAnchors, 2, 'world', {
+      gridSize: { cols: 144, rows: 72 },
+      farFieldIdw: true,
+    });
+    const ghanaLeak = sampleCell(mcWard, 0, 8);
+    assert.ok(ghanaLeak < 0.05, `Antimeridian Ward merge must not teleport centroid to Prime Meridian Ghana, got ${ghanaLeak}`);
   });
 
   it('H1-B-04 & H1-B-08: enforces extreme-float/overflow guards across parser, solver, PCA, Kriging, and CSV formula neutralization', () => {
@@ -220,8 +237,10 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     assert.equal(hostile.errors.length, 1);
     assert.equal(hostile.errors[0].code, 'non_finite');
 
-    // Overflow-safe vectorNorm
+    // Overflow-safe vectorNorm and NaN-propagating euclideanDistance
     assert.ok(Number.isFinite(g25.vectorNorm(Array(25).fill(1e200))));
+    assert.ok(Number.isNaN(g25.euclideanDistance([Number.NaN, ...Array(24).fill(0)], Array(25).fill(0))));
+    assert.ok(Number.isNaN(g25.euclideanDistance([Infinity, ...Array(24).fill(0)], [Infinity, ...Array(24).fill(0)])));
 
     // Solver rejects NaN target & negative/non-finite adcPenalty, and handles huge finite adcPenalty cleanly
     const zeros = Array(25).fill(0);

@@ -88,6 +88,7 @@ export function euclideanDistance(a: readonly number[], b: readonly number[]): n
   let maxAbs = 0;
   for (let k = 0; k < G25_DIMENSIONS; k++) {
     const absD = Math.abs(a[k] - b[k]);
+    if (Number.isNaN(absD)) return Number.NaN;
     if (absD > maxAbs) maxAbs = absD;
   }
   if (maxAbs === 0) return 0;
@@ -128,27 +129,16 @@ function createSeededRng(initialSeed: number): () => number {
  * Single deterministic 500-slot simplex optimization run with optional distance-penalty
  * (ADC) regularization via an appended augmented penalty coordinate (exact Euclidean form).
  */
-function runSingleSlotSimplex(
+function buildShiftedSlotVectors(
   sources: readonly SourceSample[],
   target: G25Vector,
   adcPenalty: AdcPenalty,
-  rng: () => number,
   origTargetForAdc?: G25Vector,
-  adcOffset = 0,
-): Float64Array {
+): readonly Float64Array[] {
   const n = sources.length;
-  const weights = new Float64Array(n);
-  if (n === 0) return weights;
-  if (n === 1) {
-    weights[0] = 1;
-    return weights;
-  }
-
   const dim = adcPenalty > 0 ? G25_DIMENSIONS + 1 : G25_DIMENSIONS;
   const invSlots = 1 / SLOT_COUNT;
   const adcRef = origTargetForAdc ?? target;
-
-  // Build shifted per-slot step vectors: (x_i - target) / SLOT_COUNT
   const shifted: Float64Array[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const src = sources[i].coords;
@@ -167,11 +157,29 @@ function runSingleSlotSimplex(
     }
     shifted[i] = row;
   }
+  return shifted;
+}
+
+function runSingleSlotSimplex(
+  shifted: readonly Float64Array[],
+  n: number,
+  adcPenalty: AdcPenalty,
+  rng: () => number,
+  adcOffset = 0,
+): Float64Array {
+  const weights = new Float64Array(n);
+  if (n === 0) return weights;
+  if (n === 1) {
+    weights[0] = 1;
+    return weights;
+  }
+
+  const dim = adcPenalty > 0 ? G25_DIMENSIONS + 1 : G25_DIMENSIONS;
+  const invSlots = 1 / SLOT_COUNT;
 
   const slots = new Int32Array(SLOT_COUNT);
   const proposal = new Int32Array(SLOT_COUNT);
   const residual = new Float64Array(dim);
-  const candidate = new Float64Array(dim);
   if (adcPenalty > 0 && adcOffset !== 0) {
     residual[G25_DIMENSIONS] = adcOffset;
   }
@@ -192,6 +200,36 @@ function runSingleSlotSimplex(
   let bestObj = 0;
   for (let k = 0; k < dim; k++) bestObj += residual[k] * residual[k];
 
+  const evalSwapObj = (prevVec: Float64Array, nextVec: Float64Array): number => {
+    let sum = 0;
+    for (let k = 0; k < 25; k += 5) {
+      const v0 = residual[k] - prevVec[k] + nextVec[k];
+      const v1 = residual[k + 1] - prevVec[k + 1] + nextVec[k + 1];
+      const v2 = residual[k + 2] - prevVec[k + 2] + nextVec[k + 2];
+      const v3 = residual[k + 3] - prevVec[k + 3] + nextVec[k + 3];
+      const v4 = residual[k + 4] - prevVec[k + 4] + nextVec[k + 4];
+      sum = ((((sum + v0 * v0) + v1 * v1) + v2 * v2) + v3 * v3) + v4 * v4;
+    }
+    if (dim === 26) {
+      const v25 = residual[25] - prevVec[25] + nextVec[25];
+      sum += v25 * v25;
+    }
+    return sum;
+  };
+
+  const applySwap = (prevVec: Float64Array, nextVec: Float64Array): void => {
+    for (let k = 0; k < 25; k += 5) {
+      residual[k] = residual[k] - prevVec[k] + nextVec[k];
+      residual[k + 1] = residual[k + 1] - prevVec[k + 1] + nextVec[k + 1];
+      residual[k + 2] = residual[k + 2] - prevVec[k + 2] + nextVec[k + 2];
+      residual[k + 3] = residual[k + 3] - prevVec[k + 3] + nextVec[k + 3];
+      residual[k + 4] = residual[k + 4] - prevVec[k + 4] + nextVec[k + 4];
+    }
+    if (dim === 26) {
+      residual[25] = residual[25] - prevVec[25] + nextVec[25];
+    }
+  };
+
   const stochasticRounds = Math.min(48, Math.max(4, Math.ceil(n / 3)));
   for (let round = 0; round < stochasticRounds; round++) {
     for (let s = 0; s < SLOT_COUNT; s++) {
@@ -200,15 +238,10 @@ function runSingleSlotSimplex(
     for (let s = 0; s < SLOT_COUNT; s++) {
       const prevVec = shifted[slots[s]];
       const nextVec = shifted[proposal[s]];
-      let nextObj = 0;
-      for (let k = 0; k < dim; k++) {
-        const val = residual[k] - prevVec[k] + nextVec[k];
-        candidate[k] = val;
-        nextObj += val * val;
-      }
+      const nextObj = evalSwapObj(prevVec, nextVec);
       if (nextObj < bestObj) {
         slots[s] = proposal[s];
-        residual.set(candidate);
+        applySwap(prevVec, nextVec);
         bestObj = nextObj;
       }
     }
@@ -239,20 +272,22 @@ function runSingleSlotSimplex(
       for (let j = 0; j < active.length; j++) {
         if (i === j) continue;
         const toVec = shifted[active[j].idx];
-        let nextObj = 0;
-        for (let k = 0; k < dim; k++) {
-          const val = residual[k] - fromVec[k] + toVec[k];
-          candidate[k] = val;
-          nextObj += val * val;
-        }
-        const isBetter = useFixedQuant
-          ? Math.round(nextObj * QUANT) < currentScore
-          : Number.isFinite(nextObj) && nextObj < currentScore - Math.max(1e-16, currentScore * 1e-12);
-        if (isBetter) {
+        const nextObj = evalSwapObj(fromVec, toVec);
+        if (useFixedQuant) {
+          const nextScore = Math.round(nextObj * QUANT);
+          if (nextScore < currentScore) {
+            active[i].count -= 1;
+            active[j].count += 1;
+            applySwap(fromVec, toVec);
+            currentScore = nextScore;
+            improved = true;
+            break;
+          }
+        } else if (Number.isFinite(nextObj) && nextObj < currentScore - Math.max(1e-16, currentScore * 1e-12)) {
           active[i].count -= 1;
           active[j].count += 1;
-          residual.set(candidate);
-          currentScore = useFixedQuant ? Math.round(nextObj * QUANT) : nextObj;
+          applySwap(fromVec, toVec);
+          currentScore = nextObj;
           improved = true;
           break;
         }
@@ -383,14 +418,20 @@ export function fitAdmixture(
   const numGroups = groupIndexMap.size;
   const runGroupShares = new Float64Array(ENSEMBLE_RUNS * numGroups);
 
+  const shiftedSlotVectors = buildShiftedSlotVectors(
+    boundedSources,
+    effectiveTarget,
+    effectiveAdc as AdcPenalty,
+    hasLowerBounds ? target : undefined,
+  );
+
   for (let run = 0; run < ENSEMBLE_RUNS; run++) {
     const rng = createSeededRng((baseSeed + Math.imul(run + 1, 2654435761)) >>> 0);
     const runWeights = runSingleSlotSimplex(
-      boundedSources,
-      effectiveTarget,
+      shiftedSlotVectors,
+      boundedSources.length,
       effectiveAdc as AdcPenalty,
       rng,
-      hasLowerBounds ? target : undefined,
       shiftedAdcOffset,
     );
     const runOffset = run * numGroups;
