@@ -19,6 +19,7 @@ import {
   arabianSeaBarrierSide,
   atlanticAmericasBarrierSide,
   caribbeanNorthAmericaBarrierSide,
+  caribbeanSouthAmericaBarrierSide,
   caspianSeaBarrierSide,
   himalayanBarrierSide,
   indexPolygons,
@@ -518,6 +519,7 @@ export function computePeopleGroupTerritories(
   const ptMedSide = new Int8Array(ptCount);
   const ptArabSide = new Int8Array(ptCount);
   const ptCaribSide = new Int8Array(ptCount);
+  const ptCaribSaSide = new Int8Array(ptCount);
   const ptSaNaSide = new Int8Array(ptCount);
   const ptJapSide = new Int8Array(ptCount);
   const ptCaspSide = new Int8Array(ptCount);
@@ -535,6 +537,7 @@ export function computePeopleGroupTerritories(
   const useArabBarrier =
     safeRegion === 'south_asia' || safeRegion === 'mena' || safeRegion === 'world';
   const useCaribBarrier = safeRegion === 'americas' || safeRegion === 'world';
+  const useCaribSaBarrier = safeRegion === 'americas' || safeRegion === 'world';
   const useSaNaBarrier = safeRegion === 'americas' || safeRegion === 'world';
   const useJapBarrier = safeRegion === 'east_asia' || safeRegion === 'world';
   const useCaspBarrier = safeRegion === 'mena' || safeRegion === 'world';
@@ -556,6 +559,7 @@ export function computePeopleGroupTerritories(
     if (useMedBarrier) ptMedSide[i] = mediterraneanBarrierSide(ptLon[i], ptLat[i]);
     if (useArabBarrier) ptArabSide[i] = arabianSeaBarrierSide(ptLon[i], ptLat[i]);
     if (useCaribBarrier) ptCaribSide[i] = caribbeanNorthAmericaBarrierSide(ptLon[i], ptLat[i]);
+    if (useCaribSaBarrier) ptCaribSaSide[i] = caribbeanSouthAmericaBarrierSide(ptLon[i], ptLat[i]);
     if (useSaNaBarrier) ptSaNaSide[i] = southAmericaNorthAmericaBarrierSide(ptLon[i], ptLat[i]);
     if (useJapBarrier) ptJapSide[i] = japanArchipelagoBarrierSide(ptLon[i], ptLat[i]);
     if (useCaspBarrier) ptCaspSide[i] = caspianSeaBarrierSide(ptLon[i], ptLat[i]);
@@ -598,6 +602,7 @@ export function computePeopleGroupTerritories(
       const cellMedSide = useMedBarrier ? mediterraneanBarrierSide(lon, lat) : 0;
       const cellArabSide = useArabBarrier ? arabianSeaBarrierSide(lon, lat) : 0;
       const cellCaribSide = useCaribBarrier ? caribbeanNorthAmericaBarrierSide(lon, lat) : 0;
+      const cellCaribSaSide = useCaribSaBarrier ? caribbeanSouthAmericaBarrierSide(lon, lat) : 0;
       const cellSaNaSide = useSaNaBarrier ? southAmericaNorthAmericaBarrierSide(lon, lat) : 0;
       const cellJapSide = useJapBarrier ? japanArchipelagoBarrierSide(lon, lat) : 0;
       const cellCaspSide = useCaspBarrier ? caspianSeaBarrierSide(lon, lat) : 0;
@@ -624,6 +629,9 @@ export function computePeopleGroupTerritories(
           continue;
         }
         if (useCaribBarrier && cellCaribSide !== 0 && ptCaribSide[i] !== 0 && cellCaribSide !== ptCaribSide[i]) {
+          continue;
+        }
+        if (useCaribSaBarrier && cellCaribSaSide !== 0 && ptCaribSaSide[i] !== 0 && cellCaribSaSide !== ptCaribSaSide[i]) {
           continue;
         }
         if (useSaNaBarrier && cellSaNaSide !== 0 && ptSaNaSide[i] !== 0 && cellSaNaSide !== ptSaNaSide[i]) {

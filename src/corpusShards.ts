@@ -18,7 +18,7 @@ import type {
  */
 
 export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
-  "version": "1.12.3",
+  "version": "1.12.4",
   "aadrRelease": "v66.p1 (10.7910/DVN/FFIDCW) + Poseidon 2023-2026 + Audited Wave 4 Studies (RFC 1951 Deflate Shards)",
   "regions": {
     "europe": {

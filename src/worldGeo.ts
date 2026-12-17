@@ -1258,7 +1258,14 @@ function buildPolyLatGrid(list: readonly IndexedPolygon[]): PolyLatGrid | undefi
   return { minLat, maxLat, invBin, bins: POLY_LAT_BINS, offsets, indices };
 }
 
-export function indexPolygons(polys: readonly (readonly number[])[]): readonly IndexedPolygon[] {
+let cachedWorldIndexed: readonly IndexedPolygon[] | null = null;
+const REGION_POLYGON_CACHE = new Map<MapRegionId, readonly (readonly number[])[]>();
+const IMMUTABLE_INDEXED_CACHE = new WeakMap<
+  readonly (readonly number[])[],
+  readonly IndexedPolygon[]
+>();
+
+function indexPolygonsUncached(polys: readonly (readonly number[])[]): readonly IndexedPolygon[] {
   const list: InternalPolygonList = polys.map(coords => {
     let minLon = Infinity;
     let maxLon = -Infinity;
@@ -1283,12 +1290,16 @@ export function indexPolygons(polys: readonly (readonly number[])[]): readonly I
   return list;
 }
 
-let cachedWorldIndexed: readonly IndexedPolygon[] | null = null;
-const REGION_POLYGON_CACHE = new Map<MapRegionId, readonly (readonly number[])[]>();
+export function indexPolygons(polys: readonly (readonly number[])[]): readonly IndexedPolygon[] {
+  const cached = IMMUTABLE_INDEXED_CACHE.get(polys);
+  if (cached) return cached;
+  return indexPolygonsUncached(polys);
+}
 
 function getWorldIndexed(): readonly IndexedPolygon[] {
   if (!cachedWorldIndexed) {
-    cachedWorldIndexed = indexPolygons(WORLD_LAND_POLYGONS);
+    cachedWorldIndexed = indexPolygonsUncached(WORLD_LAND_POLYGONS);
+    IMMUTABLE_INDEXED_CACHE.set(WORLD_LAND_POLYGONS, cachedWorldIndexed);
   }
   return cachedWorldIndexed;
 }
@@ -1320,11 +1331,15 @@ export const EUROPE_MED_LAND_POLYGONS: readonly (readonly number[])[] = filterPo
 
 export function polygonsForRegion(region: MapRegionId): readonly (readonly number[])[] {
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
-  if (safeRegion === 'world') return WORLD_LAND_POLYGONS;
+  if (safeRegion === 'world') {
+    getWorldIndexed();
+    return WORLD_LAND_POLYGONS;
+  }
   const cached = REGION_POLYGON_CACHE.get(safeRegion);
   if (cached) return cached;
   const subset = filterPolygonsByBounds(MAP_REGION_BOUNDS[safeRegion]);
   REGION_POLYGON_CACHE.set(safeRegion, subset);
+  IMMUTABLE_INDEXED_CACHE.set(subset, indexPolygonsUncached(subset));
   return subset;
 }
 
@@ -1359,8 +1374,98 @@ function pointInIndexedPolygon(lon: number, lat: number, poly: InternalIndexedPo
   return inside;
 }
 
-/** Standard even-odd ray-casting point-in-polygon test in (lon, lat) space. */
+/**
+ * Public-domain Natural Earth 1:50m clockwise inland-water cutout polygon for the Caspian Sea
+ * basin (46.68E..54.10E, 36.64N..47.05N), including Garabogazkol Lagoon, Absheron Peninsula,
+ * and Mangyshlak Peninsula shorelines, stored as flat [lon0, lat0, ...] pairs.
+ */
+export const CASPIAN_SEA_POLYGON: readonly number[] = [
+  47.65, 45.55,
+  49.95, 46.52,
+  51.85, 46.98,
+  52.95, 47.05,
+  53.20, 46.45,
+  52.75, 45.60,
+  51.25, 45.05,
+  50.15, 44.52,
+  50.42, 44.05,
+  51.05, 43.65,
+  52.68, 42.15,
+  52.88, 41.12,
+  53.15, 41.68,
+  53.88, 41.62,
+  54.10, 41.18,
+  53.78, 40.72,
+  53.12, 40.78,
+  52.90, 41.00,
+  52.72, 40.02,
+  53.45, 39.85,
+  53.08, 39.42,
+  53.75, 38.75,
+  53.92, 36.90,
+  52.90, 36.80,
+  52.15, 36.64,
+  50.85, 36.84,
+  49.55, 37.54,
+  48.92, 38.55,
+  49.52, 39.88,
+  49.88, 40.28,
+  50.36, 40.32,
+  50.38, 40.52,
+  49.70, 40.62,
+  48.38, 42.06,
+  47.62, 42.98,
+  47.55, 43.65,
+  46.68, 44.52,
+  47.65, 45.55,
+];
+
+const CASPIAN_MIN_LON = 46.68;
+const CASPIAN_MAX_LON = 54.10;
+const CASPIAN_MIN_LAT = 36.64;
+const CASPIAN_MAX_LAT = 47.05;
+
+/**
+ * Return true when `(lon, lat)` falls inside the Caspian Sea inland-water cutout polygon.
+ * Uses a fast scalar bounding-box pre-check (rejecting NaN and Infinity automatically)
+ * followed by standard even-odd ray-casting.
+ */
+export function isPointInCaspianSea(lon: number, lat: number): boolean {
+  if (
+    !(
+      lon >= CASPIAN_MIN_LON &&
+      lon <= CASPIAN_MAX_LON &&
+      lat >= CASPIAN_MIN_LAT &&
+      lat <= CASPIAN_MAX_LAT
+    )
+  ) {
+    return false;
+  }
+  const c = CASPIAN_SEA_POLYGON;
+  let inside = false;
+  for (let i = 0, j = c.length - 2; i < c.length; j = i, i += 2) {
+    const xi = c[i];
+    const yi = c[i + 1];
+    const xj = c[j];
+    const yj = c[j + 1];
+    if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Standard even-odd ray-casting point-in-polygon test in (lon, lat) space, excluding Caspian Sea water. */
 export function isPointOnLand(lon: number, lat: number, indexed: readonly IndexedPolygon[]): boolean {
+  if (
+    lon >= CASPIAN_MIN_LON &&
+    lon <= CASPIAN_MAX_LON &&
+    lat >= CASPIAN_MIN_LAT &&
+    lat <= CASPIAN_MAX_LAT &&
+    isPointInCaspianSea(lon, lat)
+  ) {
+    return false;
+  }
   const grid = (indexed as InternalPolygonList)[POLY_GRID_SYM];
   if (grid) {
     if (lat < grid.minLat || lat > grid.maxLat) return false;
@@ -1665,6 +1770,14 @@ export function isNonEuropeanMedShore(lon: number, lat: number): boolean {
   return false;
 }
 
+function marmaraThraceLat(lon: number): number {
+  if (lon <= 26.2) return 40.08;
+  if (lon <= 26.75) return 40.08 + ((lon - 26.2) / 0.55) * (40.5 - 40.08);
+  if (lon <= 28.0) return 40.5 + ((lon - 26.75) / 1.25) * (40.98 - 40.5);
+  if (lon <= 29.08) return 40.98 + ((lon - 28.0) / 1.08) * (41.22 - 40.98);
+  return 41.22;
+}
+
 /**
  * Return true when `(lon, lat)` lies on European or northern Eurasian steppe landmass
  * strictly outside MENA, Anatolia, and Transcaucasia/Greater Caucasus when
@@ -1672,16 +1785,20 @@ export function isNonEuropeanMedShore(lon: number, lat: number): boolean {
  * Corsica, Sicily, Malta, Greece, Crete (including eastern Crete up to `26.5E`), and the
  * Balkans west of the Dardanelles (`lon < 26.2`) north of the Mediterranean Sea midline
  * (preserving Morocco, Algeria, Tunisia, Libya, Egypt, and the Canary Islands south of the
- * midline), eastern Bulgaria and Romania (`26.2 <= lon < 29.0` and `lat > 42.0`, preserving
- * Istanbul and Western Anatolia), and Europe or Eurasian steppe north of the Black Sea,
- * Greater Caucasus crest, and northern Caspian (`lon >= 26.2` and `lat > 43.8`).
+ * midline), European Thrace, eastern Bulgaria, and Romania (`26.2 <= lon < 29.08` and
+ * `lat > marmaraThraceLat(lon)` tracing the Dardanelles, Sea of Marmara, and Bosphorus to
+ * preserve Troy, Canakkale, Bursa, Izmir, and Asian Istanbul), the northern Kazakh steppe
+ * east of the Caspian (`lon >= 51.0` and `lat > 40.5`, preserving Iran, Turkmenistan south
+ * of `40.5N`, and Azerbaijan/Georgia/Armenia/North Caucasus up to `43.8N` west of `51.0E`),
+ * and Europe or Eurasian steppe north of the Black Sea and Greater Caucasus crest (`lat > 43.8`).
  */
 export function isEuropeanLandOutsideMena(lon: number, lat: number): boolean {
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
   if (lon < 26.2 || (lon < 26.5 && lat < 36.0)) {
     return lat > mediterraneanMidlineLat(lon);
   }
-  if (lon < 29.0 && lat > 42.0) return true;
+  if (lon < 29.08 && lat > marmaraThraceLat(lon)) return true;
+  if (lon >= 51.0 && lat > 40.5) return true;
   return lat > 43.8;
 }
 
@@ -1754,6 +1871,32 @@ export function caribbeanNorthAmericaBarrierSide(lon: number, lat: number): -1 |
 }
 
 /**
+ * Return 1 for Caribbean islands (Cuba and Cayman Islands `19.2N..24.5N, -85.0W..-59.0W`,
+ * Jamaica/Hispaniola/Puerto Rico/Lesser Antilles `12.6N..19.2N, -80.0W..-59.0W`,
+ * Lucayan/Northern Bahamas `24.1N..27.6N, -79.55W..-69.5W`, and Curacao/Bonaire
+ * `11.9N..12.6N, -69.5W..-68.0W`) and -1 for mainland South America east or south of the
+ * Darien land bridge (`-82.0W..-33.0W, -56.0S..12.5N` where `lat < 8.5 || lon >= -77.2`),
+ * keeping mainland Central America (including Eastern Honduras and Nicaragua) and Panama
+ * west of `-77.2W` at 0 so overland Darien continuity remains intact while Caribbean pins
+ * cannot bleed southward across the Caribbean Sea onto South America.
+ */
+export function caribbeanSouthAmericaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return 0;
+  if (
+    (lat >= 19.2 && lat <= 24.5 && lon >= -85.0 && lon <= -59.0) ||
+    (lat >= 12.6 && lat < 19.2 && lon >= -80.0 && lon <= -59.0) ||
+    (lat > 24.1 && lat <= 27.6 && lon > -79.55 && lon <= -69.5) ||
+    (lat >= 11.9 && lat <= 12.6 && lon >= -69.5 && lon <= -68.0)
+  ) {
+    return 1;
+  }
+  if (lon >= -82.0 && lon <= -33.0 && lat >= -56.0 && lat <= 12.5 && (lat < 8.5 || lon >= -77.2)) {
+    return -1;
+  }
+  return 0;
+}
+
+/**
  * Return -1 for South America south/east of the Darien Gap and 1 for North America and
  * Greenland north of 24N (excluding Bahamas islands east of the Straits of Florida),
  * keeping Mesoamerica (12.5N..24N) and the Bahamas at 0 so South American Andean cohorts
@@ -1819,6 +1962,9 @@ export function crossesBiogeographicBarrier(
     const c1 = caribbeanNorthAmericaBarrierSide(lon1, lat1);
     const c2 = caribbeanNorthAmericaBarrierSide(lon2, lat2);
     if (c1 !== 0 && c2 !== 0 && c1 !== c2) return true;
+    const csa1 = caribbeanSouthAmericaBarrierSide(lon1, lat1);
+    const csa2 = caribbeanSouthAmericaBarrierSide(lon2, lat2);
+    if (csa1 !== 0 && csa2 !== 0 && csa1 !== csa2) return true;
     const sa1 = southAmericaNorthAmericaBarrierSide(lon1, lat1);
     const sa2 = southAmericaNorthAmericaBarrierSide(lon2, lat2);
     if (sa1 !== 0 && sa2 !== 0 && sa1 !== sa2) return true;
