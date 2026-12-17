@@ -2931,6 +2931,26 @@ describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA Euro
       }
     }
 
+    // Reverse direction: Paleo-Eskimo targets modeled over Medieval subgroup panels use symmetric 0.30 bound (< 0.10 fit distance)
+    for (const [targetEp, cohortId] of [
+      ['copper_bronze', 'amr_cb_gl_saqqaq'],
+      ['iron_age', 'amr_ia_ca_dorset'],
+    ]) {
+      const paleoOverMedSub = solver.computeMapAncestryPies(targetEp, 'medieval', 'world', {
+        granularity: 'subgroup',
+        worldScope: 'global',
+        extraAncient: allAnc,
+      });
+      const pt = paleoOverMedSub.find(p => p.id === cohortId);
+      assert.ok(pt, `global ${targetEp}/medieval subgroup must include ${cohortId}`);
+      assert.ok(pt.distance < 0.10, `global ${targetEp}/medieval ${cohortId} distance must be < 0.10, got ${pt.distance}`);
+      assert.equal(
+        pt.slices.some(s => pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(s.key)),
+        false,
+        `global ${targetEp}/medieval ${cohortId} must have 0% South American subgroups`,
+      );
+    }
+
     // Earlier-over-Medieval parent continuity covers all 4 ancient source bases symmetrically
     for (const [targetEp, cohortId] of [
       ['migration', 'amr_mig_us_california'],

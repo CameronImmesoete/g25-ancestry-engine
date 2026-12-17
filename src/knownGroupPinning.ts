@@ -1931,19 +1931,21 @@ export function resolveKnownGroupPins(
       ctx.subgroup &&
       availSet.has(ctx.subgroup)
     ) {
-      const isMedievalNaDeneOverPaleoEskimo =
+      const isPaleoEskimoMedievalMismatch =
         ctx.subgroup === 'Alaska Athabaskan & Beringian' &&
-        ctx.targetEpoch === 'medieval' &&
-        (sourceBasis === 'copper_bronze' || sourceBasis === 'iron_age');
-      const minShare = isMedievalNaDeneOverPaleoEskimo ? 0.30 : 0.60;
+        ((ctx.targetEpoch === 'medieval' &&
+          (sourceBasis === 'copper_bronze' || sourceBasis === 'iron_age')) ||
+          ((ctx.targetEpoch === 'copper_bronze' || ctx.targetEpoch === 'iron_age') &&
+            sourceBasis === 'medieval'));
+      const minShare = isPaleoEskimoMedievalMismatch ? 0.30 : 0.60;
       return {
         lowerBounds: { [ctx.subgroup]: minShare },
         appliedPins: [
           {
             group: ctx.subgroup,
             minShare,
-            rationale: isMedievalNaDeneOverPaleoEskimo
-              ? 'Conservative Paleo-Eskimo/Beringian lower bound for Medieval Athabaskan and Aleut cohorts modeled over earlier Arctic panels'
+            rationale: isPaleoEskimoMedievalMismatch
+              ? 'Conservative symmetric Beringian lower bound between Paleo-Eskimo and Medieval Na-Dene/Aleut cohorts'
               : 'Direct cross-epoch North American subgroup continuity preserving Arctic, Western, and SW/NE lineages',
           },
         ],
