@@ -30,6 +30,7 @@ import {
   isTransIsthmusNorthOfPanama,
   resolveKnownGroupPins,
   TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS,
+  TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS,
   type KnownGroupPin,
   type KnownPinConstituent,
 } from './knownGroupPinning.js';
@@ -3044,6 +3045,7 @@ export function computeMapAncestryPies(
       lat <= bounds.maxLat);
 
   const out: MapAncestryPiePoint[] = [];
+  const restrictSouthAmericaNorthOfPanama = knownGroupPinning && sourceBasis !== 'modern';
   if (mapEpoch === 'modern') {
     for (let i = 0; i < effectiveModern.length; i++) {
       const m = effectiveModern[i];
@@ -3051,15 +3053,27 @@ export function computeMapAncestryPies(
       const isComposite = Boolean(
         (m as { readonly isDemographicComposite?: boolean }).isDemographicComposite,
       );
-      const res = fastFit(m.coords, {
-        id: m.id,
-        display: m.display,
-        country: m.country,
-        macroGroup: m.macroGroup,
-        subgroup: m.subgroup,
-        isDemographicComposite: isComposite,
-        constituents: isComposite ? resolveCompositeConstituents(m) : undefined,
-      });
+      const panelOverride =
+        restrictSouthAmericaNorthOfPanama &&
+        !isComposite &&
+        isTransIsthmusNorthOfPanama(m.lon, m.lat) &&
+        !TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(m.macroGroup) &&
+        (!m.subgroup || !TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(m.subgroup))
+          ? getNorthOfPanamaPanel()
+          : null;
+      const res = fastFit(
+        m.coords,
+        {
+          id: m.id,
+          display: m.display,
+          country: m.country,
+          macroGroup: m.macroGroup,
+          subgroup: m.subgroup,
+          isDemographicComposite: isComposite,
+          constituents: isComposite ? resolveCompositeConstituents(m) : undefined,
+        },
+        panelOverride,
+      );
       out.push({
         id: m.id,
         display: m.display,
@@ -3076,7 +3090,6 @@ export function computeMapAncestryPies(
     }
   } else {
     // Historical epoch map points: select cohorts tagged for the requested archaeological era
-    const restrictSouthAmericaNorthOfPanama = knownGroupPinning && sourceBasis !== 'modern';
     for (let i = 0; i < effectiveCohorts.length; i++) {
       const c = effectiveCohorts[i];
       if (!cohortMatchesEpoch(c, mapEpoch)) continue;

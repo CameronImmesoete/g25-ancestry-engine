@@ -1667,17 +1667,18 @@ export function isNonEuropeanMedShore(lon: number, lat: number): boolean {
 
 /**
  * Return true when `(lon, lat)` lies on European or northern Eurasian steppe landmass
- * strictly outside MENA, Anatolia, and the Caucasus when `worldScope === 'mena'` and
- * `includePeriphery` is false: Iberia, France, Italy, Sardinia, Corsica, Sicily, Malta,
- * Greece, Crete, and the Balkans west of the Dardanelles (`lon < 26.2`) north of the
- * Mediterranean Sea midline (preserving Morocco, Algeria, Tunisia, Libya, Egypt, and the
- * Canary Islands south of the midline), eastern Bulgaria and Romania (`26.2 <= lon < 29.0`
- * and `lat > 42.0`, preserving Istanbul and Western Anatolia), and Europe or Eurasian steppe
- * north of the Black Sea, Greater Caucasus, and northern Caspian (`lon >= 26.2` and `lat > 43.8`).
+ * strictly outside MENA, Anatolia, and Transcaucasia/Greater Caucasus when
+ * `worldScope === 'mena'` and `includePeriphery` is false: Iberia, France, Italy, Sardinia,
+ * Corsica, Sicily, Malta, Greece, Crete (including eastern Crete up to `26.5E`), and the
+ * Balkans west of the Dardanelles (`lon < 26.2`) north of the Mediterranean Sea midline
+ * (preserving Morocco, Algeria, Tunisia, Libya, Egypt, and the Canary Islands south of the
+ * midline), eastern Bulgaria and Romania (`26.2 <= lon < 29.0` and `lat > 42.0`, preserving
+ * Istanbul and Western Anatolia), and Europe or Eurasian steppe north of the Black Sea,
+ * Greater Caucasus crest, and northern Caspian (`lon >= 26.2` and `lat > 43.8`).
  */
 export function isEuropeanLandOutsideMena(lon: number, lat: number): boolean {
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
-  if (lon < 26.2) {
+  if (lon < 26.2 || (lon < 26.5 && lat < 36.0)) {
     return lat > mediterraneanMidlineLat(lon);
   }
   if (lon < 29.0 && lat > 42.0) return true;

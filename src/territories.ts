@@ -549,6 +549,7 @@ export function computePeopleGroupTerritories(
   const maxReachSq = maxReachDeg * maxReachDeg;
   const invTwoSigmaSq = 1 / (2 * sigmaDeg * sigmaDeg);
 
+  const outLandMask = landMask.slice();
   const scores = new Float64Array(gCount);
   const groupSum = new Float64Array(gCount);
   const groupMax = new Float64Array(gCount);
@@ -561,11 +562,17 @@ export function computePeopleGroupTerritories(
     const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
     for (let c = 0; c < cols; c++) {
       const cellIdx = r * cols + c;
-      if (!landMask[cellIdx]) continue;
+      if (!outLandMask[cellIdx]) continue;
       const lonFrac = cols > 1 ? c / (cols - 1) : 0;
       const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
-      if (maskNonEuropeanMed && isNonEuropeanMedShore(lon, lat)) continue;
-      if (maskEuropeanOutsideMena && isEuropeanLandOutsideMena(lon, lat)) continue;
+      if (maskNonEuropeanMed && isNonEuropeanMedShore(lon, lat)) {
+        outLandMask[cellIdx] = 0;
+        continue;
+      }
+      if (maskEuropeanOutsideMena && isEuropeanLandOutsideMena(lon, lat)) {
+        outLandMask[cellIdx] = 0;
+        continue;
+      }
       const cellAtlSide = useAtlBarrier ? atlanticAmericasBarrierSide(lon, lat) : 0;
       const cellHimSide = useHimBarrier ? himalayanBarrierSide(lon, lat) : 0;
       const cellSahulSide = useSahulBarrier ? sahulBarrierSide(lon, lat) : 0;
@@ -866,7 +873,7 @@ export function computePeopleGroupTerritories(
     groupIndexGrid,
     confidenceGrid,
     channelGrids,
-    landMask: landMask.slice(),
+    landMask: outLandMask,
     groups,
     boundaries,
     methodologyNote: TERRITORY_METHODOLOGY_NOTE,

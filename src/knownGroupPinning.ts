@@ -1585,16 +1585,16 @@ const ANCIENT_GROUP_PINS: Readonly<Record<string, EpochPinSpec>> = {
     copper_bronze: { parent: [p('Iberian BA', 0.55, 'Iberian Bronze Age continuity')], subgroup: [p('Iberian Argaric BA', 0.50, 'Iberian Argaric BA continuity')] },
   },
   'North American & Arctic Ancient': {
-    migration: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Indigenous North American continuity across ancient epochs')], subgroup: [p('Western North America (California / Great Basin)', 0.60, 'North American subgroup continuity')] },
-    iron_age: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Iron Age North American continuity')], subgroup: [p('Western North America (California / Great Basin)', 0.60, 'Iron Age North American subgroup continuity')] },
-    copper_bronze: { parent: [p('North American & Arctic Ancient', 0.76, 'Archaic North American continuity')], subgroup: [p('Western North America (California / Great Basin)', 0.60, 'Archaic North American subgroup continuity')] },
+    migration: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Indigenous North American continuity across ancient epochs')] },
+    iron_age: { parent: [p('North American & Arctic Ancient', 0.76, 'Direct Iron Age North American continuity')] },
+    copper_bronze: { parent: [p('North American & Arctic Ancient', 0.76, 'Archaic North American continuity')] },
   },
 };
 
 /**
- * South American ancient parent groups and subgroups excluded from modeling ancient sites
- * located north of the Isthmus of Panama so temperate North American and Mesoamerican
- * populations model with local lineages rather than borrowing across 6,000 km to cancel Arctic drift.
+ * South American ancient parent groups and subgroups excluded from modeling targets
+ * located north or west of the Darien Gap and Isthmus of Panama so North American and
+ * Mesoamerican populations model with local lineages rather than borrowing across 6,000 km.
  */
 export const TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS: ReadonlySet<string> = new Set<string>([
   'Andean Ancient',
@@ -1604,6 +1604,16 @@ export const TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS: ReadonlySet<string> = new Set<
   'Northern Andes (Colombia / Muisca)',
   'Brazil Coastal & Amazonian',
   'Pampas & Patagonian Cone',
+]);
+
+/**
+ * Modern South American macro-groups and subgroups that must never have South American
+ * ancient source groups excluded even if a sample lies near the Caribbean rim.
+ */
+export const TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS: ReadonlySet<string> = new Set<string>([
+  'Andean & South American',
+  'Andean',
+  'Amazonian & Southern Cone',
 ]);
 
 /**
@@ -1914,6 +1924,25 @@ export function resolveKnownGroupPins(
     }
   } else {
     const key = ctx.parentGroup || ctx.macroGroup;
+    if (
+      granularity === 'subgroup' &&
+      key === 'North American & Arctic Ancient' &&
+      ctx.subgroup &&
+      availSet.has(ctx.subgroup)
+    ) {
+      const minShare = 0.60;
+      return {
+        lowerBounds: { [ctx.subgroup]: minShare },
+        appliedPins: [
+          {
+            group: ctx.subgroup,
+            minShare,
+            rationale: 'Direct cross-epoch North American subgroup continuity preserving Arctic, Western, and SW/NE lineages',
+          },
+        ],
+        ruleId: `ancient_subgroup:${ctx.subgroup}`,
+      };
+    }
     if (key && Object.hasOwn(ANCIENT_GROUP_PINS, key)) {
       const resolved = extractActivePins(ANCIENT_GROUP_PINS[key][sourceBasis], granularity, availSet);
       if (resolved) {
