@@ -2204,6 +2204,47 @@ describe('v1.12.2 Pass-2 Blind Visual Cartographic & Scientific Fixes (All 5 Eng
       assert.notEqual(libya, 'Italic Roman', `global/${ep} Libya must never be Italic Roman`);
     }
 
+    // 1c-bis. Review Finding 1: Bahamas islands east of Straits of Florida (-79.55W) stay Caribbean (-1), never bleeding onto Florida or Georgia in Medieval Americas/Global
+    for (const [scope, reg] of [['americas', 'americas'], ['global', 'world']]) {
+      const medRes = advancedMaps.computeHybridTerritoryMap('medieval', 'medieval', reg, {
+        worldScope: scope,
+        extraAncient: allAnc,
+      });
+      for (const [place, lat, lon] of [['Miami FL', 25.8, -80.2], ['Orlando FL', 28.5, -81.4], ['Jacksonville FL', 30.3, -81.7], ['Georgia US', 32.5, -83.5]]) {
+        const cell = sampleHybridCell(medRes, lat, lon);
+        assert.equal(
+          /Mesoamerican|Caribbean|Taino|Andean/i.test(cell.primary),
+          false,
+          `${scope}/medieval ${place} must never bleed Caribbean or Andean from Bahamas (got ${cell.primary})`,
+        );
+        assert.equal(
+          Boolean(cell.secondary && /Mesoamerican|Caribbean|Taino|Andean/i.test(cell.secondary)),
+          false,
+          `${scope}/medieval ${place} must not hybrid-stripe Caribbean or Andean from Bahamas (got ${cell.secondary})`,
+        );
+      }
+    }
+    assert.equal(worldGeo.caribbeanNorthAmericaBarrierSide(-77.35, 25.05), -1, 'Bahamas New Providence must be Caribbean (-1)');
+    assert.equal(worldGeo.caribbeanNorthAmericaBarrierSide(-80.2, 25.8), 1, 'Miami Florida must be North America (+1)');
+
+    // 1c-ter. Review Finding 2: Levantine overland continuity (Beirut/Sidon/Tyre/Jerusalem stay unsplit at medSide 0 -> Levantine IA in MENA IA; Sidon masked on europe !includePeriphery)
+    assert.equal(worldGeo.crossesBiogeographicBarrier(35.5, 33.89, 35.2, 33.27, 'mena'), false, 'Beirut to Tyre overland must not cross sea barrier');
+    assert.equal(worldGeo.crossesBiogeographicBarrier(35.37, 33.56, 35.21, 31.77, 'mena'), false, 'Sidon to Jerusalem overland must not cross sea barrier');
+    assert.equal(worldGeo.isNonEuropeanMedShore(35.38, 33.46), true, 'Sidon Lebanon must be masked on non-periphery Europe');
+    assert.equal(worldGeo.isNonEuropeanMedShore(34.59, 35.7), false, 'Eastern Cyprus Cape Andreas must remain preserved on Europe');
+    const menaIa = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'mena', {
+      worldScope: 'mena',
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(menaIa, 33.79, 35.5).primary, 'Levantine IA', 'MENA Iron Age Beirut must be Levantine IA');
+    assert.equal(sampleHybridCell(menaIa, 33.42, 35.5).primary, 'Levantine IA', 'MENA Iron Age Sidon/Tyre must be Levantine IA');
+    const medEuNoPeriph = advancedMaps.computeHybridTerritoryMap('iron_age', 'iron_age', 'mediterranean', {
+      worldScope: 'europe',
+      includePeriphery: false,
+      extraAncient: allAnc,
+    });
+    assert.equal(sampleHybridCell(medEuNoPeriph, 33.46, 35.38).primary, 'NONE', 'Europe !includePeriphery on Mediterranean viewport must mask Sidon');
+
     // 1d. SSA Migration Hybrid Territories: unsampled West Africa (Senegal/Ghana/Nigeria) is NOT East African Pastoralist & Cushitic
     const ssaMig = advancedMaps.computeHybridTerritoryMap('migration', 'migration', 'sub_saharan_africa', {
       worldScope: 'sub_saharan_africa',

@@ -24,7 +24,7 @@ owner: CameronImmesoete
    - Pin Eastern Romance modern parent models (`Romance >= 50%`, `Slavic >= 28%`, `Hellenic & Paleo-Balkan >= 10%`) so Modern and 2026 Romania retain `< 15%` Baltic share.
    - Add `mod_ashkenazi_poland` to `m1900_eu_congress_poland.replacesBaseIds`, raise high-majority composite constituent floors (`>= 72%` Slavic in 1900 Congress Poland), and suppress urban non-territorial diaspora pins adjacent to regional majorities on Modern Hybrid Territory grids so Central Poland remains cleanly Slavic without a Hellenic bullseye.
    - Strengthen East Asia Migration Tibet/Qinghai/Gansu pinning and Himalayan fallback so `Three Kingdoms Korea & Kofun Japan` never bleeds west into Tibet, Qinghai, or Sichuan.
-   - Raise Southern Cone and Andean Migration floors and tighten global far-field IDW blending (`5.5` to `12.5` deg) so Modern-over-Migration Patagonia and Tierra del Fuego keep `>= 60%` `South American Lowland & Cone` across both `americas` and `global` scopes.
+   - Raise Southern Cone and Andean Migration floors and tighten global far-field IDW blending (`6.0` to `12.5` deg on the isolated Americas side of the Atlantic barrier) so Modern-over-Migration Patagonia and Tierra del Fuego keep `>= 60%` `South American Lowland & Cone` across both `americas` and `global` scopes.
    - Update `WORLD_SCOPES` display `label` and `shortLabel` for `id: 'sub_saharan_africa'` to `'Africa'` while keeping internal ID `'sub_saharan_africa'` unchanged.
 
 ## Verification

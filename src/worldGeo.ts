@@ -1639,15 +1639,16 @@ export function mediterraneanMidlineLat(lon: number): number {
 }
 
 /**
- * Return 1 for Southern/Mediterranean Europe and Western/Central Anatolia north of the
- * Mediterranean Sea midline, -1 for North Africa, Sahara, and West Africa south of the
- * Mediterranean Sea (-18.5E..35.5E), and 0 elsewhere (preserving overland Levantine/Sinai bridge).
+ * Return 1 for Southern/Mediterranean Europe, Cyprus, and Western/Central Anatolia north of the
+ * Mediterranean Sea midline (up to 34.8E, strictly west of coastal Lebanon), -1 for North Africa,
+ * Sahara, and West Africa south of the Mediterranean Sea (-18.5E..32.5E, west of Suez), and 0
+ * elsewhere so the overland Egypt-Sinai-Levant-Anatolia bridge remains unbroken.
  */
 export function mediterraneanBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
-  if (lon >= -11.0 && lon <= 35.5 && lat >= mediterraneanMidlineLat(lon) && lat <= 56.0) {
+  if (lon >= -11.0 && lon <= 34.8 && lat >= mediterraneanMidlineLat(lon) && lat <= 56.0) {
     return 1;
   }
-  if (lon >= -18.5 && lon <= 35.5 && lat >= 0.0 && lat < mediterraneanMidlineLat(lon)) {
+  if (lon >= -18.5 && lon <= 32.5 && lat >= 0.0 && lat < mediterraneanMidlineLat(lon)) {
     return -1;
   }
   return 0;
@@ -1655,12 +1656,12 @@ export function mediterraneanBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
 
 /**
  * Return true when `(lon, lat)` lies on non-European southern or eastern Mediterranean
- * shore landmasses (Maghreb/North Africa or Syria/Levant), while preserving Iberia,
- * Balearics, Sardinia, Sicily, Malta, Crete, Cyprus, and Anatolia.
+ * shore landmasses (Maghreb/North Africa, Egypt, Israel/Palestine, Lebanon, or Syria/Levant),
+ * while preserving Iberia, Balearics, Sardinia, Sicily, Malta, Crete, Cyprus (<= 34.59E), and Anatolia.
  */
 export function isNonEuropeanMedShore(lon: number, lat: number): boolean {
-  if (lon > 35.5 && lat < 36.8) return true;
-  if (lon >= -18.5 && lon <= 35.5 && lat < mediterraneanMidlineLat(lon)) return true;
+  if (lon > 34.8 && lat < 36.8) return true;
+  if (lon >= -18.5 && lon <= 34.8 && lat < mediterraneanMidlineLat(lon)) return true;
   return false;
 }
 
@@ -1685,16 +1686,24 @@ export function arabianSeaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
   return 0;
 }
 
+function isGulfOrCaribbeanSouth(lon: number, lat: number): boolean {
+  if (lon >= -91.5 && lon <= -59.0 && lat >= 10.0 && lat <= 24.1) return true;
+  if (lon > -79.55 && lon <= -69.5 && lat > 24.1 && lat <= 27.6) return true;
+  return false;
+}
+
 /**
- * Return -1 for Caribbean island archipelagos (Cuba, Hispaniola, Puerto Rico, Jamaica,
- * Lesser Antilles) and 1 for North America and Greenland north of the Straits of Florida,
- * keeping mainland Mesoamerica (lon < -85.5) at 0 for overland continuity.
+ * Return -1 for Caribbean, Lucayan, and Yucatan Gulf-south shores (Cuba, Bahamas east of the
+ * Straits of Florida at lon > -79.55, Yucatan east of -91.5W, Hispaniola, Puerto Rico, Jamaica,
+ * Lesser Antilles) and 1 for North America and Greenland north of the Gulf/Straits of Florida
+ * (preserving mainland Florida and the Florida Keys at lon <= -79.55), keeping Central and
+ * Western Mexico (lon < -91.5) at 0 for overland Rio Grande continuity.
  */
 export function caribbeanNorthAmericaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
-  if (lon >= -85.5 && lon <= -59.0 && lat >= 10.0 && lat <= 24.1) {
+  if (isGulfOrCaribbeanSouth(lon, lat)) {
     return -1;
   }
-  if (lon >= -170.0 && lon <= -10.5 && lat >= 24.5 && lat <= 84.0) {
+  if (lon >= -170.0 && lon <= -10.5 && lat >= 24.4 && lat <= 84.0) {
     return 1;
   }
   return 0;
@@ -1702,14 +1711,21 @@ export function caribbeanNorthAmericaBarrierSide(lon: number, lat: number): -1 |
 
 /**
  * Return -1 for South America south/east of the Darien Gap and 1 for North America and
- * Greenland north of 24N, keeping Mesoamerica (12.5N..24N) at 0 so South American Andean
- * cohorts cannot jump across the Gulf/Caribbean into the United States or Canada.
+ * Greenland north of 24N (excluding Bahamas islands east of the Straits of Florida),
+ * keeping Mesoamerica (12.5N..24N) and the Bahamas at 0 so South American Andean cohorts
+ * cannot jump across the Gulf/Caribbean into the United States or Canada.
  */
 export function southAmericaNorthAmericaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
   if (lon >= -82.0 && lon <= -33.0 && lat >= -56.0 && lat <= 12.5 && (lat < 8.5 || lon > -77.5)) {
     return -1;
   }
-  if (lon >= -170.0 && lon <= -10.5 && lat >= 24.0 && lat <= 84.0) {
+  if (
+    lon >= -170.0 &&
+    lon <= -10.5 &&
+    lat >= 24.0 &&
+    lat <= 84.0 &&
+    !isGulfOrCaribbeanSouth(lon, lat)
+  ) {
     return 1;
   }
   return 0;
