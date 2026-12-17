@@ -651,6 +651,26 @@ export function filterIndigenousModernPopulations(
   return pops.filter(p => !isPost1492ColonialOrAdmixed(p));
 }
 
+const NON_MENA_COHORT_ID_PREFIX_RE = /^(?:eas|sas|sea|eu|amr|ssa)_/i;
+
+/**
+ * Return true when a cohort or modern population belongs to a non-MENA worldScope
+ * and must be excluded from MENA-only (`worldScope === 'mena' && !includePeriphery`)
+ * map surfaces.
+ */
+export function isExcludedNonMenaCohort(item: {
+  readonly id: string;
+  readonly worldScope?: WorldScopeId;
+}): boolean {
+  if (item.worldScope !== undefined && item.worldScope !== 'mena') {
+    return true;
+  }
+  if (item.worldScope === undefined && NON_MENA_COHORT_ID_PREFIX_RE.test(item.id)) {
+    return true;
+  }
+  return false;
+}
+
 /** Filter ModernPopulation entries to a selected WorldScopeId (`'global'` returns all). */
 export function filterModernByScope(
   pops: readonly ModernPopulation[],

@@ -2,6 +2,13 @@
 
 All notable changes to `g25-ancestry-engine` are documented in this file.
 
+## [1.12.5] - 2026-12-17
+
+### Fixed
+
+- **Strict MENA-Only Out-of-Scope Cohort Exclusion and Kopet Dag/Transoxiana Masking (`src/worldGeo.ts`, `src/worldScopes.ts`, `src/advancedMaps.ts`, `src/migration.ts`, `src/territories.ts`):** Extended `isEuropeanLandOutsideMena(lon, lat)` with a smooth Kopet Dag diagonal from `(51.0, 40.5)` to `(61.2, 38.5)` (`easternCaspianKopetDagLat`) and Transoxiana/Central Asia exclusion (`lon > 61.2 && lat > 34.5`) so MENA-only (`includePeriphery: false`) maps across `computeHybridTerritoryMap`, `computeRgbBlendMap` (`affinity` and `admixture`), `computePredominantYdnaMap`, `computeMultiEpochMigrationAtlas` (`autosomal` and `ydna`), `computeMigrationFlow` (`ydna` and `ancestry`), and `computePeopleGroupTerritories` never paint Uzbekistan, Tajikistan, or northern Afghanistan while keeping Ashgabat, Mashhad, Tehran, Vestemin, Baku, and Tbilisi unmasked (`isEuropeanLandOutsideMena(53.00, 40.00)` at Turkmenbashi is also `false`). Added and exported `isExcludedNonMenaCohort` in `src/worldScopes.ts`, centralized MENA-only pre-filtering inside `computePiesWithSparseFallback` prior to viewport declustering (preventing combined-shard European site eviction while preserving opted-in `addedGroups` centroids), and wired strict non-MENA cohort exclusion across all six MENA-only map surfaces, blocking `eas_mig_ca_kushan` (`worldScope: 'east_asia'`) and eliminating the spurious `Sasanian Iran / Late Antique Caucasus` patch and label east of `51.0E`.
+- **Darien Gap and Caribbean-to-Northern-South-America Barrier Partition (`src/worldGeo.ts`):** Updated `caribbeanSouthAmericaBarrierSide(lon, lat)` to place all of Mesoamerica, Central America (including Costa Rica and Panama west of the Darien Gap at `-118.0 <= lon < -77.6 && 7.2 <= lat <= 24.5`), Mexico, and the four Caribbean island boxes on side `+1`, and mainland South America east or south of the Darien Gap (`-77.6 <= lon <= -33.0 && -56.0 <= lat <= 12.5`, plus Pacific South America `-82.0 <= lon < -77.6 && -56.0 <= lat < 7.2`) on side `-1` with zero neutral seam gap along `-77.6W`, while keeping North America and Northern Mexico north of `24.5N` (including Florida) neutral (`0`) for Rio Grande continuity. Eliminates Panama-to-Colombia/Venezuela `Mesoamerican & Caribbean Ancient` primary and secondary bleed across both Americas and Global Migration Hybrid Territories (`0` Mesoamerican cells in northern Colombia and Venezuela).
+
 ## [1.12.4] - 2026-12-17
 
 ### Fixed

@@ -39,6 +39,7 @@ import {
   filterAncientByScope,
   filterIndigenousModernPopulations,
   filterModernByScope,
+  isExcludedNonMenaCohort,
 } from './worldScopes.js';
 
 function nowMs(): number {
@@ -323,10 +324,17 @@ export function computePeopleGroupTerritories(
     options.extraAncient && options.extraAncient.length > 0
       ? [...baseCohorts, ...options.extraAncient]
       : baseCohorts;
-  const cohorts =
-    options.worldScope && options.worldScope !== 'global'
-      ? filterAncientByScope(combinedCohorts, options.worldScope, Boolean(options.includePeriphery))
+  const resolvedScope: WorldScopeId | undefined =
+    options.worldScope ?? (safeRegion === 'mena' ? 'mena' : undefined);
+  const maskNonEuropeanMed = resolvedScope === 'europe' && !options.includePeriphery;
+  const maskEuropeanOutsideMena = resolvedScope === 'mena' && !options.includePeriphery;
+  const scopedCohortsRaw =
+    resolvedScope && resolvedScope !== 'global'
+      ? filterAncientByScope(combinedCohorts, resolvedScope, Boolean(options.includePeriphery))
       : combinedCohorts;
+  const cohorts = maskEuropeanOutsideMena
+    ? scopedCohortsRaw.filter(c => !isExcludedNonMenaCohort(c))
+    : scopedCohortsRaw;
   const baseModern = options.populations ?? MODERN_POPULATIONS;
   const rawCombinedModern =
     options.extraModern && options.extraModern.length > 0
@@ -337,10 +345,13 @@ export function computePeopleGroupTerritories(
     epoch === 'modern'
       ? filterIndigenousModernPopulations(rawCombinedModern)
       : rawCombinedModern;
-  const scopedModernRaw =
-    options.worldScope && options.worldScope !== 'global'
-      ? filterModernByScope(combinedModern, options.worldScope, Boolean(options.includePeriphery))
+  const scopedModernUnchecked =
+    resolvedScope && resolvedScope !== 'global'
+      ? filterModernByScope(combinedModern, resolvedScope, Boolean(options.includePeriphery))
       : combinedModern;
+  const scopedModernRaw = maskEuropeanOutsideMena
+    ? scopedModernUnchecked.filter(m => !isExcludedNonMenaCohort(m))
+    : scopedModernUnchecked;
   // Retain in-viewport Anatolian Turkish cohorts (Turkey sits inside MAP_REGION_BOUNDS.europe)
   // and exclude urban non-territorial diaspora minority pins from hijacking regional majority KDE.
   const modernWithAnatolia =
@@ -389,8 +400,6 @@ export function computePeopleGroupTerritories(
 
   const padLon = (bounds.maxLon - bounds.minLon) * 0.16;
   const padLat = (bounds.maxLat - bounds.minLat) * 0.16;
-  const maskNonEuropeanMed = options.worldScope === 'europe' && !options.includePeriphery;
-  const maskEuropeanOutsideMena = options.worldScope === 'mena' && !options.includePeriphery;
   const boundedPts =
     safeRegion === 'world'
       ? allPts
@@ -407,10 +416,7 @@ export function computePeopleGroupTerritories(
         return euOnly.length > 0 ? euOnly : boundedPts;
       })()
     : maskEuropeanOutsideMena
-      ? (() => {
-          const menaOnly = boundedPts.filter(p => !isEuropeanLandOutsideMena(p.lon, p.lat));
-          return menaOnly.length > 0 ? menaOnly : boundedPts;
-        })()
+      ? boundedPts.filter(p => !isEuropeanLandOutsideMena(p.lon, p.lat))
       : boundedPts;
 
   // Build ordered group map

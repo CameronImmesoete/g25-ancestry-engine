@@ -52,6 +52,7 @@ import {
   filterAncientByScope,
   filterIndigenousModernPopulations,
   filterModernByScope,
+  isExcludedNonMenaCohort,
   MODERN_SUBGROUP_TO_PARENT,
 } from './worldScopes.js';
 
@@ -713,6 +714,44 @@ function isCoordInViewport(
   );
 }
 
+function buildExcludedNonMenaIdSet(
+  cohorts: readonly AncientCohort[],
+  populations: readonly ModernPopulation[],
+): ReadonlySet<string> {
+  const excluded = new Set<string>();
+  for (let i = 0; i < cohorts.length; i++) {
+    if (isExcludedNonMenaCohort(cohorts[i])) excluded.add(cohorts[i].id);
+  }
+  for (let i = 0; i < populations.length; i++) {
+    if (isExcludedNonMenaCohort(populations[i])) excluded.add(populations[i].id);
+  }
+  return excluded;
+}
+
+function maskLandGridOutsideMena(
+  landMask: Uint8Array,
+  cols: number,
+  rows: number,
+  bounds: GeoBounds,
+): void {
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
+  const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
+  for (let r = 0; r < rows; r++) {
+    const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+    const rowOff = r * cols;
+    for (let c = 0; c < cols; c++) {
+      const cellIdx = rowOff + c;
+      if (!landMask[cellIdx]) continue;
+      const lon = bounds.minLon + c * invColsM1 * lonSpan;
+      if (isEuropeanLandOutsideMena(lon, lat)) {
+        landMask[cellIdx] = 0;
+      }
+    }
+  }
+}
+
 /**
  * Bound in-viewport extra shard targets for NNLS pie fitting so full regional shards stay
  * responsive, while keeping 100% of core records intact and declustering strictly within
@@ -786,6 +825,23 @@ function computePiesWithSparseFallback(
   },
 ): readonly MapAncestryPiePoint[] {
   const bounds = MAP_REGION_BOUNDS[safeRegion];
+  const strictMenaOnly = options.worldScope === 'mena' && !options.includePeriphery;
+  const addedGroupSet =
+    options.addedGroups && options.addedGroups.length > 0 ? new Set(options.addedGroups) : null;
+  const excludedNonMenaIds = strictMenaOnly
+    ? buildExcludedNonMenaIdSet(
+        combineUniqueById(options.cohorts, options.extraAncient),
+        combineUniqueById(options.populations, options.extraModern),
+      )
+    : null;
+  const centroidOnlyIds = new Set<string>();
+  const isMenaTargetItem = (item: {
+    readonly id: string;
+    readonly lon: number;
+    readonly lat: number;
+    readonly worldScope?: WorldScopeId;
+  }): boolean => !isExcludedNonMenaCohort(item) && !isEuropeanLandOutsideMena(item.lon, item.lat);
+
   let filteredBaseMod: readonly ModernPopulation[] = options.populations;
   let cappedExtraMod: readonly ModernPopulation[] | undefined = options.extraModern;
   if (epoch === 'modern') {
@@ -800,6 +856,12 @@ function computePiesWithSparseFallback(
       filteredBaseMod = options.populations.filter(m => keptIds.has(m.id));
       cappedExtraMod = options.extraModern?.filter(m => keptIds.has(m.id));
     }
+    // Pre-filter non-MENA targets before viewport declustering so combined shards
+    // (ALL_MODERN_POPULATIONS) never evict legitimate MENA populations from the 720-site budget.
+    if (strictMenaOnly) {
+      filteredBaseMod = filteredBaseMod.filter(isMenaTargetItem);
+      cappedExtraMod = cappedExtraMod?.filter(isMenaTargetItem);
+    }
     let inBoundsCoreModCount = 0;
     for (let i = 0; i < filteredBaseMod.length; i++) {
       const pop = filteredBaseMod[i];
@@ -813,50 +875,78 @@ function computePiesWithSparseFallback(
       bounds,
       safeRegion,
     );
-    // Preserve explicitly opted-in 'Americas Post-1492 Admixed' cohorts strictly for
-    // buildGroupCentroids inside computeMapAncestryPies (target map points stay Indigenous-filtered).
-    if (
-      sourceBasis === 'modern' &&
-      options.addedGroups &&
-      options.addedGroups.includes('Americas Post-1492 Admixed')
-    ) {
+    // Preserve MENA source populations outside the geographic display mask (e.g., Pamir,
+    // Ashkenazi) and explicitly opted-in addedGroups strictly for buildGroupCentroids,
+    // tracking every appended ID in centroidOnlyIds so none re-enter target map points.
+    const needAdmixed = Boolean(
+      sourceBasis === 'modern' && addedGroupSet?.has('Americas Post-1492 Admixed'),
+    );
+    if (sourceBasis === 'modern' && (needAdmixed || strictMenaOnly)) {
       const existingModIds = new Set<string>();
       for (let i = 0; i < filteredBaseMod.length; i++) existingModIds.add(filteredBaseMod[i].id);
       if (cappedExtraMod) {
         for (let i = 0; i < cappedExtraMod.length; i++) existingModIds.add(cappedExtraMod[i].id);
       }
-      const optInAdmixed: ModernPopulation[] = [];
-      for (let i = 0; i < combinedMod.length; i++) {
-        const m = combinedMod[i];
-        if (
-          !existingModIds.has(m.id) &&
-          (m.macroGroup === 'Americas Post-1492 Admixed' ||
-            m.subgroup === 'Americas Post-1492 Admixed')
-        ) {
-          existingModIds.add(m.id);
-          optInAdmixed.push(m);
+      const optInMod: ModernPopulation[] = [];
+      if (strictMenaOnly) {
+        for (let i = 0; i < screenedMod.length; i++) {
+          const m = screenedMod[i];
+          if (existingModIds.has(m.id)) continue;
+          const isMaskedMenaSource =
+            !isExcludedNonMenaCohort(m) && isEuropeanLandOutsideMena(m.lon, m.lat);
+          const isOptedInNonMena =
+            addedGroupSet !== null &&
+            isExcludedNonMenaCohort(m) &&
+            (addedGroupSet.has(m.macroGroup) ||
+              (m.subgroup !== undefined && addedGroupSet.has(m.subgroup)));
+          if (isMaskedMenaSource || isOptedInNonMena) {
+            existingModIds.add(m.id);
+            centroidOnlyIds.add(m.id);
+            optInMod.push(m);
+          }
         }
       }
-      if (optInAdmixed.length > 0) {
-        cappedExtraMod = cappedExtraMod ? [...cappedExtraMod, ...optInAdmixed] : optInAdmixed;
+      if (needAdmixed) {
+        for (let i = 0; i < combinedMod.length; i++) {
+          const m = combinedMod[i];
+          if (existingModIds.has(m.id)) continue;
+          if (
+            m.macroGroup === 'Americas Post-1492 Admixed' ||
+            m.subgroup === 'Americas Post-1492 Admixed'
+          ) {
+            existingModIds.add(m.id);
+            centroidOnlyIds.add(m.id);
+            optInMod.push(m);
+          }
+        }
+      }
+      if (optInMod.length > 0) {
+        cappedExtraMod = cappedExtraMod ? [...cappedExtraMod, ...optInMod] : optInMod;
       }
     }
   }
 
+  let filteredBaseAnc: readonly AncientCohort[] = options.cohorts;
   let cappedExtraAnc: readonly AncientCohort[] | undefined = options.extraAncient;
   if (epoch !== 'modern') {
-    // Filter both core cohorts and extraAncient by the active epoch BEFORE computing
-    // inBoundsCoreCount and spatial bucketing so epochs never collide inside shared cells.
+    // Filter both core cohorts and extraAncient by the active epoch (and strict MENA scope when
+    // worldScope === 'mena' && !includePeriphery) BEFORE computing inBoundsCoreCount and spatial
+    // bucketing so epochs or European cohorts in combined shards never evict MENA sites.
+    if (strictMenaOnly) {
+      filteredBaseAnc = options.cohorts.filter(isMenaTargetItem);
+    }
     let inBoundsCoreAncCount = 0;
-    for (let i = 0; i < options.cohorts.length; i++) {
-      const c = options.cohorts[i];
+    for (let i = 0; i < filteredBaseAnc.length; i++) {
+      const c = filteredBaseAnc[i];
       if (cohortMatchesEpoch(c, epoch) && isCoordInViewport(c.lon, c.lat, bounds, safeRegion)) {
         inBoundsCoreAncCount += 1;
       }
     }
     const epochExtraAnc =
       options.extraAncient && options.extraAncient.length > 0
-        ? options.extraAncient.filter(c => cohortMatchesEpoch(c, epoch))
+        ? options.extraAncient.filter(
+            c => cohortMatchesEpoch(c, epoch) && (!strictMenaOnly || isMenaTargetItem(c)),
+          )
         : options.extraAncient;
     const cappedEpochExtraAnc = capExtraTargetsForViewport(
       inBoundsCoreAncCount,
@@ -864,65 +954,120 @@ function computePiesWithSparseFallback(
       bounds,
       safeRegion,
     );
-    if (
-      sourceBasis !== 'modern' &&
-      sourceBasis !== epoch &&
-      options.extraAncient &&
-      options.extraAncient.length > 0
-    ) {
+    const auxCentroidAnc: AncientCohort[] = [];
+    const seenAncIds = new Set<string>();
+    for (let i = 0; i < filteredBaseAnc.length; i++) seenAncIds.add(filteredBaseAnc[i].id);
+    if (cappedEpochExtraAnc) {
+      for (let i = 0; i < cappedEpochExtraAnc.length; i++) seenAncIds.add(cappedEpochExtraAnc[i].id);
+    }
+    const sourcePool =
+      options.extraAncient && options.extraAncient.length > 0
+        ? [...options.cohorts, ...options.extraAncient]
+        : options.cohorts;
+    if (sourceBasis !== 'modern' && sourceBasis !== epoch) {
       // Preserve disjoint sourceBasis cohorts strictly for group-centroid synthesis in
       // computeMapAncestryPies without adding target sites to the active epoch.
-      const basisExtraAnc = options.extraAncient.filter(
-        c => !cohortMatchesEpoch(c, epoch) && cohortMatchesEpoch(c, sourceBasis),
-      );
-      cappedExtraAnc =
-        basisExtraAnc.length > 0
-          ? [...(cappedEpochExtraAnc ?? []), ...basisExtraAnc]
-          : cappedEpochExtraAnc;
-    } else {
-      cappedExtraAnc = cappedEpochExtraAnc;
+      for (let i = 0; i < sourcePool.length; i++) {
+        const c = sourcePool[i];
+        if (seenAncIds.has(c.id)) continue;
+        if (!cohortMatchesEpoch(c, epoch) && cohortMatchesEpoch(c, sourceBasis)) {
+          const matchesAdded =
+            addedGroupSet !== null &&
+            (addedGroupSet.has(c.parentGroup) || addedGroupSet.has(c.subgroup));
+          if (!strictMenaOnly || !isExcludedNonMenaCohort(c) || matchesAdded) {
+            seenAncIds.add(c.id);
+            centroidOnlyIds.add(c.id);
+            auxCentroidAnc.push(c);
+          }
+        }
+      }
     }
+    if (strictMenaOnly && sourceBasis !== 'modern') {
+      // Preserve same-epoch MENA source cohorts masked only by isEuropeanLandOutsideMena
+      // (such as North Caucasus Maykop/Khazar > 43.8N) and explicitly requested addedGroups
+      // across core epochs (matching buildCustomPresetSources's epoch-agnostic lookup) strictly
+      // for centroid synthesis; centroidOnlyIds strips them from returned target pies.
+      for (let i = 0; i < sourcePool.length; i++) {
+        const c = sourcePool[i];
+        if (seenAncIds.has(c.id)) continue;
+        const isMaskedMenaSource =
+          cohortMatchesEpoch(c, sourceBasis) &&
+          !isExcludedNonMenaCohort(c) &&
+          isEuropeanLandOutsideMena(c.lon, c.lat);
+        const matchesAddedGroup =
+          addedGroupSet !== null &&
+          (addedGroupSet.has(c.parentGroup) || addedGroupSet.has(c.subgroup)) &&
+          (i < options.cohorts.length ||
+            cohortMatchesEpoch(c, sourceBasis) ||
+            cohortMatchesEpoch(c, epoch));
+        if (isMaskedMenaSource || matchesAddedGroup) {
+          seenAncIds.add(c.id);
+          centroidOnlyIds.add(c.id);
+          auxCentroidAnc.push(c);
+        }
+      }
+    }
+    cappedExtraAnc =
+      auxCentroidAnc.length > 0
+        ? [...(cappedEpochExtraAnc ?? []), ...auxCentroidAnc]
+        : cappedEpochExtraAnc;
   }
 
-  const direct = computeMapAncestryPies(
-    epoch,
-    sourceBasis,
-    safeRegion,
-    {
-      granularity: options.granularity,
-      presetId: options.presetId,
-      worldScope: options.worldScope,
-      includePeriphery: options.includePeriphery,
-      excludedGroups: options.excludedGroups,
-      addedGroups: options.addedGroups,
-      adcPenalty: options.adcPenalty,
-      knownGroupPinning: options.knownGroupPinning,
-      extraModern: cappedExtraMod,
-      extraAncient: cappedExtraAnc,
-    },
-    options.cohorts,
-    filteredBaseMod,
+  const filterStrictMenaPies = (
+    pts: readonly MapAncestryPiePoint[],
+  ): readonly MapAncestryPiePoint[] => {
+    if (!strictMenaOnly && centroidOnlyIds.size === 0) return pts;
+    return pts.filter(
+      p =>
+        !centroidOnlyIds.has(p.id) &&
+        (!strictMenaOnly ||
+          (!excludedNonMenaIds!.has(p.id) && !isEuropeanLandOutsideMena(p.lon, p.lat))),
+    );
+  };
+
+  const direct = filterStrictMenaPies(
+    computeMapAncestryPies(
+      epoch,
+      sourceBasis,
+      safeRegion,
+      {
+        granularity: options.granularity,
+        presetId: options.presetId,
+        worldScope: options.worldScope,
+        includePeriphery: options.includePeriphery,
+        excludedGroups: options.excludedGroups,
+        addedGroups: options.addedGroups,
+        adcPenalty: options.adcPenalty,
+        knownGroupPinning: options.knownGroupPinning,
+        extraModern: cappedExtraMod,
+        extraAncient: cappedExtraAnc,
+      },
+      filteredBaseAnc,
+      filteredBaseMod,
+    ),
   );
   if (direct.length >= 4 || safeRegion === 'world') return direct;
 
-  const allGlobal = computeMapAncestryPies(
-    epoch,
-    sourceBasis,
-    'world',
-    {
-      granularity: options.granularity,
-      presetId: options.presetId,
-      worldScope: options.worldScope,
-      includePeriphery: options.includePeriphery,
-      excludedGroups: options.excludedGroups,
-      addedGroups: options.addedGroups,
-      adcPenalty: options.adcPenalty,
-      knownGroupPinning: options.knownGroupPinning,
-      extraModern: cappedExtraMod,
-      extraAncient: cappedExtraAnc,
-    },
-    options.cohorts,
-    filteredBaseMod,
+  const allGlobal = filterStrictMenaPies(
+    computeMapAncestryPies(
+      epoch,
+      sourceBasis,
+      'world',
+      {
+        granularity: options.granularity,
+        presetId: options.presetId,
+        worldScope: options.worldScope,
+        includePeriphery: options.includePeriphery,
+        excludedGroups: options.excludedGroups,
+        addedGroups: options.addedGroups,
+        adcPenalty: options.adcPenalty,
+        knownGroupPinning: options.knownGroupPinning,
+        extraModern: cappedExtraMod,
+        extraAncient: cappedExtraAnc,
+      },
+      filteredBaseAnc,
+      filteredBaseMod,
+    ),
   );
   const padLon = (bounds.maxLon - bounds.minLon) * 0.25;
   const padLat = (bounds.maxLat - bounds.minLat) * 0.25;
@@ -1352,6 +1497,7 @@ export function computeRgbBlendMap(
   const defaultColors = pickPerceptualChannelColors(activeKeys);
   const metric: RgbBlendMetric = options.metric === 'admixture' ? 'admixture' : 'affinity';
   const bounds = MAP_REGION_BOUNDS[safeRegion];
+  const maskEuropeanOutsideMena = resolvedScope === 'mena' && !includePeriphery;
 
   let rawPoints: Array<{
     readonly id: string;
@@ -1455,8 +1601,12 @@ export function computeRgbBlendMap(
 
     let sites: AffinitySite[] = [];
     if (epoch === 'modern') {
-      const scoped = filterModernByScope(allModern, resolvedScope, true);
-      const rawPool = scoped.length > 0 ? scoped : allModern;
+      const scoped = maskEuropeanOutsideMena
+        ? filterModernByScope(allModern, resolvedScope, false).filter(
+            m => !isExcludedNonMenaCohort(m) && !isEuropeanLandOutsideMena(m.lon, m.lat),
+          )
+        : filterModernByScope(allModern, resolvedScope, true);
+      const rawPool = maskEuropeanOutsideMena || scoped.length > 0 ? scoped : allModern;
       const pool = filterModernSurfaceAnchors(rawPool);
       for (let i = 0; i < pool.length; i++) {
         const m = pool[i];
@@ -1491,10 +1641,20 @@ export function computeRgbBlendMap(
           }));
       }
     } else {
-      const scoped = filterAncientByScope(allCohorts, resolvedScope, true).filter(c =>
-        cohortMatchesEpoch(c, epoch),
-      );
-      const pool = scoped.length > 0 ? scoped : allCohorts.filter(c => cohortMatchesEpoch(c, epoch));
+      const scoped = maskEuropeanOutsideMena
+        ? filterAncientByScope(allCohorts, resolvedScope, false).filter(
+            c =>
+              cohortMatchesEpoch(c, epoch) &&
+              !isExcludedNonMenaCohort(c) &&
+              !isEuropeanLandOutsideMena(c.lon, c.lat),
+          )
+        : filterAncientByScope(allCohorts, resolvedScope, true).filter(c =>
+            cohortMatchesEpoch(c, epoch),
+          );
+      const pool =
+        maskEuropeanOutsideMena || scoped.length > 0
+          ? scoped
+          : allCohorts.filter(c => cohortMatchesEpoch(c, epoch));
       for (let i = 0; i < pool.length; i++) {
         const c = pool[i];
         if (!Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
@@ -1666,7 +1826,12 @@ export function computeRgbBlendMap(
     settlementEpoch,
   );
   const channelGrids: Float32Array[] = solvedMulti.channelGrids.map(g => g);
-  const landMask: Uint8Array = solvedMulti.landMask;
+  const landMask: Uint8Array = maskEuropeanOutsideMena
+    ? solvedMulti.landMask.slice()
+    : solvedMulti.landMask;
+  if (maskEuropeanOutsideMena) {
+    maskLandGridOutsideMena(landMask, cols, rows, bounds);
+  }
 
   const totalWeightGrid = new Float32Array(totalCells);
   for (let i = 0; i < totalCells; i++) {
@@ -1807,6 +1972,9 @@ export function computeHybridTerritoryMap(
     }
   }
 
+  const maskNonEuropeanMed = resolvedScope === 'europe' && !includePeriphery;
+  const maskEuropeanOutsideMena = resolvedScope === 'mena' && !includePeriphery;
+
   const rawPies = computePiesWithSparseFallback(epoch, sourceBasis, safeRegion, {
     granularity,
     presetId: options.presetId,
@@ -1822,19 +1990,12 @@ export function computeHybridTerritoryMap(
     extraModern: hybridExtraModern,
   });
 
-  const maskNonEuropeanMed = resolvedScope === 'europe' && !includePeriphery;
-  const maskEuropeanOutsideMena = resolvedScope === 'mena' && !includePeriphery;
   const pies = maskNonEuropeanMed
     ? (() => {
         const euOnly = rawPies.filter(p => !isNonEuropeanMedShore(p.lon, p.lat));
         return euOnly.length > 0 ? euOnly : rawPies;
       })()
-    : maskEuropeanOutsideMena
-      ? (() => {
-          const menaOnly = rawPies.filter(p => !isEuropeanLandOutsideMena(p.lon, p.lat));
-          return menaOnly.length > 0 ? menaOnly : rawPies;
-        })()
-      : rawPies;
+    : rawPies;
 
   // Discover active groups with meaningful presence across sites.
   const maxShareByGroup = new Map<string, number>();
@@ -2225,7 +2386,9 @@ export function computePredominantYdnaMap(
   const resolvedScope = inferScopeFromRegion(safeRegion, options.worldScope);
   const granularity: HaplogroupGranularity = options.granularity ?? 'macro';
   const includePeriphery = Boolean(options.includePeriphery ?? (safeRegion === 'mediterranean'));
-  const includeViewportPeriphery = includePeriphery || safeRegion !== 'world';
+  const maskEuropeanOutsideMena = resolvedScope === 'mena' && !includePeriphery;
+  const includeViewportPeriphery =
+    includePeriphery || (safeRegion !== 'world' && !maskEuropeanOutsideMena);
   const gridSize =
     options.gridSize ??
     (safeRegion === 'world' || resolvedScope === 'global' ? DEFAULT_GLOBAL_MAP_GRID : DEFAULT_MAP_GRID);
@@ -2272,11 +2435,19 @@ export function computePredominantYdnaMap(
   const scopedModern =
     resolvedScope === 'global'
       ? combinedModern
-      : filterModernByScope(combinedModern, resolvedScope, includeViewportPeriphery);
+      : maskEuropeanOutsideMena
+        ? filterModernByScope(combinedModern, resolvedScope, false).filter(
+            m => !isExcludedNonMenaCohort(m) && !isEuropeanLandOutsideMena(m.lon, m.lat),
+          )
+        : filterModernByScope(combinedModern, resolvedScope, includeViewportPeriphery);
   const scopedCohorts =
     resolvedScope === 'global'
       ? combinedCohorts
-      : filterAncientByScope(combinedCohorts, resolvedScope, includeViewportPeriphery);
+      : maskEuropeanOutsideMena
+        ? filterAncientByScope(combinedCohorts, resolvedScope, false).filter(
+            c => !isExcludedNonMenaCohort(c) && !isEuropeanLandOutsideMena(c.lon, c.lat),
+          )
+        : filterAncientByScope(combinedCohorts, resolvedScope, includeViewportPeriphery);
 
   const scopedPoints = computeHaplogroupMapPoints(epoch, granularity, 'world', {
     includePrehistoric: options.includePrehistoric,
@@ -2284,7 +2455,7 @@ export function computePredominantYdnaMap(
     cohorts: scopedCohorts,
   });
   const allPoints =
-    scopedPoints.length >= 2
+    scopedPoints.length >= 2 || maskEuropeanOutsideMena
       ? scopedPoints
       : computeHaplogroupMapPoints(epoch, granularity, 'world', {
           includePrehistoric: options.includePrehistoric,
@@ -2396,6 +2567,9 @@ export function computePredominantYdnaMap(
 
   if (cladeKeys.length === 0 || activePoints.length === 0) {
     const landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds, settlementEpoch).slice();
+    if (maskEuropeanOutsideMena) {
+      maskLandGridOutsideMena(landMask, cols, rows, bounds);
+    }
     return {
       epoch,
       granularity,
@@ -2450,7 +2624,12 @@ export function computePredominantYdnaMap(
     settlementEpoch,
   );
   const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
-  const landMask: Uint8Array = solvedMulti.landMask;
+  const landMask: Uint8Array = maskEuropeanOutsideMena
+    ? solvedMulti.landMask.slice()
+    : solvedMulti.landMask;
+  if (maskEuropeanOutsideMena) {
+    maskLandGridOutsideMena(landMask, cols, rows, bounds);
+  }
 
   const cCount = cladeKeys.length;
   const solidCounts = new Int32Array(cCount);
@@ -2906,7 +3085,11 @@ export function computeMultiEpochMigrationAtlas(
     activeEpochs[activeEpochs.length - 1],
     rawAllModern,
   );
+  const maskEuropeanOutsideMena = resolvedScope === 'mena' && !includePeriphery;
   const landMask = getCachedAdvancedLandMask(safeRegion, cols, rows, bounds, endSettlementEpoch).slice();
+  if (maskEuropeanOutsideMena) {
+    maskLandGridOutsideMena(landMask, cols, rows, bounds);
+  }
 
   const bgValues = new Float32Array(totalCells);
   const dominantKeyIdx = new Int16Array(totalCells);
@@ -2955,11 +3138,19 @@ export function computeMultiEpochMigrationAtlas(
     const scopedYModern =
       resolvedScope === 'global'
         ? allModern
-        : filterModernByScope(allModern, resolvedScope, includePeriphery);
+        : maskEuropeanOutsideMena
+          ? filterModernByScope(allModern, resolvedScope, false).filter(
+              m => !isExcludedNonMenaCohort(m) && !isEuropeanLandOutsideMena(m.lon, m.lat),
+            )
+          : filterModernByScope(allModern, resolvedScope, includePeriphery);
     const scopedYCohorts =
       resolvedScope === 'global'
         ? allCohorts
-        : filterAncientByScope(allCohorts, resolvedScope, includePeriphery);
+        : maskEuropeanOutsideMena
+          ? filterAncientByScope(allCohorts, resolvedScope, false).filter(
+              c => !isExcludedNonMenaCohort(c) && !isEuropeanLandOutsideMena(c.lon, c.lat),
+            )
+          : filterAncientByScope(allCohorts, resolvedScope, includePeriphery);
     const yPointsByEpoch = new Map<MapEpoch, readonly HaplogroupMapPoint[]>();
     for (let ei = 0; ei < activeEpochs.length; ei++) {
       const ep = activeEpochs[ei];
@@ -2969,7 +3160,7 @@ export function computeMultiEpochMigrationAtlas(
         cohorts: scopedYCohorts,
       });
       const allPts =
-        scopedPts.length >= 2
+        scopedPts.length >= 2 || maskEuropeanOutsideMena
           ? scopedPts
           : computeHaplogroupMapPoints(ep, yGran, 'world', {
               includePrehistoric: options.includePrehistoric,
