@@ -1625,7 +1625,7 @@ export const TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS: ReadonlySet<string> = n
  */
 export function isTransIsthmusNorthOfPanama(lon: number, lat: number): boolean {
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
-  if (lon >= -170.0 && lon <= -52.0 && (lat >= 12.0 || (lat >= 8.5 && lon <= -77.5))) {
+  if (lon >= -180.0 && lon <= -52.0 && (lat >= 12.0 || (lat >= 8.5 && lon <= -77.5))) {
     return true;
   }
   if (lon > -52.0 && lon <= -25.0 && lat >= 59.0) {

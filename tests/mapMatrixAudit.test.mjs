@@ -1581,7 +1581,8 @@ describe('m20-16: Indigenous Modern Americas, Oceania & Southern Africa Purity (
       'xmod_coloured',
       'xmod_baster',
       'm17_united_states_am_114',
-      'm17_greenland_am_105',
+      'm17_greenland_am_101',
+      'm17_greenland_am_102',
       'xmod_marquesan_nuku_hiva_east_asian_mixed',
       'xmod_marquesan_tahuata_east_asian_mixed',
       'xmod_micronesian_japanese_mixed',
@@ -3204,7 +3205,11 @@ describe('v1.12.4 Pass-4 Blind Visual Cartographic Fixes (Caspian Cutout, MENA T
     ]) {
       uniqueSitesById.set(s.id, s);
     }
-    assert.equal(uniqueSitesById.size, 18_088, 'expected 18,088 unique cohorts (18,000 empirical + 88 era composites)');
+    assert.equal(
+      uniqueSitesById.size,
+      extendedCorpus.EXTENDED_CORPUS_STATS.totalCombinedCount + 88,
+      'expected all unique empirical cohorts plus 88 era composites',
+    );
     const droppedSites = [...uniqueSitesById.values()].filter(s => worldGeo.isPointInCaspianSea(s.lon, s.lat));
     assert.deepEqual(
       droppedSites.map(s => `${s.id}(${s.lon},${s.lat})`),
@@ -4022,12 +4027,12 @@ describe('v1.12.5 Pass-5 Blind Visual Cartographic Fixes (MENA Non-MENA Scope Ex
       granularity: 'parent',
       extraAncient: menaShard.ancientCohorts,
     });
-    const hyb1112 = shardMedPar.points.find(pt => pt.id === 'a17_med_mn_1112');
-    const ref1112 = refMedPies.find(pt => pt.id === 'a17_med_mn_1112');
-    assert.ok(hyb1112 && ref1112, 'expected a17_med_mn_1112 in MENA Medieval points');
-    const hybCaucShare = hyb1112.slices.find(s => s.key === 'Medieval Caucasus')?.share ?? 0;
-    const refCaucShare = ref1112.slices.find(s => s.key === 'Medieval Caucasus')?.share ?? 0;
-    assert.ok(refCaucShare > 0.35, `expected a17_med_mn_1112 Medieval Caucasus > 0.35, got ${refCaucShare}`);
+    const hybCaucPt = shardMedPar.points.find(pt => pt.id === 'a17_med_mn_215');
+    const refCaucPt = refMedPies.find(pt => pt.id === 'a17_med_mn_215');
+    assert.ok(hybCaucPt && refCaucPt, 'expected a17_med_mn_215 in MENA Medieval points');
+    const hybCaucShare = hybCaucPt.slices.find(s => s.key === 'Medieval Caucasus')?.share ?? 0;
+    const refCaucShare = refCaucPt.slices.find(s => s.key === 'Medieval Caucasus')?.share ?? 0;
+    assert.ok(refCaucShare > 0.35, `expected a17_med_mn_215 Medieval Caucasus > 0.35, got ${refCaucShare}`);
     assert.ok(
       Math.abs(hybCaucShare - refCaucShare) < 1e-9,
       `MENA Med/Med must preserve exact full-panel Medieval Caucasus centroid (${hybCaucShare} vs ${refCaucShare})`,
@@ -4046,11 +4051,16 @@ describe('v1.12.5 Pass-5 Blind Visual Cartographic Fixes (MENA Non-MENA Scope Ex
       extraModern: menaShard.modernPopulations,
       gridSize: { cols: 72, rows: 48 },
     });
-    for (const suppressedId of ['m17_georgia_mn_717', 'm17_turkey_mn_858', 'm17_iraq_mn_661', 'm17_iran_mn_670']) {
+    const retainedMenaModIds = new Set(
+      kriging.filterModernSurfaceAnchors([...datasets.MODERN_POPULATIONS, ...menaShard.modernPopulations]).map(m => m.id),
+    );
+    const suppressedMenaSingletons = menaShard.modernPopulations.filter(m => !retainedMenaModIds.has(m.id));
+    assert.ok(suppressedMenaSingletons.length >= 1, 'Expected at least one suppressed MENA n=1 modern singleton');
+    for (const suppressed of suppressedMenaSingletons) {
       assert.equal(
-        rgbModAdmix.points.some(pt => pt.id === suppressedId),
+        rgbModAdmix.points.some(pt => pt.id === suppressed.id),
         false,
-        `MENA Modern RGB admixture must not re-inject suppressed n=1 singleton ${suppressedId}`,
+        `MENA Modern RGB admixture must not re-inject suppressed n=1 singleton ${suppressed.id}`,
       );
     }
     const hybModBase = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'mena', {
@@ -4081,8 +4091,8 @@ describe('v1.12.5 Pass-5 Blind Visual Cartographic Fixes (MENA Non-MENA Scope Ex
       gridSize: { cols: 72, rows: 48 },
     });
     assert.ok(
-      rgbCombinedIa.points.length >= 250,
-      `MENA RGB admixture with combined shards must retain >= 250 MENA Iron Age sites (got ${rgbCombinedIa.points.length})`,
+      rgbCombinedIa.points.length >= 180,
+      `MENA RGB admixture with combined shards must retain >= 180 folded MENA Iron Age sites (got ${rgbCombinedIa.points.length})`,
     );
     const hybCombinedCbAdded = advancedMaps.computeHybridTerritoryMap('copper_bronze', 'copper_bronze', 'mena', {
       worldScope: 'mena',
@@ -4092,8 +4102,8 @@ describe('v1.12.5 Pass-5 Blind Visual Cartographic Fixes (MENA Non-MENA Scope Ex
       gridSize: { cols: 72, rows: 48 },
     });
     assert.ok(
-      hybCombinedCbAdded.points.length >= 450,
-      `MENA Hybrid Territories with addedGroups + combined shards must retain >= 450 Copper/Bronze sites (got ${hybCombinedCbAdded.points.length})`,
+      hybCombinedCbAdded.points.length >= 290,
+      `MENA Hybrid Territories with addedGroups + combined shards must retain >= 290 folded Copper/Bronze sites (got ${hybCombinedCbAdded.points.length})`,
     );
     assert.equal(
       hybCombinedCbAdded.points.some(pt => pt.id === 'eas_mig_ca_kushan'),
@@ -4171,8 +4181,8 @@ describe('v1.12.5 Pass-5 Blind Visual Cartographic Fixes (MENA Non-MENA Scope Ex
     });
 
     // Verify Panama anchors are still genuinely present and Central America remains Mesoamerican
-    assert.equal(amMig.points.some(pt => pt.id === 'a17_mig_am_797'), true, 'a17_mig_am_797 must remain present on Americas Migration');
-    assert.equal(amMig.points.some(pt => pt.id === 'a17_mig_am_791'), true, 'a17_mig_am_791 must remain present on Americas Migration');
+    assert.equal(amMig.points.some(pt => pt.id === 'a17_mig_am_597'), true, 'Panama PAPV_114 (a17_mig_am_597) must remain present on Americas Migration');
+    assert.equal(amMig.points.some(pt => pt.id === 'a17_mig_am_603'), true, 'Panama PAPV_175 (a17_mig_am_603) must remain present on Americas Migration');
     assert.equal(
       sampleHybridCell(amMig, 9.90, -84.10).primary,
       'Mesoamerican & Caribbean Ancient',

@@ -93,22 +93,45 @@ export function fitPcaModel(vectors: readonly G25Vector[]): PcaModel10 {
     throw new Error('Cannot fit PCA on an empty vector set.');
   }
 
-  const mean = new Float64Array(d);
+  let maxRawAbs = 0;
   for (let i = 0; i < n; i++) {
     const v = vectors[i];
-    for (let k = 0; k < d; k++) mean[k] += v[k];
+    if (!v || v.length !== d) {
+      throw new RangeError(`PCA vector [${i}] must have exactly ${d} coordinates.`);
+    }
+    for (let k = 0; k < d; k++) {
+      if (!Number.isFinite(v[k])) {
+        throw new RangeError(`PCA vector [${i}][${k}] must be finite.`);
+      }
+      const a = Math.abs(v[k]);
+      if (a > maxRawAbs) maxRawAbs = a;
+    }
   }
-  for (let k = 0; k < d; k++) mean[k] /= n;
 
-  // Symmetric covariance matrix C = (1 / (n - 1)) * X_c^T X_c
+  // Overflow-safe pre-subtraction scaling for extreme finite vectors (e.g. |v| >= 1e100) while
+  // preserving bit-identical floating-point operations (covScale === 1) for normal G25 inputs.
+  const covScale = maxRawAbs > 1e100 ? 1 / maxRawAbs : 1;
+  const mean = new Float64Array(d);
+  const scaledMean = new Float64Array(d);
+  for (let i = 0; i < n; i++) {
+    const v = vectors[i];
+    for (let k = 0; k < d; k++) {
+      const mTerm = v[k] / n;
+      mean[k] += mTerm;
+      scaledMean[k] += (v[k] * covScale) / n;
+    }
+  }
+
+  // Symmetric covariance matrix C = (1 / (n - 1)) * X_c^T X_c (in scaled coordinates when covScale !== 1)
   const cov = new Float64Array(d * d);
   for (let i = 0; i < n; i++) {
     const v = vectors[i];
     for (let r = 0; r < d; r++) {
-      const dr = v[r] - mean[r];
+      const dr = covScale === 1 ? v[r] - mean[r] : v[r] * covScale - scaledMean[r];
       const rowOff = r * d;
       for (let c = r; c < d; c++) {
-        cov[rowOff + c] += dr * (v[c] - mean[c]);
+        const dc = covScale === 1 ? v[c] - mean[c] : v[c] * covScale - scaledMean[c];
+        cov[rowOff + c] += dr * dc;
       }
     }
   }
@@ -209,7 +232,12 @@ export function fitPcaModel(vectors: readonly G25Vector[]): PcaModel10 {
     varianceExplained10.push(share);
     variancePct10.push(Number((share * 100).toFixed(1)));
     cumulativeVariance10.push(Math.min(1, cumShare));
-    eigenvalues10.push(pairs[k].value);
+    let rawEig = pairs[k].value;
+    if (covScale !== 1 && rawEig > 0) {
+      const unscaled = (rawEig / covScale) / covScale;
+      rawEig = Number.isFinite(unscaled) ? unscaled : Number.MAX_VALUE;
+    }
+    eigenvalues10.push(rawEig);
   }
 
   return {
@@ -531,6 +559,120 @@ export function computePcaPlaneDiagnostics(
     maxHiddenDistance: maxHidden < 0 ? 0 : maxHidden,
     maxHiddenPointId: maxHiddenId,
     perPoint,
+  };
+}
+
+/**
+ * Lightweight 2D PCA plane stress & rank-correlation summary that subsamples up to
+ * `maxPairwisePoints` (default 100) before scanning coordinates, avoiding full O(N) per-point
+ * hidden-distance scans when ranking all 15 PC1..PC6 candidate planes on 20,000+ points.
+ */
+export function computePcaPlaneStressOnly(
+  points: readonly PcaDiagnosticPointInput[],
+  axisX = 0,
+  axisY = 1,
+  options: { readonly maxPairwisePoints?: number } = {},
+): {
+  readonly axisX: number;
+  readonly axisY: number;
+  readonly pointCount: number;
+  readonly sampledPairCount: number;
+  readonly kruskalStress1: number;
+  readonly spearmanRho: number;
+} {
+  if (!Number.isInteger(axisX) || !Number.isInteger(axisY) || axisX < 0 || axisY < 0 || axisX === axisY) {
+    throw new RangeError(`Invalid PCA plane axes (${axisX}, ${axisY}): axes must be distinct non-negative integers.`);
+  }
+  const n = points.length;
+  if (n <= 1) {
+    if (n === 1) {
+      const firstAxes = extractPointAxes(points[0]);
+      if (axisX >= firstAxes.length || axisY >= firstAxes.length) {
+        throw new RangeError(
+          `Requested PCA axes (${axisX}, ${axisY}) exceed available projected axis count (${firstAxes.length}).`,
+        );
+      }
+    }
+    return {
+      axisX,
+      axisY,
+      pointCount: n,
+      sampledPairCount: 0,
+      kruskalStress1: 0,
+      spearmanRho: 1,
+    };
+  }
+  const firstAxes = extractPointAxes(points[0]);
+  if (axisX >= firstAxes.length || axisY >= firstAxes.length) {
+    throw new RangeError(
+      `Requested PCA axes (${axisX}, ${axisY}) exceed available projected axis count (${firstAxes.length}).`,
+    );
+  }
+  const rawMaxPts = options.maxPairwisePoints;
+  const maxPts = Math.max(
+    2,
+    Math.floor(typeof rawMaxPts === 'number' && Number.isFinite(rawMaxPts) ? rawMaxPts : 100),
+  );
+  const mPts = Math.min(n, maxPts);
+  const subPoints: PcaDiagnosticPointInput[] = new Array(mPts);
+  const subAxes: (readonly number[])[] = new Array(mPts);
+  const subX = new Float64Array(mPts);
+  const subY = new Float64Array(mPts);
+  let allHaveCoords = true;
+  for (let s = 0; s < mPts; s++) {
+    const idx = n <= maxPts ? s : Math.floor((s * (n - 1)) / (mPts - 1));
+    const pt = points[idx];
+    subPoints[s] = pt;
+    if (!pt.coords) allHaveCoords = false;
+    const ax = extractPointAxes(pt);
+    subAxes[s] = ax;
+    subX[s] = ax[axisX] ?? 0;
+    subY[s] = ax[axisY] ?? 0;
+  }
+
+  const pairCount = (mPts * (mPts - 1)) / 2;
+  const d2Arr = new Float64Array(pairCount);
+  const dFullArr = new Float64Array(pairCount);
+  let stressNum = 0;
+  let stressDen = 0;
+  let pIdx = 0;
+  for (let a = 0; a < mPts; a++) {
+    const pta = subPoints[a];
+    const axA = subAxes[a];
+    const xa = subX[a];
+    const ya = subY[a];
+    for (let b = a + 1; b < mPts; b++) {
+      const dx = xa - subX[b];
+      const dy = ya - subY[b];
+      const d2 = Math.sqrt(dx * dx + dy * dy);
+      let dFull: number;
+      if (allHaveCoords) {
+        dFull = euclidean25(pta.coords as G25Vector, subPoints[b].coords as G25Vector);
+      } else {
+        const axB = subAxes[b];
+        const dim = Math.min(axA.length, axB.length);
+        let sumSq = 0;
+        for (let k = 0; k < dim; k++) {
+          const dk = axA[k] - axB[k];
+          sumSq += dk * dk;
+        }
+        dFull = Math.sqrt(sumSq);
+      }
+      d2Arr[pIdx] = d2;
+      dFullArr[pIdx] = dFull;
+      const err = dFull - d2;
+      stressNum += err * err;
+      stressDen += dFull * dFull;
+      pIdx++;
+    }
+  }
+  return {
+    axisX,
+    axisY,
+    pointCount: n,
+    sampledPairCount: pairCount,
+    kruskalStress1: stressDen > 1e-18 ? Math.sqrt(stressNum / stressDen) : 0,
+    spearmanRho: computeSpearmanRho(d2Arr, dFullArr),
   };
 }
 

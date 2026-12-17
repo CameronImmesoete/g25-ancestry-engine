@@ -1,7 +1,7 @@
 ---
 title: Agent Control, CLI, and Local MCP Server Guide
 audience: both
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-17
 review_cadence_days: 90
 owner: CameronImmesoete
 ---
@@ -10,8 +10,8 @@ owner: CameronImmesoete
 
 `g25-ancestry-engine` exposes three local-first control surfaces for operators, researchers, and AI coding agents:
 
-1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `g25-engine`):** deterministic command-line access (`23` commands, sharing `bin/shard-loader.mjs` and `bin/path-jail.mjs`, with `--allowed-root` / `G25_ALLOWED_ROOT` Windows-safe `fs.realpathSync.native` path jail, `--scope <worldScope>` across all `8` World Scopes, `--include-periphery`, `identifiability`, `chronology`, `duo-phase`, `atlas`, `trait-map`, and lazy `--extended` viewport-aware regional and Europe epoch sub-shard loading across `18,000` combined cohorts and `63,366` individuals) to reference catalogs, admixture modeling across `35` presets, source identifiability and `qpAdm` R export, ghost subtraction, closest populations, 5-epoch Net Greater declustered Ordinary Kriging across `9` regions, People Groups territories, RGB Blend, Hybrid Territory, Predominant Y-DNA, Multi-Epoch Migration Atlas, IntCal20 radiocarbon chronology, geographic ancestry pies, global multi-select Y-DNA heatmaps, first-derivative migration flows, `15` evolutionary Trait Maps, verified historical figures, GEDmatch conversion, known-ancestry G25 estimation, local full-genome analysis (`180` traits), and two-genome KING kinship / Mendelian duo phasing.
-2. **Zero-Dependency Local STDIO MCP Server (`bin/g25-mcp.mjs`):** JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing `17` typed tools over STDIO (supporting both NDJSON and `Content-Length:` framing, `G25_ALLOWED_ROOT` native realpath path jail failing closed with `PATH_OUTSIDE_ALLOWED_ROOT`, `scope` across all `8` World Scopes, `includePeriphery`, `g25_identifiability`, `g25_chronology`, `g25_duo_phase`, `g25_migration_atlas`, `g25_trait_map`, `9` regional map viewports, and lazy scope-targeted regional shard loading via `extended: true`) with zero external npm dependencies.
+1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `g25-engine`):** deterministic command-line access (`23` commands, sharing `bin/shard-loader.mjs` and `bin/path-jail.mjs`, with `--allowed-root` / `G25_ALLOWED_ROOT` Windows-safe `fs.realpathSync.native` path jail, `--scope <worldScope>` across all `8` World Scopes, `--include-periphery`, `identifiability`, `chronology`, `duo-phase`, `atlas`, `trait-map`, and lazy `--extended` viewport-aware regional and Europe epoch sub-shard loading across `11,829` combined folded cohorts and `69,562` core-epoch individuals) to reference catalogs, admixture modeling across `35` presets, source identifiability and `qpAdm` R export, ghost subtraction, closest populations, 5-epoch Net Greater declustered Ordinary Kriging across `9` regions, People Groups territories, RGB Blend, Hybrid Territory, Predominant Y-DNA, Multi-Epoch Migration Atlas, IntCal20 radiocarbon chronology, geographic ancestry pies, global multi-select Y-DNA heatmaps, first-derivative migration flows, `15` evolutionary Trait Maps, verified historical figures, GEDmatch conversion, known-ancestry G25 estimation, local full-genome analysis (`180` traits), and two-genome KING kinship / Mendelian duo phasing.
+2. **Zero-Dependency Local STDIO MCP Server (`bin/g25-mcp.mjs`):** JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing `17` typed tools over STDIO (supporting both NDJSON and multi-header `Content-Length:` framing via an `O(N)` chunk accumulator with `MAX_PENDING_REQUESTS = 64` `stdin.pause()`/`resume()` backpressure, fail-closed `G25_ALLOWED_ROOT` native realpath path jail rejecting unset roots or external paths with `PATH_OUTSIDE_ALLOWED_ROOT` and single-fd `O_NOFOLLOW` bounded file reads, `scope` across all `8` World Scopes, `includePeriphery`, `g25_identifiability`, `g25_chronology`, `g25_duo_phase`, `g25_migration_atlas`, `g25_trait_map`, `9` regional map viewports, and lazy scope-targeted regional shard loading via `extended: true` across `11,829` cohorts and `3,578` modern populations) with zero external npm dependencies.
 3. **Browser Agent Mode (`immesoete.cam/tools/g25/`):** structured in-tab control via `window.__G25_AGENT__`, WebMCP (`navigator.modelContext`), and a client-side Bring Your Own Key (BYOK) agent console running on the visitor's own credentials.
 
 ## 1. Local Installation and Build
@@ -183,7 +183,7 @@ node bin/g25-cli.mjs list-traits --category nutrition_fitness --json
 
 | Tool | Purpose |
 |---|---|
-| `g25_catalog` | Query world scopes, epochs, comparison groups, Y-DNA keys, `180` traits, `15` Trait Maps, modern populations, or verified historical figures (`scope` filters any World Scope; `includePeriphery: true` expands adjacent groups/clades; `extended: true` loads only the matching regional or Europe epoch sub-shard or the full `18,000`-cohort corpus lazily) |
+| `g25_catalog` | Query world scopes, epochs, comparison groups, Y-DNA keys, `180` traits, `15` Trait Maps, modern populations, or verified historical figures (`scope` filters any World Scope; `includePeriphery: true` expands adjacent groups/clades; `extended: true` loads only the matching regional or Europe epoch sub-shard or the full `11,829`-cohort corpus lazily) |
 | `g25_admixture` | Run 16-run simplex admixture modeling with custom group edits, `includePeriphery`, and ADC |
 | `g25_ghost` | Subtract one fitted group and re-model residual ghost coordinates |
 | `g25_closest` | Rank closest modern and/or ancient populations with optional query filter and `extended: true` |
@@ -201,7 +201,7 @@ node bin/g25-cli.mjs list-traits --category nutrition_fitness --json
 | `g25_duo_phase` | Local 2-file KING kinship, shared IBS segments, Mendelian duo phasing + simulated parental G25 ghosts, `23`-clade mtDNA macro scan, admixture clock, and sex-biased admixture index (enforces `G25_ALLOWED_ROOT`) |
 | `g25_migration_atlas` | Multi-epoch autosomal or Y-DNA migration arrow atlas (`full_chain` or `single_step`, homelands, Bezier arrows) plus Hybrid Territory, RGB Blend, and Predominant Y-DNA cartographic summaries |
 
-Replace `/path/to/g25-ancestry-engine/bin/g25-mcp.mjs` below with the absolute path to your local clone after running `npm run build`.
+Replace `/path/to/g25-ancestry-engine/bin/g25-mcp.mjs` below with the absolute path to your local clone after running `npm run build`. To enable local genome file reads in `g25_analyze_raw_genome` and `g25_duo_phase`, set `G25_ALLOWED_ROOT` to your local directory containing raw DNA exports (`g25-mcp.mjs` fails closed with `PATH_OUTSIDE_ALLOWED_ROOT` when `G25_ALLOWED_ROOT` is unset; synthetic demo profiles work without setting it).
 
 ### GitHub Copilot CLI
 
@@ -214,6 +214,7 @@ Add an entry to your Copilot CLI MCP configuration (`~/.copilot/mcp-config.json`
       "type": "local",
       "command": "node",
       "args": ["/path/to/g25-ancestry-engine/bin/g25-mcp.mjs"],
+      "env": { "G25_ALLOWED_ROOT": "/path/to/allowed/genomes" },
       "tools": ["*"]
     }
   }
@@ -230,7 +231,8 @@ Create or update `.vscode/mcp.json` in your workspace (or user MCP settings):
     "g25-ancestry-engine": {
       "type": "stdio",
       "command": "node",
-      "args": ["/path/to/g25-ancestry-engine/bin/g25-mcp.mjs"]
+      "args": ["/path/to/g25-ancestry-engine/bin/g25-mcp.mjs"],
+      "env": { "G25_ALLOWED_ROOT": "/path/to/allowed/genomes" }
     }
   }
 }
@@ -245,7 +247,8 @@ Add the server block under `mcpServers` in `claude_desktop_config.json` and rest
   "mcpServers": {
     "g25-ancestry-engine": {
       "command": "node",
-      "args": ["/path/to/g25-ancestry-engine/bin/g25-mcp.mjs"]
+      "args": ["/path/to/g25-ancestry-engine/bin/g25-mcp.mjs"],
+      "env": { "G25_ALLOWED_ROOT": "/path/to/allowed/genomes" }
     }
   }
 }
@@ -259,6 +262,7 @@ Register the local STDIO MCP server in your Codex configuration (`~/.codex/confi
 [mcp_servers.g25_ancestry_engine]
 command = "node"
 args = ["/path/to/g25-ancestry-engine/bin/g25-mcp.mjs"]
+env = { G25_ALLOWED_ROOT = "/path/to/allowed/genomes" }
 ```
 
 Or add it via the Codex CLI:
@@ -277,7 +281,7 @@ When using the hosted workbench at `https://immesoete.cam/tools/g25/`, browser-b
 
 ## 5. Privacy, Path Jail, Copyright, and Non-Medical Scope
 
-- **100% Local Privacy Boundary and Optional Native-Realpath Path Jail (`G25_ALLOWED_ROOT` / `--allowed-root`):** Both `bin/g25-cli.mjs` and `bin/g25-mcp.mjs` execute strictly in local Node memory with zero outbound network calls, zero telemetry, and zero uploads. Raw genome reads are limited to regular local files up to `40 MB`. Setting `G25_ALLOWED_ROOT` (in CLI or MCP) or passing `--allowed-root <dir>` (in CLI) constrains every local file read (`genome`, `gedmatch --file`, `duo-phase`, `g25_analyze_raw_genome`, `g25_duo_phase`) to that canonical directory via `fs.realpathSync.native` (`bin/path-jail.mjs`), blocking directory traversal, prefix-sibling bypasses, Windows junctions, and symlinks with normalized `PATH_OUTSIDE_ALLOWED_ROOT` errors that do not reveal whether external paths exist. Never commit raw DNA exports, personal kit numbers, or API keys to Git.
+- **100% Local Privacy Boundary and Native-Realpath Path Jail (`G25_ALLOWED_ROOT` / `--allowed-root`):** Both `bin/g25-cli.mjs` and `bin/g25-mcp.mjs` execute strictly in local Node memory with zero outbound network calls, zero telemetry, and zero uploads. Raw genome reads are limited to regular local files up to `40 MB` via single-fd `O_RDONLY | O_NOFOLLOW` non-TOCTOU bounded reads (`bin/path-jail.mjs`). In `bin/g25-mcp.mjs`, `G25_ALLOWED_ROOT` fails closed (`requireAllowedRoot: true`) so `g25_analyze_raw_genome` and `g25_duo_phase` reject local file reads unless `G25_ALLOWED_ROOT` is configured and the resolved realpath sits inside that canonical directory. In `bin/g25-cli.mjs`, passing `--allowed-root <dir>` or setting `G25_ALLOWED_ROOT` enforces the same `fs.realpathSync.native` path jail across `genome`, `gedmatch --file`, and `duo-phase`, blocking directory traversal, prefix-sibling bypasses, Windows junctions, and symlinks with normalized `PATH_OUTSIDE_ALLOWED_ROOT` errors that do not reveal whether external paths exist. Never commit raw DNA exports, personal kit numbers, or API keys to Git.
 - **Copyright and License:** Licensed under **Apache-2.0** (`LICENSE`) with mandatory Section 4(d) attribution preserved in `NOTICE` (crediting Cam Immesoete and `https://immesoete.cam`) and software citation metadata in `CITATION.cff`.
 - **Scientific and Non-Medical Boundaries:**
   - Global25 admixture models, ghost profiles, Ordinary Kriging heatmaps, and migration vectors are exploratory population-genetics summaries of cited reference averages.

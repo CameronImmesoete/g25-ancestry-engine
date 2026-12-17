@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import * as g25 from '../dist/index.js';
+import { CORPUS_SHARD_MANIFEST } from '../dist/corpusShards.js';
 import { PathJailError, readLocalFileJailed } from './path-jail.mjs';
 import {
   loadExtendedCorpus,
@@ -17,7 +18,9 @@ import {
   resolvePeripheryAddedGroups,
 } from './shard-loader.mjs';
 
-export const CLI_VERSION = '1.12.5';
+export const CLI_VERSION = '1.13.0';
+const FMT_TOTAL_COHORTS = CORPUS_SHARD_MANIFEST.totalCombinedCount.toLocaleString('en-US');
+const FMT_TOTAL_INDIVS = CORPUS_SHARD_MANIFEST.totalIndividuals.toLocaleString('en-US');
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
 export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -624,7 +627,7 @@ function buildUsageText() {
     '  --allowed-root <dir>              Restrict local file reads to canonical directory via native realpath (overrides G25_ALLOWED_ROOT)',
     '  --scope <worldScope>              Filter or default region/preset to a WorldScopeId (europe|mena|south_asia|east_asia|southeast_asia|sub_saharan_africa|americas|global)',
     '  --include-periphery               Include adjacent regional periphery groups/clades/anchors where supported',
-    '  --extended                        Load optional regional shard or full extended corpus (18,000 cohorts / 63,366 individuals) for catalog/closest/kriging/territories/ydna/trait-map',
+    `  --extended                        Load optional regional shard or full extended corpus (${FMT_TOTAL_COHORTS} cohorts / ${FMT_TOTAL_INDIVS} individuals) for catalog/closest/kriging/territories/ydna/trait-map`,
     '  --help, -h                        Show usage help',
     '  --version, -v                     Show CLI version',
   ].join('\n');

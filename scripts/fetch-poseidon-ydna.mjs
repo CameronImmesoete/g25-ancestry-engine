@@ -18,7 +18,7 @@ const POSEIDON_RAW_ROOT =
 const AKBARI_LIST_URL =
   'https://www.exploreyourdna.com/liste/222/g25-ancient-samples-undated';
 
-const HEADERS = { 'User-Agent': 'g25-ancestry-engine-etl/1.12.1 (https://immesoete.cam/tools/g25/)' };
+const HEADERS = { 'User-Agent': 'g25-ancestry-engine-etl/1.13.0 (https://immesoete.cam/tools/g25/)' };
 
 function parseArgs(argv) {
   let inputDir = process.env.G25_AADR_V66_DIR ?? '';

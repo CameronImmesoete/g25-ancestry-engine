@@ -16,22 +16,20 @@ import type {
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { cohortMatchesEpoch, euclideanDistance } from './solver.js';
 import {
-  applyPreSettlementIslandMask,
   arabianSeaBarrierSide,
   atlanticAmericasBarrierSide,
   caribbeanNorthAmericaBarrierSide,
   caribbeanSouthAmericaBarrierSide,
   caspianSeaBarrierSide,
+  getCachedLandMaskForEpoch,
   himalayanBarrierSide,
-  indexPolygons,
-  isPointOnLand,
   japanArchipelagoBarrierSide,
   MAP_REGION_BOUNDS,
   mediterraneanBarrierSide,
-  polygonsForRegion,
   resolveSettlementEpoch,
   sahulBarrierSide,
   southAmericaNorthAmericaBarrierSide,
+  wrapLonDelta,
   type SettlementEpochId,
 } from './worldGeo.js';
 import { filterIndigenousModernPopulations } from './worldScopes.js';
@@ -83,9 +81,9 @@ function smoothstep01(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Equirectangular metric distance scaled by mid-latitude cosine so longitude degrees match latitude. */
+/** Equirectangular metric distance scaled by mid-latitude cosine with +/-180 antimeridian wrapping. */
 function geoDistance(lon1: number, lat1: number, lon2: number, lat2: number, cosMidLat: number): number {
-  const dx = (lon1 - lon2) * cosMidLat;
+  const dx = wrapLonDelta(lon1 - lon2) * cosMidLat;
   const dy = lat1 - lat2;
   return Math.sqrt(dx * dx + dy * dy);
 }
@@ -110,15 +108,30 @@ function estimateVariogram(
 ): VariogramParams {
   const n = anchors.length;
   let mean = 0;
-  for (let i = 0; i < n; i++) mean += anchors[i].distance;
-  mean /= Math.max(1, n);
+  let maxAbs = 0;
+  for (let i = 0; i < n; i++) {
+    const d = anchors[i].distance;
+    mean += d / Math.max(1, n);
+    const a = Math.abs(d);
+    if (a > maxAbs) maxAbs = a;
+  }
 
   let variance = 0;
-  for (let i = 0; i < n; i++) {
-    const dv = anchors[i].distance - mean;
-    variance += dv * dv;
+  if (maxAbs > 1e100) {
+    const inv = 1 / maxAbs;
+    const scaledMean = mean * inv;
+    for (let i = 0; i < n; i++) {
+      const dv = anchors[i].distance * inv - scaledMean;
+      variance += dv * dv;
+    }
+    variance = variance / Math.max(1, n - 1);
+  } else {
+    for (let i = 0; i < n; i++) {
+      const dv = anchors[i].distance - mean;
+      variance += dv * dv;
+    }
+    variance = variance / Math.max(1, n - 1);
   }
-  variance = variance / Math.max(1, n - 1);
 
   const spanLon = (bounds.maxLon - bounds.minLon) * cosMidLat;
   const spanLat = bounds.maxLat - bounds.minLat;
@@ -506,10 +519,9 @@ export function deduplicateScalarAnchors(
 }
 
 /**
- * In-memory zero-maintenance caches for Natural Earth land masks and solved scalar Kriging grids.
- * Automatically resets on reload/version change so zero precomputed static files ever go stale.
+ * In-memory zero-maintenance caches for solved scalar Kriging grids.
+ * Natural Earth land masks live in the shared cache inside worldGeo.ts.
  */
-const LAND_MASK_CACHE = new Map<string, Uint8Array>();
 const SCALAR_KRIGING_LRU = new Map<
   string,
   {
@@ -567,11 +579,13 @@ export interface MultiChannelKrigingGridResult {
   readonly luFactorizations: number;
 }
 
+const CELL_BARRIER_SIG_CACHE = new Map<string, Int32Array>();
+const MAX_BARRIER_SIG_CACHE = 32;
+
 const MULTI_KRIGING_LRU = new Map<string, MultiChannelKrigingGridResult>();
 
 /** Clear runtime Kriging & land-mask caches (useful in tests or memory-constrained runs). */
 export function clearKrigingCache(): void {
-  LAND_MASK_CACHE.clear();
   SCALAR_KRIGING_LRU.clear();
   MULTI_KRIGING_LRU.clear();
 }
@@ -583,39 +597,84 @@ function getCachedLandMask(
   bounds: GeoBounds,
   epoch: SettlementEpochId = 'modern',
 ): Uint8Array {
-  const key = `${region}:${epoch}:${cols}x${rows}`;
-  const hit = LAND_MASK_CACHE.get(key);
+  return getCachedLandMaskForEpoch(region, cols, rows, bounds, epoch);
+}
+
+function getCachedCellBarrierSigs(
+  region: MapRegionId,
+  cols: number,
+  rows: number,
+  bounds: GeoBounds,
+  flags: {
+    readonly useHimalayanBarrier: boolean;
+    readonly useSahulBarrier: boolean;
+    readonly useAtlanticBarrier: boolean;
+    readonly useMedBarrier: boolean;
+    readonly useArabianSeaBarrier: boolean;
+    readonly useCaribNaBarrier: boolean;
+    readonly useCaribSaBarrier: boolean;
+    readonly useSaNaBarrier: boolean;
+    readonly useJapanBarrier: boolean;
+    readonly useCaspianBarrier: boolean;
+  },
+): Int32Array {
+  const maskBits =
+    (flags.useCaribSaBarrier ? 512 : 0) |
+    (flags.useCaspianBarrier ? 256 : 0) |
+    (flags.useHimalayanBarrier ? 128 : 0) |
+    (flags.useSahulBarrier ? 64 : 0) |
+    (flags.useAtlanticBarrier ? 32 : 0) |
+    (flags.useMedBarrier ? 16 : 0) |
+    (flags.useArabianSeaBarrier ? 8 : 0) |
+    (flags.useCaribNaBarrier ? 4 : 0) |
+    (flags.useSaNaBarrier ? 2 : 0) |
+    (flags.useJapanBarrier ? 1 : 0);
+  const key = `${region}:${cols}x${rows}:${maskBits}`;
+  const hit = CELL_BARRIER_SIG_CACHE.get(key);
   if (hit) return hit;
 
-  const baseKey = `${region}:__base__:${cols}x${rows}`;
-  let baseMask = LAND_MASK_CACHE.get(baseKey);
-  if (!baseMask) {
-    baseMask = new Uint8Array(cols * rows);
-    const indexedPolys = indexPolygons(polygonsForRegion(region));
-    for (let r = 0; r < rows; r++) {
-      const latFrac = rows > 1 ? r / (rows - 1) : 0;
-      const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
-      for (let c = 0; c < cols; c++) {
-        const lonFrac = cols > 1 ? c / (cols - 1) : 0;
-        const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
-        baseMask[r * cols + c] = isPointOnLand(lon, lat, indexedPolys) ? 1 : 0;
-      }
-    }
-    if (LAND_MASK_CACHE.size >= 48) {
-      const first = LAND_MASK_CACHE.keys().next().value;
-      if (first !== undefined) LAND_MASK_CACHE.delete(first);
-    }
-    LAND_MASK_CACHE.set(baseKey, baseMask);
-  }
+  const sigs = new Int32Array(cols * rows);
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
+  const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
+  const colLons = new Float64Array(cols);
+  for (let c = 0; c < cols; c++) colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
 
-  const landMask = baseMask.slice();
-  applyPreSettlementIslandMask(landMask, cols, rows, bounds, epoch);
-  if (LAND_MASK_CACHE.size >= 48) {
-    const first = LAND_MASK_CACHE.keys().next().value;
-    if (first !== undefined) LAND_MASK_CACHE.delete(first);
+  for (let r = 0; r < rows; r++) {
+    const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+    const rowOff = r * cols;
+    for (let c = 0; c < cols; c++) {
+      const lon = colLons[c];
+      const cellHimSide = flags.useHimalayanBarrier ? himalayanBarrierSide(lon, lat) : 0;
+      const cellSahulSide = flags.useSahulBarrier ? sahulBarrierSide(lon, lat) : 0;
+      const cellAtlSide = flags.useAtlanticBarrier ? atlanticAmericasBarrierSide(lon, lat) : 0;
+      const cellMedSide = flags.useMedBarrier ? mediterraneanBarrierSide(lon, lat) : 0;
+      const cellArabSide = flags.useArabianSeaBarrier ? arabianSeaBarrierSide(lon, lat) : 0;
+      const cellCaribSide = flags.useCaribNaBarrier ? caribbeanNorthAmericaBarrierSide(lon, lat) : 0;
+      const cellCaribSaSide = flags.useCaribSaBarrier ? caribbeanSouthAmericaBarrierSide(lon, lat) : 0;
+      const cellSaNaSide = flags.useSaNaBarrier ? southAmericaNorthAmericaBarrierSide(lon, lat) : 0;
+      const cellJapSide = flags.useJapanBarrier ? japanArchipelagoBarrierSide(lon, lat) : 0;
+      const cellCaspSide = flags.useCaspianBarrier ? caspianSeaBarrierSide(lon, lat) : 0;
+      sigs[rowOff + c] =
+        ((cellCaribSaSide + 1) << 18) |
+        ((cellCaspSide + 1) << 16) |
+        ((cellHimSide + 1) << 14) |
+        ((cellSahulSide + 1) << 12) |
+        ((cellAtlSide + 1) << 10) |
+        ((cellMedSide + 1) << 8) |
+        ((cellArabSide + 1) << 6) |
+        ((cellCaribSide + 1) << 4) |
+        ((cellSaNaSide + 1) << 2) |
+        (cellJapSide + 1);
+    }
   }
-  LAND_MASK_CACHE.set(key, landMask);
-  return landMask;
+  if (CELL_BARRIER_SIG_CACHE.size >= MAX_BARRIER_SIG_CACHE) {
+    const oldest = CELL_BARRIER_SIG_CACHE.keys().next().value;
+    if (oldest !== undefined) CELL_BARRIER_SIG_CACHE.delete(oldest);
+  }
+  CELL_BARRIER_SIG_CACHE.set(key, sigs);
+  return sigs;
 }
 
 function buildExactScalarKrigingKey(
@@ -760,7 +819,18 @@ export function solveScalarKrigingGrid(
   const values = new Float32Array(cols * rows);
   const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
   const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
-  const variogram = estimateVariogram(anchors, cosMidLat, bounds);
+  let maxAnchorValAbs = 0;
+  for (let i = 0; i < n; i++) {
+    const a = Math.abs(anchors[i].distance);
+    if (a > maxAnchorValAbs) maxAnchorValAbs = a;
+  }
+  const valScale = maxAnchorValAbs > 1e50 ? maxAnchorValAbs : 1;
+  const invValScale = 1 / valScale;
+  const scaledAnchors =
+    valScale === 1
+      ? anchors
+      : anchors.map(a => ({ lon: a.lon, lat: a.lat, distance: a.distance * invValScale }));
+  const variogram = estimateVariogram(scaledAnchors, cosMidLat, bounds);
   const totalSill = variogram.nugget + variogram.sill;
   const sill = variogram.sill;
   const rangeSq = variogram.range * variogram.range;
@@ -822,7 +892,7 @@ export function solveScalarKrigingGrid(
     const srhs = new Float64Array(sm);
     for (let i = 0; i < sn; i++) {
       const a = subAnchors[i];
-      srhs[i] = a.distance;
+      srhs[i] = a.distance * invValScale;
       smat[i * sm + sn] = 1;
       smat[sn * sm + i] = 1;
       for (let j = i; j < sn; j++) {
@@ -838,7 +908,7 @@ export function solveScalarKrigingGrid(
       }
     }
     const sdual = solveLinearSystem(smat, srhs, sm);
-    const smu = Number.isFinite(sdual[sn]) ? sdual[sn] : 0.5 * (lo + hi);
+    const smu = Number.isFinite(sdual[sn]) ? sdual[sn] : 0.5 * (lo + hi) * invValScale;
     return {
       count: sn,
       lons: subLons,
@@ -884,15 +954,85 @@ export function solveScalarKrigingGrid(
     colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
   }
 
+  // Hoist antimeridian wrap check, longitude-sorted sliding window, and row-level Y pruning for singleSub
+  let singleNeedsWrap = true;
+  let colLonsScaled: Float64Array | null = null;
+  let sortedLonsScaled: Float64Array | null = null;
+  let sortedLats: Float64Array | null = null;
+  let sortedDualSill: Float64Array | null = null;
+  let sortedDualTotal: Float64Array | null = null;
+  let rowLons: Float64Array | null = null;
+  let rowDySq: Float64Array | null = null;
+  let rowDual: Float64Array | null = null;
+  let rowDualTotal: Float64Array | null = null;
+  if (singleSub) {
+    let minAncLon = Infinity;
+    let maxAncLon = -Infinity;
+    for (let i = 0; i < singleSub.count; i++) {
+      const al = singleSub.lons[i];
+      if (al < minAncLon) minAncLon = al;
+      if (al > maxAncLon) maxAncLon = al;
+    }
+    singleNeedsWrap =
+      !(bounds.maxLon - minAncLon <= 180 && maxAncLon - bounds.minLon <= 180);
+    if (!singleNeedsWrap) {
+      colLonsScaled = new Float64Array(cols);
+      for (let c = 0; c < cols; c++) colLonsScaled[c] = colLons[c] * cosMidLat;
+      const sc = singleSub.count;
+      const ord = new Int32Array(sc);
+      for (let i = 0; i < sc; i++) ord[i] = i;
+      ord.sort((a, b) => singleSub.lons[a] - singleSub.lons[b]);
+      sortedLonsScaled = new Float64Array(sc);
+      sortedLats = new Float64Array(sc);
+      sortedDualSill = new Float64Array(sc);
+      sortedDualTotal = new Float64Array(sc);
+      for (let i = 0; i < sc; i++) {
+        const idx = ord[i];
+        sortedLonsScaled[i] = singleSub.lons[idx] * cosMidLat;
+        sortedLats[i] = singleSub.lats[idx];
+        sortedDualSill[i] = singleSub.dual[idx] * sill;
+        sortedDualTotal[i] = singleSub.dual[idx] * totalSill;
+      }
+    }
+    rowLons = new Float64Array(singleSub.count);
+    rowDySq = new Float64Array(singleSub.count);
+    rowDual = new Float64Array(singleSub.count);
+    rowDualTotal = new Float64Array(singleSub.count);
+  }
+
+  const varRange = variogram.range;
   let minVal = Infinity;
   let maxVal = -Infinity;
 
   for (let r = 0; r < rows; r++) {
     const lat = bounds.maxLat - r * invRowsM1 * latSpan;
-    if (singleSub) {
-      for (let i = 0; i < singleSub.count; i++) {
-        const dy = lat - singleSub.lats[i];
-        singleSub.dySqRow[i] = dy * dy;
+    let rowCount = 0;
+    if (singleSub && rowLons && rowDySq && rowDual && rowDualTotal) {
+      const sCount = singleSub.count;
+      if (!singleNeedsWrap && sortedLonsScaled && sortedLats && sortedDualSill && sortedDualTotal) {
+        for (let i = 0; i < sCount; i++) {
+          const dy = lat - sortedLats[i];
+          const dySq = dy * dy;
+          if (dySq >= rangeSq) continue;
+          rowLons[rowCount] = sortedLonsScaled[i];
+          rowDySq[rowCount] = dySq;
+          rowDual[rowCount] = sortedDualSill[i];
+          rowDualTotal[rowCount] = sortedDualTotal[i];
+          rowCount++;
+        }
+      } else {
+        const sLats = singleSub.lats;
+        const sLons = singleSub.lons;
+        const sDual = singleSub.dual;
+        for (let i = 0; i < sCount; i++) {
+          const dy = lat - sLats[i];
+          const dySq = dy * dy;
+          if (dySq >= rangeSq) continue;
+          rowLons[rowCount] = sLons[i];
+          rowDySq[rowCount] = dySq;
+          rowDual[rowCount] = sDual[i];
+          rowCount++;
+        }
       }
     } else {
       if (posSub) {
@@ -909,6 +1049,8 @@ export function solveScalarKrigingGrid(
       }
     }
     const rowOffset = r * cols;
+    let wLo = 0;
+    let wHi = 0;
     for (let c = 0; c < cols; c++) {
       const cellIdx = rowOffset + c;
       if (!landMask[cellIdx]) {
@@ -916,28 +1058,73 @@ export function solveScalarKrigingGrid(
         continue;
       }
       const lon = colLons[c];
-      const sub = singleSub
-        ? singleSub
-        : atlanticAmericasBarrierSide(lon, lat) === 1
-          ? posSub!
-          : negSub!;
-      let est = sub.mu;
-      const sn = sub.count;
-      const sLons = sub.lons;
-      const sDySq = sub.dySqRow;
-      const sDual = sub.dual;
-      for (let i = 0; i < sn; i++) {
-        const dx = (lon - sLons[i]) * cosMidLat;
-        const distSq = dx * dx + sDySq[i];
-        if (distSq >= rangeSq) continue;
-        if (distSq <= 1e-18) {
-          est += sDual[i] * totalSill;
+      let est: number;
+      let subLo: number;
+      let subHi: number;
+      if (singleSub && rowLons && rowDySq && rowDual && rowDualTotal) {
+        est = singleSub.mu;
+        subLo = singleSub.lo;
+        subHi = singleSub.hi;
+        if (!singleNeedsWrap && colLonsScaled) {
+          const lonScaled = colLonsScaled[c];
+          const minX = lonScaled - varRange;
+          const maxX = lonScaled + varRange;
+          while (wLo < rowCount && rowLons[wLo] <= minX) wLo++;
+          while (wHi < rowCount && rowLons[wHi] < maxX) wHi++;
+          for (let i = wLo; i < wHi; i++) {
+            const dx = lonScaled - rowLons[i];
+            const distSq = dx * dx + rowDySq[i];
+            if (distSq >= rangeSq) continue;
+            if (distSq <= 1e-18) {
+              est += rowDualTotal[i];
+            } else {
+              const u = Math.sqrt(distSq) * invRange;
+              est += rowDual[i] * (1 - 1.5 * u + 0.5 * u * u * u);
+            }
+          }
         } else {
-          const u = Math.sqrt(distSq) * invRange;
-          est += sDual[i] * (sill * (1 - 1.5 * u + 0.5 * u * u * u));
+          for (let i = 0; i < rowCount; i++) {
+            let dLon = lon - rowLons[i];
+            if (dLon > 180 || dLon < -180) dLon = wrapLonDelta(dLon);
+            const dx = dLon * cosMidLat;
+            const distSq = dx * dx + rowDySq[i];
+            if (distSq >= rangeSq) continue;
+            if (distSq <= 1e-18) {
+              est += rowDual[i] * totalSill;
+            } else {
+              const u = Math.sqrt(distSq) * invRange;
+              est += rowDual[i] * (sill * (1 - 1.5 * u + 0.5 * u * u * u));
+            }
+          }
+        }
+      } else {
+        const sub = atlanticAmericasBarrierSide(lon, lat) === 1 ? posSub! : negSub!;
+        est = sub.mu;
+        subLo = sub.lo;
+        subHi = sub.hi;
+        const sn = sub.count;
+        const sLons = sub.lons;
+        const sDySq = sub.dySqRow;
+        const sDual = sub.dual;
+        for (let i = 0; i < sn; i++) {
+          let dLon = lon - sLons[i];
+          if (dLon > 180 || dLon < -180) dLon = wrapLonDelta(dLon);
+          const dx = dLon * cosMidLat;
+          const distSq = dx * dx + sDySq[i];
+          if (distSq >= rangeSq) continue;
+          if (distSq <= 1e-18) {
+            est += sDual[i] * totalSill;
+          } else {
+            const u = Math.sqrt(distSq) * invRange;
+            est += sDual[i] * (sill * (1 - 1.5 * u + 0.5 * u * u * u));
+          }
         }
       }
-      const clamped = Math.min(sub.hi, Math.max(sub.lo, est));
+      const unscaledEst = valScale === 1 ? est : est * valScale;
+      const safeEst = Number.isFinite(unscaledEst) ? unscaledEst : 0.5 * (subLo + subHi);
+      const clampedRaw = Math.min(subHi, Math.max(subLo, safeEst));
+      const FLOAT32_MAX_FINITE = 3.4028234e38;
+      const clamped = Math.min(FLOAT32_MAX_FINITE, Math.max(-FLOAT32_MAX_FINITE, clampedRaw));
       values[cellIdx] = clamped;
       if (clamped < minVal) minVal = clamped;
       if (clamped > maxVal) maxVal = clamped;
@@ -1089,7 +1276,7 @@ function deduplicateMultiChannelAnchors(
       0.45,
       Math.min(
         1.8,
-        Math.hypot((bounds.maxLon - bounds.minLon) * cosMidLat, bounds.maxLat - bounds.minLat) / 80,
+        Math.hypot((bounds.maxLon - bounds.minLon) * cosMidLat, bounds.maxLat - bounds.minLat) / 110,
       ),
     );
     const steps = [baseCellDeg];
@@ -1116,7 +1303,7 @@ function deduplicateMultiChannelAnchors(
     candidateCellDegs = steps;
   }
 
-  const preBucketCap = useWardMerge ? 450 : MAX_KRIGING_ANCHORS;
+  const preBucketCap = useWardMerge ? 500 : MAX_KRIGING_ANCHORS;
   let chosenBuckets = new Map<
     string,
     { lonSum: number; latSum: number; wSum: number; count: number; valSums: Float64Array }
@@ -1162,6 +1349,7 @@ function deduplicateMultiChannelAnchors(
     const cWeight = new Float64Array(m);
     const cCount = new Float64Array(m);
     const cVals: Float64Array[] = new Array(m);
+    const cDom = new Int32Array(m);
     const active = new Uint8Array(m);
     active.fill(1);
     for (let i = 0; i < m; i++) {
@@ -1172,25 +1360,48 @@ function deduplicateMultiChannelAnchors(
       cWeight[i] = b.wSum;
       cCount[i] = b.count;
       const v = new Float64Array(channelCount);
-      for (let k = 0; k < channelCount; k++) v[k] = b.valSums[k] * invW;
+      let dom = 0;
+      let maxV = -1;
+      for (let k = 0; k < channelCount; k++) {
+        const vk = b.valSums[k] * invW;
+        v[k] = vk;
+        if (vk > maxV) {
+          maxV = vk;
+          dom = k;
+        }
+      }
       cVals[i] = v;
+      cDom[i] = dom;
     }
 
     const nearestIdx = new Int32Array(m);
     const nearestCost = new Float64Array(m);
-    const pairCost = (i: number, j: number): number => {
+    const pairCost = (i: number, j: number, limit = Infinity): number => {
       const dx = (cLon[i] - cLon[j]) * cosMidLat;
       const dy = cLat[i] - cLat[j];
       const ci = cCount[i];
       const cj = cCount[j];
-      return ((ci * cj) / (ci + cj)) * (dx * dx + dy * dy);
+      const baseGeoCost = ((ci * cj) / (ci + cj)) * (dx * dx + dy * dy);
+      // Since frontierPenalty >= 1, skip value distance whenever baseGeoCost already exceeds limit
+      // or whenever both clusters share the exact same dominant channel (frontierPenalty === 1).
+      if (baseGeoCost >= limit || cDom[i] === cDom[j]) {
+        return baseGeoCost;
+      }
+      const vi = cVals[i];
+      const vj = cVals[j];
+      let valDistSq = 0;
+      for (let k = 0; k < channelCount; k++) {
+        const dv = vi[k] - vj[k];
+        valDistSq += dv * dv;
+      }
+      return baseGeoCost * (1 + 2.5 * valDistSq);
     };
     const updateNearest = (i: number): void => {
       let bestJ = -1;
       let bestC = Infinity;
       for (let j = 0; j < m; j++) {
         if (j === i || !active[j]) continue;
-        const cost = pairCost(i, j);
+        const cost = pairCost(i, j, bestC);
         if (cost < bestC - 1e-12) {
           bestC = cost;
           bestJ = j;
@@ -1230,9 +1441,17 @@ function deduplicateMultiChannelAnchors(
       cCount[bi] += cCount[bj];
       const va = cVals[bi];
       const vb = cVals[bj];
+      let domBi = 0;
+      let maxBi = -1;
       for (let k = 0; k < channelCount; k++) {
-        va[k] = (va[k] * wa + vb[k] * wb) * invW;
+        const vk = (va[k] * wa + vb[k] * wb) * invW;
+        va[k] = vk;
+        if (vk > maxBi) {
+          maxBi = vk;
+          domBi = k;
+        }
       }
+      cDom[bi] = domBi;
       active[bj] = 0;
       remaining -= 1;
       updateNearest(bi);
@@ -1241,7 +1460,7 @@ function deduplicateMultiChannelAnchors(
         if (nearestIdx[i] === bi || nearestIdx[i] === bj) {
           updateNearest(i);
         } else {
-          const cNew = pairCost(i, bi);
+          const cNew = pairCost(i, bi, nearestCost[i]);
           if (cNew < nearestCost[i] - 1e-12) {
             nearestCost[i] = cNew;
             nearestIdx[i] = bi;
@@ -2014,6 +2233,35 @@ export function solveMultiChannelKrigingGrids(
     }
   }
 
+  // Precompute pairwise spherical covariance matrix C_{i,j} once for all n anchors so each
+  // barrier subsystem slices smat[i*sm+j] = fullCov[origI*n+origJ] in O(1) without repeating
+  // Math.sqrt and cubic polynomials up to 14 times.
+  const fullCov = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      let h: number;
+      if (useSphereChord && anchorX && anchorY && anchorZ) {
+        const dx = anchorX[i] - anchorX[j];
+        const dy = anchorY[i] - anchorY[j];
+        const dz = anchorZ[i] - anchorZ[j];
+        h = Math.sqrt(dx * dx + dy * dy + dz * dz) * RAD_TO_DEG;
+      } else {
+        h = geoDistance(anchorLons[i], anchorLats[i], anchorLons[j], anchorLats[j], cosMidLat);
+      }
+      let cov: number;
+      if (h >= range) {
+        cov = 0;
+      } else if (h <= 0) {
+        cov = 1;
+      } else {
+        const u = h * invRange;
+        cov = 1 - 1.5 * u + 0.5 * u * u * u;
+      }
+      fullCov[i * n + j] = cov;
+      fullCov[j * n + i] = cov;
+    }
+  }
+
   interface MultiChannelDualSubsystem {
     readonly count: number;
     readonly mode: 'kriging' | 'idw';
@@ -2026,6 +2274,7 @@ export function solveMultiChannelKrigingGrids(
     readonly flatVals: Float64Array;
     readonly alpha: Float64Array | null;
     readonly mu: Float64Array | null;
+    readonly activeChannels: Int32Array | null;
     readonly lo: Float64Array;
     readonly hi: Float64Array;
   }
@@ -2086,6 +2335,7 @@ export function solveMultiChannelKrigingGrids(
         flatVals: subFlatVals,
         alpha: null,
         mu: null,
+        activeChannels: null,
         lo: subLo,
         hi: subHi,
       };
@@ -2096,28 +2346,14 @@ export function solveMultiChannelKrigingGrids(
     const sm = sn + 1;
     const smat = new Float64Array(sm * sm);
     for (let i = 0; i < sn; i++) {
+      const origI = subIndices[i];
+      const covRowOff = origI * n;
       smat[i * sm + sn] = 1;
       smat[sn * sm + i] = 1;
       smat[i * sm + i] = subTotalSill + subNugget * 0.25;
       for (let j = i + 1; j < sn; j++) {
-        let h: number;
-        if (useSphereChord && subXs && subYs && subZs) {
-          const dx = subXs[i] - subXs[j];
-          const dy = subYs[i] - subYs[j];
-          const dz = subZs[i] - subZs[j];
-          h = Math.sqrt(dx * dx + dy * dy + dz * dz) * RAD_TO_DEG;
-        } else {
-          h = geoDistance(subLons[i], subLats[i], subLons[j], subLats[j], cosMidLat);
-        }
-        let cov: number;
-        if (h >= range) {
-          cov = 0;
-        } else if (h <= 0) {
-          cov = subTotalSill;
-        } else {
-          const u = h * invRange;
-          cov = 1 - 1.5 * u + 0.5 * u * u * u;
-        }
+        const rawCov = fullCov[covRowOff + subIndices[j]];
+        const cov = rawCov === 1 ? subTotalSill : rawCov;
         smat[i * sm + j] = cov;
         smat[j * sm + i] = cov;
       }
@@ -2138,6 +2374,7 @@ export function solveMultiChannelKrigingGrids(
         flatVals: subFlatVals,
         alpha: null,
         mu: null,
+        activeChannels: null,
         lo: subLo,
         hi: subHi,
       };
@@ -2147,8 +2384,18 @@ export function solveMultiChannelKrigingGrids(
     const sMu = new Float64Array(kCount);
     const srhs = new Float64Array(sm);
     const ssol = new Float64Array(sm);
+    const activeList: number[] = [];
     for (let k = 0; k < kCount; k++) {
-      for (let i = 0; i < sn; i++) srhs[i] = subFlatVals[i * kCount + k];
+      let hasNonZeroRhs = false;
+      for (let i = 0; i < sn; i++) {
+        const v = subFlatVals[i * kCount + k];
+        srhs[i] = v;
+        if (v !== 0) hasNonZeroRhs = true;
+      }
+      if (!hasNonZeroRhs) {
+        sMu[k] = 0;
+        continue;
+      }
       srhs[sn] = 0;
       luSolve(sfac, srhs, ssol);
       const mu = ssol[sn];
@@ -2165,11 +2412,13 @@ export function solveMultiChannelKrigingGrids(
           flatVals: subFlatVals,
           alpha: null,
           mu: null,
+          activeChannels: null,
           lo: subLo,
           hi: subHi,
         };
       }
       sMu[k] = mu;
+      let colNonZero = false;
       for (let i = 0; i < sn; i++) {
         const ai = ssol[i];
         if (!Number.isFinite(ai)) {
@@ -2185,12 +2434,15 @@ export function solveMultiChannelKrigingGrids(
             flatVals: subFlatVals,
             alpha: null,
             mu: null,
+            activeChannels: null,
             lo: subLo,
             hi: subHi,
           };
         }
         sAlpha[i * kCount + k] = ai;
+        if (ai !== 0) colNonZero = true;
       }
+      if (colNonZero) activeList.push(k);
     }
 
     krigingSubsystems += 1;
@@ -2206,6 +2458,7 @@ export function solveMultiChannelKrigingGrids(
       flatVals: subFlatVals,
       alpha: sAlpha,
       mu: sMu,
+      activeChannels: new Int32Array(activeList),
       lo: subLo,
       hi: subHi,
     };
@@ -2278,6 +2531,19 @@ export function solveMultiChannelKrigingGrids(
   const knnIdx = new Int32Array(knnMaxCap);
   const knnDistSq = new Float64Array(knnMaxCap);
 
+  const cellBarrierSigs = getCachedCellBarrierSigs(safeRegion, cols, rows, bounds, {
+    useHimalayanBarrier,
+    useSahulBarrier,
+    useAtlanticBarrier,
+    useMedBarrier,
+    useArabianSeaBarrier,
+    useCaribNaBarrier,
+    useCaribSaBarrier,
+    useSaNaBarrier,
+    useJapanBarrier,
+    useCaspianBarrier,
+  });
+
   for (let r = 0; r < rows; r++) {
     const lat = bounds.maxLat - r * invRowsM1 * latSpan;
     const rowCosLat = useSphereChord ? Math.cos(lat * DEG_TO_RAD) : 1;
@@ -2290,42 +2556,24 @@ export function solveMultiChannelKrigingGrids(
         continue;
       }
       const lon = colLons[c];
-      const cellHimSide = useHimalayanBarrier ? himalayanBarrierSide(lon, lat) : 0;
-      const cellSahulSide = useSahulBarrier ? sahulBarrierSide(lon, lat) : 0;
-      const cellAtlSide = useAtlanticBarrier ? atlanticAmericasBarrierSide(lon, lat) : 0;
-      const cellMedSide = useMedBarrier ? mediterraneanBarrierSide(lon, lat) : 0;
-      const cellArabSide = useArabianSeaBarrier ? arabianSeaBarrierSide(lon, lat) : 0;
-      const cellCaribSide = useCaribNaBarrier ? caribbeanNorthAmericaBarrierSide(lon, lat) : 0;
-      const cellCaribSaSide = useCaribSaBarrier ? caribbeanSouthAmericaBarrierSide(lon, lat) : 0;
-      const cellSaNaSide = useSaNaBarrier ? southAmericaNorthAmericaBarrierSide(lon, lat) : 0;
-      const cellJapSide = useJapanBarrier ? japanArchipelagoBarrierSide(lon, lat) : 0;
-      const cellCaspSide = useCaspianBarrier ? caspianSeaBarrierSide(lon, lat) : 0;
-
-      const sig =
-        ((cellCaribSaSide + 1) << 18) |
-        ((cellCaspSide + 1) << 16) |
-        ((cellHimSide + 1) << 14) |
-        ((cellSahulSide + 1) << 12) |
-        ((cellAtlSide + 1) << 10) |
-        ((cellMedSide + 1) << 8) |
-        ((cellArabSide + 1) << 6) |
-        ((cellCaribSide + 1) << 4) |
-        ((cellSaNaSide + 1) << 2) |
-        (cellJapSide + 1);
-
-      const sub = getSubsystemForSides(
-        sig,
-        cellHimSide,
-        cellSahulSide,
-        cellAtlSide,
-        cellMedSide,
-        cellArabSide,
-        cellCaribSide,
-        cellCaribSaSide,
-        cellSaNaSide,
-        cellJapSide,
-        cellCaspSide,
-      );
+      const sig = cellBarrierSigs[cellIdx];
+      const cellAtlSide = ((sig >> 10) & 3) - 1;
+      let sub = subBySig.get(sig);
+      if (!sub) {
+        sub = getSubsystemForSides(
+          sig,
+          ((sig >> 14) & 3) - 1,
+          ((sig >> 12) & 3) - 1,
+          cellAtlSide,
+          ((sig >> 8) & 3) - 1,
+          ((sig >> 6) & 3) - 1,
+          ((sig >> 4) & 3) - 1,
+          ((sig >> 18) & 3) - 1,
+          ((sig >> 2) & 3) - 1,
+          (sig & 3) - 1,
+          ((sig >> 16) & 3) - 1,
+        );
+      }
       const sn = sub.count;
       const sLons = sub.lons;
       const sLats = sub.lats;
@@ -2388,6 +2636,8 @@ export function solveMultiChannelKrigingGrids(
 
       const sAlpha = sub.alpha;
       const sMu = sub.mu;
+      const sActive = sub.activeChannels;
+      const activeLen = sActive ? sActive.length : kCount;
       const subTotalSill = 1 + (sn >= 16 ? 0.1 : 0.04);
       for (let k = 0; k < kCount; k++) acc[k] = sMu[k];
 
@@ -2400,7 +2650,9 @@ export function solveMultiChannelKrigingGrids(
           const dz = cellZ - sZs[i];
           distSq = (dx * dx + dy * dy + dz * dz) * RAD_TO_DEG_SQ;
         } else {
-          const dx = (lon - sLons[i]) * cosMidLat;
+          let dLon = lon - sLons[i];
+          if (dLon > 180 || dLon < -180) dLon = wrapLonDelta(dLon);
+          const dx = dLon * cosMidLat;
           const dy = lat - sLats[i];
           distSq = dx * dx + dy * dy;
         }
@@ -2415,8 +2667,15 @@ export function solveMultiChannelKrigingGrids(
           cov = 1 - 1.5 * u + 0.5 * u * u * u;
         }
         const base = i * kCount;
-        for (let k = 0; k < kCount; k++) {
-          acc[k] += cov * sAlpha[base + k];
+        if (sActive) {
+          for (let aIdx = 0; aIdx < activeLen; aIdx++) {
+            const k = sActive[aIdx];
+            acc[k] += cov * sAlpha[base + k];
+          }
+        } else {
+          for (let k = 0; k < kCount; k++) {
+            acc[k] += cov * sAlpha[base + k];
+          }
         }
       }
 
@@ -3058,16 +3317,15 @@ function runDistanceKrigingFromAnchors(
         )
       : active;
 
-  const { surfaceAnchors } = collapseCoLocatedAnchors(
+  const { surfaceAnchors, annotatedAnchors: surfaceAnnotated } = collapseCoLocatedAnchors(
     surfacePool,
     a => a.distance,
     'min',
   );
-  const { annotatedAnchors } = collapseCoLocatedAnchors(
-    active,
-    a => a.distance,
-    'min',
-  );
+  const annotatedAnchors =
+    surfacePool === active
+      ? surfaceAnnotated
+      : collapseCoLocatedAnchors(active, a => a.distance, 'min').annotatedAnchors;
 
   const solved = solveScalarKrigingGrid(
     surfaceAnchors.map(a => ({
@@ -3258,7 +3516,7 @@ export function evaluateOrdinaryKrigingAtPoint(
     mat[i * m + n] = 1;
     mat[n * m + i] = 1;
     for (let j = i; j < n; j++) {
-      const h = Math.hypot(anchors[i].lon - anchors[j].lon, anchors[i].lat - anchors[j].lat);
+      const h = Math.hypot(wrapLonDelta(anchors[i].lon - anchors[j].lon), anchors[i].lat - anchors[j].lat);
       const cov = 1 - sphericalVariogram(h, variogram);
       mat[i * m + j] = cov;
       mat[j * m + i] = cov;
@@ -3267,7 +3525,7 @@ export function evaluateOrdinaryKrigingAtPoint(
   const dual = solveLinearSystem(mat, rhs, m);
   let est = dual[n];
   for (let i = 0; i < n; i++) {
-    const h = Math.hypot(lon - anchors[i].lon, lat - anchors[i].lat);
+    const h = Math.hypot(wrapLonDelta(lon - anchors[i].lon), lat - anchors[i].lat);
     est += dual[i] * (1 - sphericalVariogram(h, variogram));
   }
   return est;

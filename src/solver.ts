@@ -53,15 +53,50 @@ export { listModernGroups };
 const SLOT_COUNT = 500;
 const ENSEMBLE_RUNS = 16;
 export const MAX_SOLVER_SOURCES = 1000;
+const MAX_EFFECTIVE_ADC_PENALTY = 1e6;
 
-/** Exact Euclidean distance between two 25-dimensional G25 vectors. */
+function assertFiniteG25Vector(vec: readonly number[], label: string): void {
+  if (!vec || vec.length !== G25_DIMENSIONS) {
+    throw new RangeError(`${label} must have exactly ${G25_DIMENSIONS} coordinates.`);
+  }
+  for (let k = 0; k < G25_DIMENSIONS; k++) {
+    if (!Number.isFinite(vec[k])) {
+      throw new RangeError(`${label} coordinate [${k}] must be finite.`);
+    }
+  }
+}
+
+function assertValidAdcPenalty(adcPenalty: number): number {
+  if (typeof adcPenalty !== 'number' || !Number.isFinite(adcPenalty) || adcPenalty < 0) {
+    throw new RangeError(`adcPenalty must be a finite non-negative number (received ${String(adcPenalty)}).`);
+  }
+  return Math.min(adcPenalty, MAX_EFFECTIVE_ADC_PENALTY);
+}
+
+/** Exact Euclidean distance between two 25-dimensional G25 vectors (overflow- and underflow-safe). */
 export function euclideanDistance(a: readonly number[], b: readonly number[]): number {
   let sumSq = 0;
   for (let k = 0; k < G25_DIMENSIONS; k++) {
     const d = a[k] - b[k];
     sumSq += d * d;
   }
-  return Math.sqrt(sumSq);
+  if (sumSq > 1e-280 && Number.isFinite(sumSq)) {
+    return Math.sqrt(sumSq);
+  }
+  let maxAbs = 0;
+  for (let k = 0; k < G25_DIMENSIONS; k++) {
+    const absD = Math.abs(a[k] - b[k]);
+    if (absD > maxAbs) maxAbs = absD;
+  }
+  if (maxAbs === 0) return 0;
+  if (!Number.isFinite(maxAbs)) return Number.POSITIVE_INFINITY;
+  const inv = 1 / maxAbs;
+  let scaledSq = 0;
+  for (let k = 0; k < G25_DIMENSIONS; k++) {
+    const s = (a[k] - b[k]) * inv;
+    scaledSq += s * s;
+  }
+  return maxAbs * Math.sqrt(scaledSq);
 }
 
 /** FNV-1a 32-bit deterministic seed derived solely from the numeric target coordinates. */
@@ -188,7 +223,8 @@ function runSingleSlotSimplex(
   active.sort((a, b) => b.count - a.count);
 
   const QUANT = 1e16;
-  let currentScore = Math.round(bestObj * QUANT);
+  const useFixedQuant = Number.isFinite(bestObj) && bestObj < 0.5;
+  let currentScore = useFixedQuant ? Math.round(bestObj * QUANT) : bestObj;
   let improved = true;
   let guard = 0;
 
@@ -207,12 +243,14 @@ function runSingleSlotSimplex(
           candidate[k] = val;
           nextObj += val * val;
         }
-        const nextScore = Math.round(nextObj * QUANT);
-        if (nextScore < currentScore) {
+        const isBetter = useFixedQuant
+          ? Math.round(nextObj * QUANT) < currentScore
+          : Number.isFinite(nextObj) && nextObj < currentScore - Math.max(1e-16, currentScore * 1e-12);
+        if (isBetter) {
           active[i].count -= 1;
           active[j].count += 1;
           residual.set(candidate);
-          currentScore = nextScore;
+          currentScore = useFixedQuant ? Math.round(nextObj * QUANT) : nextObj;
           improved = true;
           break;
         }
@@ -255,9 +293,14 @@ export function fitAdmixture(
   if (sources.length === 0) {
     throw new Error('At least one source sample is required to fit admixture.');
   }
+  assertFiniteG25Vector(target, 'target');
+  const effectiveAdc = assertValidAdcPenalty(adcPenalty);
 
   const boundedSources =
     sources.length > MAX_SOLVER_SOURCES ? sources.slice(0, MAX_SOLVER_SOURCES) : sources;
+  for (let i = 0; i < boundedSources.length; i++) {
+    assertFiniteG25Vector(boundedSources[i].coords, `sources[${i}]`);
+  }
 
   // Exact shifted-simplex lower-bound pinning (m12-6): if groupLowerBounds specifies positive
   // conservative floors for groups present in boundedSources, shift target to residual simplex
@@ -305,7 +348,7 @@ export function fitAdmixture(
       shifted[d] = (target[d] - pinnedCoord) / residualMass;
     }
     effectiveTarget = shifted as unknown as G25Vector;
-    if (adcPenalty > 0) {
+    if (effectiveAdc > 0) {
       let pinnedPen = 0;
       for (let i = 0; i < boundedSources.length; i++) {
         if (sourceFloors[i] <= 0) continue;
@@ -314,14 +357,14 @@ export function fitAdmixture(
           const df = boundedSources[i].coords[d] - target[d];
           dSq += df * df;
         }
-        pinnedPen += sourceFloors[i] * 0.5 * adcPenalty * Math.sqrt(dSq);
+        pinnedPen += sourceFloors[i] * 0.5 * effectiveAdc * Math.sqrt(dSq);
       }
       shiftedAdcOffset = pinnedPen / residualMass;
     }
   }
 
   const avgWeights = new Float64Array(boundedSources.length);
-  const baseSeed = hashTargetSeed(effectiveTarget, adcPenalty);
+  const baseSeed = hashTargetSeed(effectiveTarget, effectiveAdc);
   const invRuns = 1 / ENSEMBLE_RUNS;
 
   const groupIndexMap = new Map<string, number>();
@@ -343,7 +386,7 @@ export function fitAdmixture(
     const runWeights = runSingleSlotSimplex(
       boundedSources,
       effectiveTarget,
-      adcPenalty,
+      effectiveAdc as AdcPenalty,
       rng,
       hasLowerBounds ? target : undefined,
       shiftedAdcOffset,
@@ -789,6 +832,8 @@ export function solveCentroidSimplex(
   adcPenalty: AdcPenalty = 0,
   lowerBounds?: Readonly<Record<string, number>> | Float64Array,
 ): CentroidSimplexSolution {
+  assertFiniteG25Vector(targetCoords, 'targetCoords');
+  const effectiveAdc = assertValidAdcPenalty(adcPenalty);
   if (lowerBounds && prepared.k > 0) {
     const k = prepared.k;
     const floors = new Float64Array(k);
@@ -832,7 +877,7 @@ export function solveCentroidSimplex(
       // Compute exact ADC penalty vector against original unshifted targetCoords + linear offset c = (p^T l) / rem
       let origPenVec: Float64Array | undefined;
       let adcOffset = 0;
-      if (adcPenalty > 0) {
+      if (effectiveAdc > 0) {
         origPenVec = new Float64Array(k);
         let ySq = 0;
         for (let d = 0; d < G25_DIMENSIONS; d++) ySq += targetCoords[d] * targetCoords[d];
@@ -841,7 +886,7 @@ export function solveCentroidSimplex(
           let dot = 0;
           const off = i * G25_DIMENSIONS;
           for (let d = 0; d < G25_DIMENSIONS; d++) dot += flat[off + d] * targetCoords[d];
-          const pi = 0.5 * adcPenalty * Math.sqrt(Math.max(0, prepared.normSq[i] + ySq - 2 * dot));
+          const pi = 0.5 * effectiveAdc * Math.sqrt(Math.max(0, prepared.normSq[i] + ySq - 2 * dot));
           origPenVec[i] = pi;
           if (floors[i] > 0) pDotL += floors[i] * pi;
         }
@@ -850,7 +895,7 @@ export function solveCentroidSimplex(
       const resSol = solveCentroidSimplexCore(
         prepared,
         shifted as unknown as G25Vector,
-        adcPenalty,
+        effectiveAdc as AdcPenalty,
         origPenVec,
         adcOffset,
       );
@@ -888,7 +933,7 @@ export function solveCentroidSimplex(
       };
     }
   }
-  return solveCentroidSimplexCore(prepared, targetCoords, adcPenalty);
+  return solveCentroidSimplexCore(prepared, targetCoords, effectiveAdc as AdcPenalty);
 }
 
 function solveCentroidSimplexCore(

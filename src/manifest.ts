@@ -31,7 +31,7 @@ export interface G25EngineManifest {
 
 export const G25_ENGINE_MANIFEST: G25EngineManifest = {
   packageName: 'g25-ancestry-engine',
-  version: '1.12.5',
+  version: '1.13.0',
   mode: 'external-package',
   targetRepositorySlug: 'CameronImmesoete/g25-ancestry-engine',
   targetRepositoryUrl: 'https://github.com/CameronImmesoete/g25-ancestry-engine',
@@ -58,6 +58,7 @@ export const G25_ENGINE_MANIFEST: G25EngineManifest = {
       'G25-Ancients-Ajeje.txt (Ajeje/ilabv G25 scaled ancients joined to AADR v66.p1, Poseidon 2023-2026 archives, and audited peer-reviewed 2020-2026 studies)',
       'Akbari2026Published_G25.txt (strictly published peer-reviewed rows joined to AADR v66.p1 and verified DOIs; unpublished rows excluded)',
       'Global25_PCA_modern_scaled.txt (Davidski Official G25 scaled moderns joined to AADR v66.p1 HO, plus Track 2 academic moderns citing their respective primary population-genomics reference panels including HGDP, SGDP, Human Origins, and Estonian Biocentre alongside AADR v66.p1 HO)',
+      'Moriopoulos 2026 No-Sims Collections (strictly peer-reviewed DOI-verified non-simulated ancient and modern regional panels with zero simulated or unpublished rows)',
     ],
     shardArchitecture:
       '7 regional scopes across 14 RFC 1951 raw-DEFLATE Base64 binary leaf sub-shards (5 Europe epoch sub-shards + 6 MENA/SouthAsia/EastAsia Ancient/Modern sub-shards + 3 unsplit regional shards, synchronous pure-TS inflateRaw, compact TSV + ZigZag-delta byte-plane Int16 fixed-point), scale 40,000, max quantization error 1.25e-5, integer-scaled 1e-3 deg coordinates',

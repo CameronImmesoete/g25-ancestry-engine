@@ -48,47 +48,47 @@ export const ALL_ANCIENT_COHORTS: readonly AncientCohort[] = [
 
 export const EXTENDED_CORPUS_STATS: ExtendedCorpusStats = {
   "coreModernCount": 190,
-  "extendedModernCount": 3222,
-  "totalModernCount": 3412,
+  "extendedModernCount": 3388,
+  "totalModernCount": 3578,
   "coreAncientCount": 511,
-  "extendedAncientCount": 14077,
-  "totalAncientCount": 14588,
-  "totalCombinedCount": 18000,
+  "extendedAncientCount": 7740,
+  "totalAncientCount": 8251,
+  "totalCombinedCount": 11829,
   "byEpoch": {
     "modern": {
       "core": 190,
-      "extended": 3222,
-      "total": 3412
+      "extended": 3388,
+      "total": 3578
     },
     "copper_bronze": {
       "core": 109,
-      "extended": 4441,
-      "total": 4550
+      "extended": 2740,
+      "total": 2849
     },
     "iron_age": {
       "core": 161,
-      "extended": 3199,
-      "total": 3360
+      "extended": 1851,
+      "total": 2012
     },
     "migration": {
       "core": 132,
-      "extended": 2991,
-      "total": 3123
+      "extended": 1384,
+      "total": 1516
     },
     "medieval": {
       "core": 109,
-      "extended": 3446,
-      "total": 3555
+      "extended": 1765,
+      "total": 1874
     }
   },
-  "totalIndividuals": 63366,
-  "rejectedQuality": 6108,
-  "rejectedEpoch": 4221,
-  "rejectedDedup": 10767,
-  "rejectedGeocode": 214,
-  "rejectedOutliers": 1436,
+  "totalIndividuals": 69562,
+  "rejectedQuality": 6215,
+  "rejectedEpoch": 4275,
+  "rejectedDedup": 10384,
+  "rejectedGeocode": 215,
+  "rejectedOutliers": 2109,
   "citationCoveragePct": 100,
-  "yDnaEnrichedAncientCount": 4433,
-  "yDnaEnrichedModernCount": 311,
-  "uniqueCitationCount": 333
+  "yDnaEnrichedAncientCount": 2634,
+  "yDnaEnrichedModernCount": 323,
+  "uniqueCitationCount": 341
 } as const;

@@ -302,7 +302,7 @@ function parsePositiveIntRange(text: string, s: number, e: number): number {
     if (d < 0 || d > 9) return -1;
     val = val * 10 + d;
   }
-  return val > 0 ? val : -1;
+  return val > 0 && val <= 0xffffffff ? val : -1;
 }
 
 function parseAutosomeChrom(text: string, s: number, e: number): number {
@@ -755,6 +755,86 @@ function simulateParentalG25FromShares(
  * duo phasing (75 to 85% phased AIMs on Parent-Offspring pairs) with separate simulated parental
  * G25 vectors. Zero raw SNP genotypes are retained in or leaked from the return value.
  */
+interface ChromTypedBuffer {
+  pos: Uint32Array;
+  gt: Uint8Array;
+  len: number;
+  sorted: boolean;
+  lastBp: number;
+}
+
+function createChromBuffers(): ChromTypedBuffer[] {
+  const bufs: ChromTypedBuffer[] = new Array(23);
+  for (let c = 1; c <= 22; c++) {
+    bufs[c] = {
+      pos: new Uint32Array(256),
+      gt: new Uint8Array(256),
+      len: 0,
+      sorted: true,
+      lastBp: -1,
+    };
+  }
+  return bufs;
+}
+
+function pushChromSnp(buf: ChromTypedBuffer, bp: number, gtByte: number): void {
+  const idx = buf.len;
+  if (idx === buf.pos.length) {
+    const nextCap = idx * 2;
+    const nextPos = new Uint32Array(nextCap);
+    nextPos.set(buf.pos);
+    const nextGt = new Uint8Array(nextCap);
+    nextGt.set(buf.gt);
+    buf.pos = nextPos;
+    buf.gt = nextGt;
+  }
+  if (idx > 0 && bp < buf.lastBp) {
+    buf.sorted = false;
+  }
+  buf.pos[idx] = bp;
+  buf.gt[idx] = gtByte;
+  buf.lastBp = bp;
+  buf.len = idx + 1;
+}
+
+function sortAndDedupeChromBuffer(buf: ChromTypedBuffer, keepLast: boolean): void {
+  const m = buf.len;
+  if (m <= 1) return;
+  let posArr = buf.pos;
+  let gtArr = buf.gt;
+  if (!buf.sorted) {
+    const order = new Int32Array(m);
+    for (let i = 0; i < m; i++) order[i] = i;
+    order.sort((a, b) => posArr[a] - posArr[b] || a - b);
+    const nextPos = new Uint32Array(m);
+    const nextGt = new Uint8Array(m);
+    for (let i = 0; i < m; i++) {
+      const oi = order[i];
+      nextPos[i] = posArr[oi];
+      nextGt[i] = gtArr[oi];
+    }
+    posArr = nextPos;
+    gtArr = nextGt;
+    buf.pos = posArr;
+    buf.gt = gtArr;
+    buf.sorted = true;
+  }
+
+  let write = 0;
+  for (let i = 1; i < m; i++) {
+    if (posArr[i] === posArr[write]) {
+      if (keepLast) gtArr[write] = gtArr[i];
+    } else {
+      write += 1;
+      if (write !== i) {
+        posArr[write] = posArr[i];
+        gtArr[write] = gtArr[i];
+      }
+    }
+  }
+  buf.len = write + 1;
+}
+
 export function analyzeDuoGenomes(
   primaryText: string,
   relativeText: string,
@@ -763,9 +843,8 @@ export function analyzeDuoGenomes(
   const primaryLabel = options.primaryLabel?.trim() || 'Primary';
   const relativeLabel = options.relativeLabel?.trim() || 'Relative';
 
-  // Pass 1: stream primaryText into compact per-chromosome pos -> diploidByte maps + 93 AIM calls.
-  const primaryByChrom: Map<number, number>[] = new Array(23);
-  for (let c = 1; c <= 22; c++) primaryByChrom[c] = new Map<number, number>();
+  // Pass 1: stream primaryText into compact flat Uint32Array/Uint8Array buffers (5 B/SNP) + 93 AIM calls.
+  const primaryBufs = createChromBuffers();
   const primaryAims = new Map<string, number>();
 
   const tok: ParsedLineTokens = {
@@ -821,7 +900,7 @@ export function analyzeDuoGenomes(
                 const gtByte = encodeDiploidGenotype(primaryText, tok.s3, tok.e3, tok.s4, tok.e4, isFive);
                 if (gtByte >= 0) {
                   pAutoCalled++;
-                  primaryByChrom[chrom].set(bp, gtByte);
+                  pushChromSnp(primaryBufs[chrom], bp, gtByte);
                   const rsNum = parseRsidNumber(primaryText, tok.s0, tok.e0);
                   const aim = (rsNum > 0 ? AIM_BY_RSNUM.get(rsNum) : undefined) ?? AIM_BY_POS_KEY.get(chrom * 0x10000000 + bp);
                   if (aim) primaryAims.set(aim.rsid, gtByte);
@@ -848,22 +927,9 @@ export function analyzeDuoGenomes(
     else if (pSawFour) primaryVendor = 'generic_tsv';
   }
 
-  // Pass 2: stream relativeText, compute KING counts, collect per-chrom (pos, ibs) for segments, and AIM calls.
-  const overlapPosByChrom: number[][] = new Array(23);
-  const overlapIbsByChrom: number[][] = new Array(23);
-  const seenRelPosByChrom: Set<number>[] = new Array(23);
-  for (let c = 1; c <= 22; c++) {
-    overlapPosByChrom[c] = [];
-    overlapIbsByChrom[c] = [];
-    seenRelPosByChrom[c] = new Set<number>();
-  }
+  // Pass 2: stream relativeText into flat typed-array buffers + 93 AIM calls (zero hash Maps/Sets).
+  const relativeBufs = createChromBuffers();
   const relativeAims = new Map<string, number>();
-
-  let n00 = 0;
-  let n11 = 0;
-  let n02 = 0;
-  let n10 = 0;
-  let n01 = 0;
 
   let rVendorHint: RawGenomeVendor = 'unknown';
   let rSawCsv = false;
@@ -913,25 +979,10 @@ export function analyzeDuoGenomes(
                 const gt2 = encodeDiploidGenotype(relativeText, tok.s3, tok.e3, tok.s4, tok.e4, isFive);
                 if (gt2 >= 0) {
                   rAutoCalled++;
+                  pushChromSnp(relativeBufs[chrom], bp, gt2);
                   const rsNum = parseRsidNumber(relativeText, tok.s0, tok.e0);
                   const aim = (rsNum > 0 ? AIM_BY_RSNUM.get(rsNum) : undefined) ?? AIM_BY_POS_KEY.get(chrom * 0x10000000 + bp);
                   if (aim) relativeAims.set(aim.rsid, gt2);
-
-                  const gt1 = primaryByChrom[chrom].get(bp);
-                  if (gt1 !== undefined && !seenRelPosByChrom[chrom].has(bp)) {
-                    seenRelPosByChrom[chrom].add(bp);
-                    const cls = classifyBiallelicPair(gt1, gt2);
-                    if (cls >= 0) {
-                      let ibs = 2;
-                      if (cls === 0) { n00++; ibs = 2; }
-                      else if (cls === 1) { n11++; ibs = 2; }
-                      else if (cls === 2) { n02++; ibs = 0; }
-                      else if (cls === 3) { n10++; ibs = 1; }
-                      else { n01++; ibs = 1; }
-                      overlapPosByChrom[chrom].push(bp);
-                      overlapIbsByChrom[chrom].push(ibs);
-                    }
-                  }
                 }
               }
             } else if (isHeaderToken(relativeText, tok.s0, tok.e0)) {
@@ -955,43 +1006,32 @@ export function analyzeDuoGenomes(
     else if (rSawFour) relativeVendor = 'generic_tsv';
   }
 
-  const overlapSnps = n00 + n11 + n02 + n10 + n01;
-  const ibs0Count = n02;
-  const ibs1Count = n10 + n01;
-  const ibs2Count = n00 + n11;
-  const denom = Math.max(1, overlapSnps);
-  const ibs0Fraction = ibs0Count / denom;
-  const ibs1Fraction = ibs1Count / denom;
-  const ibs2Fraction = ibs2Count / denom;
-  const kinshipPhi =
-    overlapSnps === 0 ? 0 : (n11 - 2 * n02) / Math.max(1, n10 + n01 + 2 * n11);
-  const relationshipClass = classifyKinshipRelationship(kinshipPhi, ibs0Fraction, overlapSnps);
+  // Pass 3: O(n + m) two-pointer merge per chromosome computing exact KING counts and contiguous
+  // IBS >= 1 shared segments (>= 7.0 cM using ~1 Mb = 1 cM proxy, 0 IBS0 tolerance) with zero hash tables.
+  let n00 = 0;
+  let n11 = 0;
+  let n02 = 0;
+  let n10 = 0;
+  let n01 = 0;
 
-  // Detect contiguous IBS >= 1 shared segments (>= 7.0 cM using ~1 Mb = 1 cM proxy, 0 IBS0 tolerance).
   const sharedSegments: SharedIbsSegment[] = [];
   let totalSharedCm = 0;
   let longestSegmentCm = 0;
 
   for (let c = 1; c <= 22; c++) {
-    const posArr = overlapPosByChrom[c];
-    const ibsArr = overlapIbsByChrom[c];
-    const m = posArr.length;
-    if (m < 2) continue;
+    const pBuf = primaryBufs[c];
+    const rBuf = relativeBufs[c];
+    if (pBuf.len === 0 || rBuf.len === 0) continue;
 
-    // Sort by physical position only if not already ascending.
-    let sorted = true;
-    for (let i = 1; i < m; i++) {
-      if (posArr[i] < posArr[i - 1]) {
-        sorted = false;
-        break;
-      }
-    }
-    let order: Int32Array | null = null;
-    if (!sorted) {
-      order = new Int32Array(m);
-      for (let i = 0; i < m; i++) order[i] = i;
-      order.sort((a, b) => posArr[a] - posArr[b]);
-    }
+    sortAndDedupeChromBuffer(pBuf, true);
+    sortAndDedupeChromBuffer(rBuf, false);
+
+    const pPos = pBuf.pos;
+    const pGt = pBuf.gt;
+    const pLen = pBuf.len;
+    const rPos = rBuf.pos;
+    const rGt = rBuf.gt;
+    const rLen = rBuf.len;
 
     let runStartBp = -1;
     let runEndBp = -1;
@@ -1019,23 +1059,54 @@ export function analyzeDuoGenomes(
       runCount = 0;
     };
 
-    for (let i = 0; i < m; i++) {
-      const idx = order ? order[i] : i;
-      const bp = posArr[idx];
-      const ibs = ibsArr[idx];
-      if (ibs === 0) {
-        flushRun();
+    let pi = 0;
+    let ri = 0;
+    while (pi < pLen && ri < rLen) {
+      const bp1 = pPos[pi];
+      const bp2 = rPos[ri];
+      if (bp1 < bp2) {
+        pi++;
+      } else if (bp2 < bp1) {
+        ri++;
       } else {
-        if (runCount > 0 && bp - runEndBp > MAX_SHARED_SEGMENT_GAP_BP) {
-          flushRun();
+        const cls = classifyBiallelicPair(pGt[pi], rGt[ri]);
+        if (cls >= 0) {
+          let ibs = 2;
+          if (cls === 0) { n00++; ibs = 2; }
+          else if (cls === 1) { n11++; ibs = 2; }
+          else if (cls === 2) { n02++; ibs = 0; }
+          else if (cls === 3) { n10++; ibs = 1; }
+          else { n01++; ibs = 1; }
+
+          if (ibs === 0) {
+            flushRun();
+          } else {
+            if (runCount > 0 && bp1 - runEndBp > MAX_SHARED_SEGMENT_GAP_BP) {
+              flushRun();
+            }
+            if (runCount === 0) runStartBp = bp1;
+            runEndBp = bp1;
+            runCount++;
+          }
         }
-        if (runCount === 0) runStartBp = bp;
-        runEndBp = bp;
-        runCount++;
+        pi++;
+        ri++;
       }
     }
     flushRun();
   }
+
+  const overlapSnps = n00 + n11 + n02 + n10 + n01;
+  const ibs0Count = n02;
+  const ibs1Count = n10 + n01;
+  const ibs2Count = n00 + n11;
+  const denom = Math.max(1, overlapSnps);
+  const ibs0Fraction = ibs0Count / denom;
+  const ibs1Fraction = ibs1Count / denom;
+  const ibs2Fraction = ibs2Count / denom;
+  const kinshipPhi =
+    overlapSnps === 0 ? 0 : (n11 - 2 * n02) / Math.max(1, n10 + n01 + 2 * n11);
+  const relationshipClass = classifyKinshipRelationship(kinshipPhi, ibs0Fraction, overlapSnps);
 
   // Mendelian Duo Phasing across AIM_PANEL (exact phase on Parent-Offspring pairs).
   const sharedParentObs: { readonly marker: AimMarkerDefinition; readonly altAllele: 0 | 1 }[] = [];
