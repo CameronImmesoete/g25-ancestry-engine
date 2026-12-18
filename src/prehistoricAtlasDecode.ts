@@ -268,6 +268,11 @@ export function decodePrehistoricAtlasPayload(
     if (yearP25 > yearP75) {
       throw new RangeError(`Inverted date IQR (${yearP25} > ${yearP75}) at prehistoric row ${i}`);
     }
+    if (yearMean < yearP25 || yearMean > yearP75) {
+      throw new RangeError(
+        `Out-of-IQR yearMean ${yearMean} outside [${yearP25}, ${yearP75}] at prehistoric row ${i}`,
+      );
+    }
     const yCalled = f[13].length === 0 ? 0 : parseIntField(f[13], 'yCalled');
     if (yCalled < 0 || yCalled > n) {
       throw new RangeError(`Invalid yCalled ${yCalled} for n=${n} at prehistoric row ${i}`);

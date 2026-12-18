@@ -402,7 +402,8 @@ describe('M26-2 (v1.15.0): Support-Radius Empirical Void Masking and Contact-Zon
 describe('M26-2 (v1.15.0): Deterministic T-1 -> T Empirical Migration Lineage Vectors', () => {
   const cohorts = shard.getPrehistoricAtlasCohorts();
 
-  it('computes deterministic directional vectors across all nine consecutive timeline transitions (S1 -> modern)', () => {
+  it('computes deterministic directional vectors across all nine consecutive timeline transitions (S1 -> modern)', async () => {
+    await g25.loadMtDnaBaselines();
     const timeline1 = atlas.computeFullTimelineLineageVectors({
       prehistoricCohorts: cohorts,
       region: 'eurasia',
@@ -773,5 +774,128 @@ describe('M26-2 (v1.15.0): m35-2 Prehistoric Anomaly Audit and Source Writing Hy
     assert.equal(macroExtra['I*'], 0.2);
     assert.equal(macroExtra.Other, 0.2);
     assert.equal(macroExtra.O, undefined);
+  });
+
+  it('v1.15.1 Cycle 3 hardening (H3-A-10..14): enforces matched-macro sex-bias, zero anachronisms, antimeridian circular mean, live S5 cremation dip, unified interpolator, and fast fused contact grid', async () => {
+    await g25.loadMtDnaBaselines();
+    const cohorts = shard.getPrehistoricAtlasCohorts();
+
+    // H3-A-10: Matched-macro Y vs mtDNA turnover prevents 3.64x male-bias inflation & blocks Maykop baseline for Yamnaya
+    const s3s4 = atlas.computeLineageVectors({
+      fromSlice: 'S3_early_bronze',
+      toSlice: 'S4_middle_bronze',
+      prehistoricCohorts: cohorts,
+      region: 'eurasia',
+      maxVectors: 0,
+    });
+    const bbFrance = s3s4.vectors.find(
+      v => v.sourceHorizonId === 'bell_beaker_central_atlantic_s3' && v.targetHorizonId === 'atlantic_france_elp_mba_s4',
+    );
+    assert.ok(bbFrance, 'Expected Bell Beaker -> Atlantic France continuity vector');
+    assert.notEqual(bbFrance.sexBiasDirection, 'male_biased');
+    assert.ok(bbFrance.sexBiasRatio !== null && bbFrance.sexBiasRatio < 0.75);
+
+    const s2s3 = atlas.computeLineageVectors({
+      fromSlice: 'S2_late_neolithic_copper',
+      toSlice: 'S3_early_bronze',
+      prehistoricCohorts: cohorts,
+      region: 'eurasia',
+      maxVectors: 0,
+    });
+    const yamCont = s2s3.vectors.find(
+      v => v.sourceHorizonId === 'yamnaya_steppe_s2' && v.targetHorizonId === 'yamnaya_late_catacomb_s3',
+    );
+    assert.ok(yamCont, 'Expected Yamnaya S2 -> S3 continuity vector');
+    assert.equal(yamCont.kind, 'continuity');
+    assert.ok(yamCont.yTurnover < 0.35);
+
+    // H3-A-11: Permanent anachronism gate, 0 out-of-IQR yearMean, forward-only chronology guard
+    for (const c of cohorts) {
+      assert.ok(
+        c.yearMean >= c.yearP25 && c.yearMean <= c.yearP75,
+        `${c.id} yearMean ${c.yearMean} outside IQR [${c.yearP25}, ${c.yearP75}]`,
+      );
+      assert.equal(/latene/i.test(c.rawKey), false, `Anachronistic LaTene label in ${c.id}`);
+      if (c.slice === 'S1_early_neolithic') {
+        assert.equal(/gumelnita/i.test(c.rawKey), false, `Anachronistic Gumelnita in S1: ${c.id}`);
+      }
+      if (c.slice === 'S1b_middle_neolithic') {
+        assert.equal(/yamnaya/i.test(c.rawKey), false, `Anachronistic Yamnaya in S1b: ${c.id}`);
+      }
+      if (c.slice === 'S2_late_neolithic_copper') {
+        assert.equal(/cordedware/i.test(c.rawKey), false, `Anachronistic CordedWare in S2: ${c.id}`);
+      }
+      if (c.slice === 'S3_early_bronze') {
+        assert.equal(/sintashta/i.test(c.rawKey), false, `Anachronistic Sintashta in S3: ${c.id}`);
+      }
+    }
+    assert.throws(
+      () =>
+        atlas.computeLineageVectors({
+          fromSlice: 'S5_late_bronze',
+          toSlice: 'S1_early_neolithic',
+          prehistoricCohorts: cohorts,
+          region: 'eurasia',
+        }),
+      RangeError,
+    );
+    assert.throws(
+      () =>
+        atlas.computeLineageVectors({
+          fromSlice: 'S3_early_bronze',
+          toSlice: 'S3_early_bronze',
+          prehistoricCohorts: cohorts,
+          region: 'eurasia',
+        }),
+      RangeError,
+    );
+
+    // H3-A-12: Antimeridian circular mean + wrapped decluster + live S5 cremation dip + micro-island snapping
+    const dummyVec = new Array(25).fill(0.05);
+    const antiCohorts = [
+      { id: 'anti_e', rawKey: 'Bering_E', display: 'Bering E', slice: 'S3_early_bronze', worldScope: 'east_asia', horizonId: 'bering_s3', horizonLabel: 'Beringia', horizonColor: '#1d4ed8', country: 'Russia', citationId: 'allentoft2015', n: 10, lat: 65, lon: 179.5, yearMean: -2400, yearP25: -2500, yearP75: -2300, dateRange: '2500 to 2300 BCE', yCalled: 0, mtCalled: 0, coords: dummyVec },
+      { id: 'anti_w', rawKey: 'Bering_W', display: 'Bering W', slice: 'S3_early_bronze', worldScope: 'americas', horizonId: 'bering_s3', horizonLabel: 'Beringia', horizonColor: '#1d4ed8', country: 'United States', citationId: 'allentoft2015', n: 10, lat: 65, lon: -179.5, yearMean: -2400, yearP25: -2500, yearP75: -2300, dateRange: '2500 to 2300 BCE', yCalled: 0, mtCalled: 0, coords: dummyVec },
+    ];
+    const antiTbl = atlas.computePrehistoricHorizonTable(antiCohorts, 'S3_early_bronze', { region: 'world' });
+    assert.ok(Math.abs(antiTbl.rows[0].centroidLon) >= 179.5);
+    const antiMask = atlas.computeEmpiricalSupportMask(antiCohorts, 'world', 'S3_early_bronze');
+    assert.equal(antiMask.declusteredAnchorCount, 1);
+
+    const s5Mask = atlas.computeEmpiricalSupportMask(
+      cohorts.filter(c => c.slice === 'S5_late_bronze'),
+      'europe',
+      'S5_late_bronze',
+    );
+    assert.ok(s5Mask.cremationDipCells > 0, `Expected live S5 cremationDipCells > 0, got ${s5Mask.cremationDipCells}`);
+
+    const worldMask = atlas.computeEmpiricalSupportMask(
+      cohorts.filter(c => c.slice === 'S3_early_bronze'),
+      'world',
+      'S3_early_bronze',
+    );
+    assert.ok(worldMask.uninhabitedIslandCells >= 30, `Expected snapped micro-islands on world 144x72, got ${worldMask.uninhabitedIslandCells}`);
+
+    // H3-A-13 & H3-A-14: Unified interpolator equivalence across europe/eurasia + fused kernel latency
+    const samplePrimary = (grid, lon, lat) => {
+      const c = Math.max(0, Math.min(grid.cols - 1, Math.round(((lon - grid.bounds.minLon) / (grid.bounds.maxLon - grid.bounds.minLon)) * (grid.cols - 1))));
+      const r = Math.max(0, Math.min(grid.rows - 1, Math.round(((grid.bounds.maxLat - lat) / (grid.bounds.maxLat - grid.bounds.minLat)) * (grid.rows - 1))));
+      const p = grid.primaryHorizonIdx[r * grid.cols + c];
+      return p >= 0 ? grid.horizons[p].horizonId : 'VOID';
+    };
+    const euS3 = atlas.computePrehistoricContactGrid(cohorts, 'S3_early_bronze', 'europe');
+    const t0 = performance.now();
+    const eaS3 = atlas.computePrehistoricContactGrid(cohorts, 'S3_early_bronze', 'eurasia');
+    const elapsedMs = performance.now() - t0;
+    for (const [city, lon, lat] of [['Krakow', 19.94, 50.06], ['Munich', 11.58, 48.14], ['Milan', 9.19, 45.47]]) {
+      assert.equal(samplePrimary(euS3, lon, lat), samplePrimary(eaS3, lon, lat), `${city} S3 horizon flipped across europe/eurasia`);
+    }
+    const underCoverage =
+      Boolean(process.env.NODE_V8_COVERAGE) ||
+      process.execArgv.some(arg => arg.includes('coverage'));
+    const ceilingMs = underCoverage ? 1500 : 180;
+    assert.ok(
+      elapsedMs < ceilingMs,
+      `Expected fused eurasia S3 contact grid < ${ceilingMs} ms, got ${elapsedMs.toFixed(1)} ms`,
+    );
   });
 });

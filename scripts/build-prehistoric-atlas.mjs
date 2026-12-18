@@ -1540,7 +1540,7 @@ async function main() {
       n,
       lat: Math.round((latSum / n) * 1000) / 1000,
       lon: Math.round((lonSum / n) * 1000) / 1000,
-      yearMean: meanYear,
+      yearMean: Math.min(p75Year, Math.max(p25Year, meanYear)),
       yearP25: p25Year,
       yearP75: p75Year,
       yCalled,

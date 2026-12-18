@@ -18,7 +18,7 @@ import {
   resolvePeripheryAddedGroups,
 } from './shard-loader.mjs';
 
-export const CLI_VERSION = '1.15.0';
+export const CLI_VERSION = '1.15.1';
 const FMT_TOTAL_COHORTS = CORPUS_SHARD_MANIFEST.totalCombinedCount.toLocaleString('en-US');
 const FMT_TOTAL_INDIVS = CORPUS_SHARD_MANIFEST.totalIndividuals.toLocaleString('en-US');
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;

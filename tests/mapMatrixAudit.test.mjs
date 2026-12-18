@@ -273,37 +273,32 @@ describe('m20-9: Permanent Every-Map Matrix Audit (8 scopes x 4 ancient epochs x
       }
     }
 
-    const pinSrc = readFileSync(path.join(REPO_ROOT, 'src', 'knownGroupPinning.ts'), 'utf8');
-    const lines = pinSrc.split(/\r?\n/);
-    let curEpoch = null;
-    let curField = null;
+    const pinCatalog = pinning.getKnownGroupPinCatalog();
     let checkedPins = 0;
     const deadPins = [];
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const em = line.match(/^\s*(copper_bronze|iron_age|migration|medieval)\s*:/);
-      if (em) {
-        curEpoch = em[1];
-        curField = null;
-      }
-      const tokenRe = /(parent|subgroup|fallbackParent|fallbackSubgroup)\s*:|p\(\s*'([^']+)'\s*,/g;
-      let match;
-      while ((match = tokenRe.exec(line)) !== null) {
-        if (match[1]) {
-          curField = match[1];
-        } else if (match[2] && curEpoch && curField) {
-          checkedPins++;
-          const groupName = match[2];
-          const gran = curField === 'subgroup' || curField === 'fallbackSubgroup' ? 'subgroup' : 'parent';
-          if (!epAll[curEpoch][gran].has(groupName)) {
-            deadPins.push(`L${i + 1} [${curEpoch}.${curField}]: "${groupName}"`);
+    const auditPinTable = (tableLabel, tableObj) => {
+      for (const [entryKey, epochMap] of Object.entries(tableObj)) {
+        for (const [ep, spec] of Object.entries(epochMap)) {
+          if (!spec || !Object.hasOwn(epAll, ep)) continue;
+          for (const field of ['parent', 'subgroup', 'fallbackParent', 'fallbackSubgroup']) {
+            const pins = spec[field];
+            if (!Array.isArray(pins)) continue;
+            const gran = field === 'subgroup' || field === 'fallbackSubgroup' ? 'subgroup' : 'parent';
+            for (const pin of pins) {
+              checkedPins++;
+              if (!epAll[ep][gran].has(pin.group)) {
+                deadPins.push(`${tableLabel}:${entryKey} [${ep}.${field}]: "${pin.group}"`);
+              }
+            }
           }
         }
       }
-    }
+    };
+    auditPinTable('regional', pinCatalog.regionalPins);
+    auditPinTable('modernSubgroup', pinCatalog.modernSubgroupPins);
+    auditPinTable('ancientGroup', pinCatalog.ancientGroupPins);
 
-    assert.ok(checkedPins >= 900, `expected >= 900 KnownGroupPin calls parsed, got ${checkedPins}`);
+    assert.ok(checkedPins >= 900, `expected >= 900 decoded KnownGroupPin entries audited, got ${checkedPins}`);
     assert.deepEqual(deadPins, [], `Found dead/stale availSet pinning targets:\n${deadPins.join('\n')}`);
 
     // Finding 2 regression checks:

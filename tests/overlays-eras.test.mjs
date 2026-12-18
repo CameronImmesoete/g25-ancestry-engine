@@ -391,7 +391,7 @@ describe('Module 3: Alternative Modern Eras modern_1900 & modern_2026 (src/alter
     assert.ok(salonica && salonica.constituents.some(c => c.sourceId === 'mod_sephardic_jew' && c.weight >= 0.40));
   });
 
-  it('m38-2: enforces 121 total-resident 2026 regions, 45 cosmopolitan hubs, 738 verified sourceIds, 47 zero-orphan sources, and strict regional shares', () => {
+  it('m38-2: enforces 121 total-resident 2026 regions, 52 cosmopolitan hubs, 802 verified sourceIds, 47 zero-orphan sources, and strict regional shares', () => {
     const built2026 = altEras.buildAlternativeModernPopulations('modern_2026', datasets.MODERN_POPULATIONS);
     const comps2026 = built2026.filter(altEras.isAlternativeModernComposite);
     const byId = new Map(comps2026.map(c => [c.id, c]));
@@ -422,8 +422,8 @@ describe('Module 3: Alternative Modern Eras modern_1900 & modern_2026 (src/alter
       assert.ok(Math.abs(pSum - 1) <= 1e-6, `${c.id} parentGroupShares sum ${pSum}`);
       if (c.isCosmopolitanMultiOrigin) cosmoHubs++;
     }
-    assert.equal(totalRefs, 738);
-    assert.equal(cosmoHubs, 45);
+    assert.equal(totalRefs, 802);
+    assert.equal(cosmoHubs, 52);
 
     // Zero orphan sources across PRIMARY_STATISTICAL_SOURCES
     const usedUrls = new Set(
@@ -565,7 +565,7 @@ describe('Module 3: Alternative Modern Eras modern_1900 & modern_2026 (src/alter
     assert.equal(hyb1900.hybridThresholds.pluralityMaxPrimaryShare, 0);
     assert.equal(hyb1900.hybridThresholds.pluralityMinSecondaryShare, 0);
 
-    // 4. Fractional KDE declustering normalizes by total spatial-cell cellNSum (no minority inflation)
+    // 4. H3-A-04: Co-located indigenous-only anchors never dilute a modern_2026 total-resident composite
     const warsawPop = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_polish');
     const dePop = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_de_ni');
     const syntheticWarsaw = [
@@ -593,7 +593,10 @@ describe('Module 3: Alternative Modern Eras modern_1900 & modern_2026 (src/alter
     const wCol = Math.round(((21.01 - terrCell.bounds.minLon) / (terrCell.bounds.maxLon - terrCell.bounds.minLon)) * (terrCell.cols - 1));
     const wRow = Math.round(((terrCell.bounds.maxLat - 52.23) / (terrCell.bounds.maxLat - terrCell.bounds.minLat)) * (terrCell.rows - 1));
     const gerShareWarsaw = terrCell.channelGrids[gerIdx][wRow * terrCell.cols + wCol];
-    assert.ok(gerShareWarsaw < 0.03, `Expected pooled Germanic share < 3% at Warsaw, got ${(gerShareWarsaw * 100).toFixed(2)}%`);
+    assert.ok(
+      Math.abs(gerShareWarsaw - 0.1) <= 0.015,
+      `Expected preserved ~10% Germanic share at Warsaw without n=200 dilution, got ${(gerShareWarsaw * 100).toFixed(2)}%`,
+    );
 
     // 5. LRU cache invalidates cleanly when composite parentGroupShares or isCosmopolitanMultiOrigin mutate
     solver.clearMapPiesCache();
@@ -706,5 +709,240 @@ describe('Module 3: Alternative Modern Eras modern_1900 & modern_2026 (src/alter
     assert.ok(stuttgartPie);
     const stutSum = stuttgartPie.slices.reduce((a, s) => a + s.share, 0);
     assert.ok(Math.abs(stutSum - 1) <= 1e-6, `Expected Case B renormalized slices sum === 1.0, got ${stutSum}`);
+  });
+
+  it('v1.15.1 Cycle 3 hardening (H3-A-01..05, H3-A-16): enforces local replacesBaseIds, Red/Black/Caspian barriers, 100% land-snapped hubs/strata, metro pluralities, clean proxies, and CIELAB palette contrast', async () => {
+    const worldGeo = await importDist('worldGeo.js');
+    const corpusShards = await importDist('corpusShards.js');
+    const worldPolys = worldGeo.indexPolygons(worldGeo.polygonsForRegion('world'));
+    const baseById = new Map(datasets.MODERN_POPULATIONS.map(p => [p.id, p]));
+    const havKm = (lat1, lon1, lat2, lon2) => {
+      const toR = d => (d * Math.PI) / 180;
+      const dLat = toR(lat2 - lat1);
+      const dLon = toR(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toR(lat1)) * Math.cos(toR(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * 6371 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+    };
+
+    // H3-A-01: Every modern_2026 replacesBaseIds sits within <= 300 km of its declaring composite in the same country
+    const rawPayload = altEras.decodeAlternativeModernErasPayload(
+      readFileSync(path.join(REPO_ROOT, 'src', 'alternativeModernEras.ts'), 'utf8').match(
+        /ALTERNATIVE_MODERN_ERAS_Z64\s*=\s*'([^']+)'/,
+      )[1],
+    );
+    for (const t of rawPayload.m2026Tuples) {
+      const [id, display, country, , lat, lon, , , replacesBaseIds] = t;
+      if (!replacesBaseIds) continue;
+      for (const rid of replacesBaseIds) {
+        const bp = baseById.get(rid);
+        assert.ok(bp, `Unknown replacesBaseIds ${rid} in ${id}`);
+        const dKm = havKm(lat, lon, bp.lat, bp.lon);
+        assert.ok(dKm <= 300, `${id} replaces ${rid} at ${Math.round(dKm)} km (> 300 km ceiling)`);
+        const normA = country.toLowerCase();
+        const normB = bp.country.toLowerCase();
+        assert.ok(
+          dKm <= 20 || normA === normB || normA.includes(normB) || normB.includes(normA) || display.toLowerCase().includes(normB),
+          `${id} (${country}) must not replace cross-country ${rid} (${bp.country})`,
+        );
+      }
+    }
+
+    // H3-A-02: Red Sea / Bab-el-Mandeb, Black Sea, and Caspian Sea (europe/mena/world) barriers
+    assert.equal(worldGeo.crossesBiogeographicBarrier(39.19, 21.49, 37.22, 19.62, 'mena'), true);
+    assert.equal(worldGeo.crossesBiogeographicBarrier(45.03, 12.78, 43.15, 11.59, 'world'), true);
+    assert.equal(worldGeo.crossesBiogeographicBarrier(31.24, 30.04, 46.68, 24.71, 'mena'), false);
+    assert.equal(worldGeo.crossesBiogeographicBarrier(39.0, 45.0, 39.72, 41.0, 'europe'), true);
+    assert.equal(worldGeo.crossesBiogeographicBarrier(28.98, 41.01, 32.86, 39.93, 'europe'), false);
+    assert.equal(worldGeo.crossesBiogeographicBarrier(49.87, 40.41, 52.96, 40.02, 'europe'), true);
+    assert.equal(worldGeo.crossesBiogeographicBarrier(49.87, 40.41, 52.96, 40.02, 'mena'), true);
+    assert.equal(worldGeo.crossesBiogeographicBarrier(49.87, 40.41, 52.96, 40.02, 'world'), true);
+
+    // H3-A-03: 100% of modern_2026 hubs, modern_1900 hubs, and strata land on Natural Earth 1:50m land & inside regional bounds
+    const pop1900 = altEras.buildAlternativeModernPopulations('modern_1900', datasets.MODERN_POPULATIONS);
+    const pop2026 = altEras.buildAlternativeModernPopulations('modern_2026', datasets.MODERN_POPULATIONS);
+    const pop2026Strata = altEras.buildAlternativeModernPopulations('modern_2026', datasets.MODERN_POPULATIONS, {
+      includeIndividualStrata: true,
+    });
+    for (const c of pop1900.filter(altEras.isAlternativeModernComposite)) {
+      assert.equal(worldGeo.isPointOnLand(c.lon, c.lat, worldPolys), true, `modern_1900 hub ${c.id} off-land`);
+    }
+    for (const c of pop2026.filter(altEras.isAlternativeModernComposite)) {
+      assert.equal(worldGeo.isPointOnLand(c.lon, c.lat, worldPolys), true, `modern_2026 hub ${c.id} off-land`);
+      const b = worldGeo.MAP_REGION_BOUNDS[c.worldScope];
+      assert.ok(
+        c.lon >= b.minLon && c.lon <= b.maxLon && c.lat >= b.minLat && c.lat <= b.maxLat,
+        `modern_2026 hub ${c.id} (${c.lat}, ${c.lon}) outside MAP_REGION_BOUNDS.${c.worldScope}`,
+      );
+    }
+    for (const s of pop2026Strata.filter(p => 'isConstituentStratum' in p && p.isConstituentStratum)) {
+      assert.equal(worldGeo.isPointOnLand(s.lon, s.lat, worldPolys), true, `modern_2026 stratum ${s.id} off-land`);
+    }
+
+    // H3-A-01 / H3-A-02 / H3-A-04: Geographic plurality verification on World, MENA, Europe, Americas (Core + Extended shard)
+    const sampleTerr = (t, lon, lat) => {
+      const c = Math.max(0, Math.min(t.cols - 1, Math.round(((lon - t.bounds.minLon) / (t.bounds.maxLon - t.bounds.minLon)) * (t.cols - 1))));
+      const r = Math.max(0, Math.min(t.rows - 1, Math.round(((t.bounds.maxLat - lat) / (t.bounds.maxLat - t.bounds.minLat)) * (t.rows - 1))));
+      let idx = r * t.cols + c;
+      if (!t.landMask[idx]) {
+        for (let dr = -1; dr <= 1 && !t.landMask[idx]; dr++) {
+          for (let dc = -1; dc <= 1 && !t.landMask[idx]; dc++) {
+            const nr = r + dr;
+            const nc = c + dc;
+            if (nr >= 0 && nr < t.rows && nc >= 0 && nc < t.cols && t.landMask[nr * t.cols + nc]) {
+              idx = nr * t.cols + nc;
+            }
+          }
+        }
+      }
+      return t.groupIndexGrid[idx] >= 0 ? t.groups[t.groupIndexGrid[idx]].key : 'VOID';
+    };
+    const sampleHyb = (h, lon, lat) => {
+      const c = Math.max(0, Math.min(h.cols - 1, Math.round(((lon - h.bounds.minLon) / (h.bounds.maxLon - h.bounds.minLon)) * (h.cols - 1))));
+      const r = Math.max(0, Math.min(h.rows - 1, Math.round(((h.bounds.maxLat - lat) / (h.bounds.maxLat - h.bounds.minLat)) * (h.rows - 1))));
+      let idx = r * h.cols + c;
+      if (!h.landMask[idx]) {
+        for (let dr = -1; dr <= 1 && !h.landMask[idx]; dr++) {
+          for (let dc = -1; dc <= 1 && !h.landMask[idx]; dc++) {
+            const nr = r + dr;
+            const nc = c + dc;
+            if (nr >= 0 && nr < h.rows && nc >= 0 && nc < h.cols && h.landMask[nr * h.cols + nc]) {
+              idx = nr * h.cols + nc;
+            }
+          }
+        }
+      }
+      return {
+        primary: h.primaryIdx[idx] >= 0 ? h.groupKeys[h.primaryIdx[idx]] : 'VOID',
+        secondary: h.secondaryIdx[idx] >= 0 ? h.groupKeys[h.secondaryIdx[idx]] : 'NONE',
+        hyb: h.isHybridGrid[idx],
+      };
+    };
+
+    const tWorld = territories.computePeopleGroupTerritories('modern', 'parent', 'world', { populations: pop2026 });
+    const tMena = territories.computePeopleGroupTerritories('modern', 'parent', 'mena', { populations: pop2026, worldScope: 'mena' });
+    const tEu = territories.computePeopleGroupTerritories('modern', 'parent', 'europe', { populations: pop2026, worldScope: 'europe' });
+    const tAm = territories.computePeopleGroupTerritories('modern', 'parent', 'americas', { populations: pop2026, worldScope: 'americas' });
+
+    assert.equal(sampleTerr(tWorld, 110.4, -7.5), 'Austronesian & Island SEA');
+    assert.equal(sampleTerr(tWorld, 39.0, 45.0), 'Slavic');
+    assert.equal(sampleTerr(tEu, 39.0, 45.0), 'Slavic');
+    assert.equal(sampleTerr(tWorld, 116.4, 39.9), 'Sinitic');
+    assert.equal(sampleTerr(tWorld, 45.0, 13.0), 'Arabian');
+    assert.equal(sampleTerr(tMena, 45.0, 13.0), 'Arabian');
+    assert.equal(sampleTerr(tEu, -1.9, 52.48), 'Germanic');
+    assert.equal(sampleTerr(tEu, -2.24, 53.48), 'Germanic');
+    assert.equal(sampleTerr(tEu, 16.37, 48.21), 'Germanic');
+    assert.equal(sampleTerr(tEu, 4.35, 50.85), 'Romance');
+    assert.equal(sampleTerr(tAm, -80.19, 25.76), 'Romance');
+    assert.equal(sampleTerr(tAm, -71.06, 42.36), 'Germanic');
+
+    const euShard = await corpusShards.loadRegionShard('europe');
+    for (const extraModern of [undefined, euShard.modernPopulations]) {
+      const hEu = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'europe', {
+        populations: pop2026,
+        extraModern,
+        worldScope: 'europe',
+      });
+      assert.equal(sampleHyb(hEu, -1.9, 52.48).primary, 'Germanic');
+      assert.equal(sampleHyb(hEu, -2.24, 53.48).primary, 'Germanic');
+      assert.equal(sampleHyb(hEu, 16.37, 48.21).primary, 'Germanic');
+      assert.equal(sampleHyb(hEu, 4.35, 50.85).primary, 'Romance');
+      const lonHyb = sampleHyb(hEu, -0.13, 51.51);
+      assert.equal(lonHyb.primary, 'Germanic');
+      assert.equal(lonHyb.secondary, 'Indo-Aryan & Dardic');
+      assert.equal(lonHyb.hyb, 1);
+      const parisHyb = sampleHyb(hEu, 2.35, 48.86);
+      assert.equal(parisHyb.primary, 'Romance');
+      assert.equal(parisHyb.secondary, 'North African & Egyptian');
+      assert.equal(parisHyb.hyb, 1);
+    }
+
+    // H3-A-05: Zero cross-macroGroup proxy conflations >= 5% and clean diaspora macro representation
+    const compsById = new Map(pop2026.filter(altEras.isAlternativeModernComposite).map(c => [c.id, c]));
+    assert.equal(compsById.get('m2026_fr_paris').isCosmopolitanMultiOrigin, true);
+    assert.ok((compsById.get('m2026_uk_london').parentGroupShares.Romance ?? 0) >= 0.06);
+    assert.ok((compsById.get('m2026_us_nyc').parentGroupShares.Slavic ?? 0) >= 0.04);
+    assert.ok((compsById.get('m2026_us_upper_midwest').parentGroupShares['Celtic & Insular'] ?? 0) >= 0.06);
+    assert.ok((compsById.get('m2026_us_upper_midwest').parentGroupShares.Slavic ?? 0) >= 0.06);
+    assert.ok((compsById.get('m2026_uae').parentGroupShares['Central & Southern Bantu'] ?? 0) >= 0.015);
+    assert.ok((compsById.get('m2026_qatar').parentGroupShares.Germanic ?? 0) >= 0.015);
+    const conflationRe = /Polish.*Romanian|Romanian.*Polish|Ashkenazi.*Slavic|Italian.*Greek.*Austrian|African.*Western|Western.*African|British.*Irish.*Polish/i;
+    for (const c of compsById.values()) {
+      for (const item of c.constituents) {
+        if (item.weight >= 0.05) {
+          assert.equal(conflationRe.test(item.label), false, `Cross-macro proxy conflation in ${c.id}: "${item.label}"`);
+        }
+      }
+    }
+
+    // H3-A-16: Canonical shared palette with >= 20 CIELAB Delta-E2000 normal & >= 12 deuteranopia on bordering pairs
+    const hexToRgb = hex => {
+      const n = parseInt(hex.slice(1), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    };
+    const srgbToLin = v => {
+      const s = v / 255;
+      return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    const rgbToLab = ([r, g, b]) => {
+      const rl = srgbToLin(r), gl = srgbToLin(g), bl = srgbToLin(b);
+      const x = (rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375) / 0.95047;
+      const y = rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750;
+      const z = (rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041) / 1.08883;
+      const f = t => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+      const fx = f(x), fy = f(y), fz = f(z);
+      return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+    };
+    const deltaE2000 = (h1, h2) => {
+      const [L1, a1, b1] = rgbToLab(hexToRgb(h1));
+      const [L2, a2, b2] = rgbToLab(hexToRgb(h2));
+      const avgL = (L1 + L2) / 2;
+      const C1 = Math.hypot(a1, b1), C2 = Math.hypot(a2, b2), avgC = (C1 + C2) / 2;
+      const G = 0.5 * (1 - Math.sqrt(Math.pow(avgC, 7) / (Math.pow(avgC, 7) + Math.pow(25, 7))));
+      const a1p = (1 + G) * a1, a2p = (1 + G) * a2;
+      const C1p = Math.hypot(a1p, b1), C2p = Math.hypot(a2p, b2), avgCp = (C1p + C2p) / 2;
+      const hue = (ap, bp) => (ap === 0 && bp === 0 ? 0 : ((Math.atan2(bp, ap) * 180) / Math.PI + 360) % 360);
+      const h1p = hue(a1p, b1), h2p = hue(a2p, b2);
+      let dhp = h2p - h1p;
+      if (C1p * C2p === 0) dhp = 0;
+      else if (dhp > 180) dhp -= 360;
+      else if (dhp < -180) dhp += 360;
+      const dLp = L2 - L1, dCp = C2p - C1p;
+      const dHp = 2 * Math.sqrt(C1p * C2p) * Math.sin((dhp * Math.PI) / 360);
+      let avgHp = h1p + h2p;
+      if (C1p * C2p !== 0) avgHp = Math.abs(h1p - h2p) <= 180 ? (h1p + h2p) / 2 : (h1p + h2p + (h1p + h2p < 360 ? 360 : -360)) / 2;
+      const T = 1 - 0.17 * Math.cos(((avgHp - 30) * Math.PI) / 180) + 0.24 * Math.cos((2 * avgHp * Math.PI) / 180) + 0.32 * Math.cos(((3 * avgHp + 6) * Math.PI) / 180) - 0.2 * Math.cos(((4 * avgHp - 63) * Math.PI) / 180);
+      const dTheta = 30 * Math.exp(-Math.pow((avgHp - 275) / 25, 2));
+      const RC = 2 * Math.sqrt(Math.pow(avgCp, 7) / (Math.pow(avgCp, 7) + Math.pow(25, 7)));
+      const SL = 1 + (0.015 * Math.pow(avgL - 50, 2)) / Math.sqrt(20 + Math.pow(avgL - 50, 2));
+      const SC = 1 + 0.045 * avgCp;
+      const SH = 1 + 0.015 * avgCp * T;
+      const RT = -Math.sin((2 * dTheta * Math.PI) / 180) * RC;
+      return Math.sqrt(Math.pow(dLp / SL, 2) + Math.pow(dCp / SC, 2) + Math.pow(dHp / SH, 2) + RT * (dCp / SC) * (dHp / SH));
+    };
+    const simDeutan = hex => {
+      const [r, g, b] = hexToRgb(hex).map(srgbToLin);
+      const toS = c => Math.max(0, Math.min(255, Math.round((c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(Math.max(0, c), 1 / 2.4) - 0.055) * 255)));
+      return '#' + [0.367322 * r + 0.860646 * g - 0.227968 * b, 0.280085 * r + 0.672501 * g + 0.047413 * b, -0.01182 * r + 0.04294 * g + 0.968881 * b].map(c => toS(c).toString(16).padStart(2, '0')).join('');
+    };
+    const swatches = territories.CANONICAL_GROUP_SWATCHES;
+    for (const [a, b] of [
+      ['Germanic', 'Slavic'],
+      ['West Slavic', 'East Slavic'],
+      ['West Slavic', 'South Slavic'],
+      ['East Slavic', 'South Slavic'],
+      ['Indo-Aryan & Dardic', 'Arabian'],
+      ['Northwest Indo-Aryan & Dardic', 'Gangetic & Eastern Indo-Aryan'],
+      ['Western Iranic & Kurdish', 'Eastern Iranic & Pamir'],
+      ['Gaelic', 'Brittonic'],
+      ['Egyptian & Coptic', 'Maghrebi & Amazigh'],
+      ['Caucasian', 'Levantine & Mesopotamian'],
+    ]) {
+      assert.ok(swatches[a] && swatches[b], `Missing canonical swatch for ${a} or ${b}`);
+      const dE = deltaE2000(swatches[a].color, swatches[b].color);
+      const dEd = deltaE2000(simDeutan(swatches[a].color), simDeutan(swatches[b].color));
+      assert.ok(dE >= 20, `Bordering palette collision ${a} vs ${b}: Delta-E2000=${dE.toFixed(2)}`);
+      assert.ok(dEd >= 12, `Bordering deuteranopia collision ${a} vs ${b}: Delta-E2000=${dEd.toFixed(2)}`);
+    }
   });
 });

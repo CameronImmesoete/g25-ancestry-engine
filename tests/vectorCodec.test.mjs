@@ -817,4 +817,71 @@ describe('H2-B-15 / H2-B-10: Delta-ZigZag Varint Polygon Codec, SHA-256 Bit-Exac
     assert.throws(() => inflateRawBase64(bombB64, 65_536), RangeError);
     assert.throws(() => inflateRawSync(bomb, { maxOutputLength: 65_536 }), RangeError);
   });
+
+  it('H3-A-17 (v1.15.1): verifies SHA-256 bit-exact parity, 1,015x DEFLATE-bomb rejection, and >= 400 KB raw dist reduction across compiled citations, historicalFiguresExtended, knownGroupPinning, alternativeModernEras, and traitCitations', async () => {
+    const sha256 = obj => createHash('sha256').update(JSON.stringify(obj)).digest('hex');
+    const histExt = await import('../dist/historicalFiguresExtended.js');
+    const { readdirSync, statSync } = await import('node:fs');
+
+    assert.equal(
+      sha256(g25.G25_CITATIONS),
+      '684becfa014dd334abc0646deb0a6b6763cea57f22603336206f974c8e0d798d',
+    );
+    assert.equal(
+      sha256({
+        citations: histExt.EXTENDED_HISTORICAL_FIGURE_CITATIONS,
+        notice: histExt.EXTENDED_HISTORICAL_FIGURES_NOTICE,
+        counts: histExt.EXTENDED_HISTORICAL_FIGURES_COUNTS,
+        figures: histExt.getExtendedHistoricalFigures(),
+      }),
+      'a1aad820473d707c1da081f7e4f4a38f74bc9b030ebe27280761ac8af076165a',
+    );
+    assert.equal(
+      sha256({
+        sources: g25.PRIMARY_STATISTICAL_SOURCES,
+        manifest: g25.ALTERNATIVE_MODERN_ERA_MAINTENANCE_MANIFEST,
+        counts: g25.ALTERNATIVE_MODERN_ERA_COUNTS,
+        m1900: g25.buildAlternativeModernPopulations('modern_1900', g25.MODERN_POPULATIONS),
+        m2026: g25.buildAlternativeModernPopulations('modern_2026', g25.MODERN_POPULATIONS),
+        m2026Strata: g25.buildAlternativeModernPopulations('modern_2026', g25.MODERN_POPULATIONS, {
+          includeIndividualStrata: true,
+        }),
+      }),
+      '195a023fc2483585d75b09bf18ef26ccb0c43159762a0f1a576f43091a9e776a',
+    );
+    assert.equal(
+      sha256({
+        catalog: g25.TRAIT_CATALOG_CITATIONS,
+        map: g25.TRAIT_MAP_CITATIONS,
+        combined: g25.TRAIT_CITATIONS,
+      }),
+      'a02488399a315accfb0789b516822a08cfde0c2edfb819e799785ae88b172b2a',
+    );
+
+    // 1,015x DEFLATE-bomb rejection and invalid maxOutputBytes fail-closed across all 5 decoders
+    const bombBuf = Buffer.alloc(1024 * 1024, 0);
+    const bombRaw = deflateRawSync(bombBuf, { level: 9 });
+    assert.ok(bombBuf.length / bombRaw.length >= 1000);
+    const bombZ64 = bombRaw.toString('base64');
+    assert.throws(() => g25.decodeCitationsPayload(bombZ64), RangeError);
+    assert.throws(() => histExt.decodeExtendedHistoricalFiguresPayload(bombZ64), RangeError);
+    assert.throws(() => g25.decodeKnownGroupPinningPayload(bombZ64), RangeError);
+    assert.throws(() => g25.decodeAlternativeModernErasPayload(bombZ64), RangeError);
+    assert.throws(() => g25.decodeTraitCitationsPayload(bombZ64), RangeError);
+    assert.throws(() => g25.decodeCitationsPayload(bombZ64, -1), RangeError);
+    assert.throws(() => histExt.decodeExtendedHistoricalFiguresPayload(bombZ64, -1), RangeError);
+    assert.throws(() => g25.decodeKnownGroupPinningPayload(bombZ64, -1), RangeError);
+    assert.throws(() => g25.decodeAlternativeModernErasPayload(bombZ64, -1), RangeError);
+    assert.throws(() => g25.decodeTraitCitationsPayload(bombZ64, -1), RangeError);
+
+    // Enforce >= 400 KB net raw dist/*.js reduction below v1.15.0 baseline (3,275,391 B)
+    const distDir = new URL('../dist/', import.meta.url);
+    const jsFiles = readdirSync(distDir).filter(f => f.endsWith('.js'));
+    let totalJsBytes = 0;
+    for (const f of jsFiles) totalJsBytes += statSync(new URL(f, distDir)).size;
+    assert.ok(
+      totalJsBytes <= 3_275_391 - 400_000,
+      `Expected total dist/*.js <= 2,875,391 B (>= 400 KB reduction vs v1.15.0), got ${totalJsBytes} B`,
+    );
+  });
 });
