@@ -1680,7 +1680,7 @@ export function getCachedBaseLandMask(
 ): Uint8Array {
   const baseKey = `${region}:${cols}x${rows}:${bounds.minLon},${bounds.maxLon},${bounds.minLat},${bounds.maxLat}`;
   const hit = SHARED_BASE_LAND_MASK_CACHE.get(baseKey);
-  if (hit) return hit;
+  if (hit) return hit.slice();
 
   const baseMask = new Uint8Array(cols * rows);
   const indexed = indexPolygons(polygonsForRegion(region));
@@ -1701,12 +1701,12 @@ export function getCachedBaseLandMask(
     if (oldest !== undefined) SHARED_BASE_LAND_MASK_CACHE.delete(oldest);
   }
   SHARED_BASE_LAND_MASK_CACHE.set(baseKey, baseMask);
-  return baseMask;
+  return baseMask.slice();
 }
 
 /**
  * Compute or retrieve a cached settlement-epoch-masked Natural Earth land mask sharing the
- * underlying ray-cast base mask across all spatial modules.
+ * underlying ray-cast base mask across all spatial modules. Returns a defensive copy.
  */
 export function getCachedLandMaskForEpoch(
   region: MapRegionId,
@@ -1717,16 +1717,16 @@ export function getCachedLandMaskForEpoch(
 ): Uint8Array {
   const key = `${region}:${epoch}:${cols}x${rows}:${bounds.minLon},${bounds.maxLon},${bounds.minLat},${bounds.maxLat}`;
   const cached = SHARED_EPOCH_LAND_MASK_CACHE.get(key);
-  if (cached) return cached;
+  if (cached) return cached.slice();
 
-  const mask = getCachedBaseLandMask(region, cols, rows, bounds).slice();
+  const mask = getCachedBaseLandMask(region, cols, rows, bounds);
   applyPreSettlementIslandMask(mask, cols, rows, bounds, epoch);
   if (SHARED_EPOCH_LAND_MASK_CACHE.size >= MAX_SHARED_LAND_MASK_ENTRIES) {
     const oldest = SHARED_EPOCH_LAND_MASK_CACHE.keys().next().value;
     if (oldest !== undefined) SHARED_EPOCH_LAND_MASK_CACHE.delete(oldest);
   }
   SHARED_EPOCH_LAND_MASK_CACHE.set(key, mask);
-  return mask;
+  return mask.slice();
 }
 
 /**

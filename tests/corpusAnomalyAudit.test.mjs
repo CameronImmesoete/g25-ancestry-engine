@@ -325,22 +325,52 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     }
     assert.ok(landChecked > 50);
 
-    // Multi-channel Kriging also clamps extreme finite values to finite Float32 range
-    const mcHuge = g25.solveMultiChannelKrigingGrids(
+    // Multi-channel Kriging supports clampMin: -Infinity (negative fields) and clamps extreme +/-1e307 anchors cleanly to finite Float32
+    const mcNeg = g25.solveMultiChannelKrigingGrids(
       [
-        { lon: 10, lat: 50, values: [1e50, -1e50], weight: 1 },
-        { lon: 20, lat: 50, values: [-1e50, 1e50], weight: 1 },
-        { lon: 15, lat: 55, values: [0, 0], weight: 1 },
-        { lon: 5, lat: 48, values: [1e50, 0], weight: 1 },
+        { lon: 5, lat: 48, values: [-5, -10], weight: 1 },
+        { lon: 15, lat: 52, values: [-1, -2], weight: 1 },
+        { lon: 25, lat: 50, values: [-3, -4], weight: 1 },
+        { lon: 10, lat: 55, values: [-2, -8], weight: 1 },
       ],
       2,
       'europe',
       { gridSize: { cols: 24, rows: 16 }, clampMin: Number.NEGATIVE_INFINITY, clampMax: Number.POSITIVE_INFINITY },
     );
+    assert.ok(mcNeg.minVals[0] < -2 && mcNeg.maxVals[0] < 0, `Expected negative multi-channel field preserved, got [${mcNeg.minVals[0]}, ${mcNeg.maxVals[0]}]`);
+
+    const mcHuge = g25.solveMultiChannelKrigingGrids(
+      [
+        { lon: 10, lat: 50, values: [1e307, -1e307], weight: 1 },
+        { lon: 10.05, lat: 50, values: [-1e307, 1e307], weight: 1 },
+        { lon: 22, lat: 50, values: [-1e307, 1e307], weight: 1 },
+        { lon: 5, lat: 48, values: [1e307, -1e307], weight: 1 },
+      ],
+      2,
+      'europe',
+      { gridSize: { cols: 24, rows: 16 }, clampMin: Number.NEGATIVE_INFINITY, clampMax: Number.POSITIVE_INFINITY },
+    );
+    assert.ok(mcHuge.minVals[0] <= -3e38 && mcHuge.maxVals[0] >= 3e38);
     for (let i = 0; i < mcHuge.landMask.length; i++) {
       if (mcHuge.landMask[i]) {
         assert.equal(Number.isFinite(mcHuge.channelGrids[0][i]), true);
         assert.equal(Number.isFinite(mcHuge.channelGrids[1][i]), true);
+      }
+    }
+    const mcHugeIdw3 = g25.solveMultiChannelKrigingGrids(
+      [
+        { lon: 10, lat: 50, values: [1e307, -1e307], weight: 1 },
+        { lon: 10.05, lat: 50, values: [-1e307, 1e307], weight: 1 },
+        { lon: 15, lat: 55, values: [0, 0], weight: 1 },
+      ],
+      2,
+      'europe',
+      { gridSize: { cols: 24, rows: 16 }, clampMin: Number.NEGATIVE_INFINITY, clampMax: Number.POSITIVE_INFINITY },
+    );
+    for (let i = 0; i < mcHugeIdw3.landMask.length; i++) {
+      if (mcHugeIdw3.landMask[i]) {
+        assert.equal(Number.isFinite(mcHugeIdw3.channelGrids[0][i]), true);
+        assert.equal(Number.isFinite(mcHugeIdw3.channelGrids[1][i]), true);
       }
     }
 
@@ -368,7 +398,11 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     const bounds = g25.MAP_REGION_BOUNDS.europe;
     const base1 = g25.getCachedBaseLandMask('europe', 48, 32, bounds);
     const base2 = g25.getCachedBaseLandMask('europe', 48, 32, bounds);
-    assert.equal(base1, base2, 'Shared base land mask cache must return identical cached instance');
+    assert.deepEqual(base1, base2, 'Shared base land mask cache must return identical mask contents');
+    assert.notEqual(base1, base2, 'Shared base land mask cache must return defensive copies');
+    const orig0 = base1[0];
+    base1[0] = orig0 ^ 1;
+    assert.equal(g25.getCachedBaseLandMask('europe', 48, 32, bounds)[0], orig0, 'Caller mutation must not poison shared land mask cache');
 
     // Warm territories timing with full extended shards
     g25.computePeopleGroupTerritories('modern', 'parent', 'world', {

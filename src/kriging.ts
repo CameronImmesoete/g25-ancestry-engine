@@ -1672,6 +1672,15 @@ function evaluateMultiChannelIdw(params: {
   const pairCosRow = new Float64Array(n);
   const crossedRow = new Uint8Array(n);
   const acc = new Float64Array(channelCount);
+  const idwChanScale = new Float64Array(channelCount);
+  for (let k = 0; k < channelCount; k++) {
+    let maxAbs = 0;
+    for (let i = 0; i < n; i++) {
+      const a = Math.abs(anchors[i].values[k]);
+      if (a > maxAbs) maxAbs = a;
+    }
+    idwChanScale[k] = maxAbs > 1e50 ? maxAbs : 1;
+  }
 
   for (let r = 0; r < rows; r++) {
     const lat = bounds.maxLat - r * invRowsM1 * latSpan;
@@ -1744,12 +1753,17 @@ function evaluateMultiChannelIdw(params: {
         const wi = anchorWeights[i] / (distSq + 1e-8);
         wSum += wi;
         const vals = anchors[i].values;
-        for (let k = 0; k < channelCount; k++) acc[k] += wi * vals[k];
+        for (let k = 0; k < channelCount; k++) {
+          const sc = idwChanScale[k];
+          acc[k] += sc === 1 ? wi * vals[k] : wi * (vals[k] / sc);
+        }
       }
       if (exactIdx >= 0) {
         const vals = anchors[exactIdx].values;
         for (let k = 0; k < channelCount; k++) {
-          const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], vals[k]));
+          const raw = vals[k];
+          const safe = Number.isFinite(raw) ? raw : 0.5 * (lowerClamp[k] + upperClamp[k]);
+          const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], safe));
           channelGrids[k][cellIdx] = clamped;
           if (clamped < minVals[k]) minVals[k] = clamped;
           if (clamped > maxVals[k]) maxVals[k] = clamped;
@@ -1757,8 +1771,9 @@ function evaluateMultiChannelIdw(params: {
       } else {
         const invW = wSum > 0 ? 1 / wSum : 0;
         for (let k = 0; k < channelCount; k++) {
-          const est = acc[k] * invW;
-          const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], est));
+          const raw = acc[k] * invW * idwChanScale[k];
+          const safe = Number.isFinite(raw) ? raw : 0.5 * (lowerClamp[k] + upperClamp[k]);
+          const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], safe));
           channelGrids[k][cellIdx] = clamped;
           if (clamped < minVals[k]) minVals[k] = clamped;
           if (clamped > maxVals[k]) maxVals[k] = clamped;
@@ -1798,7 +1813,9 @@ export function solveMultiChannelKrigingGrids(
   const { cols, rows } = options.gridSize ?? DEFAULT_KRIGING_GRID_SIZE;
   const kCount = Math.max(0, Math.floor(channelCount));
   const clampMin =
-    typeof options.clampMin === 'number' && Number.isFinite(options.clampMin)
+    typeof options.clampMin === 'number' &&
+    !Number.isNaN(options.clampMin) &&
+    options.clampMin !== Number.POSITIVE_INFINITY
       ? options.clampMin
       : 0;
   const clampMax =
@@ -1893,18 +1910,23 @@ export function solveMultiChannelKrigingGrids(
   const FLOAT32_MAX_FINITE = 3.4028234e38;
   const lowerClamp = new Float64Array(kCount);
   const upperClamp = new Float64Array(kCount);
+  const channelScale = new Float64Array(kCount);
   for (let k = 0; k < kCount; k++) {
     let mn = Infinity;
     let mx = -Infinity;
+    let maxAbs = 0;
     for (let i = 0; i < n; i++) {
       const v = declustered[i].values[k];
       if (v < mn) mn = v;
       if (v > mx) mx = v;
+      const a = Math.abs(v);
+      if (a > maxAbs) maxAbs = a;
     }
     const rawLo = Math.max(clampMin, mn);
     const rawHi = Math.min(clampMax, Math.max(rawLo, mx));
     lowerClamp[k] = Math.min(FLOAT32_MAX_FINITE, Math.max(-FLOAT32_MAX_FINITE, rawLo));
     upperClamp[k] = Math.min(FLOAT32_MAX_FINITE, Math.max(lowerClamp[k], rawHi));
+    channelScale[k] = maxAbs > 1e50 ? maxAbs : 1;
   }
 
   const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
@@ -2177,7 +2199,8 @@ export function solveMultiChannelKrigingGrids(
           }
         }
         for (let k = 0; k < kCount; k++) {
-          const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], acc[k]));
+          const safe = Number.isFinite(acc[k]) ? acc[k] : 0.5 * (lowerClamp[k] + upperClamp[k]);
+          const clamped = Math.min(upperClamp[k], Math.max(lowerClamp[k], safe));
           channelGrids[k][cellIdx] = clamped;
           if (clamped < minVals[k]) minVals[k] = clamped;
           if (clamped > maxVals[k]) maxVals[k] = clamped;
@@ -2610,12 +2633,17 @@ export function solveMultiChannelKrigingGrids(
           const wi = sWeights[i] / (distSq + 1e-8);
           wSum += wi;
           const base = i * kCount;
-          for (let k = 0; k < kCount; k++) acc[k] += wi * sFlatVals[base + k];
+          for (let k = 0; k < kCount; k++) {
+            const sc = channelScale[k];
+            acc[k] += sc === 1 ? wi * sFlatVals[base + k] : wi * (sFlatVals[base + k] / sc);
+          }
         }
         if (exactIdx >= 0) {
           const base = exactIdx * kCount;
           for (let k = 0; k < kCount; k++) {
-            const clamped = Math.min(sHi[k], Math.max(sLo[k], sFlatVals[base + k]));
+            const raw = sFlatVals[base + k];
+            const safe = Number.isFinite(raw) ? raw : 0.5 * (sLo[k] + sHi[k]);
+            const clamped = Math.min(sHi[k], Math.max(sLo[k], safe));
             channelGrids[k][cellIdx] = clamped;
             if (clamped < minVals[k]) minVals[k] = clamped;
             if (clamped > maxVals[k]) maxVals[k] = clamped;
@@ -2623,7 +2651,9 @@ export function solveMultiChannelKrigingGrids(
         } else {
           const invW = wSum > 0 ? 1 / wSum : 0;
           for (let k = 0; k < kCount; k++) {
-            const clamped = Math.min(sHi[k], Math.max(sLo[k], acc[k] * invW));
+            const raw = acc[k] * invW * channelScale[k];
+            const safe = Number.isFinite(raw) ? raw : 0.5 * (sLo[k] + sHi[k]);
+            const clamped = Math.min(sHi[k], Math.max(sLo[k], safe));
             channelGrids[k][cellIdx] = clamped;
             if (clamped < minVals[k]) minVals[k] = clamped;
             if (clamped > maxVals[k]) maxVals[k] = clamped;
@@ -2793,9 +2823,12 @@ export function solveMultiChannelKrigingGrids(
           }
           const krigBlend = 1 - idwBlend;
           for (let k = 0; k < kCount; k++) {
-            const krigVal = Math.min(sHi[k], Math.max(sLo[k], acc[k]));
-            const blended = krigBlend * krigVal + idwBlend * idwAcc[k];
-            const clamped = Math.min(sHi[k], Math.max(sLo[k], blended));
+            const safeAcc = Number.isFinite(acc[k]) ? acc[k] : 0.5 * (sLo[k] + sHi[k]);
+            const safeIdw = Number.isFinite(idwAcc[k]) ? idwAcc[k] : 0.5 * (sLo[k] + sHi[k]);
+            const krigVal = Math.min(sHi[k], Math.max(sLo[k], safeAcc));
+            const blended = krigBlend * krigVal + idwBlend * safeIdw;
+            const safeBlended = Number.isFinite(blended) ? blended : krigVal;
+            const clamped = Math.min(sHi[k], Math.max(sLo[k], safeBlended));
             channelGrids[k][cellIdx] = clamped;
             if (clamped < minVals[k]) minVals[k] = clamped;
             if (clamped > maxVals[k]) maxVals[k] = clamped;
@@ -2805,7 +2838,8 @@ export function solveMultiChannelKrigingGrids(
       }
 
       for (let k = 0; k < kCount; k++) {
-        const clamped = Math.min(sHi[k], Math.max(sLo[k], acc[k]));
+        const safe = Number.isFinite(acc[k]) ? acc[k] : 0.5 * (sLo[k] + sHi[k]);
+        const clamped = Math.min(sHi[k], Math.max(sLo[k], safe));
         channelGrids[k][cellIdx] = clamped;
         if (clamped < minVals[k]) minVals[k] = clamped;
         if (clamped > maxVals[k]) maxVals[k] = clamped;
