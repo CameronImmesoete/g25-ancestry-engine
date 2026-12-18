@@ -30,3 +30,4 @@ export * from './knownGroupPinning.js';
 export * from './epochDensity.js';
 export * from './naturalOverlays.js';
 export * from './alternativeModernEras.js';
+export * from './prehistoricAtlas.js';

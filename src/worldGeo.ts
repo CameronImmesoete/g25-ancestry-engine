@@ -386,11 +386,23 @@ export type SettlementEpochId =
   | MapEpoch
   | AlternativeModernEraId
   | 'paleolithic_mesolithic'
-  | 'neolithic';
+  | 'neolithic'
+  | 'S1_early_neolithic'
+  | 'S1b_middle_neolithic'
+  | 'S2_late_neolithic_copper'
+  | 'S3_early_bronze'
+  | 'S4_middle_bronze'
+  | 'S5_late_bronze';
 
 const SETTLEMENT_EPOCH_RANK: Readonly<Record<SettlementEpochId, number>> = {
   paleolithic_mesolithic: 0,
   neolithic: 1,
+  S1_early_neolithic: 1,
+  S1b_middle_neolithic: 1,
+  S2_late_neolithic_copper: 1,
+  S3_early_bronze: 2,
+  S4_middle_bronze: 2,
+  S5_late_bronze: 2,
   copper_bronze: 2,
   iron_age: 3,
   migration: 4,

@@ -18,6 +18,7 @@ const datasets = await importDist('datasets.js');
 const citations = await importDist('citations.js');
 const extendedCorpus = await importDist('extendedCorpus.js');
 const corpusShards = await importDist('corpusShards.js');
+const prehistoricShard = await importDist('prehistoricAtlasShard.js');
 const worldScopes = await importDist('worldScopes.js');
 const worldGeo = await importDist('worldGeo.js');
 const solver = await importDist('solver.js');
@@ -153,6 +154,14 @@ describe('Wave 5 (v1.13.0 m11-4 + m11-5) Zero-Anomaly Hard Gates & Red-Team Audi
       assert.ok(cit, `Extended modern cohort ${m.id} references unknown citationId "${m.citationId}"`);
       assert.match(cit.doi, doiRe, `Invalid DOI on citation "${m.citationId}": ${cit.doi}`);
       usedCitIds.add(m.citationId);
+    }
+    for (const p of prehistoricShard.getPrehistoricAtlasCohorts()) {
+      assert.ok(p.citationId, `Prehistoric cohort ${p.id} missing citationId`);
+      const cit = citations.G25_CITATIONS[p.citationId];
+      assert.ok(cit, `Prehistoric cohort ${p.id} references unknown citationId "${p.citationId}"`);
+      assert.match(cit.doi, doiRe, `Invalid DOI on citation "${p.citationId}": ${cit.doi}`);
+      assert.match(cit.url, /^https:\/\/doi\.org\/10\./, `Invalid DOI URL on "${p.citationId}"`);
+      usedCitIds.add(p.citationId);
     }
 
     const orphans = Object.keys(citations.G25_CITATIONS).filter(id => !usedCitIds.has(id));
