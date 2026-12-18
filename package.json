@@ -1,8 +1,8 @@
 {
   "name": "g25-ancestry-engine",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "license": "Apache-2.0",
-  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions, Wave 5A+5B+5C 11,981 cited AADR v66.p1 + Poseidon + Moriopoulos No-Sims cohorts (70,396 core-epoch individuals + 1,840 M26 prehistoric = 72,236 combined, 352 G25_CITATIONS / 506 unique 6-table DOIs, zero unvetted n<=2 spatial/modeled bullseyes), m38-2 121-region simulated total-resident 2026 CE demographic composites (45 cosmopolitan hubs, 738 sourceIds, 47 contemporary 2022 to 2026 sources / 62 PRIMARY_STATISTICAL_SOURCES, fractional KDE & plurality striping), m21-1 maternal mtDNA corpus (10,758 AADR v66.p1 PASS burials + 190 modern baselines mapped to 44 active regional profiles, 5 mirror map modes), H2-B-15 net byte-negative Delta-ZigZag Varint + RFC 1951 raw-DEFLATE compilation (dist/*.js 3,039,144 B, -118,076 B vs v1.13.0), deterministic Simplex QP with Known Group Pinning, Shared-LU Dual Ordinary Kriging, typed-array duo phasing, fail-closed STDIO MCP server, and 23-command CLI.",
+  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions, Wave 5A+5B+5C 11,981 cited core-epoch cohorts (70,396 individuals) + lazy M26-2 prehistoric atlas shard across 6 radiocarbon-dated slices from 5500 to 1000 BCE (1,313 folded cohorts, 4,215 deduplicated individuals, 2,208 Y-DNA, 3,806 mtDNA, 132.4 KB raw / 98.9 KB gz, support-radius empirical void masking, horizon tables, and 10-stage T-1->T lineage vectors), 380 G25_CITATIONS / 532 unique 6-table DOIs, zero unvetted n<=2 spatial/modeled bullseyes, m38-2 121-region 2026 demographic composites, m21-1 5-mode maternal mtDNA, H2-B-15 Delta-ZigZag Varint + RFC 1951 raw-DEFLATE compilation, deterministic Simplex QP with Known Group Pinning, Shared-LU Dual Ordinary Kriging, typed-array duo phasing, fail-closed STDIO MCP server, and 23-command CLI.",
   "type": "module",
   "repository": {
     "type": "git",
@@ -238,6 +238,14 @@
     "./duoPhasing": {
       "types": "./dist/duoPhasing.d.ts",
       "import": "./dist/duoPhasing.js"
+    },
+    "./prehistoric-atlas": {
+      "types": "./dist/prehistoricAtlas.d.ts",
+      "import": "./dist/prehistoricAtlas.js"
+    },
+    "./prehistoric-atlas-shard": {
+      "types": "./dist/prehistoricAtlasShard.d.ts",
+      "import": "./dist/prehistoricAtlasShard.js"
     }
   },
   "files": [
@@ -254,8 +262,8 @@
     "lint": "node scripts/check-code-hygiene.mjs",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "build": "node scripts/clean-dist.mjs && node node_modules/typescript/bin/tsc",
-    "test": "node --test tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mtdna.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs",
-    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=85 --test-coverage-functions=85 tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mtdna.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs",
+    "test": "node --test tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mtdna.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs tests/prehistoricAtlas.test.mjs",
+    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=85 --test-coverage-functions=85 tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mtdna.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs tests/prehistoricAtlas.test.mjs",
     "check:policy": "node scripts/check-repo-policy.mjs",
     "check:leaks": "node scripts/check-public-leaks.mjs --repo",
     "check:all": "npm run lint && npm run typecheck && npm run build && npm run test:coverage && npm run check:policy && npm run check:leaks"
