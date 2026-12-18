@@ -1,6 +1,5 @@
 import type {
   AncientCohort,
-  GeoBounds,
   GranularityMode,
   MapEpoch,
   MapRegionId,
@@ -15,25 +14,22 @@ import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { filterModernSurfaceAnchors } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
 import {
-  applyPreSettlementIslandMask,
   arabianSeaBarrierSide,
   atlanticAmericasBarrierSide,
   caribbeanNorthAmericaBarrierSide,
   caribbeanSouthAmericaBarrierSide,
   caspianSeaBarrierSide,
+  getCachedLandMaskForEpoch,
   himalayanBarrierSide,
-  indexPolygons,
   isEuropeanLandOutsideMena,
   isNonEuropeanMedShore,
-  isPointOnLand,
   japanArchipelagoBarrierSide,
   MAP_REGION_BOUNDS,
   mediterraneanBarrierSide,
-  polygonsForRegion,
   resolveSettlementEpoch,
   sahulBarrierSide,
   southAmericaNorthAmericaBarrierSide,
-  type SettlementEpochId,
+  wrapLonDelta,
 } from './worldGeo.js';
 import {
   filterAncientByScope,
@@ -210,50 +206,6 @@ function swatchForTerritory(label: string, idx: number): TerritorySwatch {
   return FALLBACK_PALETTE[idx % FALLBACK_PALETTE.length];
 }
 
-const TERRITORY_LAND_MASK_CACHE = new Map<string, Uint8Array>();
-
-function getTerritoryLandMask(
-  region: MapRegionId,
-  cols: number,
-  rows: number,
-  bounds: GeoBounds,
-  epoch: SettlementEpochId = 'modern',
-): Uint8Array {
-  const key = `${region}:${epoch}:${cols}x${rows}:${bounds.minLon},${bounds.maxLon},${bounds.minLat},${bounds.maxLat}`;
-  const cached = TERRITORY_LAND_MASK_CACHE.get(key);
-  if (cached) return cached;
-
-  const baseKey = `${region}:__base__:${cols}x${rows}:${bounds.minLon},${bounds.maxLon},${bounds.minLat},${bounds.maxLat}`;
-  let baseMask = TERRITORY_LAND_MASK_CACHE.get(baseKey);
-  if (!baseMask) {
-    const indexed = indexPolygons(polygonsForRegion(region));
-    baseMask = new Uint8Array(cols * rows);
-    for (let r = 0; r < rows; r++) {
-      const latFrac = rows > 1 ? r / (rows - 1) : 0;
-      const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
-      for (let c = 0; c < cols; c++) {
-        const lonFrac = cols > 1 ? c / (cols - 1) : 0;
-        const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
-        baseMask[r * cols + c] = isPointOnLand(lon, lat, indexed) ? 1 : 0;
-      }
-    }
-    if (TERRITORY_LAND_MASK_CACHE.size >= 48) {
-      const oldest = TERRITORY_LAND_MASK_CACHE.keys().next().value;
-      if (oldest !== undefined) TERRITORY_LAND_MASK_CACHE.delete(oldest);
-    }
-    TERRITORY_LAND_MASK_CACHE.set(baseKey, baseMask);
-  }
-
-  const mask = baseMask.slice();
-  applyPreSettlementIslandMask(mask, cols, rows, bounds, epoch);
-  if (TERRITORY_LAND_MASK_CACHE.size >= 48) {
-    const oldest = TERRITORY_LAND_MASK_CACHE.keys().next().value;
-    if (oldest !== undefined) TERRITORY_LAND_MASK_CACHE.delete(oldest);
-  }
-  TERRITORY_LAND_MASK_CACHE.set(key, mask);
-  return mask;
-}
-
 interface RawTerritoryPoint {
   readonly id: string;
   readonly display: string;
@@ -382,20 +334,46 @@ export function computePeopleGroupTerritories(
     m.subgroup === 'Levantine & Jewish Diaspora' ||
     m.subgroup === 'Romani (European Diaspora)';
   const nonDiasporaModern = modernWithAnatolia.filter(m => !isUrbanDiaspora(m));
-  const modernUnscreened =
-    epoch === 'modern' && nonDiasporaModern.length > 0
-      ? modernWithAnatolia.filter(m => {
-          if (!isUrbanDiaspora(m)) return true;
-          for (let j = 0; j < nonDiasporaModern.length; j++) {
-            const o = nonDiasporaModern[j];
-            if (Math.hypot(o.lon - m.lon, o.lat - m.lat) <= 2.5) return false;
+  let modernUnscreened: readonly ModernPopulation[] = modernWithAnatolia;
+  if (epoch === 'modern' && nonDiasporaModern.length > 0) {
+    const DIASPORA_RADIUS = 2.5;
+    const DIASPORA_RADIUS_SQ = DIASPORA_RADIUS * DIASPORA_RADIUS;
+    const nonDiasporaGrid = new Map<number, ModernPopulation[]>();
+    const cellKey = (gx: number, gy: number): number => (gx + 512) * 1024 + (gy + 512);
+    for (let j = 0; j < nonDiasporaModern.length; j++) {
+      const o = nonDiasporaModern[j];
+      const gx = Math.floor(o.lon / DIASPORA_RADIUS);
+      const gy = Math.floor(o.lat / DIASPORA_RADIUS);
+      const k = cellKey(gx, gy);
+      let bucket = nonDiasporaGrid.get(k);
+      if (!bucket) {
+        bucket = [];
+        nonDiasporaGrid.set(k, bucket);
+      }
+      bucket.push(o);
+    }
+    modernUnscreened = modernWithAnatolia.filter(m => {
+      if (!isUrbanDiaspora(m)) return true;
+      const gx = Math.floor(m.lon / DIASPORA_RADIUS);
+      const gy = Math.floor(m.lat / DIASPORA_RADIUS);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const bucket = nonDiasporaGrid.get(cellKey(gx + dx, gy + dy));
+          if (!bucket) continue;
+          for (let j = 0; j < bucket.length; j++) {
+            const o = bucket[j];
+            const dLon = o.lon - m.lon;
+            const dLat = o.lat - m.lat;
+            if (dLon * dLon + dLat * dLat <= DIASPORA_RADIUS_SQ) return false;
           }
-          return true;
-        })
-      : modernWithAnatolia;
+        }
+      }
+      return true;
+    });
+  }
   const modern = epoch === 'modern' ? filterModernSurfaceAnchors(modernUnscreened) : modernUnscreened;
 
-  const landMask = getTerritoryLandMask(safeRegion, cols, rows, bounds, settlementEpoch);
+  const landMask = getCachedLandMaskForEpoch(safeRegion, cols, rows, bounds, settlementEpoch);
   const allPts = collectTerritoryPoints(epoch, granularity, cohorts, modern);
 
   const padLon = (bounds.maxLon - bounds.minLon) * 0.16;
@@ -586,9 +564,37 @@ export function computePeopleGroupTerritories(
   const cellCounts = new Int32Array(gCount);
   const channelGrids: Float32Array[] = Array.from({ length: gCount }, () => new Float32Array(totalCells));
 
+  // Coarse spatial grid index (cell size >= maxReachDeg in latitude and >= maxReachDeg / cosMidLat
+  // in longitude with antimeridian wraparound for global maps) visits strictly the 3x3 neighbor cells
+  // around each land pixel for exact KDE parity in O(1) amortized anchor checks per pixel.
+  const wrapAntimeridian = safeRegion === 'world';
+  const minLonCellDeg = maxReachDeg / cosMidLat;
+  const nLonBuckets = Math.max(1, Math.floor(360 / minLonCellDeg));
+  const lonBucketDeg = 360 / nLonBuckets;
+  const latBucketDeg = maxReachDeg;
+  const lonToBucket = (lonVal: number): number => {
+    const shifted = (((lonVal + 180) % 360) + 360) % 360;
+    const bx = Math.floor(shifted / lonBucketDeg);
+    return bx >= nLonBuckets ? nLonBuckets - 1 : bx;
+  };
+  const latToBucket = (latVal: number): number => Math.floor((latVal + 90) / latBucketDeg);
+  const spatialBuckets = new Map<number, number[]>();
+  const spatialKey = (bx: number, by: number): number => by * 4096 + bx;
+  for (let i = 0; i < ptCount; i++) {
+    const key = spatialKey(lonToBucket(ptLon[i]), latToBucket(ptLat[i]));
+    let list = spatialBuckets.get(key);
+    if (!list) {
+      list = [];
+      spatialBuckets.set(key, list);
+    }
+    list.push(i);
+  }
+  const lonOffsets = nLonBuckets >= 3 ? [-1, 0, 1] : nLonBuckets === 2 ? [0, 1] : [0];
+
   for (let r = 0; r < rows; r++) {
     const latFrac = rows > 1 ? r / (rows - 1) : 0;
     const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
+    const byCenter = latToBucket(lat);
     for (let c = 0; c < cols; c++) {
       const cellIdx = r * cols + c;
       if (!outLandMask[cellIdx]) continue;
@@ -618,47 +624,66 @@ export function computePeopleGroupTerritories(
       groupMax.fill(0);
       groupLocalCount.fill(0);
       let minDistSq = Infinity;
-      for (let i = 0; i < ptCount; i++) {
-        if (useAtlBarrier && cellAtlSide !== 0 && ptAtlSide[i] !== 0 && cellAtlSide !== ptAtlSide[i]) {
-          continue;
+      const bxCenter = lonToBucket(lon);
+
+      for (let dby = -1; dby <= 1; dby++) {
+        const by = byCenter + dby;
+        for (let oi = 0; oi < lonOffsets.length; oi++) {
+          let bx = bxCenter + lonOffsets[oi];
+          if (wrapAntimeridian) {
+            if (bx < 0) bx += nLonBuckets;
+            else if (bx >= nLonBuckets) bx -= nLonBuckets;
+          } else if (bx < 0 || bx >= nLonBuckets) {
+            continue;
+          }
+          const bucket = spatialBuckets.get(spatialKey(bx, by));
+          if (!bucket) continue;
+          for (let bi = 0; bi < bucket.length; bi++) {
+            const i = bucket[bi];
+            if (useAtlBarrier && cellAtlSide !== 0 && ptAtlSide[i] !== 0 && cellAtlSide !== ptAtlSide[i]) {
+              continue;
+            }
+            if (useHimBarrier && cellHimSide !== 0 && ptHimSide[i] !== 0 && cellHimSide !== ptHimSide[i]) {
+              continue;
+            }
+            if (useSahulBarrier && cellSahulSide !== 0 && ptSahulSide[i] !== 0 && cellSahulSide !== ptSahulSide[i]) {
+              continue;
+            }
+            if (useMedBarrier && cellMedSide !== 0 && ptMedSide[i] !== 0 && cellMedSide !== ptMedSide[i]) {
+              continue;
+            }
+            if (useArabBarrier && cellArabSide !== 0 && ptArabSide[i] !== 0 && cellArabSide !== ptArabSide[i]) {
+              continue;
+            }
+            if (useCaribBarrier && cellCaribSide !== 0 && ptCaribSide[i] !== 0 && cellCaribSide !== ptCaribSide[i]) {
+              continue;
+            }
+            if (useCaribSaBarrier && cellCaribSaSide !== 0 && ptCaribSaSide[i] !== 0 && cellCaribSaSide !== ptCaribSaSide[i]) {
+              continue;
+            }
+            if (useSaNaBarrier && cellSaNaSide !== 0 && ptSaNaSide[i] !== 0 && cellSaNaSide !== ptSaNaSide[i]) {
+              continue;
+            }
+            if (useJapBarrier && cellJapSide !== 0 && ptJapSide[i] !== 0 && cellJapSide !== ptJapSide[i]) {
+              continue;
+            }
+            if (useCaspBarrier && cellCaspSide !== 0 && ptCaspSide[i] !== 0 && cellCaspSide !== ptCaspSide[i]) {
+              continue;
+            }
+            let dLon = lon - ptLon[i];
+            if (wrapAntimeridian && (dLon > 180 || dLon < -180)) dLon = wrapLonDelta(dLon);
+            const dx = dLon * cosMidLat;
+            const dy = lat - ptLat[i];
+            const dSq = dx * dx + dy * dy;
+            if (dSq < minDistSq) minDistSq = dSq;
+            if (dSq > maxReachSq) continue;
+            const gIdx = ptGroupIdx[i];
+            const kVal = ptWeight[i] * Math.exp(-dSq * invTwoSigmaSq);
+            if (kVal > groupMax[gIdx]) groupMax[gIdx] = kVal;
+            groupSum[gIdx] += kVal;
+            groupLocalCount[gIdx] += 1;
+          }
         }
-        if (useHimBarrier && cellHimSide !== 0 && ptHimSide[i] !== 0 && cellHimSide !== ptHimSide[i]) {
-          continue;
-        }
-        if (useSahulBarrier && cellSahulSide !== 0 && ptSahulSide[i] !== 0 && cellSahulSide !== ptSahulSide[i]) {
-          continue;
-        }
-        if (useMedBarrier && cellMedSide !== 0 && ptMedSide[i] !== 0 && cellMedSide !== ptMedSide[i]) {
-          continue;
-        }
-        if (useArabBarrier && cellArabSide !== 0 && ptArabSide[i] !== 0 && cellArabSide !== ptArabSide[i]) {
-          continue;
-        }
-        if (useCaribBarrier && cellCaribSide !== 0 && ptCaribSide[i] !== 0 && cellCaribSide !== ptCaribSide[i]) {
-          continue;
-        }
-        if (useCaribSaBarrier && cellCaribSaSide !== 0 && ptCaribSaSide[i] !== 0 && cellCaribSaSide !== ptCaribSaSide[i]) {
-          continue;
-        }
-        if (useSaNaBarrier && cellSaNaSide !== 0 && ptSaNaSide[i] !== 0 && cellSaNaSide !== ptSaNaSide[i]) {
-          continue;
-        }
-        if (useJapBarrier && cellJapSide !== 0 && ptJapSide[i] !== 0 && cellJapSide !== ptJapSide[i]) {
-          continue;
-        }
-        if (useCaspBarrier && cellCaspSide !== 0 && ptCaspSide[i] !== 0 && cellCaspSide !== ptCaspSide[i]) {
-          continue;
-        }
-        const dx = (lon - ptLon[i]) * cosMidLat;
-        const dy = lat - ptLat[i];
-        const dSq = dx * dx + dy * dy;
-        if (dSq < minDistSq) minDistSq = dSq;
-        if (dSq > maxReachSq) continue;
-        const gIdx = ptGroupIdx[i];
-        const kVal = ptWeight[i] * Math.exp(-dSq * invTwoSigmaSq);
-        if (kVal > groupMax[gIdx]) groupMax[gIdx] = kVal;
-        groupSum[gIdx] += kVal;
-        groupLocalCount[gIdx] += 1;
       }
 
       if (minDistSq > maxReachSq) continue;

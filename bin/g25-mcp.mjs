@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import * as g25 from '../dist/index.js';
+import { CORPUS_SHARD_MANIFEST, SHARD_COMBINED_STATS } from '../dist/corpusShards.js';
 import { PathJailError, readLocalFileJailed } from './path-jail.mjs';
 import {
   loadExtendedCorpus,
@@ -21,11 +22,17 @@ import {
 export const PROTOCOL_VERSION = '2024-11-05';
 export const SERVER_INFO = Object.freeze({
   name: 'g25-ancestry-engine',
-  version: '1.12.5',
+  version: '1.13.0',
 });
 
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
 const MAX_RPC_FRAME_BYTES = 48 * 1024 * 1024;
+const MAX_HEADER_BYTES = 8 * 1024;
+const DEFAULT_MAX_PENDING_REQUESTS = 64;
+
+const FMT_TOTAL_COHORTS = CORPUS_SHARD_MANIFEST.totalCombinedCount.toLocaleString('en-US');
+const FMT_TOTAL_INDIVS = CORPUS_SHARD_MANIFEST.totalIndividuals.toLocaleString('en-US');
+const FMT_TOTAL_MODERN = SHARD_COMBINED_STATS.totalModernCount.toLocaleString('en-US');
 
 const EPOCH_LIST = ['modern', 'medieval', 'migration', 'iron_age', 'copper_bronze'];
 const SCOPE_LIST = [
@@ -142,7 +149,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         extended: {
           type: 'boolean',
-          description: 'When true, lazily load the optional regional-sharded extended corpus (18,000 modern & ancient cohorts, 63,366 individuals).',
+          description: `When true, lazily load the optional regional-sharded extended corpus (${FMT_TOTAL_COHORTS} modern & ancient cohorts, ${FMT_TOTAL_INDIVS} individuals).`,
         },
       },
     },
@@ -282,7 +289,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         extended: {
           type: 'boolean',
-          description: 'When true, search across core + regional-sharded extended corpus (18,000 cohorts, 63,366 individuals).',
+          description: `When true, search across core + regional-sharded extended corpus (${FMT_TOTAL_COHORTS} cohorts, ${FMT_TOTAL_INDIVS} individuals).`,
         },
       },
     },
@@ -630,7 +637,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         extended: {
           type: 'boolean',
-          description: 'When true, search all 7,600+ combined modern populations lazily.',
+          description: `When true, search all ${FMT_TOTAL_MODERN} combined modern populations lazily.`,
         },
       },
     },
@@ -1162,7 +1169,9 @@ function readLocalGenomeFile(filePath, label = 'raw genome') {
   if (typeof filePath !== 'string' || !filePath.trim()) {
     throw new Error('"filePath" must be a non-empty local file path.');
   }
-  return readLocalFileJailed(filePath, MAX_GENOME_FILE_BYTES, label);
+  return readLocalFileJailed(filePath, MAX_GENOME_FILE_BYTES, label, {
+    requireAllowedRoot: true,
+  });
 }
 
 async function executeTool(name, rawArgs) {
@@ -2672,43 +2681,139 @@ export async function handleMcpMessage(msg) {
   }
 }
 
-function writeFrame(response, mode) {
+function writeFrame(response, mode, outputStream = process.stdout) {
   if (response === null || response === undefined) return;
   const payload = JSON.stringify(response);
   if (mode === 'content-length') {
     const byteLen = Buffer.byteLength(payload, 'utf8');
-    process.stdout.write(`Content-Length: ${byteLen}\r\n\r\n${payload}`);
+    outputStream.write(`Content-Length: ${byteLen}\r\n\r\n${payload}`);
   } else {
-    process.stdout.write(`${payload}\n`);
+    outputStream.write(`${payload}\n`);
   }
 }
 
-function startStdioLoop() {
-  let buffer = Buffer.alloc(0);
+export function attachStdioLoop(
+  inputStream = process.stdin,
+  outputStream = process.stdout,
+  options = {},
+) {
+  const maxPending = Math.max(
+    1,
+    Math.floor(
+      typeof options.maxPendingRequests === 'number' && Number.isFinite(options.maxPendingRequests)
+        ? options.maxPendingRequests
+        : DEFAULT_MAX_PENDING_REQUESTS,
+    ),
+  );
+  const resumeThreshold = Math.max(1, Math.floor(maxPending / 2));
+
+  let chunks = [];
+  let bufferedBytes = 0;
   let framingMode = 'ndjson';
   let chain = Promise.resolve();
+  let pendingCount = 0;
+  let paused = false;
+  let ended = false;
+  let expectedHeaderBytes = -1;
+  let expectedBodyBytes = -1;
+
+  const collapseChunks = () => {
+    if (chunks.length === 0) return Buffer.alloc(0);
+    if (chunks.length === 1) return chunks[0];
+    const merged = Buffer.concat(chunks, bufferedBytes);
+    chunks = [merged];
+    return merged;
+  };
+
+  const setRemaining = buf => {
+    if (buf.length === 0) {
+      chunks = [];
+      bufferedBytes = 0;
+    } else {
+      chunks = [buf];
+      bufferedBytes = buf.length;
+    }
+  };
+
+  const flushTrailingOnEof = () => {
+    if (!ended || bufferedBytes === 0 || pendingCount >= maxPending) return;
+    const trailing = collapseChunks().toString('utf8').trim();
+    if (trailing && !/^[A-Za-z0-9-]+\s*:/.test(trailing)) {
+      enqueuePayload(trailing, framingMode);
+    }
+    chunks = [];
+    bufferedBytes = 0;
+  };
+
+  const maybePause = () => {
+    if (!paused && pendingCount >= maxPending) {
+      paused = true;
+      if (typeof inputStream.pause === 'function') {
+        inputStream.pause();
+      }
+    }
+  };
+
+  const maybeResume = () => {
+    if (paused && pendingCount < resumeThreshold) {
+      paused = false;
+      if (!ended && typeof inputStream.resume === 'function') {
+        inputStream.resume();
+      }
+      drainBuffer();
+      if (ended) flushTrailingOnEof();
+    } else if (ended && bufferedBytes > 0 && pendingCount < maxPending) {
+      drainBuffer();
+      flushTrailingOnEof();
+    }
+  };
 
   const enqueuePayload = (rawText, mode) => {
+    pendingCount += 1;
+    maybePause();
     chain = chain
       .then(async () => {
         let parsed;
         try {
           parsed = JSON.parse(rawText);
         } catch {
-          writeFrame(makeError(null, -32700, 'Parse error: invalid JSON payload.'), mode);
+          writeFrame(makeError(null, -32700, 'Parse error: invalid JSON payload.'), mode, outputStream);
           return;
         }
         const response = await handleMcpMessage(parsed);
-        writeFrame(response, mode);
+        writeFrame(response, mode, outputStream);
       })
       .catch(err => {
         const msg = err instanceof Error ? err.message : String(err);
-        writeFrame(makeError(null, -32603, `Internal error: ${msg}`), mode);
+        writeFrame(makeError(null, -32603, `Internal error: ${msg}`), mode, outputStream);
+      })
+      .finally(() => {
+        pendingCount -= 1;
+        maybeResume();
       });
   };
 
+  const findHeaderSeparator = buf => {
+    const crlfIdx = buf.indexOf('\r\n\r\n');
+    const lfIdx = buf.indexOf('\n\n');
+    if (crlfIdx !== -1 && (lfIdx === -1 || crlfIdx < lfIdx)) {
+      return { index: crlfIdx, sepLen: 4 };
+    }
+    if (lfIdx !== -1) {
+      return { index: lfIdx, sepLen: 2 };
+    }
+    return null;
+  };
+
   const drainBuffer = () => {
-    while (buffer.length > 0) {
+    while (bufferedBytes > 0 && pendingCount < maxPending) {
+      // Fast path when waiting for a known Content-Length body across many chunks:
+      // avoid O(N^2) Buffer.concat until all expected body bytes have arrived!
+      if (expectedBodyBytes >= 0 && bufferedBytes < expectedHeaderBytes + expectedBodyBytes) {
+        return;
+      }
+
+      let buffer = collapseChunks();
       // Skip leading CR/LF bytes between frames
       let offset = 0;
       while (offset < buffer.length && (buffer[offset] === 13 || buffer[offset] === 10)) {
@@ -2716,71 +2821,116 @@ function startStdioLoop() {
       }
       if (offset > 0) {
         buffer = buffer.subarray(offset);
+        setRemaining(buffer);
       }
       if (buffer.length === 0) break;
 
-      const headSample = buffer.subarray(0, Math.min(32, buffer.length)).toString('ascii');
-      if (/^content-(?:length|type)\s*:/i.test(headSample)) {
-        let headerEnd = buffer.indexOf('\r\n\r\n');
-        let sepLen = 4;
-        if (headerEnd === -1) {
-          headerEnd = buffer.indexOf('\n\n');
-          sepLen = 2;
-        }
-        if (headerEnd === -1) break;
+      const firstByte = buffer[0];
+      const looksJsonStart = firstByte === 123 || firstByte === 91; // '{' or '['
+      if (!looksJsonStart) {
+        const probeLen = Math.min(MAX_HEADER_BYTES, buffer.length);
+        const probe = buffer.subarray(0, probeLen).toString('ascii');
+        const sep = findHeaderSeparator(buffer.subarray(0, Math.min(MAX_HEADER_BYTES + 4, buffer.length)));
 
-        const headerText = buffer.subarray(0, headerEnd).toString('ascii');
-        const match = headerText.match(/(?:^|\r?\n)content-length\s*:\s*(\d+)/i);
-        if (!match) {
-          buffer = buffer.subarray(headerEnd + sepLen);
-          writeFrame(makeError(null, -32700, 'Parse error: missing Content-Length header.'), 'content-length');
+        // Recognize RFC multi-header framing (e.g. X-Trace: 1\r\nContent-Length: 42\r\n\r\n)
+        // or an incomplete ASCII header prefix before the first line break arrives.
+        const isHeaderBlock =
+          /^[A-Za-z0-9-]+\s*:/.test(probe) ||
+          (sep === null && !probe.includes('\n') && /^[A-Za-z0-9-\s]*$/.test(probe) && buffer.length < MAX_HEADER_BYTES);
+
+        if (isHeaderBlock) {
+          if (sep === null) {
+            if (buffer.length > MAX_HEADER_BYTES) {
+              setRemaining(Buffer.alloc(0));
+              expectedHeaderBytes = -1;
+              expectedBodyBytes = -1;
+              writeFrame(makeError(null, -32600, 'Header block exceeds maximum size.'), 'content-length', outputStream);
+              return;
+            }
+            return;
+          }
+          const headerText = buffer.subarray(0, sep.index).toString('ascii');
+          const match = headerText.match(/(?:^|\r?\n)content-length\s*:\s*(\d+)\s*(?:\r?\n|$)/i);
+          if (!match) {
+            setRemaining(buffer.subarray(sep.index + sep.sepLen));
+            expectedHeaderBytes = -1;
+            expectedBodyBytes = -1;
+            writeFrame(makeError(null, -32700, 'Parse error: missing Content-Length header.'), 'content-length', outputStream);
+            continue;
+          }
+          const contentLength = Number(match[1]);
+          if (!Number.isInteger(contentLength) || contentLength < 0 || contentLength > MAX_RPC_FRAME_BYTES) {
+            setRemaining(Buffer.alloc(0));
+            expectedHeaderBytes = -1;
+            expectedBodyBytes = -1;
+            writeFrame(makeError(null, -32600, 'Invalid Content-Length frame size.'), 'content-length', outputStream);
+            return;
+          }
+          const bodyStart = sep.index + sep.sepLen;
+          if (buffer.length < bodyStart + contentLength) {
+            expectedHeaderBytes = bodyStart;
+            expectedBodyBytes = contentLength;
+            return;
+          }
+          const bodyText = buffer.subarray(bodyStart, bodyStart + contentLength).toString('utf8');
+          setRemaining(buffer.subarray(bodyStart + contentLength));
+          expectedHeaderBytes = -1;
+          expectedBodyBytes = -1;
+          framingMode = 'content-length';
+          enqueuePayload(bodyText, 'content-length');
           continue;
         }
-        const contentLength = Number(match[1]);
-        if (!Number.isInteger(contentLength) || contentLength < 0 || contentLength > MAX_RPC_FRAME_BYTES) {
-          buffer = Buffer.alloc(0);
-          writeFrame(makeError(null, -32600, 'Invalid Content-Length frame size.'), 'content-length');
-          break;
-        }
-        const bodyStart = headerEnd + sepLen;
-        if (buffer.length < bodyStart + contentLength) break;
-
-        const bodyText = buffer.subarray(bodyStart, bodyStart + contentLength).toString('utf8');
-        buffer = buffer.subarray(bodyStart + contentLength);
-        framingMode = 'content-length';
-        enqueuePayload(bodyText, 'content-length');
-        continue;
       }
 
       // NDJSON line mode
       const nlIdx = buffer.indexOf(10);
-      if (nlIdx === -1) break;
+      if (nlIdx === -1) return;
       const lineText = buffer.subarray(0, nlIdx).toString('utf8').replace(/\r$/, '').trim();
-      buffer = buffer.subarray(nlIdx + 1);
+      setRemaining(buffer.subarray(nlIdx + 1));
       if (!lineText) continue;
       framingMode = 'ndjson';
       enqueuePayload(lineText, 'ndjson');
     }
   };
 
-  process.stdin.on('data', chunk => {
+  inputStream.on('data', chunk => {
     const piece = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8');
-    if (buffer.length + piece.length > MAX_RPC_FRAME_BYTES) {
-      buffer = Buffer.alloc(0);
-      writeFrame(makeError(null, -32600, 'Input buffer limit exceeded.'), framingMode);
+    if (bufferedBytes + piece.length > MAX_RPC_FRAME_BYTES) {
+      chunks = [];
+      bufferedBytes = 0;
+      expectedHeaderBytes = -1;
+      expectedBodyBytes = -1;
+      writeFrame(makeError(null, -32600, 'Input buffer limit exceeded.'), framingMode, outputStream);
       return;
     }
-    buffer = buffer.length === 0 ? piece : Buffer.concat([buffer, piece]);
+    if (piece.length > 0) {
+      chunks.push(piece);
+      bufferedBytes += piece.length;
+    }
     drainBuffer();
   });
 
-  process.stdin.on('end', () => {
-    const trailing = buffer.toString('utf8').trim();
-    if (trailing && !/^content-(?:length|type)\s*:/i.test(trailing)) {
-      enqueuePayload(trailing, framingMode);
-    }
-    buffer = Buffer.alloc(0);
+  inputStream.on('end', () => {
+    ended = true;
+    drainBuffer();
+    flushTrailingOnEof();
   });
+
+  return {
+    getPendingCount: () => pendingCount,
+    isPaused: () => paused,
+    whenIdle: async () => {
+      while (true) {
+        const snapshot = chain;
+        await snapshot;
+        if (snapshot === chain && pendingCount === 0 && (!ended || bufferedBytes === 0)) break;
+      }
+    },
+  };
+}
+
+function startStdioLoop() {
+  attachStdioLoop(process.stdin, process.stdout);
 }
 
 function isDirectExecution() {

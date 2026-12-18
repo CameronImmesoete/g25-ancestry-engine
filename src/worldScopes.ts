@@ -562,9 +562,16 @@ export function getScopeWithPeriphery(
  */
 const ADMIXED_AADR_AMERICAS_IDS: ReadonlySet<string> = new Set([
   'm17_united_states_am_114',
+  'm17_united_states_am_115',
   'm17_greenland_am_105',
   'm17_greenland_am_104',
+  'm17_greenland_am_103',
+  'm17_greenland_am_102',
+  'm17_greenland_am_101',
 ]);
+
+/** ID-index-independent guard for European-admixed AADR modern Americas panels (`m17_*` only; preserves unmixed `xmod_greenlander_*`). */
+const ADMIXED_AADR_AMERICAS_RAWKEY_RE = /^(?:Greenlander_(?:East|West)|Tlingit)(?:$|_)/i;
 
 /**
  * Post-1492 settler, colonial, and diaspora population tokens across Americas, Oceania,
@@ -619,6 +626,7 @@ export function isPost1492ColonialOrAdmixed(pop: ModernPopulation): boolean {
     return true;
   }
   if (ADMIXED_AADR_AMERICAS_IDS.has(pop.id)) return true;
+  if (pop.id.startsWith('m17_') && ADMIXED_AADR_AMERICAS_RAWKEY_RE.test(pop.rawKey)) return true;
   const hay = `${pop.id} ${pop.rawKey} ${pop.display}`;
   if (POST_1492_COLONIAL_NAME_RE.test(hay)) return true;
   if (pop.macroGroup === 'Oceanian & Papuan' && OCEANIAN_POST1492_MIXED_RE.test(hay)) {

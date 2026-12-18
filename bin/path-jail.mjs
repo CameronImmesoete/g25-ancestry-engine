@@ -4,7 +4,7 @@
  * PATH_OUTSIDE_ALLOWED_ROOT errors and normalized messages that do not leak filesystem existence.
  */
 
-import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 export const PATH_OUTSIDE_ALLOWED_ROOT = 'PATH_OUTSIDE_ALLOWED_ROOT';
@@ -128,6 +128,12 @@ export function readLocalFileJailed(filePath, maxBytes, label, options = {}) {
   }
 
   const rootCfg = getEffectiveAllowedRoot(options);
+  if (!rootCfg.active && options.requireAllowedRoot === true) {
+    throw new PathJailError(
+      'Access denied [PATH_OUTSIDE_ALLOWED_ROOT]: G25_ALLOWED_ROOT must be set to read local files.',
+      PATH_OUTSIDE_ALLOWED_ROOT,
+    );
+  }
   const canonicalRoot = rootCfg.active ? resolveCanonicalRoot(rootCfg.rawRoot) : null;
   const resolved = path.resolve(filePath);
 
@@ -165,33 +171,66 @@ export function readLocalFileJailed(filePath, maxBytes, label, options = {}) {
     throw new PathJailError(GENERIC_OUTSIDE_MESSAGE, PATH_OUTSIDE_ALLOWED_ROOT);
   }
 
-  let stats;
+  // Open a single file descriptor with O_NOFOLLOW (where supported) and fstat+read strictly from that fd
+  // so symlink TOCTOU swaps and unbounded /proc or growing-file reads cannot bypass the cap.
+  const openFlags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+  let fd;
   try {
-    stats = statSync(canonicalPath);
-  } catch {
+    fd = openSync(canonicalPath, openFlags);
+  } catch (err) {
+    const code = err && typeof err === 'object' ? err.code : '';
+    if (code === 'ELOOP' && canonicalRoot !== null) {
+      throw new PathJailError(GENERIC_OUTSIDE_MESSAGE, PATH_OUTSIDE_ALLOWED_ROOT);
+    }
     throw new PathJailError(
       `Cannot read ${label} file: requested file is missing or unreadable.`,
       'FILE_NOT_FOUND',
     );
   }
 
-  if (!stats.isFile()) {
-    throw new PathJailError(`Target path for ${label} is not a regular file.`, 'NOT_A_FILE');
-  }
+  try {
+    const stats = fstatSync(fd);
+    if (!stats.isFile()) {
+      throw new PathJailError(`Target path for ${label} is not a regular file.`, 'NOT_A_FILE');
+    }
+    if (stats.size > maxBytes) {
+      const capMb = (maxBytes / (1024 * 1024)).toFixed(0);
+      const actualMb = (stats.size / (1024 * 1024)).toFixed(2);
+      throw new PathJailError(
+        `File "${path.basename(canonicalPath)}" is ${actualMb} MB, exceeding the ${capMb} MB safety cap for ${label}.`,
+        'FILE_TOO_LARGE',
+        { sizeBytes: stats.size, maxBytes },
+      );
+    }
 
-  if (stats.size > maxBytes) {
-    const capMb = (maxBytes / (1024 * 1024)).toFixed(0);
-    const actualMb = (stats.size / (1024 * 1024)).toFixed(2);
-    throw new PathJailError(
-      `File "${path.basename(canonicalPath)}" is ${actualMb} MB, exceeding the ${capMb} MB safety cap for ${label}.`,
-      'FILE_TOO_LARGE',
-      { sizeBytes: stats.size, maxBytes },
-    );
-  }
+    const chunks = [];
+    let totalRead = 0;
+    const chunkBuf = Buffer.allocUnsafe(Math.min(65_536, Math.max(4096, maxBytes + 1)));
+    while (true) {
+      const remaining = maxBytes + 1 - totalRead;
+      const toRead = Math.min(chunkBuf.length, remaining);
+      const n = readSync(fd, chunkBuf, 0, toRead, null);
+      if (n === 0) break;
+      totalRead += n;
+      if (totalRead > maxBytes) {
+        const capMb = (maxBytes / (1024 * 1024)).toFixed(0);
+        const actualMb = (totalRead / (1024 * 1024)).toFixed(2);
+        throw new PathJailError(
+          `File "${path.basename(canonicalPath)}" is ${actualMb} MB, exceeding the ${capMb} MB safety cap for ${label}.`,
+          'FILE_TOO_LARGE',
+          { sizeBytes: totalRead, maxBytes },
+        );
+      }
+      chunks.push(Buffer.from(chunkBuf.subarray(0, n)));
+    }
 
-  return {
-    fileName: path.basename(canonicalPath),
-    sizeBytes: stats.size,
-    text: readFileSync(canonicalPath, 'utf8'),
-  };
+    const rawBuf = chunks.length === 0 ? Buffer.alloc(0) : chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, totalRead);
+    return {
+      fileName: path.basename(canonicalPath),
+      sizeBytes: totalRead,
+      text: rawBuf.toString('utf8'),
+    };
+  } finally {
+    closeSync(fd);
+  }
 }

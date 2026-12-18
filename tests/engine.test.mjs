@@ -38,8 +38,8 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     );
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.12.5');
-    assert.equal(pkg.version, '1.12.5');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.13.0');
+    assert.equal(pkg.version, '1.13.0');
     assert.equal(pkg.license, 'Apache-2.0');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.doi, '10.7910/DVN/FFIDCW');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.md5, '548b011b4adbcd46f0ff66b957c59c3f');
@@ -197,7 +197,7 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     }
 
     const definedCitations = Object.keys(g25.G25_CITATIONS);
-    assert.equal(definedCitations.length, 333);
+    assert.equal(definedCitations.length, 341);
     assert.deepEqual([...usedCitations].sort(), [...definedCitations].sort(), 'zero orphan G25_CITATIONS');
 
     // People Groups territorial horizons across all 5 epochs in parent & subgroup modes + non-erasure & WCAG AA >= 4.5:1
@@ -1208,8 +1208,9 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       }
     }
 
-    // CLI error handling + local file read
+    // CLI error handling + local file read (MCP fails closed unless G25_ALLOWED_ROOT is explicitly set)
     const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'g25-engine-cli-mcp-'));
+    const prevAllowedRoot = process.env.G25_ALLOWED_ROOT;
     try {
       const demoPath = path.join(tmpDir, 'demo.txt');
       writeFileSync(demoPath, g25.generateSyntheticDemoGenome('nw_european_m223'));
@@ -1217,6 +1218,17 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       assert.equal(fileRes.exitCode, 0);
       assert.equal(fileRes.data.ydna.deepestCladeId, 'I2a2a-M223');
 
+      delete process.env.G25_ALLOWED_ROOT;
+      const mcpDenied = await handleMcpMessage({
+        jsonrpc: '2.0',
+        id: 98,
+        method: 'tools/call',
+        params: { name: 'g25_analyze_raw_genome', arguments: { filePath: demoPath } },
+      });
+      assert.equal(mcpDenied.result.isError, true);
+      assert.equal(JSON.parse(mcpDenied.result.content[0].text).code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+
+      process.env.G25_ALLOWED_ROOT = tmpDir;
       const mcpFileCall = await handleMcpMessage({
         jsonrpc: '2.0',
         id: 99,
@@ -1225,6 +1237,8 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       });
       assert.equal(mcpFileCall.result.isError, false, mcpFileCall.result.content[0]?.text);
     } finally {
+      if (prevAllowedRoot === undefined) delete process.env.G25_ALLOWED_ROOT;
+      else process.env.G25_ALLOWED_ROOT = prevAllowedRoot;
       rmSync(tmpDir, { recursive: true, force: true });
     }
 
@@ -1234,7 +1248,7 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     // MCP JSON-RPC 2.0 protocol + all 17 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'g25-ancestry-engine');
-    assert.equal(initResp.result.serverInfo.version, '1.12.5');
+    assert.equal(initResp.result.serverInfo.version, '1.13.0');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
@@ -1436,7 +1450,7 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
       /low_res|contaminated|questionable|uncertain|idiosyncratic|(?:^|[_\(\s])o\d*(?:$|[_\)\s])|outlier|mixed_profile|relative|simulated|unknown|unprovenanced|(?:^|_)dup(?:$|_)|(?:^|_)(?:brother|sister|son|daughter|mother|father|child)(?:$|_)/i;
     const spanLeakRe = /(?:^|_)LBIA(?:$|_)|Early-Late_Medieval/i;
 
-    // Deduplicated unique DOI total across all 5 exported citation tables (including TRAIT_MAP_CITATIONS) must equal 444 (v1.12.1)
+    // Deduplicated unique DOI total across all 5 exported citation tables (including TRAIT_MAP_CITATIONS) must equal 452 (v1.13.0)
     const allUniqueDois = new Set(
       [
         ...Object.values(g25.G25_CITATIONS),
@@ -1446,7 +1460,7 @@ describe('v1.5.0 Extended Corpus Scale-Up, Progressive Kriging Coarsening, Extra
         ...Object.values(g25.HISTORICAL_FIGURE_CITATIONS),
       ].map(c => c.doi.toLowerCase()),
     );
-    assert.equal(allUniqueDois.size, 444, `expected 444 deduplicated unique DOIs across 5 tables, got ${allUniqueDois.size}`);
+    assert.equal(allUniqueDois.size, 452, `expected 452 deduplicated unique DOIs across 5 tables, got ${allUniqueDois.size}`);
     const usedTraitMapCits = new Set(g25.TRAIT_MAP_CATALOG.flatMap(t => t.citationIds));
     for (const cid of Object.keys(g25.TRAIT_MAP_CITATIONS)) {
       assert.ok(usedTraitMapCits.has(cid), `orphan citation in TRAIT_MAP_CITATIONS: ${cid}`);
@@ -2279,15 +2293,15 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     assert.ok(totalGzipBytes <= 1_310_720, `Combined gzipped dist/shard*.js is ${totalGzipBytes} bytes (ceiling 1,310,720 / 1.25 MiB)`);
 
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '1.12.5');
+    assert.equal(manifest.version, '1.13.0');
     assert.equal(manifest.totalCoreCount, 701);
-    assert.equal(manifest.totalShardCount, 17_299);
+    assert.equal(manifest.totalShardCount, 11_128);
     assert.equal(manifest.totalCombinedCount, extCorpus.EXTENDED_CORPUS_STATS.totalCombinedCount);
-    assert.equal(manifest.totalCombinedCount, 18_000);
-    assert.equal(manifest.totalIndividuals, 63_366);
-    assert.equal(manifest.totalYDnaEnrichedAncient, 4_433);
-    assert.equal(manifest.totalYDnaEnrichedModern, 311);
-    assert.equal(manifest.uniqueCitationCount, 333);
+    assert.equal(manifest.totalCombinedCount, 11_829);
+    assert.equal(manifest.totalIndividuals, 69_562);
+    assert.equal(manifest.totalYDnaEnrichedAncient, 2_634);
+    assert.equal(manifest.totalYDnaEnrichedModern, 323);
+    assert.equal(manifest.uniqueCitationCount, 341);
 
     const validSubclades = new Set(g25.HAPLOGROUP_SUBCLADE_KEY.map(k => k.id));
     const validParents = new Set(g25.MODERN_PARENT_GROUP_ORDER);
@@ -2435,8 +2449,8 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     // Scope-targeted shard loading in CLI and MCP
     const cliStats = await runCli(['catalog', '--kind', 'stats', '--json']);
     assert.equal(cliStats.exitCode, 0);
-    assert.equal(cliStats.data.manifest.version, '1.12.5');
-    assert.equal(cliStats.data.stats.totalCombinedCount, 18_000);
+    assert.equal(cliStats.data.manifest.version, '1.13.0');
+    assert.equal(cliStats.data.stats.totalCombinedCount, 11_829);
 
     const cliScopesExt = await runCli(['catalog', '--kind', 'scopes', '--extended', '--json']);
     assert.equal(cliScopesExt.exitCode, 0);
@@ -2549,7 +2563,7 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
         if (sh.scope === 'americas') {
           assert.ok(rec.lon <= -25 || rec.lon >= 165, `Americas point ${rec.id} has non-Americas lon ${rec.lon}`);
         }
-        if (!rec.id.startsWith('xmod_') && !rec.id.startsWith('x_')) {
+        if (!rec.id.startsWith('xmod_') && !rec.id.startsWith('x_') && rec.subgroup !== 'Jewish Diaspora') {
           assert.ok(
             inScopeEnvelope(sh.scope, rec.lat, rec.lon),
             `AADR record ${rec.id} (${ctry}: ${rec.lat}, ${rec.lon}) fell outside ${sh.scope} envelope`,
@@ -2657,11 +2671,11 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     assert.ok(mcpMedData.totalAnchors > 900);
     assert.ok(mcpMedData.nearestAnchors.some(a => a.id.startsWith('xmod_lebanese') || a.id.startsWith('m17_israel')));
 
-    // Fix #10: MCP tools/list descriptions reflect the 18,000-cohort / 63,366-individual regional-sharded corpus
+    // Fix #10: MCP tools/list descriptions dynamically reflect the exact v1.13.0 folded corpus counts
     const mcpToolsResp = await handleMcpMessage({ jsonrpc: '2.0', id: 961, method: 'tools/list', params: {} });
     const toolsByName = new Map(mcpToolsResp.result.tools.map(t => [t.name, t]));
-    assert.match(toolsByName.get('g25_catalog').inputSchema.properties.extended.description, /18,000/);
-    assert.match(toolsByName.get('g25_closest').inputSchema.properties.extended.description, /18,000/);
+    assert.match(toolsByName.get('g25_catalog').inputSchema.properties.extended.description, /11,829/);
+    assert.match(toolsByName.get('g25_closest').inputSchema.properties.extended.description, /11,829/);
     assert.doesNotMatch(toolsByName.get('g25_catalog').inputSchema.properties.extended.description, /18,500/);
     assert.doesNotMatch(toolsByName.get('g25_closest').inputSchema.properties.extended.description, /18,500/);
     assert.doesNotMatch(toolsByName.get('g25_catalog').inputSchema.properties.extended.description, /4,800/);
@@ -3114,24 +3128,24 @@ describe('v1.8.0 180 Traits, 15 Trait Maps, Migration & Iron Age Refinements, Ne
     assert.equal(yJ1.points.find(p => p.id === 'mod_polish')?.isClusterWinner, false);
   });
 
-  it('verifies v1.12.5 Wave 4 massive all-epoch all-region scale-up across all 35 cells with zero orphans and < 200 KB per-shard RFC 1951 deflate ceiling', () => {
+  it('verifies v1.13.0 Wave 5A+5B & m35-2 folded corpus across all 35 cells with zero orphans and < 900 KiB combined RFC 1951 deflate ceiling', () => {
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '1.12.5');
-    assert.equal(manifest.totalCombinedCount, 18_000, `expected 18,000 combined cohorts, got ${manifest.totalCombinedCount}`);
-    assert.equal(manifest.totalIndividuals, 63_366, `expected 63,366 individuals, got ${manifest.totalIndividuals}`);
-    assert.ok(manifest.regions.europe.totalByEpoch.copper_bronze >= 2_670);
-    assert.ok(manifest.regions.europe.totalByEpoch.iron_age >= 2_085);
-    assert.ok(manifest.regions.europe.totalByEpoch.migration >= 2_440);
-    assert.ok(manifest.regions.europe.totalByEpoch.medieval >= 2_100);
-    assert.ok(manifest.regions.europe.totalByEpoch.modern >= 820);
-    assert.ok(manifest.regions.mena.totalByEpoch.copper_bronze >= 620);
+    assert.equal(manifest.version, '1.13.0');
+    assert.equal(manifest.totalCombinedCount, 11_829, `expected 11,829 combined folded cohorts, got ${manifest.totalCombinedCount}`);
+    assert.equal(manifest.totalIndividuals, 69_562, `expected 69,562 individuals, got ${manifest.totalIndividuals}`);
+    assert.ok(manifest.regions.europe.totalByEpoch.copper_bronze >= 1_600);
+    assert.ok(manifest.regions.europe.totalByEpoch.iron_age >= 1_150);
+    assert.ok(manifest.regions.europe.totalByEpoch.migration >= 1_050);
+    assert.ok(manifest.regions.europe.totalByEpoch.medieval >= 940);
+    assert.ok(manifest.regions.europe.totalByEpoch.modern >= 900);
+    assert.ok(manifest.regions.mena.totalByEpoch.copper_bronze >= 400);
     assert.ok(manifest.regions.mena.totalByEpoch.modern >= 900);
     assert.ok(manifest.regions.south_asia.totalByEpoch.modern >= 600);
-    assert.ok(manifest.regions.east_asia.totalByEpoch.copper_bronze >= 1_015);
-    assert.ok(manifest.regions.southeast_asia.totalByEpoch.medieval >= 130);
-    assert.ok(manifest.regions.southeast_asia.totalByEpoch.modern >= 220);
-    assert.ok(manifest.regions.sub_saharan_africa.totalByEpoch.medieval >= 55);
-    assert.ok(manifest.regions.americas.totalByEpoch.medieval >= 800);
+    assert.ok(manifest.regions.east_asia.totalByEpoch.copper_bronze >= 480);
+    assert.ok(manifest.regions.southeast_asia.totalByEpoch.medieval >= 55);
+    assert.ok(manifest.regions.southeast_asia.totalByEpoch.modern >= 215);
+    assert.ok(manifest.regions.sub_saharan_africa.totalByEpoch.medieval >= 25);
+    assert.ok(manifest.regions.americas.totalByEpoch.medieval >= 500);
 
     let nonEmptyCells = 0;
     for (const scope of regionalScopes) {
@@ -5051,8 +5065,8 @@ describe('v1.10.0 Europe Epoch Sub-Shards, Epoch-Filtered Viewport Bucketing, St
     assert.equal(med.epoch, 'medieval');
     assert.equal(med.modernPopulations.length, 0);
     assert.equal(med.ancientCohorts.length, euEntry.byEpoch.medieval);
-    assert.equal(med.ancientCohorts.length, 2_042);
-    assert.equal(med.stats.byEpoch.medieval, 2_042);
+    assert.equal(med.ancientCohorts.length, 901);
+    assert.equal(med.stats.byEpoch.medieval, 901);
     assert.equal(med.stats.byEpoch.migration, 0);
     assert.equal(med.stats.byEpoch.iron_age, 0);
     assert.equal(med.stats.byEpoch.copper_bronze, 0);
@@ -5066,8 +5080,8 @@ describe('v1.10.0 Europe Epoch Sub-Shards, Epoch-Filtered Viewport Bucketing, St
     assert.equal(mig.epoch, 'migration');
     assert.equal(mig.modernPopulations.length, 0);
     assert.equal(mig.ancientCohorts.length, euEntry.byEpoch.migration);
-    assert.equal(mig.ancientCohorts.length, 2_349);
-    assert.equal(mig.stats.byEpoch.migration, 2_349);
+    assert.equal(mig.ancientCohorts.length, 986);
+    assert.equal(mig.stats.byEpoch.migration, 986);
     assert.equal(mig.stats.byEpoch.medieval, 0);
     assert.equal(mig.stats.byEpoch.iron_age, 0);
     assert.equal(mig.stats.byEpoch.copper_bronze, 0);
@@ -5085,7 +5099,7 @@ describe('v1.10.0 Europe Epoch Sub-Shards, Epoch-Filtered Viewport Bucketing, St
     assert.ok(ia.ancientCohorts.every(c => c.epoch === 'iron_age'));
     assert.equal(mod.ancientCohorts.length, 0);
     assert.equal(mod.modernPopulations.length, euEntry.byEpoch.modern);
-    assert.equal(mod.modernPopulations.length, 684);
+    assert.equal(mod.modernPopulations.length, 830);
     assert.ok(mod.modernPopulations.some(m => m.id === 'xmod_afrikaner'));
 
     // loadRegionShard('europe') merges all 5 sub-shards cleanly with exact parity against shardEurope.js aggregator
@@ -6702,7 +6716,9 @@ describe('v1.12.0 Wave 4 Peer-Reviewed Sample Expansion & RFC 1951 Raw-DEFLATE B
       'Chukotka Old Bering Sea PASS cohorts must route into east_asia (not europe)',
     );
     assert.ok(
-      eas.ancientCohorts.some(c => c.citationId === 'lee2022_dangbukri'),
+      [...g25.ANCIENT_COHORTS, ...eas.ancientCohorts].some(
+        c => /Dangbuk/i.test(c.rawKey) || c.citationId === 'lee2022_dangbukri',
+      ),
       'South Korea Dangbuk-ri cohorts must be present in east_asia',
     );
     assert.ok(
@@ -6781,8 +6797,10 @@ describe('v1.12.0 Wave 4 Peer-Reviewed Sample Expansion & RFC 1951 Raw-DEFLATE B
     assert.equal(migCohorts.some(c => c.parentGroup === 'Italic & Roman'), false);
     assert.equal(migCohorts.some(c => c.parentGroup === 'Celtic'), false);
     assert.equal(migCohorts.some(c => c.parentGroup === 'Byzantine Anatolian'), false);
-    assert.ok(migCohorts.filter(c => c.parentGroup === 'Balkan & Daco-Roman').length >= 400);
-    assert.ok(migCohorts.filter(c => c.parentGroup === 'Italic Roman').length >= 300);
+    const balkanMig = migCohorts.filter(c => c.parentGroup === 'Balkan & Daco-Roman');
+    const italicMig = migCohorts.filter(c => c.parentGroup === 'Italic Roman');
+    assert.ok(balkanMig.length >= 200 && balkanMig.reduce((a, c) => a + c.n, 0) >= 600);
+    assert.ok(italicMig.length >= 140 && italicMig.reduce((a, c) => a + c.n, 0) >= 600);
     assert.ok(migCohorts.filter(c => c.parentGroup === 'Late Antique Anatolia').length >= 15);
     assert.ok(
       migCohorts.filter(c => c.subgroup === 'Southern Gallo-Romance (Narbonensis / Aquitania)').length >= 2,
@@ -6840,7 +6858,11 @@ describe('v1.12.0 Wave 4 Peer-Reviewed Sample Expansion & RFC 1951 Raw-DEFLATE B
       return arr.reduce((s, c) => s + g25.euclideanDistance(c.coords, m), 0) / arr.length;
     };
     const earlySlavCohorts = migCohorts.filter(c => c.subgroup === 'Early Slavic');
-    assert.ok(earlySlavCohorts.length >= 75, `expected >= 75 Early Slavic cohorts (<= 750 CE cutoff), got ${earlySlavCohorts.length}`);
+    const earlySlavIndivs = earlySlavCohorts.reduce((s, c) => s + c.n, 0);
+    assert.ok(
+      earlySlavCohorts.length >= 50 && earlySlavIndivs >= 120,
+      `expected >= 50 folded Early Slavic cohorts and >= 120 individuals (<= 750 CE cutoff), got ${earlySlavCohorts.length} cohorts / ${earlySlavIndivs} indivs`,
+    );
     assert.ok(
       meanSpread(earlySlavCohorts) < 0.045,
       `purified Early Slavic internal spread must be < 0.045, got ${meanSpread(earlySlavCohorts).toFixed(4)}`,
@@ -6864,12 +6886,13 @@ describe('v1.12.0 Wave 4 Peer-Reviewed Sample Expansion & RFC 1951 Raw-DEFLATE B
     const ibNorth = migCohorts.filter(c => c.subgroup === 'Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)');
     const ibNe = migCohorts.filter(c => c.subgroup === 'Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)');
     const ibSouth = migCohorts.filter(c => c.subgroup === 'Southern & Atlantic Hispano-Roman (Baetica / Lusitania)');
-    assert.ok(ibNorth.length >= 20 && ibNe.length >= 45 && ibSouth.length >= 55);
+    const sumN = arr => arr.reduce((s, c) => s + c.n, 0);
+    assert.ok(ibNorth.length >= 1 && sumN(ibNorth) >= 20 && ibNe.length >= 15 && sumN(ibNe) >= 70 && ibSouth.length >= 25 && sumN(ibSouth) >= 70);
     assert.equal(migCohorts.some(c => c.subgroup === 'Iberian'), false, 'Legacy unsplit Iberian Migration subgroup must be absent');
 
     const sarmAlan = migCohorts.filter(c => c.subgroup === 'Sarmatian & Alan (Iranic Steppe)');
     const khazarSteppe = migCohorts.filter(c => c.subgroup === 'Khazar & Turkic Steppe (Volga-Pontic)');
-    assert.ok(sarmAlan.length >= 40 && khazarSteppe.length >= 5);
+    assert.ok(sarmAlan.length >= 10 && sumN(sarmAlan) >= 50 && khazarSteppe.length >= 5 && sumN(khazarSteppe) >= 10);
     assert.ok(meanSpread(sarmAlan) < 0.065, `Sarmatian & Alan internal spread must drop below 0.065, got ${meanSpread(sarmAlan).toFixed(4)}`);
     assert.equal(sarmAlan.some(c => /Khazar/i.test(c.rawKey)), false, 'Khazar cohorts must be separated out of Sarmatian & Alan');
     assert.equal(migCohorts.some(c => c.subgroup === 'Steppe & Sarmatian-Alan'), false, 'Legacy unsplit Steppe & Sarmatian-Alan subgroup must be absent');

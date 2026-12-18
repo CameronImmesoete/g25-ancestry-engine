@@ -8,12 +8,27 @@ const NON_FINITE_RE = /^[+-]?(?:inf(?:inity)?|nan)$/i;
  * whereas unscaled G25 vectors sit near ~0.015 to ~0.07.
  */
 export const SCALED_NORM_MIN_THRESHOLD = 0.11;
+export const MAX_G25_COORD_ABS = 1e6;
 export const MAX_RAW_CHARS = 512_000;
 export const MAX_PARSED_SAMPLES = 500;
 export const MAX_LINES = 1000;
 
 export function vectorNorm(coords: readonly number[]): number {
+  let maxAbs = 0;
+  for (let i = 0; i < coords.length; i++) {
+    const a = Math.abs(coords[i]);
+    if (!Number.isFinite(a)) return Number.isNaN(coords[i]) ? Number.NaN : Number.POSITIVE_INFINITY;
+    if (a > maxAbs) maxAbs = a;
+  }
+  if (maxAbs === 0) return 0;
   let sumSq = 0;
+  if (maxAbs > 1e150 || maxAbs < 1e-150) {
+    for (let i = 0; i < coords.length; i++) {
+      const scaled = coords[i] / maxAbs;
+      sumSq += scaled * scaled;
+    }
+    return maxAbs * Math.sqrt(sumSq);
+  }
   for (let i = 0; i < coords.length; i++) {
     sumSq += coords[i] * coords[i];
   }
@@ -182,7 +197,7 @@ export function parseG25Coordinates(rawInput: string): ParseResult {
       continue;
     }
 
-    if (!nums.every(Number.isFinite)) {
+    if (!nums.every(v => Number.isFinite(v) && Math.abs(v) <= MAX_G25_COORD_ABS)) {
       errors.push({ line: lineNo, code: 'non_finite' });
       continue;
     }
@@ -221,9 +236,10 @@ export function averageVectors(vectors: readonly G25Vector[]): G25Vector {
   return out as unknown as G25Vector;
 }
 
-/** Serialize one sample back to standard Global25 CSV format. */
+/** Serialize one sample back to standard Global25 CSV format (neutralizing spreadsheet formula prefixes). */
 export function formatG25Line(label: string, coords: readonly number[], decimals = 6): string {
-  const safeLabel = label.replace(/[\r\n,]+/g, '_').trim() || 'Sample';
+  const cleaned = label.replace(/[\r\n,]+/g, '_').trim() || 'Sample';
+  const safeLabel = /^[=+\-@\t\r]/.test(cleaned) ? `_${cleaned}` : cleaned;
   return `${safeLabel},${coords.map(v => v.toFixed(decimals)).join(',')}`;
 }
 

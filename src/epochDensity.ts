@@ -1,11 +1,10 @@
 import type { GeoBounds, MapEpoch, MapRegionId } from './types.js';
 import {
   applyPreSettlementIslandMask,
-  indexPolygons,
+  getCachedLandMaskForEpoch,
   isLandSettledInEpoch,
-  isPointOnLand,
   MAP_REGION_BOUNDS,
-  polygonsForRegion,
+  wrapLonDelta,
 } from './worldGeo.js';
 
 /**
@@ -379,9 +378,6 @@ const ALPHA_MIN = 0.18;
 const ALPHA_SPAN = 0.82;
 const ALPHA_GAMMA = 0.88;
 
-const LAND_MASK_CACHE = new Map<string, Uint8Array>();
-const MAX_LAND_MASK_CACHE = 32;
-
 function getOrBuildLandMask(
   region: MapRegionId,
   cols: number,
@@ -389,39 +385,7 @@ function getOrBuildLandMask(
   bounds: GeoBounds,
   epoch: DensityEpochId,
 ): Uint8Array {
-  const key = `${region}:${epoch}:${cols}x${rows}`;
-  const cached = LAND_MASK_CACHE.get(key);
-  if (cached) return cached;
-
-  const baseKey = `${region}:__base__:${cols}x${rows}`;
-  let baseMask = LAND_MASK_CACHE.get(baseKey);
-  if (!baseMask) {
-    baseMask = new Uint8Array(cols * rows);
-    const indexed = indexPolygons(polygonsForRegion(region));
-    for (let r = 0; r < rows; r++) {
-      const latFrac = rows > 1 ? r / (rows - 1) : 0;
-      const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
-      for (let c = 0; c < cols; c++) {
-        const lonFrac = cols > 1 ? c / (cols - 1) : 0;
-        const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
-        baseMask[r * cols + c] = isPointOnLand(lon, lat, indexed) ? 1 : 0;
-      }
-    }
-    if (LAND_MASK_CACHE.size >= MAX_LAND_MASK_CACHE) {
-      const oldest = LAND_MASK_CACHE.keys().next().value;
-      if (oldest !== undefined) LAND_MASK_CACHE.delete(oldest);
-    }
-    LAND_MASK_CACHE.set(baseKey, baseMask);
-  }
-
-  const mask = baseMask.slice();
-  applyPreSettlementIslandMask(mask, cols, rows, bounds, epoch);
-  if (LAND_MASK_CACHE.size >= MAX_LAND_MASK_CACHE) {
-    const oldest = LAND_MASK_CACHE.keys().next().value;
-    if (oldest !== undefined) LAND_MASK_CACHE.delete(oldest);
-  }
-  LAND_MASK_CACHE.set(key, mask);
-  return mask;
+  return getCachedLandMaskForEpoch(region, cols, rows, bounds, epoch);
 }
 
 function evaluateSuppression(lon: number, lat: number): number {
@@ -438,7 +402,7 @@ function evaluateSuppression(lon: number, lat: number): number {
 
   for (let i = 0; i < SUPPRESSION_ZONES.length; i++) {
     const z = SUPPRESSION_ZONES[i];
-    const dx = (lon - z[0]) / z[2];
+    const dx = wrapLonDelta(lon - z[0]) / z[2];
     const dy = (lat - z[1]) / z[3];
     const d2 = dx * dx + dy * dy;
     if (d2 > 9) continue;
@@ -494,7 +458,7 @@ export function estimateEpochPopulationDensityAt(
 
   for (let i = 0; i < kernels.length; i++) {
     const k = kernels[i];
-    const dx = (lon - k[0]) / k[3];
+    const dx = wrapLonDelta(lon - k[0]) / k[3];
     const dy = (lat - k[1]) / k[4];
     const d2 = dx * dx + dy * dy;
     if (d2 > 14) continue;

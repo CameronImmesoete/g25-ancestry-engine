@@ -27,13 +27,28 @@ const TEXT_RULES = [
   },
   {
     id: 'aws-access-key',
-    description: 'AWS access key ID',
-    re: new RegExp(['\\bAK', 'IA[0-9A-Z]{16}\\b'].join(''), 'g'),
+    description: 'AWS access or STS key ID',
+    re: new RegExp(['\\b(?:AK', 'IA|AS', 'IA)[0-9A-Z]{16}\\b'].join(''), 'g'),
   },
   {
     id: 'openai-api-key',
-    description: 'OpenAI-style secret key',
-    re: new RegExp(['\\bsk', '-(?:proj-)?[A-Za-z0-9]{20,}\\b'].join(''), 'g'),
+    description: 'Provider secret key (OpenAI/Anthropic sk-*)',
+    re: new RegExp(['\\bsk', '-(?:ant-api\\d+-|proj-)?[A-Za-z0-9_-]{20,}\\b'].join(''), 'g'),
+  },
+  {
+    id: 'google-api-key',
+    description: 'Google API key',
+    re: new RegExp(['\\bAI', 'za[0-9A-Za-z_-]{35}\\b'].join(''), 'g'),
+  },
+  {
+    id: 'npm-token',
+    description: 'npm access token',
+    re: new RegExp(['\\bnp', 'm_[A-Za-z0-9]{20,}\\b'].join(''), 'g'),
+  },
+  {
+    id: 'pypi-token',
+    description: 'PyPI API token',
+    re: new RegExp(['\\bpy', 'pi-[A-Za-z0-9_-]{20,}\\b'].join(''), 'g'),
   },
   {
     id: 'slack-token',
@@ -48,6 +63,7 @@ const TEXT_RULES = [
         '(?:^|[\\s"\'`(=,:;[{])(',
         '[A-Za-z]:(?:\\\\{1,2}|\\/)Users(?:\\\\{1,2}|\\/)',
         '|\\/Users\\/[A-Za-z0-9._-]+\\/',
+        '|\\/home\\/[A-Za-z0-9._-]+\\/',
         '|[A-Za-z]:(?:\\\\{1,2}|\\/)\\.tools\\b',
         ')',
       ].join(''),
@@ -103,7 +119,27 @@ function isAllowedEmail(email) {
   return ALLOWED_EMAIL_DOMAINS.has(lower.slice(at + 1));
 }
 
-export function scanText(content, relPath) {
+function loadCustomDenylist(absRoot) {
+  const terms = new Set();
+  const envRaw = process.env.PUBLIC_LEAK_DENYLIST;
+  if (typeof envRaw === 'string' && envRaw.trim().length > 0) {
+    for (const part of envRaw.split(/[\r\n,;]+/)) {
+      const cleaned = part.trim();
+      if (cleaned && !cleaned.startsWith('#')) terms.add(cleaned);
+    }
+  }
+  const localFile = path.join(absRoot, '.leak-denylist.local');
+  if (existsSync(localFile) && statSync(localFile).isFile()) {
+    const raw = readFileSync(localFile, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const cleaned = line.trim();
+      if (cleaned && !cleaned.startsWith('#')) terms.add(cleaned);
+    }
+  }
+  return [...terms];
+}
+
+export function scanText(content, relPath, customDenylist = []) {
   const normalized = normalizeRelPath(relPath);
   const findings = [];
   for (const rule of TEXT_RULES) {
@@ -116,6 +152,24 @@ export function scanText(content, relPath) {
         line: lineOfIndex(content, m.index),
         detail: rule.description,
       });
+    }
+  }
+  if (Array.isArray(customDenylist) && customDenylist.length > 0) {
+    const lowerContent = content.toLowerCase();
+    for (const rawTerm of customDenylist) {
+      const term = String(rawTerm ?? '').trim();
+      if (!term) continue;
+      const needle = term.toLowerCase();
+      let idx = lowerContent.indexOf(needle);
+      while (idx !== -1) {
+        findings.push({
+          rule: 'custom-denylist-term',
+          file: normalized,
+          line: lineOfIndex(content, idx),
+          detail: 'Matched local leak denylist entry',
+        });
+        idx = lowerContent.indexOf(needle, idx + needle.length);
+      }
     }
   }
   EMAIL_RE.lastIndex = 0;
@@ -175,6 +229,7 @@ export function scanLockfileRegistry(content, relPath) {
 
 export function scanRepo(rootDir) {
   const absRoot = path.resolve(rootDir);
+  const customDenylist = loadCustomDenylist(absRoot);
   const raw = execFileSync(
     'git',
     ['-C', absRoot, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
@@ -190,6 +245,7 @@ export function scanRepo(rootDir) {
     const st = statSync(full);
     if (!st.isFile()) continue;
     const rel = normalizeRelPath(entry);
+    if (path.posix.basename(rel) === '.leak-denylist.local') continue;
     scannedFiles++;
 
     if (isEnvFile(rel)) {
@@ -203,7 +259,7 @@ export function scanRepo(rootDir) {
     if (LOCKFILE_BASENAMES.has(path.posix.basename(rel))) {
       findings.push(...scanLockfileRegistry(text, rel));
     }
-    findings.push(...scanText(text, rel));
+    findings.push(...scanText(text, rel, customDenylist));
   }
 
   return { ok: findings.length === 0, scannedFiles, findings };

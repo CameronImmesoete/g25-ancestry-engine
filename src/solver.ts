@@ -53,15 +53,52 @@ export { listModernGroups };
 const SLOT_COUNT = 500;
 const ENSEMBLE_RUNS = 16;
 export const MAX_SOLVER_SOURCES = 1000;
+const MAX_EFFECTIVE_ADC_PENALTY = 1e6;
+const MAX_SOLVER_COORD_ABS = 1e6;
 
-/** Exact Euclidean distance between two 25-dimensional G25 vectors. */
+function assertFiniteG25Vector(vec: readonly number[], label: string): void {
+  if (!vec || vec.length !== G25_DIMENSIONS) {
+    throw new RangeError(`${label} must have exactly ${G25_DIMENSIONS} coordinates.`);
+  }
+  for (let k = 0; k < G25_DIMENSIONS; k++) {
+    const v = vec[k];
+    if (!Number.isFinite(v) || Math.abs(v) > MAX_SOLVER_COORD_ABS) {
+      throw new RangeError(`${label} coordinate [${k}] must be finite with |v| <= ${MAX_SOLVER_COORD_ABS}.`);
+    }
+  }
+}
+
+function assertValidAdcPenalty(adcPenalty: number): number {
+  if (typeof adcPenalty !== 'number' || !Number.isFinite(adcPenalty) || adcPenalty < 0) {
+    throw new RangeError(`adcPenalty must be a finite non-negative number (received ${String(adcPenalty)}).`);
+  }
+  return Math.min(adcPenalty, MAX_EFFECTIVE_ADC_PENALTY);
+}
+
+/** Exact Euclidean distance between two 25-dimensional G25 vectors (overflow- and underflow-safe). */
 export function euclideanDistance(a: readonly number[], b: readonly number[]): number {
   let sumSq = 0;
   for (let k = 0; k < G25_DIMENSIONS; k++) {
     const d = a[k] - b[k];
     sumSq += d * d;
   }
-  return Math.sqrt(sumSq);
+  if (sumSq > 1e-280 && Number.isFinite(sumSq)) {
+    return Math.sqrt(sumSq);
+  }
+  let maxAbs = 0;
+  for (let k = 0; k < G25_DIMENSIONS; k++) {
+    const absD = Math.abs(a[k] - b[k]);
+    if (Number.isNaN(absD)) return Number.NaN;
+    if (absD > maxAbs) maxAbs = absD;
+  }
+  if (maxAbs === 0) return 0;
+  if (!Number.isFinite(maxAbs)) return Number.POSITIVE_INFINITY;
+  let scaledSq = 0;
+  for (let k = 0; k < G25_DIMENSIONS; k++) {
+    const s = (a[k] - b[k]) / maxAbs;
+    scaledSq += s * s;
+  }
+  return maxAbs * Math.sqrt(scaledSq);
 }
 
 /** FNV-1a 32-bit deterministic seed derived solely from the numeric target coordinates. */
@@ -91,27 +128,16 @@ function createSeededRng(initialSeed: number): () => number {
  * Single deterministic 500-slot simplex optimization run with optional distance-penalty
  * (ADC) regularization via an appended augmented penalty coordinate (exact Euclidean form).
  */
-function runSingleSlotSimplex(
+function buildShiftedSlotVectors(
   sources: readonly SourceSample[],
   target: G25Vector,
   adcPenalty: AdcPenalty,
-  rng: () => number,
   origTargetForAdc?: G25Vector,
-  adcOffset = 0,
-): Float64Array {
+): readonly Float64Array[] {
   const n = sources.length;
-  const weights = new Float64Array(n);
-  if (n === 0) return weights;
-  if (n === 1) {
-    weights[0] = 1;
-    return weights;
-  }
-
   const dim = adcPenalty > 0 ? G25_DIMENSIONS + 1 : G25_DIMENSIONS;
   const invSlots = 1 / SLOT_COUNT;
   const adcRef = origTargetForAdc ?? target;
-
-  // Build shifted per-slot step vectors: (x_i - target) / SLOT_COUNT
   const shifted: Float64Array[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const src = sources[i].coords;
@@ -130,11 +156,29 @@ function runSingleSlotSimplex(
     }
     shifted[i] = row;
   }
+  return shifted;
+}
+
+function runSingleSlotSimplex(
+  shifted: readonly Float64Array[],
+  n: number,
+  adcPenalty: AdcPenalty,
+  rng: () => number,
+  adcOffset = 0,
+): Float64Array {
+  const weights = new Float64Array(n);
+  if (n === 0) return weights;
+  if (n === 1) {
+    weights[0] = 1;
+    return weights;
+  }
+
+  const dim = adcPenalty > 0 ? G25_DIMENSIONS + 1 : G25_DIMENSIONS;
+  const invSlots = 1 / SLOT_COUNT;
 
   const slots = new Int32Array(SLOT_COUNT);
   const proposal = new Int32Array(SLOT_COUNT);
   const residual = new Float64Array(dim);
-  const candidate = new Float64Array(dim);
   if (adcPenalty > 0 && adcOffset !== 0) {
     residual[G25_DIMENSIONS] = adcOffset;
   }
@@ -155,6 +199,36 @@ function runSingleSlotSimplex(
   let bestObj = 0;
   for (let k = 0; k < dim; k++) bestObj += residual[k] * residual[k];
 
+  const evalSwapObj = (prevVec: Float64Array, nextVec: Float64Array): number => {
+    let sum = 0;
+    for (let k = 0; k < 25; k += 5) {
+      const v0 = residual[k] - prevVec[k] + nextVec[k];
+      const v1 = residual[k + 1] - prevVec[k + 1] + nextVec[k + 1];
+      const v2 = residual[k + 2] - prevVec[k + 2] + nextVec[k + 2];
+      const v3 = residual[k + 3] - prevVec[k + 3] + nextVec[k + 3];
+      const v4 = residual[k + 4] - prevVec[k + 4] + nextVec[k + 4];
+      sum = ((((sum + v0 * v0) + v1 * v1) + v2 * v2) + v3 * v3) + v4 * v4;
+    }
+    if (dim === 26) {
+      const v25 = residual[25] - prevVec[25] + nextVec[25];
+      sum += v25 * v25;
+    }
+    return sum;
+  };
+
+  const applySwap = (prevVec: Float64Array, nextVec: Float64Array): void => {
+    for (let k = 0; k < 25; k += 5) {
+      residual[k] = residual[k] - prevVec[k] + nextVec[k];
+      residual[k + 1] = residual[k + 1] - prevVec[k + 1] + nextVec[k + 1];
+      residual[k + 2] = residual[k + 2] - prevVec[k + 2] + nextVec[k + 2];
+      residual[k + 3] = residual[k + 3] - prevVec[k + 3] + nextVec[k + 3];
+      residual[k + 4] = residual[k + 4] - prevVec[k + 4] + nextVec[k + 4];
+    }
+    if (dim === 26) {
+      residual[25] = residual[25] - prevVec[25] + nextVec[25];
+    }
+  };
+
   const stochasticRounds = Math.min(48, Math.max(4, Math.ceil(n / 3)));
   for (let round = 0; round < stochasticRounds; round++) {
     for (let s = 0; s < SLOT_COUNT; s++) {
@@ -163,15 +237,10 @@ function runSingleSlotSimplex(
     for (let s = 0; s < SLOT_COUNT; s++) {
       const prevVec = shifted[slots[s]];
       const nextVec = shifted[proposal[s]];
-      let nextObj = 0;
-      for (let k = 0; k < dim; k++) {
-        const val = residual[k] - prevVec[k] + nextVec[k];
-        candidate[k] = val;
-        nextObj += val * val;
-      }
+      const nextObj = evalSwapObj(prevVec, nextVec);
       if (nextObj < bestObj) {
         slots[s] = proposal[s];
-        residual.set(candidate);
+        applySwap(prevVec, nextVec);
         bestObj = nextObj;
       }
     }
@@ -188,7 +257,8 @@ function runSingleSlotSimplex(
   active.sort((a, b) => b.count - a.count);
 
   const QUANT = 1e16;
-  let currentScore = Math.round(bestObj * QUANT);
+  const useFixedQuant = Number.isFinite(bestObj) && bestObj < 0.5;
+  let currentScore = useFixedQuant ? Math.round(bestObj * QUANT) : bestObj;
   let improved = true;
   let guard = 0;
 
@@ -201,18 +271,22 @@ function runSingleSlotSimplex(
       for (let j = 0; j < active.length; j++) {
         if (i === j) continue;
         const toVec = shifted[active[j].idx];
-        let nextObj = 0;
-        for (let k = 0; k < dim; k++) {
-          const val = residual[k] - fromVec[k] + toVec[k];
-          candidate[k] = val;
-          nextObj += val * val;
-        }
-        const nextScore = Math.round(nextObj * QUANT);
-        if (nextScore < currentScore) {
+        const nextObj = evalSwapObj(fromVec, toVec);
+        if (useFixedQuant) {
+          const nextScore = Math.round(nextObj * QUANT);
+          if (nextScore < currentScore) {
+            active[i].count -= 1;
+            active[j].count += 1;
+            applySwap(fromVec, toVec);
+            currentScore = nextScore;
+            improved = true;
+            break;
+          }
+        } else if (Number.isFinite(nextObj) && nextObj < currentScore - Math.max(1e-16, currentScore * 1e-12)) {
           active[i].count -= 1;
           active[j].count += 1;
-          residual.set(candidate);
-          currentScore = nextScore;
+          applySwap(fromVec, toVec);
+          currentScore = nextObj;
           improved = true;
           break;
         }
@@ -255,9 +329,14 @@ export function fitAdmixture(
   if (sources.length === 0) {
     throw new Error('At least one source sample is required to fit admixture.');
   }
+  assertFiniteG25Vector(target, 'target');
+  const effectiveAdc = assertValidAdcPenalty(adcPenalty);
 
   const boundedSources =
     sources.length > MAX_SOLVER_SOURCES ? sources.slice(0, MAX_SOLVER_SOURCES) : sources;
+  for (let i = 0; i < boundedSources.length; i++) {
+    assertFiniteG25Vector(boundedSources[i].coords, `sources[${i}]`);
+  }
 
   // Exact shifted-simplex lower-bound pinning (m12-6): if groupLowerBounds specifies positive
   // conservative floors for groups present in boundedSources, shift target to residual simplex
@@ -305,7 +384,7 @@ export function fitAdmixture(
       shifted[d] = (target[d] - pinnedCoord) / residualMass;
     }
     effectiveTarget = shifted as unknown as G25Vector;
-    if (adcPenalty > 0) {
+    if (effectiveAdc > 0) {
       let pinnedPen = 0;
       for (let i = 0; i < boundedSources.length; i++) {
         if (sourceFloors[i] <= 0) continue;
@@ -314,14 +393,14 @@ export function fitAdmixture(
           const df = boundedSources[i].coords[d] - target[d];
           dSq += df * df;
         }
-        pinnedPen += sourceFloors[i] * 0.5 * adcPenalty * Math.sqrt(dSq);
+        pinnedPen += sourceFloors[i] * 0.5 * effectiveAdc * Math.sqrt(dSq);
       }
       shiftedAdcOffset = pinnedPen / residualMass;
     }
   }
 
   const avgWeights = new Float64Array(boundedSources.length);
-  const baseSeed = hashTargetSeed(effectiveTarget, adcPenalty);
+  const baseSeed = hashTargetSeed(effectiveTarget, effectiveAdc);
   const invRuns = 1 / ENSEMBLE_RUNS;
 
   const groupIndexMap = new Map<string, number>();
@@ -338,14 +417,20 @@ export function fitAdmixture(
   const numGroups = groupIndexMap.size;
   const runGroupShares = new Float64Array(ENSEMBLE_RUNS * numGroups);
 
+  const shiftedSlotVectors = buildShiftedSlotVectors(
+    boundedSources,
+    effectiveTarget,
+    effectiveAdc as AdcPenalty,
+    hasLowerBounds ? target : undefined,
+  );
+
   for (let run = 0; run < ENSEMBLE_RUNS; run++) {
     const rng = createSeededRng((baseSeed + Math.imul(run + 1, 2654435761)) >>> 0);
     const runWeights = runSingleSlotSimplex(
-      boundedSources,
-      effectiveTarget,
-      adcPenalty,
+      shiftedSlotVectors,
+      boundedSources.length,
+      effectiveAdc as AdcPenalty,
       rng,
-      hasLowerBounds ? target : undefined,
       shiftedAdcOffset,
     );
     const runOffset = run * numGroups;
@@ -642,6 +727,7 @@ export function prepareCentroidSimplex(
 
   for (let i = 0; i < k; i++) {
     const c = bounded[i].coords;
+    assertFiniteG25Vector(c, `sources[${i}]`);
     const off = i * G25_DIMENSIONS;
     for (let d = 0; d < G25_DIMENSIONS; d++) {
       const v = c[d];
@@ -789,6 +875,8 @@ export function solveCentroidSimplex(
   adcPenalty: AdcPenalty = 0,
   lowerBounds?: Readonly<Record<string, number>> | Float64Array,
 ): CentroidSimplexSolution {
+  assertFiniteG25Vector(targetCoords, 'targetCoords');
+  const effectiveAdc = assertValidAdcPenalty(adcPenalty);
   if (lowerBounds && prepared.k > 0) {
     const k = prepared.k;
     const floors = new Float64Array(k);
@@ -832,7 +920,7 @@ export function solveCentroidSimplex(
       // Compute exact ADC penalty vector against original unshifted targetCoords + linear offset c = (p^T l) / rem
       let origPenVec: Float64Array | undefined;
       let adcOffset = 0;
-      if (adcPenalty > 0) {
+      if (effectiveAdc > 0) {
         origPenVec = new Float64Array(k);
         let ySq = 0;
         for (let d = 0; d < G25_DIMENSIONS; d++) ySq += targetCoords[d] * targetCoords[d];
@@ -841,7 +929,7 @@ export function solveCentroidSimplex(
           let dot = 0;
           const off = i * G25_DIMENSIONS;
           for (let d = 0; d < G25_DIMENSIONS; d++) dot += flat[off + d] * targetCoords[d];
-          const pi = 0.5 * adcPenalty * Math.sqrt(Math.max(0, prepared.normSq[i] + ySq - 2 * dot));
+          const pi = 0.5 * effectiveAdc * Math.sqrt(Math.max(0, prepared.normSq[i] + ySq - 2 * dot));
           origPenVec[i] = pi;
           if (floors[i] > 0) pDotL += floors[i] * pi;
         }
@@ -850,7 +938,7 @@ export function solveCentroidSimplex(
       const resSol = solveCentroidSimplexCore(
         prepared,
         shifted as unknown as G25Vector,
-        adcPenalty,
+        effectiveAdc as AdcPenalty,
         origPenVec,
         adcOffset,
       );
@@ -888,7 +976,7 @@ export function solveCentroidSimplex(
       };
     }
   }
-  return solveCentroidSimplexCore(prepared, targetCoords, adcPenalty);
+  return solveCentroidSimplexCore(prepared, targetCoords, effectiveAdc as AdcPenalty);
 }
 
 function solveCentroidSimplexCore(

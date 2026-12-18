@@ -1647,6 +1647,89 @@ export function applyPreSettlementIslandMask(
 }
 
 /**
+ * Wrap a longitude difference `(lon1 - lon2)` onto `[-180, 180]` across the
+ * 180th antimeridian so Pacific and Beringian distances remain continuous.
+ */
+export function wrapLonDelta(dlon: number): number {
+  if (dlon > 180 || dlon < -180) {
+    return ((((dlon + 180) % 360) + 360) % 360) - 180;
+  }
+  return dlon;
+}
+
+const SHARED_BASE_LAND_MASK_CACHE = new Map<string, Uint8Array>();
+const SHARED_EPOCH_LAND_MASK_CACHE = new Map<string, Uint8Array>();
+const MAX_SHARED_LAND_MASK_ENTRIES = 64;
+
+/** Clear the shared Natural Earth land-mask cache across Kriging, Territories, and Epoch Density. */
+export function clearSharedLandMaskCache(): void {
+  SHARED_BASE_LAND_MASK_CACHE.clear();
+  SHARED_EPOCH_LAND_MASK_CACHE.clear();
+}
+
+/**
+ * Compute or retrieve a cached base Natural Earth land mask for `(region, cols, rows, bounds)`.
+ * Shared across Kriging, People Group Territories, and HYDE Epoch Density to eliminate duplicate
+ * cold polygon ray-casts when switching map modes.
+ */
+export function getCachedBaseLandMask(
+  region: MapRegionId,
+  cols: number,
+  rows: number,
+  bounds: GeoBounds,
+): Uint8Array {
+  const baseKey = `${region}:${cols}x${rows}:${bounds.minLon},${bounds.maxLon},${bounds.minLat},${bounds.maxLat}`;
+  const hit = SHARED_BASE_LAND_MASK_CACHE.get(baseKey);
+  if (hit) return hit.slice();
+
+  const baseMask = new Uint8Array(cols * rows);
+  const indexed = indexPolygons(polygonsForRegion(region));
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const invColsM1 = cols > 1 ? 1 / (cols - 1) : 0;
+  const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
+  for (let r = 0; r < rows; r++) {
+    const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+    const rowOff = r * cols;
+    for (let c = 0; c < cols; c++) {
+      const lon = bounds.minLon + c * invColsM1 * lonSpan;
+      baseMask[rowOff + c] = isPointOnLand(lon, lat, indexed) ? 1 : 0;
+    }
+  }
+  if (SHARED_BASE_LAND_MASK_CACHE.size >= MAX_SHARED_LAND_MASK_ENTRIES) {
+    const oldest = SHARED_BASE_LAND_MASK_CACHE.keys().next().value;
+    if (oldest !== undefined) SHARED_BASE_LAND_MASK_CACHE.delete(oldest);
+  }
+  SHARED_BASE_LAND_MASK_CACHE.set(baseKey, baseMask);
+  return baseMask.slice();
+}
+
+/**
+ * Compute or retrieve a cached settlement-epoch-masked Natural Earth land mask sharing the
+ * underlying ray-cast base mask across all spatial modules. Returns a defensive copy.
+ */
+export function getCachedLandMaskForEpoch(
+  region: MapRegionId,
+  cols: number,
+  rows: number,
+  bounds: GeoBounds,
+  epoch: SettlementEpochId = 'modern',
+): Uint8Array {
+  const key = `${region}:${epoch}:${cols}x${rows}:${bounds.minLon},${bounds.maxLon},${bounds.minLat},${bounds.maxLat}`;
+  const cached = SHARED_EPOCH_LAND_MASK_CACHE.get(key);
+  if (cached) return cached.slice();
+
+  const mask = getCachedBaseLandMask(region, cols, rows, bounds);
+  applyPreSettlementIslandMask(mask, cols, rows, bounds, epoch);
+  if (SHARED_EPOCH_LAND_MASK_CACHE.size >= MAX_SHARED_LAND_MASK_ENTRIES) {
+    const oldest = SHARED_EPOCH_LAND_MASK_CACHE.keys().next().value;
+    if (oldest !== undefined) SHARED_EPOCH_LAND_MASK_CACHE.delete(oldest);
+  }
+  SHARED_EPOCH_LAND_MASK_CACHE.set(key, mask);
+  return mask.slice();
+}
+
+/**
  * Resolve the effective settlement epoch from a MapEpoch and optional modern population array.
  * Detects `modern_1900` and `modern_2026` alternative modern demographic eras when present.
  */
@@ -1676,8 +1759,8 @@ export function resolveSettlementEpoch(
 export function atlanticAmericasBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
   if (
     (lon >= -170.0 && lon <= -32.0 && (lat >= 25.0 || lon >= -118.0)) ||
-    (lat >= 67.2 && lon <= -10.5) ||
-    (lat >= 63.0 && lat < 67.2 && lon <= -26.5)
+    (lat >= 67.2 && lon >= -170.0 && lon <= -10.5) ||
+    (lat >= 63.0 && lat < 67.2 && lon >= -170.0 && lon <= -26.5)
   ) {
     return 1;
   }
