@@ -253,11 +253,11 @@ describe('M26-2 (v1.15.0): Six Fine-Grained Prehistoric Slices (5500 to 1000 BCE
       }
     }
 
-    // Win 5: Early Neolithic LBK = G2a + C1a2 + H2 and mtDNA N1a/K/T/H, with 0% E-V13 across pre-1000 BCE Europe
+    // Win 5: Early Neolithic LBK = G2a + C1a2 + H2/H* and mtDNA N1a/K/T/H, with 0% E-V13 across pre-1000 BCE Europe
     const lbkS1 = getRow('S1_early_neolithic', 'lbk_linear_pottery');
     assert.ok(shareOf(lbkS1.ySubcladeStats, 'G2a') >= 0.4, 'LBK G2a >= 40%');
     assert.ok(shareOf(lbkS1.ySubcladeStats, 'C1a2') >= 0.15, 'LBK C1a2 >= 15%');
-    assert.ok(shareOf(lbkS1.ySubcladeStats, 'H2') >= 0.1, 'LBK H2 >= 10%');
+    assert.ok(shareOf(lbkS1.ySubcladeStats, 'H2') + shareOf(lbkS1.ySubcladeStats, 'H*') >= 0.1, 'LBK H2/H* >= 10%');
     assert.ok(shareOf(lbkS1.mtSubcladeStats, 'N1a') >= 0.08, 'LBK mtDNA N1a >= 8%');
     assert.ok(shareOf(lbkS1.mtMacroStats, 'H') >= 0.18, 'LBK mtDNA H >= 18%');
     assert.ok(shareOf(lbkS1.mtMacroStats, 'K') >= 0.15, 'LBK mtDNA K >= 15%');
@@ -529,7 +529,7 @@ describe('M26-2 (v1.15.0): m35-2 Prehistoric Anomaly Audit and Source Writing Hy
     const bannedProseRe =
       /\u2014|\u2013|(?:^|\s)--(?:\s|$)|\b(?:actually|obviously|ensure|ensures|ensured|ensuring|robust|straightforward|comprehensive|delve|delves|delved|delving|foster|fosters|fostered|fostering|facilitate|facilitates|facilitated|facilitating|moreover|furthermore|thus|hence|thereby|whilst|amongst|leverage|leverages|leveraged|leveraging|utilize|utilizes|utilized|utilizing)\b/gi;
     const textChunkRe = /\/\*[\s\S]*?\*\/|\/\/.*|'[^']*'|`[^`]*`|"[^"]*"/g;
-    for (const file of ['prehistoricAtlas.ts', 'prehistoricAtlasShard.ts']) {
+    for (const file of ['prehistoricAtlas.ts', 'prehistoricAtlasDecode.ts', 'prehistoricAtlasShard.ts']) {
       const src = readFileSync(path.join(REPO_ROOT, 'src', file), 'utf8');
       const hits = src.match(bannedProseRe) ?? [];
       assert.deepEqual(hits, [], `${file} contains disallowed prose tokens: ${hits.join(', ')}`);
@@ -537,5 +537,151 @@ describe('M26-2 (v1.15.0): m35-2 Prehistoric Anomaly Audit and Source Writing Hy
       const excl = chunks.filter(c => c.includes('!'));
       assert.deepEqual(excl, [], `${file} contains exclamation mark in comment or string`);
     }
+  });
+
+  it('enforces all v1.15.0 adversarial review regressions (harmonized S5->IA Y-DNA, no fake pulse baseline, prototype guards, malformed decoder rows, Alps vertex ridge, cremation dip, continental horizons, 50% contact boundary, and trimmed uniqueDois)', () => {
+    const cohorts = shard.getPrehistoricAtlasCohorts();
+    const tables = atlas.computeAllPrehistoricHorizonTables(cohorts);
+
+    // CODE-05: Zero cross-continental catch-all horizons mixing Americas with Old World or SSA with South/SE Asia
+    for (const slice of atlas.PREHISTORIC_SLICE_IDS) {
+      for (const row of tables[slice].rows) {
+        const scopes = new Set(row.worldScopes);
+        if (scopes.has('americas')) {
+          assert.equal(scopes.size, 1, `Horizon ${row.horizonId} in ${slice} must not mix Americas with ${[...scopes].join(',')}`);
+        }
+        if (scopes.has('sub_saharan_africa')) {
+          assert.equal(scopes.size, 1, `Horizon ${row.horizonId} in ${slice} must not mix Sub-Saharan Africa with ${[...scopes].join(',')}`);
+        }
+      }
+    }
+
+    // CODE-01: Cross-boundary S5 -> iron_age harmonizes Y-DNA namespaces (O2 vs O2-M122, C2 vs C2-M217)
+    const s5IaWorld = atlas.computeLineageVectors({
+      fromSlice: 'S5_late_bronze',
+      toSlice: 'iron_age',
+      prehistoricCohorts: cohorts,
+      region: 'world',
+      maxVectors: 40,
+    });
+    const shangToHan = s5IaWorld.vectors.find(
+      v => v.sourceHorizonId === 'shang_zhou_china_s5' && v.targetHorizonId === 'iron_age_east_asia_han_warring_states',
+    );
+    assert.ok(shangToHan, 'Expected Shang/Zhou S5 -> Han Warring States continuity vector');
+    assert.ok(shangToHan.yTurnover < 0.7, `Expected harmonized Shang->Han yTurnover < 0.70, got ${shangToHan.yTurnover}`);
+    assert.equal(shangToHan.dominantYClade, 'O2', 'Expected harmonized shared clade O2 across S5->IA');
+
+    // CODE-02 & CODE-10: Pulse vectors never assign declining clades as dominantYClade, and uniqueDois matches trimmed vectors
+    for (const step of atlas.computeFullTimelineLineageVectors({
+      prehistoricCohorts: cohorts,
+      region: 'world',
+      maxVectorsPerStep: 12,
+    })) {
+      const expectedDois = new Set(step.vectors.flatMap(v => v.citationDois));
+      assert.deepEqual(step.uniqueDois, [...expectedDois].sort(), `uniqueDois must strictly match trimmed vectors for ${step.fromSlice}->${step.toSlice}`);
+      for (const v of step.vectors) {
+        if (v.kind === 'pulse_migration' && v.dominantYClade !== null && v.yShiftPValue !== null) {
+          assert.ok(
+            v.yCladeToShare > v.yCladeFromShare,
+            `Pulse vector ${v.id} must only report increasing dominantYClade (${v.yCladeFromShare} -> ${v.yCladeToShare})`,
+          );
+        }
+        // CODE-14: controlPoint longitude strictly wrapped to [-180, 180]
+        assert.ok(v.controlPoint[0] >= -180 && v.controlPoint[0] <= 180);
+      }
+    }
+
+    // CODE-04: Prototype keys fail closed in resolvePrehistoricRegionBounds and decodePrehistoricAtlasPayload
+    for (const badKey of ['toString', 'constructor', '__proto__', 'valueOf']) {
+      assert.throws(() => atlas.resolvePrehistoricRegionBounds(badKey), RangeError);
+    }
+    const buildTestEnvelope = (tablesObj, tsvStr, rowCount) => {
+      const tb = Buffer.from(typeof tablesObj === 'string' ? tablesObj : JSON.stringify(tablesObj), 'utf8');
+      const tsv = Buffer.from(tsvStr, 'utf8');
+      const vecs = Buffer.alloc(rowCount * 50);
+      const hdr = Buffer.alloc(16);
+      hdr.writeUInt32LE(atlas.PREHISTORIC_PAYLOAD_MAGIC, 0);
+      hdr.writeUInt32LE(tb.length, 4);
+      hdr.writeUInt32LE(tsv.length, 8);
+      hdr.writeUInt32LE(rowCount, 12);
+      return deflateRawSync(Buffer.concat([hdr, tb, tsv, vecs]), { level: 9 }).toString('base64');
+    };
+    const validTbl = { hz: ['h0'], hl: ['H0'], hc: ['#0f766e'], c: ['Germany'], ci: ['aadr_v66'], y: [{ G2a: 1 }], mt: [{ H: 1 }] };
+    const goodRow = 'id0\tKey0\t0\t0\t0\t0\t0\t2\t50000\t10000\t-5000\t-5100\t-4900\t1\t0\t1\t0';
+    assert.equal(atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, goodRow, 1)).length, 1);
+
+    // CODE-04 & CODE-13 & CODE-16: Every malformed decoder table, TSV row, prototype key, and cross-field invariant rejects
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope('not-json', '', 0)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope([], '', 0)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, hz: 'bad' }, '', 0)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, hz: [42] }, '', 0)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, hl: [] }, '', 0)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, ci: ['__proto__'] }, '', 0)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, y: 'bad' }, '', 0)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, y: [null] }, '', 0)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, y: [{ G2a: 2 }] }, '', 0)), RangeError);
+    assert.throws(
+      () => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope('{"hz":["h0"],"hl":["H0"],"hc":["#0f766e"],"c":["Germany"],"ci":["aadr_v66"],"y":[{"__proto__":1}],"mt":[]}', '', 0)),
+      RangeError,
+    );
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, goodRow, 2)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, 'too\tfew', 1)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, '\tKey0\t0\t0\t0\t0\t0\t1\t50000\t10000\t-5000\t\t\t\t\t\t', 1)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, 'id0\tKey0\t9\t0\t0\t0\t0\t1\t50000\t10000\t-5000\t\t\t\t\t\t', 1)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, 'id0\tKey0\t0\t0\t0\t0\t0\t0\t50000\t10000\t-5000\t\t\t\t\t\t', 1)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, 'id0\tKey0\t0\t0\t0\t0\t0\t1\t95000\t10000\t-5000\t\t\t\t\t\t', 1)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, 'id0\tKey0\t0\t0\t0\t0\t0\t1\t50000\t10000\t-5000\t-4800\t-5100\t\t\t\t', 1)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, 'id0\tKey0\t0\t0\t0\t0\t0\t1\t50000\t10000\t-5000\t\t\t5\t0\t\t', 1)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, 'id0\tKey0\t0\t0\t0\t0\t0\t2\t50000\t10000\t-5000\t\t\t1\t\t\t', 1)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, 'id0\tKey0\t0\t0\t0\t0\t0\t1\t50000\t10000\t-5000\t\t\t\t\t3\t0', 1)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, 'id0\tKey0\t0\t0\t0\t0\t0\t2\t50000\t10000\t-5000\t\t\t\t\t1\t', 1)), RangeError);
+
+    // CODE-07: NaN / out-of-range guards on evaluateEmpiricalSupportAtPoint and featherTop
+    assert.throws(() => atlas.evaluateEmpiricalSupportAtPoint(Number.NaN, 48, cohorts), RangeError);
+    assert.throws(() => atlas.evaluateEmpiricalSupportAtPoint(10, 95, cohorts), RangeError);
+    assert.throws(() => atlas.evaluateEmpiricalSupportAtPoint(10, 48, cohorts, 'S1_early_neolithic', 'world', { sigmaKm: 0 }), RangeError);
+    assert.throws(
+      () => atlas.computeEmpiricalSupportMask(cohorts, 'europe', 'S1_early_neolithic', { cols: 8, rows: 8, featherTop: Number.NaN }),
+      RangeError,
+    );
+    assert.throws(
+      () => atlas.computeEmpiricalSupportMask(cohorts, 'europe', 'S1_early_neolithic', { cols: 8, rows: 8, minSupport: 0.4, featherTop: 0.2 }),
+      RangeError,
+    );
+
+    // CODE-08: Shared Alps polyline vertex (10.0, 46.6) still triggers +180 km ridge impedance and nearestSampleKm is monotonic
+    const alpsVertexRes = atlas.evaluateEmpiricalSupportAtPoint(10.0, 45.0, [{ lon: 10.0, lat: 48.0, n: 5 }], 'S2_late_neolithic_copper', 'eurasia', {
+      enableBarrierImpedance: true,
+    });
+    assert.ok(alpsVertexRes.nearestSampleKm > 500, `Alps vertex crossing must apply +180 km impedance, got ${alpsVertexRes.nearestSampleKm}`);
+    const caucFar1 = atlas.evaluateEmpiricalSupportAtPoint(44.5, 40.0, [{ lon: 43.5, lat: 50.0, n: 5 }], 'S2_late_neolithic_copper', 'europe', {
+      sigmaKm: 260,
+      enableBarrierImpedance: true,
+    });
+    const caucFar2 = atlas.evaluateEmpiricalSupportAtPoint(44.5, 39.2, [{ lon: 43.5, lat: 50.0, n: 5 }], 'S2_late_neolithic_copper', 'europe', {
+      sigmaKm: 260,
+      enableBarrierImpedance: true,
+    });
+    assert.ok(
+      caucFar2.nearestSampleKm > caucFar1.nearestSampleKm,
+      `nearestSampleKm must stay monotonic past maxCutoffKm (${caucFar1.nearestSampleKm} -> ${caucFar2.nearestSampleKm})`,
+    );
+
+    // CODE-13: S5 Urnfield cremation-dip fallback activates cleanly when sparse sites sit in [0.5*minSupport, minSupport)
+    const sparseS5 = [{ lon: 14.0, lat: 45.0, n: 1 }];
+    const dipEval = atlas.evaluateEmpiricalSupportAtPoint(14.0, 49.5, sparseS5, 'S5_late_bronze', 'europe', {
+      sigmaKm: 260,
+      minSupport: 0.28,
+      enableBarrierImpedance: false,
+    });
+    assert.equal(dipEval.voidState, atlas.SUPPORT_VOID_CREMATION_DIP);
+    assert.equal(dipEval.alphaSupport, 0.22);
+
+    // CODE-15: Macro rollup preserves startsWith clades (Q-M3, L-M20, D1a-M174) and basal I*
+    const macroExtra = atlas.rollupPrehistoricYToMacro({ 'Q-M3': 0.25, 'L-M20': 0.25, 'D1a-M174': 0.25, 'I*': 0.25 });
+    assert.equal(macroExtra.Q, 0.25);
+    assert.equal(macroExtra.L, 0.25);
+    assert.equal(macroExtra.D, 0.25);
+    assert.equal(macroExtra['I*'], 0.25);
   });
 });

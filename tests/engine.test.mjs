@@ -91,6 +91,7 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
       './alternativeModernEras',
       './historicalFiguresExtended',
       './prehistoric-atlas',
+      './prehistoric-atlas-decode',
       './prehistoric-atlas-shard',
     ]) {
       assert.ok(pkg.exports[reqSubpath], `package.json must export ${reqSubpath} subpath`);

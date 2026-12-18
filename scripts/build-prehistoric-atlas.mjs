@@ -368,21 +368,21 @@ function normalizePrehistoricYDna(yMan, yTerm, yIso) {
   }
   if (/^I\b|^IJ\b/i.test(isoPrimary) || /\bI-(?:M170|M258|P19|L41)\b/i.test(snp)) return 'I*';
 
-  // G2a / G2b
+  // G2a / G2b / basal G*
   if (/^G2a/i.test(isoPrimary) || /\bG-(?:P15|L497|Z1903|PF3239|PF3378|Z1823|CTS796|U1|L30|L91|FGC7535|Z6552|M406|PF3146|PF3147)\b/i.test(snp)) return 'G2a';
   if (/^G2b/i.test(isoPrimary) || /\bG-(?:M3115|M377|Y12297)\b/i.test(snp)) return 'G2b';
-  if (/^G/i.test(isoPrimary) || /\bG-(?:M201|P287)\b/i.test(snp)) return 'G2a';
+  if (/^G/i.test(isoPrimary) || /\bG-(?:M201|P287)\b/i.test(snp)) return 'G*';
 
-  // C1a2 (LBK Early Neolithic farmer marker!) & C2 (Siberia/East Asia)
+  // C1a2 (LBK Early Neolithic farmer marker) and C2 (Siberia/East Asia)
   if (/^C1a2/i.test(isoPrimary) || /\bC-(?:V20|V183|V86|V222|Y11591)\b/i.test(snp)) return 'C1a2';
   if (/^C2/i.test(isoPrimary) || /\bC-(?:M217|F1067|L1373|M48|F3918|M86|P39|B469|F1756)\b/i.test(snp)) return 'C2';
   if (/^C1/i.test(isoPrimary) || /\bC-(?:F3393|M8|M38|P33)\b/i.test(snp)) return 'C1*';
   if (/^C\b/i.test(isoPrimary) || /\bC-M130\b/i.test(snp)) return 'C*';
 
-  // H2 (LBK / Anatolian Early Neolithic!) & H1a (South Asia / IVC)
+  // H2 (LBK / Anatolian Early Neolithic), H1a (South Asia / IVC), and basal H*
   if (/^H2/i.test(isoPrimary) || /\bH-(?:P96|M282|L281|Z19002|FGC29199)\b/i.test(snp)) return 'H2';
   if (/^H1|^H3/i.test(isoPrimary) || /\bH-(?:M69|M52|M82|Z5890|M2914|Z4361)\b/i.test(snp)) return 'H1a';
-  if (/^H\b/i.test(isoPrimary) || /\bH-L901\b/i.test(snp)) return 'H2';
+  if (/^H\b/i.test(isoPrimary) || /\bH-L901\b/i.test(snp)) return 'H*';
 
   // J clades
   if (/^J1/i.test(isoPrimary) || /\bJ-(?:M267|P58|Z2331|Z2317|Y2919|ZS6592|Z1828|FGC11)\b/i.test(snp)) return 'J1';
@@ -429,7 +429,7 @@ function normalizePrehistoricMtDna(raw) {
   if (/^N1A/i.test(up)) return 'N1a';
   if (/^U5A/i.test(up)) return 'U5a';
   if (/^U5B/i.test(up)) return 'U5b';
-  if (/^U5/i.test(up)) return 'U5a';
+  if (/^U5/i.test(up)) return 'U5*';
   if (/^U4/i.test(up)) return 'U4';
   if (/^U2/i.test(up)) return 'U2';
   if (/^U3/i.test(up)) return 'U3';
@@ -484,7 +484,9 @@ const HORIZON_META = {
   north_africa_en: { label: 'North Africa Neolithic (Maghreb)', color: '#be185d' },
   east_asia_siberia_en: { label: 'East Asia & Siberia (Yangshao / Amur)', color: '#c2410c' },
   americas_mid_holocene_en: { label: 'Americas Mid-Holocene', color: '#0e7490' },
-  africa_sea_en: { label: 'Africa & Southeast Asia Early Holocene', color: '#6d28d9' },
+  africa_holocene_en: { label: 'Sub-Saharan Africa Mid-Holocene', color: '#6d28d9' },
+  southeast_asia_holocene_en: { label: 'Southeast Asia Early Holocene', color: '#047857' },
+  south_asia_turan_en: { label: 'Turan & South Asia Early Neolithic', color: '#9a3412' },
 
   // S1b (4500 to 3500 BCE)
   varna_gumelnita_balkan_s1b: { label: 'Varna / Gumelnita Balkan Copper Age', color: '#15803d' },
@@ -498,7 +500,10 @@ const HORIZON_META = {
   baltic_forest_neolithic_s1b: { label: 'Baltic & Forest-Steppe Neolithic', color: '#0e7490' },
   mena_chalcolithic_s1b: { label: 'Anatolia / Caucasus / Iran / Levant ChL', color: '#a21caf' },
   east_asia_yangshao_s1b: { label: 'East Asia & Siberia (Middle Yangshao / Baikal)', color: '#c2410c' },
-  americas_africa_s1b: { label: 'Americas & Africa Mid-Holocene', color: '#6d28d9' },
+  south_asia_turan_s1b: { label: 'Turan & South Asia Chalcolithic', color: '#9a3412' },
+  americas_archaic_s1b: { label: 'Americas Mid-Holocene Archaic', color: '#0e7490' },
+  africa_holocene_s1b: { label: 'Sub-Saharan Africa Mid-Holocene', color: '#6d28d9' },
+  southeast_asia_neolithic_s1b: { label: 'Southeast Asia Neolithic', color: '#047857' },
 
   // S2 (3500 to 2800 BCE)
   yamnaya_steppe_s2: { label: 'Yamnaya & Pontic-Caspian Steppe', color: '#b91c1c' },
@@ -516,7 +521,9 @@ const HORIZON_META = {
   botai_kazakh_steppe_s2: { label: 'Botai & Kazakh Forest-Steppe', color: '#713f12' },
   anatolia_levant_iran_s2: { label: 'Anatolia / Iran / Levant / Mesopotamia ChL', color: '#a21caf' },
   east_asia_longshan_s2: { label: 'East Asia & Siberia (Late Yangshao / Baikal)', color: '#c2410c' },
-  americas_africa_s2: { label: 'Americas & Africa Late Archaic', color: '#6d28d9' },
+  americas_late_archaic_s2: { label: 'Americas Late Archaic', color: '#0e7490' },
+  africa_holocene_s2: { label: 'Sub-Saharan Africa Late Holocene', color: '#6d28d9' },
+  southeast_asia_neolithic_s2: { label: 'Southeast Asia Neolithic', color: '#047857' },
 
   // S3 (2800 to 2000 BCE)
   bell_beaker_central_atlantic_s3: { label: 'Bell Beaker (Central & Atlantic Europe)', color: '#dc2626' },
@@ -535,7 +542,9 @@ const HORIZON_META = {
   kura_araxes_trialeti_s3: { label: 'Kura-Araxes & Trialeti Caucasus', color: '#6d28d9' },
   anatolia_levant_iran_egypt_s3: { label: 'Anatolia / Levant / Iran / Old Kingdom Egypt', color: '#a21caf' },
   east_asia_longshan_qijia_s3: { label: 'East Asia & Siberia (Longshan / Qijia / Shimao)', color: '#c2410c' },
-  americas_africa_s3: { label: 'Americas & Sub-Saharan Africa EBA Window', color: '#4338ca' },
+  americas_eba_s3: { label: 'Americas Formative & Archaic', color: '#4338ca' },
+  africa_eba_s3: { label: 'Sub-Saharan Africa EBA Window', color: '#6d28d9' },
+  southeast_asia_eba_s3: { label: 'Southeast Asia Neolithic & EBA', color: '#047857' },
 
   // S4 (2000 to 1500 BCE)
   iberia_argaric_mba_s4: { label: 'Iberian Argaric & MBA', color: '#e11d48' },
@@ -554,7 +563,9 @@ const HORIZON_META = {
   bmac_post_harappan_s4: { label: 'BMAC & Post-Harappan Central/South Asia', color: '#0369a1' },
   anatolia_levant_mitanni_s4: { label: 'Hittite Anatolia / Levant / Mitanni', color: '#a21caf' },
   erlitou_shang_east_asia_s4: { label: 'Erlitou / Early Shang China & Eastern Steppe', color: '#c2410c' },
-  americas_africa_s4: { label: 'Americas, SEA & Africa MBA Window', color: '#4338ca' },
+  americas_mba_s4: { label: 'Americas Formative MBA Window', color: '#4338ca' },
+  africa_mba_s4: { label: 'Sub-Saharan Africa Pastoral Neolithic', color: '#6d28d9' },
+  southeast_asia_mba_s4: { label: 'Southeast Asia Neolithic & MBA', color: '#047857' },
 
   // S5 (1500 to 1000 BCE)
   urnfield_knoviz_central_s5: { label: 'Urnfield / Knoviz / Central LBA', color: '#b91c1c' },
@@ -572,7 +583,9 @@ const HORIZON_META = {
   iran_hasanlu_lba_s5: { label: 'Iran LBA (Hasanlu / Tepe)', color: '#9a3412' },
   shang_zhou_china_s5: { label: 'Late Shang / Early Zhou China', color: '#c2410c' },
   deer_stone_khirigsuur_s5: { label: 'Deer Stone-Khirigsuur (Mongolia / Altai)', color: '#b45309' },
-  americas_oceania_africa_s5: { label: 'Americas Formative, Lapita Oceania & Africa', color: '#4338ca' },
+  americas_formative_s5: { label: 'Americas Formative LBA Window', color: '#4338ca' },
+  southeast_asia_lapita_s5: { label: 'Southeast Asia & Early Lapita Oceania', color: '#047857' },
+  africa_lba_s5: { label: 'Sub-Saharan Africa LBA Window', color: '#6d28d9' },
 };
 
 function classifyHorizon(slice, groupId, country, scope, lat, lon) {
@@ -581,7 +594,9 @@ function classifyHorizon(slice, groupId, country, scope, lat, lon) {
   if (slice === 'S1_early_neolithic') {
     if (scope === 'americas') return 'americas_mid_holocene_en';
     if (scope === 'east_asia') return 'east_asia_siberia_en';
-    if (scope === 'sub_saharan_africa' || scope === 'southeast_asia' || scope === 'south_asia') return 'africa_sea_en';
+    if (scope === 'sub_saharan_africa') return 'africa_holocene_en';
+    if (scope === 'southeast_asia') return 'southeast_asia_holocene_en';
+    if (scope === 'south_asia') return 'south_asia_turan_en';
     if (scope === 'mena') {
       if (country === 'Morocco' || country === 'Algeria' || country === 'Tunisia' || country === 'Libya') return 'north_africa_en';
       if (country === 'Turkey' || country === 'Cyprus') return 'aegean_anatolia_en';
@@ -601,8 +616,11 @@ function classifyHorizon(slice, groupId, country, scope, lat, lon) {
   }
 
   if (slice === 'S1b_middle_neolithic') {
-    if (scope === 'americas' || scope === 'sub_saharan_africa' || scope === 'southeast_asia') return 'americas_africa_s1b';
-    if (scope === 'east_asia' || scope === 'south_asia') return 'east_asia_yangshao_s1b';
+    if (scope === 'americas') return 'americas_archaic_s1b';
+    if (scope === 'sub_saharan_africa') return 'africa_holocene_s1b';
+    if (scope === 'southeast_asia') return 'southeast_asia_neolithic_s1b';
+    if (scope === 'south_asia') return 'south_asia_turan_s1b';
+    if (scope === 'east_asia') return 'east_asia_yangshao_s1b';
     if (scope === 'mena') return 'mena_chalcolithic_s1b';
     // Europe
     if (/varna|gumelnita|karanovo|cucuteni|trypillia|kodzhadermen|pietrele|smyadovo|bulgaria|romania|moldova|serbia|greece/i.test(g)) return 'varna_gumelnita_balkan_s1b';
@@ -617,7 +635,9 @@ function classifyHorizon(slice, groupId, country, scope, lat, lon) {
   }
 
   if (slice === 'S2_late_neolithic_copper') {
-    if (scope === 'americas' || scope === 'sub_saharan_africa' || scope === 'southeast_asia') return 'americas_africa_s2';
+    if (scope === 'americas') return 'americas_late_archaic_s2';
+    if (scope === 'sub_saharan_africa') return 'africa_holocene_s2';
+    if (scope === 'southeast_asia') return 'southeast_asia_neolithic_s2';
     if (scope === 'south_asia' || /geoksyur|namazga|sarazm|parkhai|tepe_?anau|turkmenistan|uzbekistan|tajikistan|shahr/i.test(g)) return 'proto_bmac_turan_s2';
     if (/botai/i.test(g) || (country === 'Kazakhstan' && lon >= 56 && lon <= 76 && /eneolithic|botai|borly/i.test(g))) return 'botai_kazakh_steppe_s2';
     if (scope === 'east_asia') {
@@ -641,7 +661,9 @@ function classifyHorizon(slice, groupId, country, scope, lat, lon) {
   }
 
   if (slice === 'S3_early_bronze') {
-    if (scope === 'americas' || scope === 'sub_saharan_africa' || scope === 'southeast_asia') return 'americas_africa_s3';
+    if (scope === 'americas') return 'americas_eba_s3';
+    if (scope === 'sub_saharan_africa') return 'africa_eba_s3';
+    if (scope === 'southeast_asia') return 'southeast_asia_eba_s3';
     if (/afanasievo|okunevo|chemr|chemurchek/i.test(g) || (country === 'Russia' && lon >= 75 && lon <= 105)) return 'afanasievo_okunevo_altai_s3';
     if (scope === 'south_asia' || /bmac|gonur|sapalli|bustan|djarkutan|rakhigarhi|shahr|indus|ivc/i.test(g)) return 'bmac_indus_periphery_s3';
     if (scope === 'east_asia') return 'east_asia_longshan_qijia_s3';
@@ -672,7 +694,9 @@ function classifyHorizon(slice, groupId, country, scope, lat, lon) {
   }
 
   if (slice === 'S4_middle_bronze') {
-    if (scope === 'americas' || scope === 'sub_saharan_africa' || scope === 'southeast_asia') return 'americas_africa_s4';
+    if (scope === 'americas') return 'americas_mba_s4';
+    if (scope === 'sub_saharan_africa') return 'africa_mba_s4';
+    if (scope === 'southeast_asia') return 'southeast_asia_mba_s4';
     if (/sintashta|potapovka|petrovka|kamennyi_?ambar|bolshekaragansk/i.test(g)) return 'sintashta_petrovka_s4';
     if (/andronovo|alakul|fedorovo|krasnoyarsk_?mlba|koytas|taldysay|kazakhstan_?mlba|kazakhstan_?mba|lisakovsk/i.test(g)) return 'andronovo_steppe_s4';
     if (/srubnaya|srubna|timber_?grave/i.test(g)) return 'srubna_timber_grave_s4';
@@ -693,7 +717,9 @@ function classifyHorizon(slice, groupId, country, scope, lat, lon) {
   }
 
   // S5 (1500 to 1000 BCE)
-  if (scope === 'americas' || scope === 'sub_saharan_africa' || scope === 'southeast_asia') return 'americas_oceania_africa_s5';
+  if (scope === 'americas') return 'americas_formative_s5';
+  if (scope === 'sub_saharan_africa') return 'africa_lba_s5';
+  if (scope === 'southeast_asia') return 'southeast_asia_lapita_s5';
   if (scope === 'south_asia' || /swat|loebanr|katelai|butkara|aligrama|bmac|kashmir|pakistan/i.test(g)) return 'swat_gandhara_late_bmac_s5';
   if (/deer_?stone|khirigsuur|ulaanzuukh|mongolia|slab_?grave/i.test(g) || country === 'Mongolia') return 'deer_stone_khirigsuur_s5';
   if (scope === 'east_asia') {
@@ -1139,7 +1165,7 @@ async function main() {
     }
   }
 
-  // Also ensure Marchi et al. 2022 Cell (verified HTTP 200 via Crossref) is registered if missing
+  // Verify Marchi et al. 2022 Cell (verified HTTP 200 via Crossref) is registered if missing
   if (!doiToCit.has('10.1016/j.cell.2022.04.008')) {
     const rec = {
       id: 'm26_marchi2022',
@@ -1160,7 +1186,8 @@ async function main() {
   const poseidon = parsePoseidonJanno(args.poseidonDir);
   console.log(`[build-prehistoric-atlas] Loaded ${g25.allRows.length} G25 rows, ${poseidon.packageCount} Poseidon packages (${poseidon.records.length} rows)`);
 
-  // Step 1: Parse AADR v66.p1 and build Col 31 1st-degree kinship Union-Find DSU
+  // Step 1a: Pre-pass across ALL AADR v66.p1 rows to populate the complete Col 31 1st-degree kinship Union-Find DSU
+  // before candidate filtering so late-row and transitive kinship edges are never missed.
   const annoLines = readFileSync(path.join(args.inputDir, 'v66.p1_HO.aadr.PUB.anno'), 'utf8').split(/\r?\n/).filter(Boolean);
   const famParent = new Map();
   const famFind = x => {
@@ -1182,6 +1209,20 @@ async function main() {
     if (ra < rb) famParent.set(rb, ra);
     else famParent.set(ra, rb);
   };
+
+  for (let i = 1; i < annoLines.length; i++) {
+    const c = annoLines[i].split('\t');
+    const famRel = (c[31] ?? '').trim();
+    if (!famRel || famRel === '..' || famRel.startsWith('n/a')) continue;
+    for (const entry of famRel.split(',')) {
+      const tr = entry.trim();
+      if (!/^(?:0\.5d|1\.0d|1d|1st)\b/i.test(tr)) continue;
+      const parts = tr.split(':').map(x => x.trim()).filter(Boolean);
+      if (parts.length >= 3) {
+        famUnion(normalizeSampleId(parts[parts.length - 2]), normalizeSampleId(parts[parts.length - 1]));
+      }
+    }
+  }
 
   const aadrCandidates = [];
   const stats = {
@@ -1224,18 +1265,6 @@ async function main() {
     const groupId = sanitizeText(c[14] ?? '');
     const locality = sanitizeText((c[15] ?? '').replace(/^"|"$/g, ''));
     const rawCountry = normalizeCountry(c[16] ?? '');
-    const famRel = (c[31] ?? '').trim();
-
-    if (famRel && famRel !== '..' && !famRel.startsWith('n/a')) {
-      for (const entry of famRel.split(',')) {
-        const tr = entry.trim();
-        if (!/^(?:0\.5d|1\.0d|1d|1st)\b/i.test(tr)) continue;
-        const parts = tr.split(':').map(x => x.trim()).filter(Boolean);
-        if (parts.length >= 3) {
-          famUnion(normalizeSampleId(parts[parts.length - 2]), normalizeSampleId(parts[parts.length - 1]));
-        }
-      }
-    }
 
     if (
       !groupId ||
@@ -1331,7 +1360,7 @@ async function main() {
 
     aadrCandidates.push({
       sampleKey: compactKey(masterId || geneticId),
-      famKey: famFind(normalizeSampleId(masterId || geneticId)),
+      normSampleId: normalizeSampleId(masterId || geneticId),
       rawKey: `${groupId}_${stripDataSuffix(masterId || geneticId)}`,
       groupId,
       country,
@@ -1366,7 +1395,7 @@ async function main() {
     if (!pkgRule) continue;
     const cit = doiToCit.get(pkgRule.doi.toLowerCase());
     if (!cit) continue;
-    if (Number.isFinite(pos.snps) && pos.snps > 0 && pos.snps < 50_000) continue;
+    if (!(pos.snps >= 50_000)) continue;
     const slice = sliceOfYearCe(pos.yearCe);
     if (!slice) continue;
     if (
@@ -1398,7 +1427,7 @@ async function main() {
     stats.poseidonTrack2Added++;
     aadrCandidates.push({
       sampleKey: sk,
-      famKey: normalizeSampleId(pos.pid),
+      normSampleId: normalizeSampleId(pos.pid),
       rawKey: `${pos.group}_${stripDataSuffix(pos.pid)}`,
       groupId: pos.group,
       country: pos.country,
@@ -1417,7 +1446,7 @@ async function main() {
     });
   }
 
-  // Step 2: Deduplicate by canonical sampleKey + AADR 1st-degree kinship DSU (retain highest SNP coverage)
+  // Step 2: Deduplicate by canonical sampleKey + complete AADR 1st-degree kinship DSU (retain highest SNP coverage)
   aadrCandidates.sort((a, b) => b.s1240 - a.s1240 || a.sampleKey.localeCompare(b.sampleKey));
   const deduped = [];
   const keptSamples = new Set();
@@ -1427,12 +1456,13 @@ async function main() {
       stats.rejectedDedup++;
       continue;
     }
-    if (r.famKey && keptFamilies.has(r.famKey)) {
+    const famRoot = r.normSampleId ? famFind(r.normSampleId) : '';
+    if (famRoot && keptFamilies.has(famRoot)) {
       stats.rejectedKinship++;
       continue;
     }
     keptSamples.add(r.sampleKey);
-    if (r.famKey) keptFamilies.add(r.famKey);
+    if (famRoot) keptFamilies.add(famRoot);
     deduped.push(r);
   }
 
@@ -1614,7 +1644,7 @@ async function main() {
     ...c,
   }));
 
-  // Compute empirical summary & verify all 9 accuracy wins!
+  // Compute empirical summary and verify all nine accuracy benchmarks
   const bySliceSummary = {};
   const usedCitIds = new Set();
   let totalIndivs = 0;
@@ -1787,8 +1817,8 @@ async function main() {
   const deflated = deflateRawSync(rawEnv, { level: 9 });
   const z64 = deflated.toString('base64');
 
-  const shardTs = `import type { PrehistoricCohort, PrehistoricSliceId } from './prehistoricAtlas.js';
-import { decodePrehistoricAtlasPayload, PREHISTORIC_ATLAS_MAX_INFLATED_BYTES } from './prehistoricAtlas.js';
+  const shardTs = `import type { PrehistoricCohort, PrehistoricSliceId } from './prehistoricAtlasDecode.js';
+import { decodePrehistoricAtlasPayload, PREHISTORIC_ATLAS_MAX_INFLATED_BYTES } from './prehistoricAtlasDecode.js';
 
 /**
  * Lazy-loaded RFC 1951 raw-DEFLATE + ZigZag-delta byte-plane Int16 prehistoric atlas shard

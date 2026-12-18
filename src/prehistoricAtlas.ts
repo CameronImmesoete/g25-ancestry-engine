@@ -12,19 +12,25 @@ import type {
 import { G25_DIMENSIONS } from './types.js';
 import { G25_CITATIONS } from './citations.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
-import { decodeUtf8Bytes, inflateRawBase64 } from './inflateRaw.js';
 import { solveMultiChannelKrigingGrids } from './kriging.js';
 import { getAadrAncientMtDnaSites, getCoreModernMtDnaProfile } from './mtdnaBaselines.js';
 import { normalizeMtDnaMacroClade } from './mtdna.js';
 import { getNaturalMapOverlays, type GeoCoord } from './naturalOverlays.js';
-import { decodeDeltaZigZagG25Vectors, formatShardDisplay } from './shardDecode.js';
+import {
+  decodePrehistoricAtlasPayload,
+  formatPrehistoricDateSpan,
+  PREHISTORIC_ATLAS_MAX_INFLATED_BYTES,
+  PREHISTORIC_PAYLOAD_MAGIC,
+  PREHISTORIC_SLICE_IDS,
+  type PrehistoricCohort,
+  type PrehistoricSliceId,
+} from './prehistoricAtlasDecode.js';
 import {
   cohortMatchesEpoch,
   euclideanDistance,
   prepareCentroidSimplex,
   solveCentroidSimplex,
 } from './solver.js';
-import { G25_BYTES_PER_VECTOR } from './vectorCodec.js';
 import {
   crossesBiogeographicBarrier,
   getCachedBaseLandMask,
@@ -35,17 +41,14 @@ import {
 } from './worldGeo.js';
 import { inferAncientWorldScope, inferModernWorldScope } from './worldScopes.js';
 
-/** Six fine-grained radiocarbon-dated prehistoric and Bronze-Age atlas slices (5500 to 1000 BCE). */
-export const PREHISTORIC_SLICE_IDS = [
-  'S1_early_neolithic',
-  'S1b_middle_neolithic',
-  'S2_late_neolithic_copper',
-  'S3_early_bronze',
-  'S4_middle_bronze',
-  'S5_late_bronze',
-] as const;
-
-export type PrehistoricSliceId = (typeof PREHISTORIC_SLICE_IDS)[number];
+export {
+  decodePrehistoricAtlasPayload,
+  PREHISTORIC_ATLAS_MAX_INFLATED_BYTES,
+  PREHISTORIC_PAYLOAD_MAGIC,
+  PREHISTORIC_SLICE_IDS,
+  type PrehistoricCohort,
+  type PrehistoricSliceId,
+};
 
 /** Full ten-stage chronological timeline connecting prehistoric slices through modern populations. */
 export const ATLAS_TIMELINE_SLICE_IDS = [
@@ -73,12 +76,6 @@ export const EURASIA_ATLAS_BOUNDS: GeoBounds = {
   minLat: 22,
   maxLat: 68,
 };
-
-/** Binary magic header `"G25M"` (little-endian) for compiled prehistoric atlas shard payloads. */
-export const PREHISTORIC_PAYLOAD_MAGIC = 0x4d353247 as const;
-
-/** Tight fail-closed output ceiling (2 MiB) guarding prehistoric raw-DEFLATE decoding against bombs. */
-export const PREHISTORIC_ATLAS_MAX_INFLATED_BYTES = 2 * 1024 * 1024;
 
 /** Per-cell empirical support classification codes for `computeEmpiricalSupportMask`. */
 export const SUPPORT_VOID_OCEAN = 0 as const;
@@ -176,31 +173,6 @@ export const PREHISTORIC_SLICE_META: Readonly<Record<PrehistoricSliceId, Prehist
   },
 };
 
-export interface PrehistoricCohort {
-  readonly id: string;
-  readonly rawKey: string;
-  readonly display: string;
-  readonly slice: PrehistoricSliceId;
-  readonly worldScope: RegionalWorldScopeId;
-  readonly horizonId: string;
-  readonly horizonLabel: string;
-  readonly horizonColor: string;
-  readonly country: string;
-  readonly citationId: string;
-  readonly n: number;
-  readonly lat: number;
-  readonly lon: number;
-  readonly yearMean: number;
-  readonly yearP25: number;
-  readonly yearP75: number;
-  readonly dateRange: string;
-  readonly yCalled: number;
-  readonly ySubcladeShares?: Readonly<Record<string, number>>;
-  readonly mtCalled: number;
-  readonly mtSubcladeShares?: Readonly<Record<string, number>>;
-  readonly coords: G25Vector;
-}
-
 export interface PrehistoricAtlasManifest {
   readonly version: string;
   readonly exportSubpath: './prehistoric-atlas-shard';
@@ -224,18 +196,18 @@ export const PREHISTORIC_ATLAS_MANIFEST: PrehistoricAtlasManifest = {
   version: '1.15.0',
   exportSubpath: './prehistoric-atlas-shard',
   sliceIds: PREHISTORIC_SLICE_IDS,
-  cohortCount: 1313,
-  totalIndividuals: 4215,
-  yCalledIndividuals: 2208,
-  mtCalledIndividuals: 3806,
-  uniqueCitationCount: 149,
+  cohortCount: 1331,
+  totalIndividuals: 4223,
+  yCalledIndividuals: 2212,
+  mtCalledIndividuals: 3813,
+  uniqueCitationCount: 156,
   bySlice: {
-    S1_early_neolithic: { cohorts: 170, individuals: 732, yCalled: 371, mtCalled: 680, horizons: 12 },
-    S1b_middle_neolithic: { cohorts: 185, individuals: 645, yCalled: 335, mtCalled: 613, horizons: 12 },
-    S2_late_neolithic_copper: { cohorts: 220, individuals: 625, yCalled: 351, mtCalled: 581, horizons: 16 },
-    S3_early_bronze: { cohorts: 343, individuals: 945, yCalled: 534, mtCalled: 835, horizons: 17 },
-    S4_middle_bronze: { cohorts: 210, individuals: 698, yCalled: 328, mtCalled: 595, horizons: 17 },
-    S5_late_bronze: { cohorts: 185, individuals: 570, yCalled: 289, mtCalled: 502, horizons: 16 },
+    S1_early_neolithic: { cohorts: 170, individuals: 729, yCalled: 368, mtCalled: 677, horizons: 13 },
+    S1b_middle_neolithic: { cohorts: 187, individuals: 646, yCalled: 335, mtCalled: 613, horizons: 14 },
+    S2_late_neolithic_copper: { cohorts: 223, individuals: 627, yCalled: 350, mtCalled: 583, horizons: 17 },
+    S3_early_bronze: { cohorts: 347, individuals: 946, yCalled: 537, mtCalled: 837, horizons: 19 },
+    S4_middle_bronze: { cohorts: 214, individuals: 700, yCalled: 329, mtCalled: 596, horizons: 19 },
+    S5_late_bronze: { cohorts: 190, individuals: 575, yCalled: 293, mtCalled: 507, horizons: 18 },
   },
 } as const;
 
@@ -455,102 +427,12 @@ export interface LineageTransitionResult {
 // Internal Utilities
 // ============================================================================
 
-const REGIONAL_SCOPES: readonly RegionalWorldScopeId[] = [
-  'europe',
-  'mena',
-  'south_asia',
-  'east_asia',
-  'southeast_asia',
-  'sub_saharan_africa',
-  'americas',
-];
-
-const UINT_RE = /^\d+$/;
-const INT_RE = /^-?\d+$/;
 const EARTH_RADIUS_KM = 6371;
 const DEG_TO_RAD = Math.PI / 180;
 
 function nowMs(): number {
   const perf = (globalThis as { readonly performance?: { readonly now?: () => number } }).performance;
   return typeof perf?.now === 'function' ? perf.now() : Date.now();
-}
-
-function readUint32LE(bytes: Uint8Array, offset: number): number {
-  return (
-    (bytes[offset] |
-      (bytes[offset + 1] << 8) |
-      (bytes[offset + 2] << 16) |
-      (bytes[offset + 3] << 24)) >>>
-    0
-  );
-}
-
-function assertStringTable(arr: unknown, label: string): readonly string[] {
-  if (!Array.isArray(arr)) {
-    throw new RangeError(`Missing string table "${label}" in prehistoric atlas payload`);
-  }
-  for (let i = 0; i < arr.length; i++) {
-    if (typeof arr[i] !== 'string') {
-      throw new RangeError(`Non-string entry in prehistoric table "${label}" at index ${i}`);
-    }
-  }
-  return arr as readonly string[];
-}
-
-function assertShareTable(arr: unknown, label: string): readonly Readonly<Record<string, number>>[] {
-  if (!Array.isArray(arr)) {
-    throw new RangeError(`Missing share table "${label}" in prehistoric atlas payload`);
-  }
-  for (let i = 0; i < arr.length; i++) {
-    const entry = arr[i];
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new RangeError(`Invalid share entry in prehistoric table "${label}" at index ${i}`);
-    }
-    const keys = Object.keys(entry as Record<string, unknown>);
-    for (let k = 0; k < keys.length; k++) {
-      const val = (entry as Record<string, unknown>)[keys[k]];
-      if (typeof val !== 'number' || !Number.isFinite(val) || val < 0 || val > 1.0001) {
-        throw new RangeError(`Invalid frequency in prehistoric table "${label}" at index ${i}`);
-      }
-    }
-  }
-  return arr as readonly Readonly<Record<string, number>>[];
-}
-
-function parseTableIdx(tok: string, len: number, label: string): number {
-  if (!UINT_RE.test(tok)) {
-    throw new RangeError(`Invalid prehistoric table index "${tok}" for ${label}`);
-  }
-  const idx = Number(tok);
-  if (!Number.isInteger(idx) || idx < 0 || idx >= len) {
-    throw new RangeError(`Out-of-bounds prehistoric table index "${tok}" for ${label} (len=${len})`);
-  }
-  return idx;
-}
-
-function parseIntField(tok: string, label: string): number {
-  if (!INT_RE.test(tok)) {
-    throw new RangeError(`Invalid integer "${tok}" for ${label}`);
-  }
-  const val = Number(tok);
-  if (!Number.isInteger(val)) {
-    throw new RangeError(`Invalid integer "${tok}" for ${label}`);
-  }
-  return val;
-}
-
-function formatYearLabel(yearCe: number): string {
-  const rounded = Math.round(yearCe / 10) * 10;
-  if (rounded < 0) return `${Math.abs(rounded)} BCE`;
-  if (rounded === 0) return '1 CE';
-  return `${rounded} CE`;
-}
-
-function formatDateSpan(p25: number, p75: number): string {
-  const lo = Math.min(p25, p75);
-  const hi = Math.max(p25, p75);
-  if (Math.abs(hi - lo) < 40) return `~${formatYearLabel((lo + hi) / 2)}`;
-  return `${formatYearLabel(lo)} to ${formatYearLabel(hi)}`;
 }
 
 export function isPrehistoricSliceId(value: string): value is PrehistoricSliceId {
@@ -569,11 +451,14 @@ export function resolvePrehistoricRegionBounds(
     if (regionOrBounds === 'eurasia') {
       return { regionName: 'eurasia', mapRegion: 'world', bounds: EURASIA_ATLAS_BOUNDS };
     }
-    const b = MAP_REGION_BOUNDS[regionOrBounds];
-    if (!b) {
+    if (!Object.hasOwn(MAP_REGION_BOUNDS, regionOrBounds)) {
       throw new RangeError(`Unknown prehistoric atlas region: "${String(regionOrBounds)}"`);
     }
-    return { regionName: regionOrBounds, mapRegion: regionOrBounds, bounds: b };
+    return {
+      regionName: regionOrBounds,
+      mapRegion: regionOrBounds,
+      bounds: MAP_REGION_BOUNDS[regionOrBounds],
+    };
   }
   const { minLon, maxLon, minLat, maxLat } = regionOrBounds;
   if (
@@ -594,152 +479,26 @@ function pointInBounds(lon: number, lat: number, bounds: GeoBounds): boolean {
 }
 
 // ============================================================================
-// Binary Decoder (Bounded DEFLATE-Bomb Guard) & Lazy Shard Loader
+// Lazy Shard Loader (Zero Eager Payload on Root Barrel)
 // ============================================================================
-
-/**
- * Synchronously decode a raw-DEFLATE + ZigZag-delta byte-plane Int16 Base64 prehistoric atlas
- * payload under a strict fail-closed `maxOutputLength` cap.
- */
-export function decodePrehistoricAtlasPayload(
-  payloadZ64: string,
-  maxOutputLength: number = PREHISTORIC_ATLAS_MAX_INFLATED_BYTES,
-): readonly PrehistoricCohort[] {
-  if (typeof payloadZ64 !== 'string' || payloadZ64.length === 0) {
-    throw new RangeError('Prehistoric atlas payload must be a non-empty Base64 string');
-  }
-  if (
-    !Number.isInteger(maxOutputLength) ||
-    maxOutputLength < 0 ||
-    maxOutputLength > PREHISTORIC_ATLAS_MAX_INFLATED_BYTES
-  ) {
-    throw new RangeError(
-      `Invalid maxOutputLength ${String(maxOutputLength)} (must be integer in [0, ${PREHISTORIC_ATLAS_MAX_INFLATED_BYTES}])`,
-    );
-  }
-
-  const bytes = inflateRawBase64(payloadZ64, maxOutputLength);
-  if (bytes.length < 16) {
-    throw new RangeError(`Truncated prehistoric atlas header (${bytes.length} bytes)`);
-  }
-  const magic = readUint32LE(bytes, 0);
-  if (magic !== PREHISTORIC_PAYLOAD_MAGIC) {
-    throw new RangeError(`Invalid prehistoric atlas payload magic 0x${magic.toString(16)}`);
-  }
-  const tablesLen = readUint32LE(bytes, 4);
-  const tsvLen = readUint32LE(bytes, 8);
-  const rowCount = readUint32LE(bytes, 12);
-
-  const expectedTotal = 16 + tablesLen + tsvLen + rowCount * G25_BYTES_PER_VECTOR;
-  if (bytes.length !== expectedTotal) {
-    throw new RangeError(
-      `Prehistoric atlas payload byte length ${bytes.length} does not match header total ${expectedTotal}`,
-    );
-  }
-
-  let off = 16;
-  const tablesStr = decodeUtf8Bytes(bytes.subarray(off, off + tablesLen));
-  off += tablesLen;
-  const tsvStr = tsvLen > 0 ? decodeUtf8Bytes(bytes.subarray(off, off + tsvLen)) : '';
-  off += tsvLen;
-  const vecs = decodeDeltaZigZagG25Vectors(bytes, off, rowCount);
-
-  const parsed: unknown = JSON.parse(tablesStr);
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new RangeError('Invalid prehistoric atlas string-table JSON');
-  }
-  const rawTbl = parsed as Record<string, unknown>;
-  const tHz = assertStringTable(rawTbl.hz, 'hz');
-  const tHl = assertStringTable(rawTbl.hl, 'hl');
-  const tHc = assertStringTable(rawTbl.hc, 'hc');
-  if (tHl.length !== tHz.length || tHc.length !== tHz.length) {
-    throw new RangeError('Mismatched horizon metadata table lengths in prehistoric atlas payload');
-  }
-  const tCountry = assertStringTable(rawTbl.c, 'c');
-  const tCit = assertStringTable(rawTbl.ci, 'ci');
-  const tY = assertShareTable(rawTbl.y, 'y');
-  const tMt = assertShareTable(rawTbl.mt, 'mt');
-
-  const trimmed = tsvStr.replace(/^\r?\n+|\r?\n+$/g, '');
-  const lines = trimmed.length > 0 ? trimmed.split(/\r?\n/) : [];
-  if (lines.length !== rowCount) {
-    throw new RangeError(`Prehistoric TSV row count ${lines.length} does not match header ${rowCount}`);
-  }
-
-  const out: PrehistoricCohort[] = new Array(rowCount);
-  for (let i = 0; i < rowCount; i++) {
-    const f = lines[i].split('\t');
-    if (f.length !== 17) {
-      throw new RangeError(`Invalid prehistoric TSV column count (${f.length}) at row ${i}`);
-    }
-    const id = f[0];
-    const rawKey = f[1];
-    if (!id || !rawKey) {
-      throw new RangeError(`Missing id or rawKey at prehistoric row ${i}`);
-    }
-    const slice = PREHISTORIC_SLICE_IDS[parseTableIdx(f[2], PREHISTORIC_SLICE_IDS.length, 'slice')];
-    const worldScope = REGIONAL_SCOPES[parseTableIdx(f[3], REGIONAL_SCOPES.length, 'scope')];
-    const hzIdx = parseTableIdx(f[4], tHz.length, 'horizon');
-    const country = tCountry[parseTableIdx(f[5], tCountry.length, 'country')];
-    const citationId = tCit[parseTableIdx(f[6], tCit.length, 'citation')];
-    const n = f[7].length === 0 ? 1 : parseIntField(f[7], 'n');
-    if (n < 1) throw new RangeError(`Invalid sample size ${n} at prehistoric row ${i}`);
-    const lat = parseIntField(f[8], 'lat') / 1000;
-    const lon = parseIntField(f[9], 'lon') / 1000;
-    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-      throw new RangeError(`Out-of-range coordinates (${lat}, ${lon}) at prehistoric row ${i}`);
-    }
-    const yearMean = parseIntField(f[10], 'yearMean');
-    const yearP25 = f[11].length === 0 ? yearMean : parseIntField(f[11], 'yearP25');
-    const yearP75 = f[12].length === 0 ? yearMean : parseIntField(f[12], 'yearP75');
-    const yCalled = f[13].length === 0 ? 0 : parseIntField(f[13], 'yCalled');
-    if (yCalled < 0) throw new RangeError(`Negative yCalled at prehistoric row ${i}`);
-    const yShares = f[14].length === 0 ? undefined : tY[parseTableIdx(f[14], tY.length, 'yShare')];
-    const mtCalled = f[15].length === 0 ? 0 : parseIntField(f[15], 'mtCalled');
-    if (mtCalled < 0) throw new RangeError(`Negative mtCalled at prehistoric row ${i}`);
-    const mtShares = f[16].length === 0 ? undefined : tMt[parseTableIdx(f[16], tMt.length, 'mtShare')];
-
-    out[i] = {
-      id,
-      rawKey,
-      display: formatShardDisplay(rawKey),
-      slice,
-      worldScope,
-      horizonId: tHz[hzIdx],
-      horizonLabel: tHl[hzIdx],
-      horizonColor: tHc[hzIdx],
-      country,
-      citationId,
-      n,
-      lat,
-      lon,
-      yearMean,
-      yearP25,
-      yearP75,
-      dateRange: formatDateSpan(yearP25, yearP75),
-      yCalled,
-      ...(yShares ? { ySubcladeShares: yShares } : {}),
-      mtCalled,
-      ...(mtShares ? { mtSubcladeShares: mtShares } : {}),
-      coords: vecs[i],
-    };
-  }
-
-  return out;
-}
 
 let cachedShardPromise: Promise<PrehistoricAtlasShardData> | null = null;
 
 /**
  * Lazily load and decode the prehistoric raw-DEFLATE shard via dynamic ESM import.
- * Non-atlas consumers importing the root barrel pay 0 B of shard payload.
+ * Transient load failures clear the cached promise so subsequent callers can retry.
  */
 export async function loadPrehistoricAtlasShard(): Promise<PrehistoricAtlasShardData> {
   if (cachedShardPromise === null) {
-    cachedShardPromise = import('./prehistoricAtlasShard.js').then(mod => ({
-      cohorts: mod.getPrehistoricAtlasCohorts(),
-      stats: mod.PREHISTORIC_ATLAS_SHARD_STATS,
-    }));
+    cachedShardPromise = import('./prehistoricAtlasShard.js')
+      .then(mod => ({
+        cohorts: mod.getPrehistoricAtlasCohorts(),
+        stats: mod.PREHISTORIC_ATLAS_SHARD_STATS,
+      }))
+      .catch((err: unknown) => {
+        cachedShardPromise = null;
+        throw err;
+      });
   }
   return cachedShardPromise;
 }
@@ -868,6 +627,22 @@ function findContainingAridBiomeIndex(
   return -1;
 }
 
+function onSegment2D(
+  px: number,
+  py: number,
+  qx: number,
+  qy: number,
+  rx: number,
+  ry: number,
+): boolean {
+  return (
+    qx <= Math.max(px, rx) + 1e-12 &&
+    qx >= Math.min(px, rx) - 1e-12 &&
+    qy <= Math.max(py, ry) + 1e-12 &&
+    qy >= Math.min(py, ry) - 1e-12
+  );
+}
+
 function segmentsIntersect2D(
   ax: number,
   ay: number,
@@ -884,7 +659,14 @@ function segmentsIntersect2D(
   const d2 = ccw(ax, ay, bx, by, dx, dy);
   const d3 = ccw(cx, cy, dx, dy, ax, ay);
   const d4 = ccw(cx, cy, dx, dy, bx, by);
-  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+    return true;
+  }
+  if (d1 === 0 && onSegment2D(ax, ay, cx, cy, bx, by)) return true;
+  if (d2 === 0 && onSegment2D(ax, ay, dx, dy, bx, by)) return true;
+  if (d3 === 0 && onSegment2D(cx, cy, ax, ay, dx, dy)) return true;
+  if (d4 === 0 && onSegment2D(cx, cy, bx, by, dx, dy)) return true;
+  return false;
 }
 
 function ridgeImpedanceKm(lon1: number, lat1: number, lon2: number, lat2: number): number {
@@ -1063,10 +845,8 @@ function evaluateSupportKernelAtPoint(
     if (dKm > maxCutoffKm && dKm >= nearest) continue;
     if (crossesBiogeographicBarrier(lon, lat, a.lon, a.lat, mapRegion)) continue;
 
-    let dEff = dKm;
-    if (enableBarrierImpedance && dKm <= maxCutoffKm) {
-      dEff += ridgeImpedanceKm(lon, lat, a.lon, a.lat);
-    }
+    // Apply mountain-ridge impedance consistently whenever candidate can update nearest or kernel
+    const dEff = enableBarrierImpedance ? dKm + ridgeImpedanceKm(lon, lat, a.lon, a.lat) : dKm;
     if (dEff < nearest) nearest = dEff;
     if (dEff > maxCutoffKm) continue;
 
@@ -1107,6 +887,22 @@ function evaluateSupportKernelAtPoint(
   };
 }
 
+function validateSupportKernelParams(
+  sigmaKm: number,
+  minSupport: number,
+  featherTop: number,
+): void {
+  if (!Number.isFinite(sigmaKm) || sigmaKm <= 0) {
+    throw new RangeError(`Invalid sigmaKm: ${sigmaKm}`);
+  }
+  if (!Number.isFinite(minSupport) || minSupport < 0) {
+    throw new RangeError(`Invalid minSupport: ${minSupport}`);
+  }
+  if (!Number.isFinite(featherTop) || featherTop < minSupport) {
+    throw new RangeError(`Invalid featherTop: ${featherTop} (must be finite and >= minSupport ${minSupport})`);
+  }
+}
+
 /**
  * Evaluate the barrier-aware geodesic empirical support kernel at a single `(lon, lat)` coordinate.
  */
@@ -1118,11 +914,19 @@ export function evaluateEmpiricalSupportAtPoint(
   regionOrBounds: PrehistoricAtlasRegionId | GeoBounds = 'world',
   options: EmpiricalSupportMaskOptions = {},
 ): EmpiricalSupportPointEvaluation {
+  if (!Number.isFinite(lon) || lon < -180 || lon > 180) {
+    throw new RangeError(`Invalid longitude: ${lon}`);
+  }
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+    throw new RangeError(`Invalid latitude: ${lat}`);
+  }
   const { regionName, mapRegion } = resolvePrehistoricRegionBounds(regionOrBounds);
   const defs = defaultSupportParams(regionName);
   const sigmaKm = options.sigmaKm ?? defs.sigmaKm;
   const minSupport = options.minSupport ?? 0.28;
   const featherTop = options.featherTop ?? minSupport * 1.65;
+  validateSupportKernelParams(sigmaKm, minSupport, featherTop);
+
   const declusterDeg = options.declusterDeg ?? defs.declusterDeg;
   const enableBarrierImpedance = options.enableBarrierImpedance ?? true;
   const enableAridityDampening = options.enableAridityDampening ?? true;
@@ -1166,12 +970,7 @@ export function computeEmpiricalSupportMask(
   const sigmaKm = options.sigmaKm ?? defs.sigmaKm;
   const minSupport = options.minSupport ?? 0.28;
   const featherTop = options.featherTop ?? minSupport * 1.65;
-  if (!Number.isFinite(sigmaKm) || sigmaKm <= 0) {
-    throw new RangeError(`Invalid sigmaKm: ${sigmaKm}`);
-  }
-  if (!Number.isFinite(minSupport) || minSupport < 0) {
-    throw new RangeError(`Invalid minSupport: ${minSupport}`);
-  }
+  validateSupportKernelParams(sigmaKm, minSupport, featherTop);
 
   const declusterDeg = options.declusterDeg ?? defs.declusterDeg;
   const enableBarrierImpedance = options.enableBarrierImpedance ?? true;
@@ -1295,17 +1094,24 @@ const Y_CLADE_SWATCHES: Readonly<Record<string, readonly [color: string, ink: st
   'I*': ['#1e40af', '#ffffff'],
   G2a: ['#0f766e', '#ffffff'],
   G2b: ['#115e59', '#ffffff'],
+  'G*': ['#0f766e', '#ffffff'],
+  G: ['#0f766e', '#ffffff'],
   C1a2: ['#0d9488', '#010133'],
   C2: ['#0e7490', '#ffffff'],
+  'C1*': ['#0e7490', '#ffffff'],
+  'C*': ['#0e7490', '#ffffff'],
   C: ['#0e7490', '#ffffff'],
   H2: ['#b45309', '#ffffff'],
   H1a: ['#92400e', '#ffffff'],
+  'H*': ['#b45309', '#ffffff'],
   H: ['#b45309', '#ffffff'],
   J2a: ['#7e22ce', '#ffffff'],
   'J2b-L283': ['#6d28d9', '#ffffff'],
   J2b: ['#5b21b6', '#ffffff'],
+  'J2*': ['#7e22ce', '#ffffff'],
   J2: ['#7e22ce', '#ffffff'],
   J1: ['#a21caf', '#ffffff'],
+  'J*': ['#86198f', '#ffffff'],
   'E-V13': ['#15803d', '#ffffff'],
   'E-M78': ['#166534', '#ffffff'],
   'E-M123': ['#047857', '#ffffff'],
@@ -1313,19 +1119,24 @@ const Y_CLADE_SWATCHES: Readonly<Record<string, readonly [color: string, ink: st
   E1b1b: ['#15803d', '#ffffff'],
   E1b1a: ['#14532d', '#ffffff'],
   'N1c-Tat': ['#c2410c', '#ffffff'],
+  N1c: ['#c2410c', '#ffffff'],
   'N*': ['#ea580c', '#010133'],
   N: ['#c2410c', '#ffffff'],
   Q: ['#4338ca', '#ffffff'],
   O2: ['#0369a1', '#ffffff'],
   O1a: ['#0369a1', '#ffffff'],
   O1b: ['#075985', '#ffffff'],
+  'O*': ['#0369a1', '#ffffff'],
   O: ['#0369a1', '#ffffff'],
   T: ['#be185d', '#ffffff'],
   L: ['#0f766e', '#ffffff'],
   R2: ['#9a3412', '#ffffff'],
+  'R1*': ['#991b1b', '#ffffff'],
   D: ['#4f46e5', '#ffffff'],
   A: ['#713f12', '#ffffff'],
   B: ['#92400e', '#ffffff'],
+  'F/K*': ['#475569', '#ffffff'],
+  Other: ['#475569', '#ffffff'],
 };
 
 const MT_CLADE_SWATCHES: Readonly<Record<string, readonly [color: string, ink: string]>> = {
@@ -1339,6 +1150,7 @@ const MT_CLADE_SWATCHES: Readonly<Record<string, readonly [color: string, ink: s
   N: ['#65a30d', '#010133'],
   U5a: ['#b91c1c', '#ffffff'],
   U5b: ['#991b1b', '#ffffff'],
+  'U5*': ['#991b1b', '#ffffff'],
   U4: ['#dc2626', '#ffffff'],
   U2: ['#7f1d1d', '#ffffff'],
   U3: ['#be123c', '#ffffff'],
@@ -1365,6 +1177,7 @@ const MT_CLADE_SWATCHES: Readonly<Record<string, readonly [color: string, ink: s
   L1: ['#ea580c', '#010133'],
   L2: ['#065f46', '#ffffff'],
   L3: ['#0369a1', '#ffffff'],
+  Other: ['#475569', '#ffffff'],
 };
 
 /** Roll a prehistoric Y-DNA subclade key up to its canonical phylogenetic macro-haplogroup. */
@@ -1374,8 +1187,9 @@ export function rollupPrehistoricYCladeToMacro(clade: string): string {
   if (clade.startsWith('R2')) return 'R2';
   if (clade.startsWith('I1')) return 'I1';
   if (clade.startsWith('I2')) return 'I2';
-  if (clade === 'I*') return 'I2';
-  if (clade.startsWith('G')) return 'G2a';
+  if (clade === 'I*') return 'I*';
+  if (clade.startsWith('G2a')) return 'G2a';
+  if (clade.startsWith('G')) return 'G';
   if (clade.startsWith('J2')) return 'J2';
   if (clade.startsWith('J1')) return 'J1';
   if (clade.startsWith('E1b1a') || clade === 'E-M2') return 'E1b1a';
@@ -1385,9 +1199,12 @@ export function rollupPrehistoricYCladeToMacro(clade: string): string {
   if (clade.startsWith('C')) return 'C';
   if (clade.startsWith('H')) return 'H';
   if (clade.startsWith('O')) return 'O';
-  if (clade === 'Q' || clade === 'T' || clade === 'L' || clade === 'D' || clade === 'A' || clade === 'B') {
-    return clade;
-  }
+  if (clade.startsWith('Q')) return 'Q';
+  if (clade.startsWith('T')) return 'T';
+  if (clade.startsWith('L')) return 'L';
+  if (clade.startsWith('D')) return 'D';
+  if (clade.startsWith('A')) return 'A';
+  if (clade.startsWith('B')) return 'B';
   return 'Other';
 }
 
@@ -1395,7 +1212,7 @@ export function rollupPrehistoricYCladeToMacro(clade: string): string {
 export function rollupPrehistoricYToMacro(
   ySubcladeShares: Readonly<Record<string, number>>,
 ): Readonly<Record<string, number>> {
-  const acc: Record<string, number> = {};
+  const acc = Object.create(null) as Record<string, number>;
   let total = 0;
   for (const [k, v] of Object.entries(ySubcladeShares)) {
     if (!Number.isFinite(v) || v <= 0) continue;
@@ -1403,8 +1220,8 @@ export function rollupPrehistoricYToMacro(
     acc[m] = (acc[m] ?? 0) + v;
     total += v;
   }
-  if (total <= 0) return {};
-  const out: Record<string, number> = {};
+  if (total <= 0) return Object.create(null) as Record<string, number>;
+  const out = Object.create(null) as Record<string, number>;
   for (const [k, v] of Object.entries(acc)) {
     out[k] = v / total;
   }
@@ -1415,7 +1232,7 @@ export function rollupPrehistoricYToMacro(
 export function rollupPrehistoricMtToMacro(
   mtSubcladeShares: Readonly<Record<string, number>>,
 ): Readonly<Record<string, number>> {
-  const acc: Record<string, number> = {};
+  const acc = Object.create(null) as Record<string, number>;
   let total = 0;
   for (const [k, v] of Object.entries(mtSubcladeShares)) {
     if (!Number.isFinite(v) || v <= 0) continue;
@@ -1423,8 +1240,8 @@ export function rollupPrehistoricMtToMacro(
     acc[m] = (acc[m] ?? 0) + v;
     total += v;
   }
-  if (total <= 0) return {};
-  const out: Record<string, number> = {};
+  if (total <= 0) return Object.create(null) as Record<string, number>;
+  const out = Object.create(null) as Record<string, number>;
   for (const [k, v] of Object.entries(acc)) {
     out[k] = v / total;
   }
@@ -1447,7 +1264,7 @@ function buildObservedCladeStats(
     const share = rawCount / totalCalled;
     const tier: 'primary' | 'minor' | 'trace' =
       share >= 0.1 ? 'primary' : share >= 0.03 ? 'minor' : 'trace';
-    const sw = swatches[cladeId] ?? ['#475569', '#ffffff'];
+    const sw = Object.hasOwn(swatches, cladeId) ? swatches[cladeId] : (['#475569', '#ffffff'] as const);
     out.push({
       cladeId,
       label: cladeId,
@@ -1524,11 +1341,11 @@ export function computePrehistoricHorizonTable(
     let yCalled = 0;
     let mtCalled = 0;
     const g25Sum = new Array<number>(G25_DIMENSIONS).fill(0);
-    const ySubCounts: Record<string, number> = {};
-    const yMacCounts: Record<string, number> = {};
-    const mtSubCounts: Record<string, number> = {};
-    const mtMacCounts: Record<string, number> = {};
-    const citWeights: Record<string, number> = {};
+    const ySubCounts = Object.create(null) as Record<string, number>;
+    const yMacCounts = Object.create(null) as Record<string, number>;
+    const mtSubCounts = Object.create(null) as Record<string, number>;
+    const mtMacCounts = Object.create(null) as Record<string, number>;
+    const citWeights = Object.create(null) as Record<string, number>;
     const scopes = new Set<RegionalWorldScopeId>();
     const yearPairs: (readonly [number, number])[] = [];
 
@@ -1582,7 +1399,7 @@ export function computePrehistoricHorizonTable(
       const [cid, w] = sortedCits[i];
       primaryCitationIds.push(cid);
       allCitIds.add(cid);
-      const doi = G25_CITATIONS[cid]?.doi;
+      const doi = Object.hasOwn(G25_CITATIONS, cid) ? G25_CITATIONS[cid].doi : undefined;
       if (doi) {
         primaryDois.push(doi);
         allDois.add(doi);
@@ -1604,7 +1421,7 @@ export function computePrehistoricHorizonTable(
       g25Centroid,
       dateMeanYearCe: Math.round(yearSum / totalN),
       dateIqrYearCe: [p25, p75],
-      dateSpanLabel: formatDateSpan(p25, p75),
+      dateSpanLabel: formatPrehistoricDateSpan(p25, p75),
       yCalledCount: yCalled,
       mtCalledCount: mtCalled,
       ySubcladeStats,
@@ -1716,7 +1533,7 @@ export function computePrehistoricContactGrid(
   const prepared = prepareCentroidSimplex(sources);
   const adcPenalty: AdcPenalty = options.adcPenalty ?? 0.25;
   const contactMin = options.contactMinSecondaryShare ?? 0.2;
-  const contactMax = options.contactMaxSecondaryShare ?? 0.48;
+  const contactMax = options.contactMaxSecondaryShare ?? 0.5001;
 
   const anchors = filtered.map(c => {
     const ownIdx = hzIndexById.get(c.horizonId);
@@ -1749,20 +1566,62 @@ export function computePrehistoricContactGrid(
     });
     channelGrids = kriged.channelGrids;
   } else {
-    // Native ridge- and barrier-aware multi-channel Gaussian interpolation over custom or Eurasia bounds
-    const grids = horizons.map(() => new Float32Array(totalCells));
-    const anchorCount = anchors.length;
-    const aUx = new Float64Array(anchorCount);
-    const aUy = new Float64Array(anchorCount);
-    const aUz = new Float64Array(anchorCount);
-    for (let i = 0; i < anchorCount; i++) {
-      const rLat = anchors[i].lat * DEG_TO_RAD;
-      const rLon = anchors[i].lon * DEG_TO_RAD;
-      const cosLat = Math.cos(rLat);
-      aUx[i] = cosLat * Math.cos(rLon);
-      aUy[i] = cosLat * Math.sin(rLon);
-      aUz[i] = Math.sin(rLat);
+    // Declustered, aridity-dampened, ridge- and barrier-aware Gaussian interpolation over Eurasia/custom bounds
+    const defs = defaultSupportParams(regionName);
+    const declusterDeg = options.declusterDeg ?? defs.declusterDeg;
+    const invDeg = declusterDeg > 0 ? 1 / declusterDeg : 2;
+    const enableArid = options.enableAridityDampening ?? true;
+    const aridPolys = enableArid ? getAridTundraBiomePolys() : [];
+    const buckets = new Map<
+      string,
+      { lonSum: number; latSum: number; wSum: number; chSums: Float64Array }
+    >();
+    for (let i = 0; i < anchors.length; i++) {
+      const a = anchors[i];
+      const key = `${Math.round(a.lon * invDeg)}|${Math.round(a.lat * invDeg)}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = { lonSum: 0, latSum: 0, wSum: 0, chSums: new Float64Array(horizons.length) };
+        buckets.set(key, b);
+      }
+      b.lonSum += a.lon * a.weight;
+      b.latSum += a.lat * a.weight;
+      b.wSum += a.weight;
+      for (let ch = 0; ch < horizons.length; ch++) b.chSums[ch] += a.values[ch] * a.weight;
     }
+
+    const decAnchors: {
+      readonly lon: number;
+      readonly lat: number;
+      readonly ux: number;
+      readonly uy: number;
+      readonly uz: number;
+      readonly weight: number;
+      readonly aridIdx: number;
+      readonly values: Float64Array;
+    }[] = [];
+    for (const b of buckets.values()) {
+      const lon = b.lonSum / b.wSum;
+      const lat = b.latSum / b.wSum;
+      const rLat = lat * DEG_TO_RAD;
+      const rLon = lon * DEG_TO_RAD;
+      const cosLat = Math.cos(rLat);
+      const vals = new Float64Array(horizons.length);
+      for (let ch = 0; ch < horizons.length; ch++) vals[ch] = b.chSums[ch] / b.wSum;
+      decAnchors.push({
+        lon,
+        lat,
+        ux: cosLat * Math.cos(rLon),
+        uy: cosLat * Math.sin(rLon),
+        uz: Math.sin(rLat),
+        weight: Math.min(1.5, 1 + 0.12 * Math.log(1 + b.wSum)),
+        aridIdx: enableArid ? findContainingAridBiomeIndex(lon, lat, aridPolys) : -1,
+        values: vals,
+      });
+    }
+
+    const grids = horizons.map(() => new Float32Array(totalCells));
+    const anchorCount = decAnchors.length;
     const lonSpan = bounds.maxLon - bounds.minLon;
     const latSpan = bounds.maxLat - bounds.minLat;
     const invColsM1 = 1 / (supportMask.cols - 1);
@@ -1786,18 +1645,21 @@ export function computePrehistoricContactGrid(
         const rLon = lon * DEG_TO_RAD;
         const ux = cosLat * Math.cos(rLon);
         const uy = cosLat * Math.sin(rLon);
+        const cellAridIdx = enableArid ? findContainingAridBiomeIndex(lon, lat, aridPolys) : -1;
         chAccum.fill(0);
         let wTot = 0;
         for (let i = 0; i < anchorCount; i++) {
-          const dKm = sphericalDistanceKmFromUnit(ux, uy, uz, aUx[i], aUy[i], aUz[i]);
+          const da = decAnchors[i];
+          const dKm = sphericalDistanceKmFromUnit(ux, uy, uz, da.ux, da.uy, da.uz);
           if (dKm > maxCut) continue;
-          if (crossesBiogeographicBarrier(lon, lat, anchors[i].lon, anchors[i].lat, mapRegion)) continue;
-          const dEff = enableRidge ? dKm + ridgeImpedanceKm(lon, lat, anchors[i].lon, anchors[i].lat) : dKm;
+          if (crossesBiogeographicBarrier(lon, lat, da.lon, da.lat, mapRegion)) continue;
+          const dEff = enableRidge ? dKm + ridgeImpedanceKm(lon, lat, da.lon, da.lat) : dKm;
           if (dEff > maxCut) continue;
-          const z = dEff / sigma;
-          const k = anchors[i].weight * Math.exp(-0.5 * z * z);
+          const sigmaEff = enableArid && cellAridIdx >= 0 && da.aridIdx !== cellAridIdx ? sigma * 0.55 : sigma;
+          const z = dEff / sigmaEff;
+          const k = da.weight * Math.exp(-0.5 * z * z);
           wTot += k;
-          const vals = anchors[i].values;
+          const vals = da.values;
           for (let ch = 0; ch < horizons.length; ch++) {
             chAccum[ch] += k * vals[ch];
           }
@@ -1964,11 +1826,11 @@ function extractTimelineClusters(
       minIndividuals: 3,
     });
     return table.rows.map(r => {
-      const yFreqs: Record<string, number> = {};
+      const yFreqs = Object.create(null) as Record<string, number>;
       for (let i = 0; i < r.ySubcladeStats.length; i++) {
         yFreqs[r.ySubcladeStats[i].cladeId] = r.ySubcladeStats[i].share;
       }
-      const mtFreqs: Record<string, number> = {};
+      const mtFreqs = Object.create(null) as Record<string, number>;
       for (let i = 0; i < r.mtMacroStats.length; i++) {
         mtFreqs[r.mtMacroStats[i].cladeId] = r.mtMacroStats[i].share;
       }
@@ -2012,8 +1874,8 @@ function extractTimelineClusters(
       let latSum = 0;
       let lonSum = 0;
       const g25 = new Array<number>(G25_DIMENSIONS).fill(0);
-      const yAcc: Record<string, number> = {};
-      const mtAcc: Record<string, number> = {};
+      const yAcc = Object.create(null) as Record<string, number>;
+      const mtAcc = Object.create(null) as Record<string, number>;
       let yCalled = 0;
       let mtCalled = 0;
       const citIds = new Set<string>();
@@ -2028,7 +1890,7 @@ function extractTimelineClusters(
         for (let k = 0; k < G25_DIMENSIONS; k++) g25[k] += m.coords[k] * w;
         if (m.citationId) {
           citIds.add(m.citationId);
-          const d = G25_CITATIONS[m.citationId]?.doi;
+          const d = Object.hasOwn(G25_CITATIONS, m.citationId) ? G25_CITATIONS[m.citationId].doi : undefined;
           if (d) dois.add(d);
         }
         if (m.ySubcladeShares) {
@@ -2050,9 +1912,9 @@ function extractTimelineClusters(
       }
 
       if (totalN < 1) continue;
-      const yFreqs: Record<string, number> = {};
+      const yFreqs = Object.create(null) as Record<string, number>;
       if (yCalled > 0) for (const [k, v] of Object.entries(yAcc)) yFreqs[k] = v / yCalled;
-      const mtFreqs: Record<string, number> = {};
+      const mtFreqs = Object.create(null) as Record<string, number>;
       if (mtCalled > 0) for (const [k, v] of Object.entries(mtAcc)) mtFreqs[k] = v / mtCalled;
 
       clusters.push({
@@ -2098,11 +1960,11 @@ function extractTimelineClusters(
     let latSum = 0;
     let lonSum = 0;
     const g25 = new Array<number>(G25_DIMENSIONS).fill(0);
-    const yAcc: Record<string, number> = {};
-    const mtAcc: Record<string, number> = {};
+    const yAcc = Object.create(null) as Record<string, number>;
+    const mtAcc = Object.create(null) as Record<string, number>;
     let yCalled = 0;
     let mtCalled = 0;
-    const citCounts: Record<string, number> = {};
+    const citCounts = Object.create(null) as Record<string, number>;
 
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
@@ -2152,16 +2014,18 @@ function extractTimelineClusters(
       }
     }
 
-    const yFreqs: Record<string, number> = {};
+    const yFreqs = Object.create(null) as Record<string, number>;
     if (yCalled > 0) for (const [k, v] of Object.entries(yAcc)) yFreqs[k] = v / yCalled;
-    const mtFreqs: Record<string, number> = {};
+    const mtFreqs = Object.create(null) as Record<string, number>;
     if (mtCalled > 0) for (const [k, v] of Object.entries(mtAcc)) mtFreqs[k] = v / mtCalled;
 
     const topCits = Object.entries(citCounts)
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 4)
       .map(([id]) => id);
-    const topDois = topCits.map(id => G25_CITATIONS[id]?.doi).filter((d): d is string => Boolean(d));
+    const topDois = topCits
+      .map(id => (Object.hasOwn(G25_CITATIONS, id) ? G25_CITATIONS[id].doi : undefined))
+      .filter((d): d is string => Boolean(d));
 
     clusters.push({
       id: `${slice}_${key.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
@@ -2181,6 +2045,80 @@ function extractTimelineClusters(
     });
   }
   return clusters;
+}
+
+/**
+ * Harmonize prehistoric (`S1..S5`) and historical/modern (`datasets.ts`) Y-DNA subclade names
+ * onto a shared canonical phylogenetic namespace so cross-boundary `S5 -> iron_age` turnover and
+ * clade-continuity checks compare identical paternal lineages rather than string aliases.
+ */
+function canonicalizeTimelineYClade(clade: string, crossBoundary: boolean): string {
+  // Align SNP-suffixed core datasets.ts labels with prehistoric shard labels
+  if (clade === 'O2-M122' || clade === 'O2') return 'O2';
+  if (clade === 'O1a-M119' || clade === 'O1a') return 'O1a';
+  if (clade === 'O1b-M268' || clade === 'O1b') return 'O1b';
+  if (clade === 'C2-M217' || clade === 'C2') return 'C2';
+  if (clade === 'C1-F3393' || clade === 'C1*') return 'C1*';
+  if (clade === 'H-M69' || clade === 'H1a') return 'H-M69';
+  if (clade === 'R2-M479' || clade === 'R2') return 'R2';
+  if (clade === 'L-M20' || clade === 'L') return 'L';
+  if (clade === 'Q-M3' || clade === 'Q-M242' || clade === 'Q') return 'Q';
+  if (clade === 'D1a-M174' || clade === 'D') return 'D';
+  if (clade === 'A-M13' || clade === 'A') return 'A';
+  if (clade === 'B-M60' || clade === 'B') return 'B';
+  if (clade === 'E-M2' || clade === 'E1b1a') return 'E1b1a';
+  if (clade === 'E-Other' || clade === 'E-M78' || clade === 'E-M123' || clade === 'E1b1b') {
+    return crossBoundary ? 'E1b1b' : clade;
+  }
+  if (crossBoundary) {
+    // Harmonize resolution differences across S5 (prehistoric) -> iron_age (core datasets.ts)
+    if (
+      clade === 'I2a1' ||
+      clade === 'I2a2' ||
+      clade === 'I2a2-L699' ||
+      clade === 'I2a2a-M223' ||
+      clade === 'I2a-L621' ||
+      clade === 'I2a1a-M26' ||
+      clade === 'I2*'
+    ) {
+      return 'I2a';
+    }
+    if (
+      clade === 'R1a-M417' ||
+      clade === 'R1a-Z280' ||
+      clade === 'R1a-M458' ||
+      clade === 'R1a-Z284' ||
+      clade === 'R1a*'
+    ) {
+      return 'R1a-M417';
+    }
+    if (clade === 'R1b-Other' || clade === 'R1b-L51' || clade === 'R1b-P312' || clade === 'R1b-M269' || clade === 'R1b*') {
+      return 'R1b-L51/M269';
+    }
+    if (clade === 'G2b' || clade === 'G*') return 'G2a';
+    if (clade === 'J2b' || clade === 'J2*') return 'J2a';
+    if (clade === 'N*') return 'N1c-Tat';
+  }
+  return clade;
+}
+
+function normalizeYFreqsForComparison(
+  freqs: Readonly<Record<string, number>>,
+  crossBoundary: boolean,
+): Readonly<Record<string, number>> {
+  const acc = Object.create(null) as Record<string, number>;
+  let total = 0;
+  for (const [k, v] of Object.entries(freqs)) {
+    if (!Number.isFinite(v) || v <= 0) continue;
+    const ck = canonicalizeTimelineYClade(k, crossBoundary);
+    acc[ck] = (acc[ck] ?? 0) + v;
+    total += v;
+  }
+  if (total <= 0) return acc;
+  if (Math.abs(total - 1) > 1e-6) {
+    for (const k of Object.keys(acc)) acc[k] /= total;
+  }
+  return acc;
 }
 
 function buildCurvedSpline(
@@ -2207,9 +2145,9 @@ function buildCurvedSpline(
     const sign = siblingIndex % 2 === 0 ? 1 : -1;
     const bowDeg = Math.min(3.8, Math.max(0.6, chordDeg * 0.16));
     const cand1Lon = midLon + nx * bowDeg * sign;
-    const cand1Lat = Math.max(-55, Math.min(72, midLat + ny * bowDeg * sign));
+    const cand1Lat = Math.max(-85, Math.min(85, midLat + ny * bowDeg * sign));
     const cand2Lon = midLon - nx * bowDeg * sign;
-    const cand2Lat = Math.max(-55, Math.min(72, midLat - ny * bowDeg * sign));
+    const cand2Lat = Math.max(-85, Math.min(85, midLat - ny * bowDeg * sign));
 
     // Prefer the curve side that incurs lower topographic mountain-ridge impedance
     const pen1 =
@@ -2230,16 +2168,23 @@ function buildCurvedSpline(
   const samples = 13;
   const pts: (readonly [number, number])[] = new Array(samples);
   for (let i = 0; i < samples; i++) {
+    if (i === 0) {
+      pts[i] = [Math.round(srcLon * 1000) / 1000, Math.round(srcLat * 1000) / 1000];
+      continue;
+    }
+    if (i === samples - 1) {
+      pts[i] = [Math.round(dstLon * 1000) / 1000, Math.round(dstLat * 1000) / 1000];
+      continue;
+    }
     const t = i / (samples - 1);
     const omt = 1 - t;
-    let lon = omt * omt * srcLon + 2 * omt * t * ctrlLon + t * t * (srcLon + dx);
-    if (lon > 180) lon -= 360;
-    else if (lon < -180) lon += 360;
-    const lat = Math.max(-56, Math.min(73, omt * omt * srcLat + 2 * omt * t * ctrlLat + t * t * dstLat));
+    const lon = wrapLonDelta(omt * omt * srcLon + 2 * omt * t * ctrlLon + t * t * (srcLon + dx));
+    const lat = Math.max(-85, Math.min(85, omt * omt * srcLat + 2 * omt * t * ctrlLat + t * t * dstLat));
     pts[i] = [Math.round(lon * 1000) / 1000, Math.round(lat * 1000) / 1000];
   }
+  const wrappedCtrlLon = wrapLonDelta(ctrlLon);
   return {
-    controlPoint: [Math.round(ctrlLon * 1000) / 1000, Math.round(ctrlLat * 1000) / 1000],
+    controlPoint: [Math.round(wrappedCtrlLon * 1000) / 1000, Math.round(ctrlLat * 1000) / 1000],
     splinePoints: pts,
   };
 }
@@ -2261,6 +2206,7 @@ export function computeLineageVectors(options: ComputeLineageVectorsOptions): Li
   const maxVectors = options.maxVectors ?? 24;
   const includeContinuity = options.includeContinuity ?? true;
   const adcPenalty = options.adcPenalty ?? 0.25;
+  const crossBoundary = isPrehistoricSliceId(options.fromSlice) !== isPrehistoricSliceId(options.toSlice);
 
   const sources = extractTimelineClusters(
     options.fromSlice,
@@ -2277,11 +2223,21 @@ export function computeLineageVectors(options: ComputeLineageVectorsOptions): Li
     regionInfo.bounds,
   );
 
+  const srcYCache = new Map<string, Readonly<Record<string, number>>>();
+  const getNormY = (cl: TimelineCluster): Readonly<Record<string, number>> => {
+    const k = `${cl.slice}|${cl.id}`;
+    const hit = srcYCache.get(k);
+    if (hit) return hit;
+    const norm = normalizeYFreqsForComparison(cl.yFreqs, crossBoundary);
+    srcYCache.set(k, norm);
+    return norm;
+  };
+
   const vectors: LineageVector[] = [];
-  const allDois = new Set<string>();
 
   for (let ti = 0; ti < targets.length; ti++) {
     const tgt = targets[ti];
+    const tgtY = getNormY(tgt);
 
     // Collect reachable T-1 candidate sources respecting biogeographic barriers and travel radius
     const reachable: { readonly cluster: TimelineCluster; readonly distKm: number }[] = [];
@@ -2322,37 +2278,61 @@ export function computeLineageVectors(options: ComputeLineageVectorsOptions): Li
       const entry = reachable[s];
       if (!entry) continue;
       const src = entry.cluster;
+      const srcY = getNormY(src);
       const dKm = entry.distKm;
 
       const isPulse = dKm >= 250 && (localBaseline === null || localBaseline.id !== src.id);
       if (!isPulse && !includeContinuity) continue;
 
-      const baseline = localBaseline ?? src;
-      const yTurnover =
-        tgt.yCalled >= 3 && baseline.yCalled >= 3 ? l1Turnover(tgt.yFreqs, baseline.yFreqs) : 0;
-      const mtTurnover =
-        tgt.mtCalled >= 3 && baseline.mtCalled >= 3 ? l1Turnover(tgt.mtFreqs, baseline.mtFreqs) : 0;
+      // Never substitute incoming migration source `src` as a fake pre-migration local baseline
+      const hasValidBaseline = isPulse ? localBaseline !== null : true;
+      const baseline = isPulse ? localBaseline : (localBaseline ?? src);
+      const baseY = baseline ? getNormY(baseline) : null;
 
-      // Identify strongest incoming Y-DNA subclade shared with source and elevated in target vs local baseline
+      const yTurnover =
+        hasValidBaseline && baseline && baseY && tgt.yCalled >= 3 && baseline.yCalled >= 3
+          ? l1Turnover(tgtY, baseY)
+          : 0;
+      const mtTurnover =
+        hasValidBaseline && baseline && tgt.mtCalled >= 3 && baseline.mtCalled >= 3
+          ? l1Turnover(tgt.mtFreqs, baseline.mtFreqs)
+          : 0;
+
+      // Identify strongest incoming Y-DNA subclade (strictly gain > 0 for pulses with local baseline)
       let dominantYClade: string | null = null;
       let yFrom = 0;
       let yTo = 0;
       let bestGain = -Infinity;
-      for (const [clade, srcFreq] of Object.entries(src.yFreqs)) {
+      for (const [clade, srcFreq] of Object.entries(srcY)) {
         if (srcFreq < 0.08) continue;
-        const tgtFreq = tgt.yFreqs[clade] ?? 0;
-        const baseFreq = isPulse ? (baseline.yFreqs[clade] ?? 0) : 0;
-        const gain = isPulse ? tgtFreq - baseFreq : tgtFreq;
-        if (tgtFreq >= 0.08 && gain > bestGain) {
-          bestGain = gain;
+        const tgtFreq = tgtY[clade] ?? 0;
+        if (tgtFreq < 0.08) continue;
+        if (isPulse) {
+          if (hasValidBaseline && baseY) {
+            const baseFreq = baseY[clade] ?? 0;
+            const gain = tgtFreq - baseFreq;
+            if (gain > 0 && gain > bestGain) {
+              bestGain = gain;
+              dominantYClade = clade;
+              yFrom = baseFreq;
+              yTo = tgtFreq;
+            }
+          } else if (tgtFreq > bestGain) {
+            bestGain = tgtFreq;
+            dominantYClade = clade;
+            yFrom = 0;
+            yTo = tgtFreq;
+          }
+        } else if (tgtFreq > bestGain) {
+          bestGain = tgtFreq;
           dominantYClade = clade;
-          yFrom = isPulse ? baseFreq : srcFreq;
+          yFrom = srcFreq;
           yTo = tgtFreq;
         }
       }
 
       const yShiftPValue =
-        dominantYClade && isPulse && tgt.yCalled >= 3 && baseline.yCalled >= 3
+        dominantYClade && isPulse && hasValidBaseline && baseline && tgt.yCalled >= 3 && baseline.yCalled >= 3
           ? Math.round(
               fisherExactIncreasePValue(
                 yFrom * baseline.yCalled,
@@ -2365,7 +2345,14 @@ export function computeLineageVectors(options: ComputeLineageVectorsOptions): Li
 
       let sexBiasRatio: number | null = null;
       let sexBiasDirection: SexBiasDirection = 'insufficient_uniparental';
-      if (tgt.yCalled >= 3 && baseline.yCalled >= 3 && tgt.mtCalled >= 3 && baseline.mtCalled >= 3) {
+      if (
+        hasValidBaseline &&
+        baseline &&
+        tgt.yCalled >= 3 &&
+        baseline.yCalled >= 3 &&
+        tgt.mtCalled >= 3 &&
+        baseline.mtCalled >= 3
+      ) {
         const ratio = (yTurnover + 0.05) / (mtTurnover + 0.05);
         sexBiasRatio = Math.round(ratio * 1000) / 1000;
         if (ratio > 1.35) sexBiasDirection = 'male_biased';
@@ -2376,7 +2363,7 @@ export function computeLineageVectors(options: ComputeLineageVectorsOptions): Li
       const supportingN = src.n + tgt.n;
       const sampleFactor = Math.min(1, Math.log10(1 + supportingN) / 2.2);
       const fitQuality = Math.max(0, 1 - fit.distance / 0.12);
-      const yBonus = dominantYClade && yTo - yFrom >= 0.15 ? 0.18 : 0;
+      const yBonus = dominantYClade && isPulse && hasValidBaseline && yTo - yFrom >= 0.15 ? 0.18 : 0;
       const confidenceScore =
         Math.round(Math.min(1, Math.max(0.05, shareVal * 0.55 + fitQuality * 0.27 + sampleFactor * 0.18 + yBonus)) * 1000) /
         1000;
@@ -2391,7 +2378,6 @@ export function computeLineageVectors(options: ComputeLineageVectorsOptions): Li
 
       const citIds = [...new Set([...src.citationIds, ...tgt.citationIds])].slice(0, 6);
       const citDois = [...new Set([...src.citationDois, ...tgt.citationDois])].slice(0, 6);
-      for (let di = 0; di < citDois.length; di++) allDois.add(citDois[di]);
 
       vectors.push({
         id: `${options.fromSlice}__${src.id}__to__${options.toSlice}__${tgt.id}`,
@@ -2437,9 +2423,12 @@ export function computeLineageVectors(options: ComputeLineageVectorsOptions): Li
 
   let pulseCount = 0;
   let continuityCount = 0;
+  const allDois = new Set<string>();
   for (let i = 0; i < trimmed.length; i++) {
-    if (trimmed[i].kind === 'pulse_migration') pulseCount++;
+    const v = trimmed[i];
+    if (v.kind === 'pulse_migration') pulseCount++;
     else continuityCount++;
+    for (let di = 0; di < v.citationDois.length; di++) allDois.add(v.citationDois[di]);
   }
 
   return {
