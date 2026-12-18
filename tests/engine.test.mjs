@@ -1333,6 +1333,20 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     const cliBadMt = await runCli(['mtdna', '--mode', 'haplogroups', '--clades', 'BOGUS_999', '--json']);
     assert.equal(cliBadMt.exitCode, 1);
 
+    // demographics --include-strata returns individual demographic strata alongside composites
+    const cliDemoStrata = await runCli(['demographics', '--era', 'modern_2026', '--include-strata', '--limit', '300', '--json']);
+    assert.equal(cliDemoStrata.exitCode, 0);
+    assert.ok(cliDemoStrata.data.totalCompositesMatching > 121, 'Expected --include-strata to include individual strata');
+    assert.ok(cliDemoStrata.data.composites.some(c => c.isConstituentStratum === true));
+
+    // atlas mtDNA subclade granularity inference and strict clade validation
+    const cliAtlasMtSub = await runCli(['atlas', '--mode', 'migration_atlas', '--kind', 'mtdna', '--keys', 'H1,U5a', '--region', 'europe', '--json']);
+    assert.equal(cliAtlasMtSub.exitCode, 0, cliAtlasMtSub.stderr);
+    assert.equal(cliAtlasMtSub.data.granularity, 'subclade');
+    assert.ok(cliAtlasMtSub.data.homelandCount >= 1);
+    assert.equal((await runCli(['atlas', '--mode', 'migration_atlas', '--kind', 'mtdna', '--keys', 'BOGUS_999', '--json'])).exitCode, 1);
+    assert.equal((await runCli(['atlas', '--mode', 'predominant_mtdna', '--exclude', 'BOGUS_999', '--json'])).exitCode, 1);
+
     // MCP JSON-RPC 2.0 protocol + all 21 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'open-human-genetics-engine');
@@ -1387,6 +1401,34 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       params: { name: 'ohge_mtdna', arguments: { mode: 'haplogroups', cladeIds: ['BOGUS_999'] } },
     });
     assert.equal(mcpBadMt.result.isError, true);
+
+    // MCP demographics includeIndividualStrata + atlas mtDNA inference & fail-closed validation
+    const mcpDemoStrata = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 780,
+      method: 'tools/call',
+      params: { name: 'ohge_modern_demographics', arguments: { era: 'modern_2026', includeIndividualStrata: true, limit: 300 } },
+    });
+    assert.equal(mcpDemoStrata.result.isError, false);
+    const strataJson = JSON.parse(mcpDemoStrata.result.content[0].text);
+    assert.ok(strataJson.totalCompositesMatching > 121 && strataJson.composites.some(c => c.isConstituentStratum === true));
+
+    const mcpAtlasMtSub = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 781,
+      method: 'tools/call',
+      params: { name: 'g25_migration_atlas', arguments: { mode: 'migration_atlas', kind: 'mtdna', keys: ['H1', 'U5a'], region: 'europe' } },
+    });
+    assert.equal(mcpAtlasMtSub.result.isError, false);
+    assert.equal(JSON.parse(mcpAtlasMtSub.result.content[0].text).granularity, 'subclade');
+
+    const mcpAtlasMtBad = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 782,
+      method: 'tools/call',
+      params: { name: 'g25_migration_atlas', arguments: { mode: 'predominant_mtdna', excludedGroups: ['BOGUS_999'], region: 'europe' } },
+    });
+    assert.equal(mcpAtlasMtBad.result.isError, true);
 
     const mcpToolCalls = [
       { name: 'g25_catalog', arguments: { kind: 'epochs' } },

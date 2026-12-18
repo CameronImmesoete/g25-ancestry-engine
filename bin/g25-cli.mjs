@@ -642,6 +642,26 @@ function resolveModernPoolForEra(era, baseModern) {
   return g25.buildAlternativeModernPopulations(era, baseModern);
 }
 
+function inferMtDnaGranularity(cladeIds, explicitGranularity) {
+  if (explicitGranularity) {
+    return validateEnum(explicitGranularity, VALID_HAPLO_GRANULARITIES, '--granularity');
+  }
+  if (!cladeIds || cladeIds.length === 0) return 'macro';
+  const macroIds = new Set(g25.getMtDnaKey('macro', 'global').map(k => k.id));
+  const subIds = new Set(g25.getMtDnaKey('subclade', 'global').map(k => k.id));
+  const ancIds = new Set(g25.getMtDnaKey('ancestral', 'global').map(k => k.id));
+  const resolveId = id => g25.getMtDnaEntry(id)?.id ?? id;
+  if (cladeIds.every(raw => ancIds.has(resolveId(raw)) && !macroIds.has(resolveId(raw)) && !subIds.has(resolveId(raw)))) {
+    return 'ancestral';
+  }
+  const hasSubOnly = cladeIds.some(raw => {
+    const id = resolveId(raw);
+    return subIds.has(id) && !macroIds.has(id);
+  });
+  if (hasSubOnly) return 'subclade';
+  return cladeIds.every(raw => macroIds.has(resolveId(raw))) ? 'macro' : 'subclade';
+}
+
 function validateMtDnaCladeIds(cladeIds, granularity) {
   const allowed = new Set(g25.getMtDnaKey(granularity, 'global').map(k => k.id));
   const normalized = [];
@@ -2377,7 +2397,12 @@ async function cmdAtlas(flags) {
     } else if (kind === 'mtdna') {
       granularity = flags.granularity
         ? validateEnum(flags.granularity, VALID_HAPLO_GRANULARITIES, '--granularity')
-        : 'macro';
+    : rawKeys.length > 0
+      ? inferMtDnaGranularity(rawKeys, undefined)
+      : 'macro';
+      if (rawKeys.length > 0) {
+    selectedKeys = validateMtDnaCladeIds(rawKeys, granularity);
+      }
     } else {
       granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
       if (rawKeys.length > 0) {
@@ -2598,12 +2623,14 @@ async function cmdAtlas(flags) {
   if (mode === 'predominant_mtdna') {
     await ensureMtDnaBaselinesLoaded();
     const computePredominantMtdnaMap = requireEngineExport('computePredominantMtdnaMap');
+    const excludedMtClades =
+      rawExcludedClades.length > 0 ? validateMtDnaCladeIds(rawExcludedClades, granularity) : [];
     res = computePredominantMtdnaMap(epoch, region, {
       granularity,
       ...(scope ? { worldScope: scope } : {}),
       includePeriphery,
       includePrehistoric,
-      excludedClades: rawExcludedClades,
+      excludedClades: excludedMtClades,
       gridSize,
       ...extraCorpus,
     });
@@ -2678,7 +2705,11 @@ function cmdDemographics(flags) {
   const all = g25.buildAlternativeModernPopulations(era, g25.MODERN_POPULATIONS, {
     includeIndividualStrata,
   });
-  let filtered = all.filter(p => g25.isAlternativeModernComposite(p));
+  let filtered = all.filter(p =>
+    includeIndividualStrata
+      ? g25.isAlternativeModernComposite(p) || Boolean(p.isConstituentStratum)
+      : g25.isAlternativeModernComposite(p),
+  );
   if (scope && scope !== 'global') {
     filtered = filtered.filter(p => g25.inferModernWorldScope(p) === scope);
   }
@@ -2701,8 +2732,11 @@ function cmdDemographics(flags) {
     lon: p.lon,
     regionTier: p.regionTier ?? null,
     isSimulated: p.isSimulated ?? true,
+    isConstituentStratum: Boolean(p.isConstituentStratum),
     constituentCount: Array.isArray(p.constituents) ? p.constituents.length : 0,
-    groupShares: g25.aggregateCompositeGroupShares(p, 'parent'),
+    groupShares: g25.isAlternativeModernComposite(p)
+      ? g25.aggregateCompositeGroupShares(p, 'parent')
+      : { [p.macroGroup]: 1 },
   }));
 
   const data = {

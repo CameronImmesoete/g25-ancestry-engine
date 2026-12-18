@@ -577,18 +577,27 @@ export function parseRawGenomeText(
             if (isMt) hasMtDna = true;
             const idTok = cols[2].trim();
             let canonicalRsid: string | undefined;
+            let sawExplicitRsid = false;
             if (idTok.length > 2 && idTok !== '.') {
               const idParts = idTok.includes(';') ? idTok.split(';') : [idTok];
               for (const part of idParts) {
                 const trimmed = part.trim();
                 const rsNum = parseRsidNumber(trimmed, 0, trimmed.length);
-                if (rsNum > 0 && lookup.filter[rsNum & 4095] === 1) {
-                  canonicalRsid = lookup.byNum.get(rsNum);
-                  if (canonicalRsid !== undefined) break;
+                if (rsNum > 0) {
+                  sawExplicitRsid = true;
+                  if (lookup.filter[rsNum & 4095] === 1) {
+                    canonicalRsid = lookup.byNum.get(rsNum);
+                    if (canonicalRsid !== undefined) break;
+                  }
                 }
               }
             }
-            if (canonicalRsid === undefined && coordFallback && coordFallback.size > 0) {
+            if (
+              canonicalRsid === undefined &&
+              !sawExplicitRsid &&
+              coordFallback &&
+              coordFallback.size > 0
+            ) {
               canonicalRsid = coordFallback.get(`${normChrom}:${cols[1]}`);
             }
             if (canonicalRsid !== undefined) {

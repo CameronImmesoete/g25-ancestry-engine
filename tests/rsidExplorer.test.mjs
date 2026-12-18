@@ -264,12 +264,32 @@ describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', 
     assert.equal(eaCall.palindromicCaution, true);
     assert.ok(eaLct.haplotypes.find(h => h.id === 'lct_lactase')?.summaryLabel.includes('East African -14010*C (2x)'));
 
-    // Southern European normal forward-strand genotypes must NOT falsely trigger palindromicCanaryFlipSuspected
+    // Southern European normal forward-strand genotypes must NOT falsely trigger palindromicCanaryFlipSuspected (EUR & default global)
     const eurNormal = explorer.analyzeRsidExplorer(
-      new Map([['rs16891982', 'CC'], ['rs523349', 'GG']]),
+      new Map([['rs1800795', 'CC'], ['rs523349', 'GG'], ['rs16891982', 'GG']]),
       { dominantAncestry: 'EUR' },
     );
     assert.equal(eurNormal.strandQc.palindromicCanaryFlipSuspected, false);
+    const globalNormal = explorer.analyzeRsidExplorer(
+      new Map([['rs1800795', 'CC'], ['rs523349', 'GG'], ['rs16891982', 'GG']]),
+    );
+    assert.equal(globalNormal.strandQc.palindromicCanaryFlipSuspected, false);
+    const eurFlipped = explorer.analyzeRsidExplorer(
+      new Map([['rs1800795', 'CC'], ['rs523349', 'GG'], ['rs16891982', 'CC']]),
+      { dominantAncestry: 'EUR' },
+    );
+    assert.equal(eurFlipped.strandQc.palindromicCanaryFlipSuspected, true);
+
+    // Locked consent-gated G6PD heterozygosity must NOT leak through strandQc.chrXPloidyCall
+    const lockedG6pd = explorer.analyzeRsidExplorer(
+      new Map([['rs6152', 'GG'], ['rs5934505', 'CC'], ['rs1050828', 'CT']]),
+    );
+    assert.equal(lockedG6pd.strandQc.chrXPloidyCall, 'undetermined');
+    const unlockedG6pd = explorer.analyzeRsidExplorer(
+      new Map([['rs6152', 'GG'], ['rs5934505', 'CC'], ['rs1050828', 'CT']]),
+      { unlockSensitive: true },
+    );
+    assert.equal(unlockedG6pd.strandQc.chrXPloidyCall, 'XX_diploid_signal');
 
     // South Asian common variants must NOT be falsely flagged rare
     const sasCommon = explorer.analyzeRsidExplorer(
@@ -361,6 +381,15 @@ describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', 
     assert.equal(pEdge.noCallSnps, 4);
     assert.equal(pEdge.calledSnps, 1);
     assert.deepEqual(pEdge.panelGenotypes, { rs4988235: 'GA' });
+
+    // Explicit non-matching rsID at a catalog GRCh37 coordinate must NEVER trigger coordFallback or overwrite a catalog rsID
+    const collisionVcf = [
+      '##fileformat=VCFv4.2',
+      '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1',
+      'chr2\t136608646\trs999999999\tG\tA\t100\tPASS\t.\tGT\t1/1',
+    ].join('\n');
+    const pCollision = g25.parseRawGenomeText(collisionVcf, { extraRsids, coordFallback });
+    assert.equal(pCollision.panelGenotypes.rs4988235, undefined);
   });
 
   it('enforces 50-marker opt-in consent gate with zero search side-channel leakage and single-locus unlock', () => {

@@ -636,16 +636,23 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
       }
     }
 
-    // Malformed Content-Length header with trailing garbage must be rejected cleanly with -32700
-    const badIn = new PassThrough();
-    const badOut = new PassThrough();
-    const badChunks = [];
-    badOut.on('data', c => badChunks.push(c));
-    const badCtrl = attachStdioLoop(badIn, badOut);
-    badIn.end(Buffer.from('Content-Length: 10abc\r\n\r\n{"jsonrpc":"2.0","id":1}', 'utf8'));
-    await badCtrl.whenIdle();
-    const badOutText = Buffer.concat(badChunks).toString('utf8');
-    assert.ok(badOutText.includes('-32700'), `Expected -32700 for malformed Content-Length: 10abc, got: ${badOutText}`);
+    // Malformed or missing Content-Length header must fail closed with -32700 and NEVER execute trailing smuggled JSON
+    for (const smuggleFrame of [
+      'Content-Length: 10abc\r\n\r\n{"jsonrpc":"2.0","id":99,"method":"ping"}\n',
+      'Content-Length: -5\r\n\r\n{"jsonrpc":"2.0","id":99,"method":"ping"}\n',
+      'X-Trace: 1\r\n\r\n{"jsonrpc":"2.0","id":99,"method":"ping"}\n',
+    ]) {
+      const badIn = new PassThrough();
+      const badOut = new PassThrough();
+      const badChunks = [];
+      badOut.on('data', c => badChunks.push(c));
+      const badCtrl = attachStdioLoop(badIn, badOut);
+      badIn.end(Buffer.from(smuggleFrame, 'utf8'));
+      await badCtrl.whenIdle();
+      const badOutText = Buffer.concat(badChunks).toString('utf8');
+      assert.ok(badOutText.includes('-32700'), `Expected -32700 for malformed/missing Content-Length, got: ${badOutText}`);
+      assert.equal(badOutText.includes('"id":99'), false, `Trailing smuggled JSON must never execute: ${badOutText}`);
+    }
 
     // H3-B-07: O(N) chunked NDJSON framing (4 MiB in 64 x 64 KiB chunks => <= 1 Buffer.concat and < 250 ms)
     {

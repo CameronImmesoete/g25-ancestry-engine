@@ -1241,6 +1241,8 @@ function computeStrandQcAudit(
   rawMatchedByRsid: ReadonlyMap<string, MatchedGenotypeInternal>,
   dominantAncestry: ContinentalAfKey,
   options: AnalyzeRsidExplorerOptions,
+  unlockSensitive: boolean,
+  unlockedSet: ReadonlySet<string>,
 ): StrandQcAuditReport {
   const buildBeacons = ['rs16969968', 'rs17782313'];
   let buildEvidenceCount = 0;
@@ -1257,7 +1259,7 @@ function computeStrandQcAudit(
     }
   }
 
-  // Palindromic canary flip audit strictly on ultra-low-frequency (<5% expected homozygote) continental priors
+  // Palindromic canary flip audit strictly aligned with continental forward-strand allele polarities
   let flipSignals = 0;
   const gIl6 = rawMatchedByRsid.get('rs1800795')?.genotype ?? null;
   const gSrd = rawMatchedByRsid.get('rs523349')?.genotype ?? null;
@@ -1269,16 +1271,24 @@ function computeStrandQcAudit(
   } else if (dominantAncestry === 'EAS') {
     if (gIl6 === 'CC') flipSignals++;
     if (gSlc45 === 'GG') flipSignals++;
-  } else if (gIl6 === 'CC' && gSrd === 'GG' && gSlc45 === 'GG') {
-    flipSignals = 2;
+  } else if (dominantAncestry === 'EUR') {
+    // In EUR, rs16891982 GG is 88% normal forward-strand; CC + IL6 CC + SRD5A2 GG signals minus-strand flip
+    if (gSlc45 === 'CC' && gIl6 === 'CC' && gSrd === 'GG') {
+      flipSignals = 2;
+    }
   }
   const palindromicCanaryFlipSuspected = flipSignals >= 2;
 
-  // chrX ploidy check across AR, FAM9B, and G6PD
+  // chrX ploidy check across AR, FAM9B, and unlocked G6PD (never read locked consent-gated loci)
   const chrXSentinels = ['rs6152', 'rs5934505', 'rs1050828', 'rs5030868'];
+  const markerByRsid = new Map<string, RsidMarkerRecord>(catalog.markers.map(m => [m.rsid, m]));
   let sawXHet = false;
   let sawXHemi = false;
   for (const rsid of chrXSentinels) {
+    const marker = markerByRsid.get(rsid);
+    if (marker?.clinicalConsentGate && !unlockSensitive && !unlockedSet.has(rsid)) {
+      continue;
+    }
     const hit = rawMatchedByRsid.get(rsid);
     if (!hit) continue;
     if (hit.isHeterozygous) sawXHet = true;
@@ -1623,7 +1633,14 @@ export function analyzeRsidExplorer(
     buildHaplotypeResult(meta, rawMatchedByRsid, unlockedSet, unlockSensitive),
   );
 
-  const strandQc = computeStrandQcAudit(catalog, rawMatchedByRsid, dominantAncestry, options);
+  const strandQc = computeStrandQcAudit(
+    catalog,
+    rawMatchedByRsid,
+    dominantAncestry,
+    options,
+    unlockSensitive,
+    unlockedSet,
+  );
 
   const domainSummaries: RsidDomainSummary[] = catalog.domains.map(d => {
     const dc = domainCounts.get(d.id) ?? { total: 0, matched: 0, notable: 0, gated: 0 };
