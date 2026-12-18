@@ -1055,7 +1055,8 @@ function evaluateSupportKernelAtPoint(
       ? precomputedBarrierMask
       : encodeBiogeographicBarrierMask(lon, lat, mapRegion);
   const maxCutoffKm = sigmaKm * 4.5;
-  const cosMaxCut = Math.cos(maxCutoffKm / EARTH_RADIUS_KM);
+  const cosMaxCut =
+    maxCutoffKm >= Math.PI * EARTH_RADIUS_KM ? -1 : Math.cos(maxCutoffKm / EARTH_RADIUS_KM);
   const invSigma = 1 / sigmaKm;
   const invAridSigma = 1 / (sigmaKm * 0.55);
 

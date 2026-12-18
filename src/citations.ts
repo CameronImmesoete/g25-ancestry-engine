@@ -31,10 +31,23 @@ export function decodeCitationsPayload(
   if (!Array.isArray(parsed)) {
     throw new RangeError('Invalid citations JSON payload');
   }
-  const out: Record<string, CitationRecord> = {};
+  const out = Object.create(null) as Record<string, CitationRecord>;
   for (let i = 0; i < parsed.length; i++) {
-    const r = parsed[i] as CompactCitationRow;
+    const rawRow: unknown = parsed[i];
+    if (!Array.isArray(rawRow) || (rawRow.length !== 6 && rawRow.length !== 8)) {
+      throw new RangeError(`Malformed citation row at index ${i}`);
+    }
+    const r = rawRow as unknown as CompactCitationRow;
     const key = r[0];
+    if (
+      typeof key !== 'string' ||
+      key.length === 0 ||
+      key === '__proto__' ||
+      key === 'prototype' ||
+      key === 'constructor'
+    ) {
+      throw new RangeError(`Invalid citation key at index ${i}`);
+    }
     const doi = r[5];
     out[key] = {
       id: r.length === 8 ? r[7] : key,

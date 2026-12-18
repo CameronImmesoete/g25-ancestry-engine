@@ -175,41 +175,61 @@ interface PackedEpochBlock {
   readonly fp?: readonly PackedPinTuple[];
   readonly fs?: readonly PackedPinTuple[];
 }
-interface PackedPinningPayload {
-  readonly r: readonly string[];
-  readonly reg: Readonly<Record<string, Readonly<Record<string, PackedEpochBlock>>>>;
-  readonly mod: Readonly<Record<string, Readonly<Record<string, PackedEpochBlock>>>>;
-  readonly anc: Readonly<Record<string, Readonly<Record<string, PackedEpochBlock>>>>;
+
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
-function unpackPins(arr: readonly PackedPinTuple[] | undefined, rTable: readonly string[]): readonly KnownGroupPin[] | undefined {
-  if (!arr) return undefined;
+function assertSafeDictKey(key: string): void {
+  if (key === '__proto__' || key === 'prototype' || key === 'constructor') {
+    throw new RangeError(`Forbidden dictionary key ${key}`);
+  }
+}
+
+function unpackPins(arr: unknown, rTable: readonly string[]): readonly KnownGroupPin[] | undefined {
+  if (arr === undefined) return undefined;
+  if (!Array.isArray(arr)) {
+    throw new RangeError('Malformed known-group pin array');
+  }
   const out: KnownGroupPin[] = new Array(arr.length);
   for (let i = 0; i < arr.length; i++) {
-    const t = arr[i];
+    const rawTuple: unknown = arr[i];
+    if (!Array.isArray(rawTuple) || rawTuple.length < 3) {
+      throw new RangeError(`Malformed known-group pin tuple at index ${i}`);
+    }
+    const t = rawTuple as unknown as PackedPinTuple;
     out[i] = { group: t[0], minShare: t[1], rationale: rTable[t[2]] ?? '' };
   }
   return out;
 }
 
 function unpackSpecMap(
-  raw: Readonly<Record<string, Readonly<Record<string, PackedEpochBlock>>>>,
+  raw: Record<string, unknown>,
   rTable: readonly string[],
 ): Readonly<Record<string, EpochPinSpec>> {
-  const out: Record<string, EpochPinSpec> = {};
-  for (const [key, epMap] of Object.entries(raw)) {
-    const spec: Partial<Record<MapEpoch, {
+  const out = Object.create(null) as Record<string, EpochPinSpec>;
+  for (const [key, rawEpMap] of Object.entries(raw)) {
+    assertSafeDictKey(key);
+    if (!isPlainRecord(rawEpMap)) {
+      throw new RangeError(`Malformed epoch pin map for ${key}`);
+    }
+    const spec = Object.create(null) as Partial<Record<MapEpoch, {
       readonly parent?: readonly KnownGroupPin[];
       readonly subgroup?: readonly KnownGroupPin[];
       readonly fallbackParent?: readonly KnownGroupPin[];
       readonly fallbackSubgroup?: readonly KnownGroupPin[];
-    }>> = {};
-    for (const [ep, blk] of Object.entries(epMap)) {
+    }>>;
+    for (const [ep, rawBlk] of Object.entries(rawEpMap)) {
+      assertSafeDictKey(ep);
+      if (!isPlainRecord(rawBlk)) {
+        throw new RangeError(`Malformed pin block for ${key}.${ep}`);
+      }
+      const blk = rawBlk as PackedEpochBlock;
       spec[ep as MapEpoch] = {
-        ...(blk.p ? { parent: unpackPins(blk.p, rTable) } : {}),
-        ...(blk.s ? { subgroup: unpackPins(blk.s, rTable) } : {}),
-        ...(blk.fp ? { fallbackParent: unpackPins(blk.fp, rTable) } : {}),
-        ...(blk.fs ? { fallbackSubgroup: unpackPins(blk.fs, rTable) } : {}),
+        ...(blk.p !== undefined ? { parent: unpackPins(blk.p, rTable) } : {}),
+        ...(blk.s !== undefined ? { subgroup: unpackPins(blk.s, rTable) } : {}),
+        ...(blk.fp !== undefined ? { fallbackParent: unpackPins(blk.fp, rTable) } : {}),
+        ...(blk.fs !== undefined ? { fallbackSubgroup: unpackPins(blk.fs, rTable) } : {}),
       };
     }
     out[key] = spec;
@@ -234,17 +254,22 @@ export function decodeKnownGroupPinningPayload(
     );
   }
   const parsed: unknown = JSON.parse(decodeUtf8Bytes(inflateRawBase64(payloadZ64, maxOutputBytes)));
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+  if (!isPlainRecord(parsed)) {
     throw new RangeError('Invalid known-group pinning JSON payload');
   }
-  const obj = parsed as Partial<PackedPinningPayload>;
-  if (!Array.isArray(obj.r) || typeof obj.reg !== 'object' || typeof obj.mod !== 'object' || typeof obj.anc !== 'object') {
+  if (
+    !Array.isArray(parsed.r) ||
+    !isPlainRecord(parsed.reg) ||
+    !isPlainRecord(parsed.mod) ||
+    !isPlainRecord(parsed.anc)
+  ) {
     throw new RangeError('Malformed known-group pinning payload fields');
   }
+  const rTable = parsed.r as readonly string[];
   return {
-    regionalPins: unpackSpecMap(obj.reg, obj.r),
-    modernSubgroupPins: unpackSpecMap(obj.mod, obj.r),
-    ancientGroupPins: unpackSpecMap(obj.anc, obj.r),
+    regionalPins: unpackSpecMap(parsed.reg, rTable),
+    modernSubgroupPins: unpackSpecMap(parsed.mod, rTable),
+    ancientGroupPins: unpackSpecMap(parsed.anc, rTable),
   };
 }
 
@@ -688,7 +713,9 @@ export function resolveKnownGroupPins(
     for (let i = 0; i < REGIONAL_OVERRIDE_MATCHERS.length; i++) {
       const rule = REGIONAL_OVERRIDE_MATCHERS[i];
       if (!rule.match(ctx)) continue;
-      const rulePins = pinCatalog.regionalPins[rule.id];
+      const rulePins = Object.hasOwn(pinCatalog.regionalPins, rule.id)
+        ? pinCatalog.regionalPins[rule.id]
+        : undefined;
       const epochSpec = rulePins ? rulePins[sourceBasis] : undefined;
       const resolved = extractActivePins(epochSpec, granularity, availSet);
       if (resolved) {

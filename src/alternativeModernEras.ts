@@ -187,16 +187,33 @@ export function decodeAlternativeModernErasPayload(
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new RangeError('Invalid alternative modern eras JSON payload');
   }
-  const obj = parsed as Partial<AlternativeModernErasPayload>;
+  const obj = parsed as Record<string, unknown>;
   if (
     typeof obj.sources !== 'object' ||
+    obj.sources === null ||
+    Array.isArray(obj.sources) ||
     !Array.isArray(obj.m1900Specs) ||
     !Array.isArray(obj.m2026Tuples) ||
     !Array.isArray(obj.m1900Manifest)
   ) {
     throw new RangeError('Malformed alternative modern eras payload fields');
   }
-  return obj as AlternativeModernErasPayload;
+  const cleanSources = Object.create(null) as Record<string, PrimaryStatisticalSource>;
+  for (const [k, v] of Object.entries(obj.sources as Record<string, unknown>)) {
+    if (k === '__proto__' || k === 'prototype' || k === 'constructor') {
+      throw new RangeError(`Forbidden source key ${k}`);
+    }
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) {
+      throw new RangeError(`Malformed statistical source record for ${k}`);
+    }
+    cleanSources[k] = v as PrimaryStatisticalSource;
+  }
+  return {
+    sources: cleanSources,
+    m1900Specs: obj.m1900Specs as readonly CompactRegionSpec[],
+    m2026Tuples: obj.m2026Tuples as readonly Compact2026Tuple[],
+    m1900Manifest: obj.m1900Manifest as readonly AlternativeEraMaintenanceEntry[],
+  };
 }
 
 const DECODED_ALT_ERAS = decodeAlternativeModernErasPayload(ALTERNATIVE_MODERN_ERAS_Z64);
@@ -217,6 +234,9 @@ function makeMaintenanceEntry(
   maintenanceNotes: string,
   compositeIds: readonly string[],
 ): AlternativeEraMaintenanceEntry {
+  if (!Object.hasOwn(PRIMARY_STATISTICAL_SOURCES, sourceKey)) {
+    throw new RangeError(`Unknown primary statistical source key: ${sourceKey}`);
+  }
   const src = PRIMARY_STATISTICAL_SOURCES[sourceKey];
   return {
     regionId,
@@ -526,6 +546,7 @@ export function buildAlternativeModernPopulations(
 
   for (let i = 0; i < normalizedSpecs.length; i++) {
     const spec = normalizedSpecs[i];
+    if (!Object.hasOwn(PRIMARY_STATISTICAL_SOURCES, spec.sourceKey)) continue;
     const src = PRIMARY_STATISTICAL_SOURCES[spec.sourceKey];
     const matched: { readonly item: DemographicConstituent; readonly pop: ModernPopulation }[] = [];
     let rawWeightSum = 0;

@@ -76,10 +76,23 @@ export function decodeExtendedHistoricalFiguresPayload(
   if (!Array.isArray(obj.citations) || !Array.isArray(obj.rows) || obj.rows.length !== rowCount) {
     throw new RangeError('Malformed extended historical figures payload fields');
   }
-  const citations: Record<string, CitationRecord> = {};
+  const citations = Object.create(null) as Record<string, CitationRecord>;
   for (let i = 0; i < obj.citations.length; i++) {
-    const r = obj.citations[i] as CompactCitationRow;
+    const rawRow: unknown = obj.citations[i];
+    if (!Array.isArray(rawRow) || (rawRow.length !== 6 && rawRow.length !== 8)) {
+      throw new RangeError(`Malformed extended historical figure citation row at index ${i}`);
+    }
+    const r = rawRow as unknown as CompactCitationRow;
     const key = r[0];
+    if (
+      typeof key !== 'string' ||
+      key.length === 0 ||
+      key === '__proto__' ||
+      key === 'prototype' ||
+      key === 'constructor'
+    ) {
+      throw new RangeError(`Invalid extended historical figure citation key at index ${i}`);
+    }
     const doi = r[5];
     citations[key] = {
       id: r.length === 8 ? r[7] : key,

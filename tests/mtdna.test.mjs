@@ -653,6 +653,20 @@ describe('m21-1: Maternal mtDNA Corpus, Normalization, Citations & WCAG Palette 
     assert.equal(sbEmpty.meanSexBiasDelta, 0);
     assert.equal(sbEmpty.maxMaleBias, 0);
     assert.equal(sbEmpty.maxFemaleBias, 0);
+    const sbZeroMt = g25.computeSexBiasedContrastMap(
+      'modern',
+      'iron_age',
+      { yCladeIds: ['R1b'], mtCladeIds: ['H'] },
+      'europe',
+      { populations: [], gridSize: { cols: 24, rows: 16 } },
+    );
+    assert.equal(sbZeroMt.meanSexBiasDelta, 0);
+    assert.equal(sbZeroMt.maxMaleBias, 0);
+    assert.equal(sbZeroMt.maxFemaleBias, 0);
+    for (let i = 0; i < sbZeroMt.sexBiasDelta.length; i++) {
+      assert.equal(sbZeroMt.landMask[i], 0);
+      assert.ok(Number.isNaN(sbZeroMt.sexBiasDelta[i]));
+    }
     const krigZero = g25.computeMultiMtDnaKriging(['H'], 'modern', 'macro', 'europe', {
       populations: [],
       gridSize: { cols: 24, rows: 16 },

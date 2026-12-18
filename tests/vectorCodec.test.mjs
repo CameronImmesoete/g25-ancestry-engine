@@ -874,6 +874,34 @@ describe('H2-B-15 / H2-B-10: Delta-ZigZag Varint Polygon Codec, SHA-256 Bit-Exac
     assert.throws(() => g25.decodeAlternativeModernErasPayload(bombZ64, -1), RangeError);
     assert.throws(() => g25.decodeTraitCitationsPayload(bombZ64, -1), RangeError);
 
+    // Null/array field rejection and __proto__ prototype-pollution guard across all 5 decoders
+    const encJson = obj => deflateRawSync(Buffer.from(JSON.stringify(obj), 'utf8')).toString('base64');
+    const encHist = (meta) => {
+      const metaBuf = Buffer.from(JSON.stringify(meta), 'utf8');
+      const hdr = Buffer.alloc(8);
+      hdr.writeUInt32LE(metaBuf.length, 0);
+      hdr.writeUInt32LE(0, 4);
+      return deflateRawSync(Buffer.concat([hdr, metaBuf])).toString('base64');
+    };
+    assert.throws(() => g25.decodeKnownGroupPinningPayload(encJson({ r: [], reg: null, mod: {}, anc: {} })), RangeError);
+    assert.throws(() => g25.decodeKnownGroupPinningPayload(encJson({ r: [], reg: { ['__proto__']: {} }, mod: {}, anc: {} })), RangeError);
+    assert.throws(() => g25.decodeAlternativeModernErasPayload(encJson({ sources: null, m1900Specs: [], m2026Tuples: [], m1900Manifest: [] })), RangeError);
+    assert.throws(
+      () =>
+        g25.decodeAlternativeModernErasPayload(
+          deflateRawSync(
+            Buffer.from('{"sources":{"__proto__":{"name":"x","url":"https://x","surveyYear":2026}},"m1900Specs":[],"m2026Tuples":[],"m1900Manifest":[]}', 'utf8'),
+          ).toString('base64'),
+        ),
+      RangeError,
+    );
+    assert.throws(() => g25.decodeCitationsPayload(encJson([['__proto__', 'A', 2020, 'T', 'J', '10.1/x']])), RangeError);
+    assert.throws(() => g25.decodeCitationsPayload(encJson([null])), RangeError);
+    assert.throws(() => g25.decodeTraitCitationsPayload(encJson({ c: [['__proto__', 'A', 2020, 'T', 'J', '10.1/x']], m: [] })), RangeError);
+    assert.throws(() => histExt.decodeExtendedHistoricalFiguresPayload(encHist({ citations: [['__proto__', 'A', 2020, 'T', 'J', '10.1/x']], rows: [] })), RangeError);
+    assert.equal(Object.getPrototypeOf(g25.G25_CITATIONS), null);
+    assert.equal(Object.getPrototypeOf(g25.PRIMARY_STATISTICAL_SOURCES), null);
+
     // Enforce >= 400 KB net raw dist/*.js reduction below v1.15.0 baseline (3,275,391 B)
     const distDir = new URL('../dist/', import.meta.url);
     const jsFiles = readdirSync(distDir).filter(f => f.endsWith('.js'));

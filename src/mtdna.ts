@@ -666,7 +666,7 @@ const RAW_SUBCLADE_SPECS: readonly SubcladeSpecTuple[] = [
   ['Other', 'Other / Unresolved Maternal Lineage', 'Other', 'Other', '#475569', '#ffffff', 'Unresolved or trace maternal lineage', ['vanoven2009', 'vanoven2015'], ['europe', 'mena', 'south_asia', 'east_asia', 'southeast_asia', 'sub_saharan_africa', 'americas', 'global']],
 ];
 
-/** Tier 2: All 69 canonical PhyloTree Build 17 deep maternal subclades. */
+/** Tier 2: All 74 canonical PhyloTree Build 17 deep maternal subclades. */
 export const MTDNA_SUBCLADE_KEY: readonly ScopedHaplogroupKeyEntry[] = RAW_SUBCLADE_SPECS.map(s => ({
   id: s[0],
   label: s[1],
@@ -1816,20 +1816,20 @@ export function computeSexBiasedContrastMap(
     extraAncient: options.extraAncient,
     extraModern: options.extraModern,
   };
-  const yFrom = computeMultiHaplogroupKriging(
+  const yFromRes = computeMultiHaplogroupKriging(
     resolvedY,
     fromEpoch,
     granularity,
     safeRegion,
     yOpts,
-  ).values;
-  const yTo = computeMultiHaplogroupKriging(
+  );
+  const yToRes = computeMultiHaplogroupKriging(
     resolvedY,
     toEpoch,
     granularity,
     safeRegion,
     yOpts,
-  ).values;
+  );
   const mtFrom = computeMultiMtDnaKriging(resolvedMt, fromEpoch, granularity, safeRegion, {
     ...options,
     gridSize,
@@ -1842,6 +1842,33 @@ export function computeSexBiasedContrastMap(
   const total = mtTo.cols * mtTo.rows;
   const sexBiasDelta = new Float32Array(total);
   const outLandMask = new Uint8Array(total);
+  if (
+    yFromRes.points.length === 0 ||
+    yToRes.points.length === 0 ||
+    mtFrom.points.length === 0 ||
+    mtTo.points.length === 0
+  ) {
+    sexBiasDelta.fill(Number.NaN);
+    return {
+      fromEpoch,
+      toEpoch,
+      region: safeRegion,
+      bounds: mtTo.bounds,
+      cols: mtTo.cols,
+      rows: mtTo.rows,
+      yCladeLabel: resolvedY.join(' + '),
+      mtCladeLabel: resolvedMt.join(' + '),
+      sexBiasDelta,
+      landMask: outLandMask,
+      meanSexBiasDelta: 0,
+      maxMaleBias: 0,
+      maxFemaleBias: 0,
+      caveat: MTDNA_INTERPRETIVE_CAVEAT,
+      elapsedMs: Math.max(1, Math.round(nowMs() - t0)),
+    };
+  }
+  const yFrom = yFromRes.values;
+  const yTo = yToRes.values;
   let sum = 0;
   let cnt = 0;
   let maxMaleBias = -Infinity;

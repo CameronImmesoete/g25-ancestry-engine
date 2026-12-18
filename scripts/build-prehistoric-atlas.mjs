@@ -588,6 +588,16 @@ const HORIZON_META = {
   africa_lba_s5: { label: 'Sub-Saharan Africa LBA Window', color: '#6d28d9' },
 };
 
+function isAnachronisticForSlice(slice, groupId) {
+  const g = String(groupId ?? '');
+  if (/LaTene|Hallstatt|Roman|Medieval|Viking/i.test(g)) return true;
+  if (slice === 'S1_early_neolithic' && /Gumelnita|Varna|Yamnaya|Corded_?Ware|Bell_?Beaker|Sintashta/i.test(g)) return true;
+  if (slice === 'S1b_middle_neolithic' && /Yamnaya|Corded_?Ware|Bell_?Beaker|Sintashta/i.test(g)) return true;
+  if (slice === 'S2_late_neolithic_copper' && /Corded_?Ware|Bell_?Beaker|Sintashta/i.test(g)) return true;
+  if (slice === 'S3_early_bronze' && /Sintashta/i.test(g)) return true;
+  return false;
+}
+
 function classifyHorizon(slice, groupId, country, scope, lat, lon) {
   const g = `${groupId} ${country}`.toLowerCase();
 
@@ -1358,6 +1368,8 @@ async function main() {
       }
     }
 
+    if (isAnachronisticForSlice(slice, groupId)) continue;
+
     aadrCandidates.push({
       sampleKey: compactKey(masterId || geneticId),
       normSampleId: normalizeSampleId(masterId || geneticId),
@@ -1400,6 +1412,7 @@ async function main() {
     if (!slice) continue;
     if (
       !pos.group ||
+      isAnachronisticForSlice(slice, pos.group) ||
       REJECT_SIM_ANON_RE.test(`${pos.pid} ${pos.group}`) ||
       REJECT_SUFFIX_RE.test(pos.group) ||
       REJECT_O_OUTLIER_RE.test(pos.group)
