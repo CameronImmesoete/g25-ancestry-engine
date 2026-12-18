@@ -97,6 +97,10 @@ function assertShareTable(arr: unknown, label: string): readonly Readonly<Record
     }
     const clean = Object.create(null) as Record<string, number>;
     const keys = Object.keys(entry as Record<string, unknown>);
+    if (keys.length === 0) {
+      throw new RangeError(`Empty share object in prehistoric table "${label}" at index ${i}`);
+    }
+    let sum = 0;
     for (let k = 0; k < keys.length; k++) {
       const key = keys[k];
       if (FORBIDDEN_PROTO_KEYS.has(key)) {
@@ -107,6 +111,10 @@ function assertShareTable(arr: unknown, label: string): readonly Readonly<Record
         throw new RangeError(`Invalid frequency in prehistoric table "${label}" at index ${i}`);
       }
       clean[key] = val;
+      sum += val;
+    }
+    if (sum <= 0 || sum > 1.005) {
+      throw new RangeError(`Out-of-range frequency sum ${sum} in prehistoric table "${label}" at index ${i}`);
     }
     out[i] = clean;
   }
@@ -217,7 +225,15 @@ export function decodePrehistoricAtlasPayload(
   const tY = assertShareTable(rawTbl.y, 'y');
   const tMt = assertShareTable(rawTbl.mt, 'mt');
 
-  const trimmed = tsvStr.replace(/^\r?\n+|\r?\n+$/g, '');
+  let tsvStart = 0;
+  let tsvEnd = tsvStr.length;
+  while (tsvStart < tsvEnd && (tsvStr.charCodeAt(tsvStart) === 10 || tsvStr.charCodeAt(tsvStart) === 13)) {
+    tsvStart++;
+  }
+  while (tsvEnd > tsvStart && (tsvStr.charCodeAt(tsvEnd - 1) === 10 || tsvStr.charCodeAt(tsvEnd - 1) === 13)) {
+    tsvEnd--;
+  }
+  const trimmed = tsvStr.slice(tsvStart, tsvEnd);
   const lines = trimmed.length > 0 ? trimmed.split(/\r?\n/) : [];
   if (lines.length !== rowCount) {
     throw new RangeError(`Prehistoric TSV row count ${lines.length} does not match header ${rowCount}`);

@@ -556,7 +556,7 @@ describe('M26-2 (v1.15.0): m35-2 Prehistoric Anomaly Audit and Source Writing Hy
       }
     }
 
-    // CODE-01: Cross-boundary S5 -> iron_age harmonizes Y-DNA namespaces (O2 vs O2-M122, C2 vs C2-M217)
+    // CODE-01: Cross-boundary S5 -> iron_age harmonizes Y-DNA namespaces (real <= 650 km baseline + synthetic O2/O1b/C2 check)
     const s5IaWorld = atlas.computeLineageVectors({
       fromSlice: 'S5_late_bronze',
       toSlice: 'iron_age',
@@ -564,12 +564,78 @@ describe('M26-2 (v1.15.0): m35-2 Prehistoric Anomaly Audit and Source Writing Hy
       region: 'world',
       maxVectors: 40,
     });
-    const shangToHan = s5IaWorld.vectors.find(
-      v => v.sourceHorizonId === 'shang_zhou_china_s5' && v.targetHorizonId === 'iron_age_east_asia_han_warring_states',
+    const britainToInsular = s5IaWorld.vectors.find(
+      v => v.sourceHorizonId === 'atlantic_britain_dutch_lba_s5' && v.targetHorizonId === 'iron_age_europe_insular_celtic',
     );
-    assert.ok(shangToHan, 'Expected Shang/Zhou S5 -> Han Warring States continuity vector');
-    assert.ok(shangToHan.yTurnover < 0.7, `Expected harmonized Shang->Han yTurnover < 0.70, got ${shangToHan.yTurnover}`);
-    assert.equal(shangToHan.dominantYClade, 'O2', 'Expected harmonized shared clade O2 across S5->IA');
+    assert.ok(britainToInsular, 'Expected Atlantic Britain LBA S5 -> Insular Celtic IA continuity vector');
+    assert.equal(britainToInsular.kind, 'continuity');
+    assert.ok(britainToInsular.distanceKm <= 650, `Expected <= 650 km local baseline, got ${britainToInsular.distanceKm}`);
+    assert.ok(
+      britainToInsular.yTurnover > 0 && britainToInsular.yTurnover < 0.5,
+      `Expected harmonized Britain->Insular yTurnover in (0, 0.5), got ${britainToInsular.yTurnover}`,
+    );
+    assert.equal(britainToInsular.dominantYClade, 'R1b-L21');
+    // Synthetic <= 200 km East Asian S5 -> iron_age continuity check proving O2/O1b/C2 vs O2-M122/O1b-M268/C2-M217 has 0 turnover
+    const synVec = new Array(25).fill(0.01);
+    const synS5Cohort = {
+      id: 'syn_s5_east_1',
+      rawKey: 'Synthetic_S5_East',
+      display: 'Synthetic S5 East',
+      slice: 'S5_late_bronze',
+      worldScope: 'east_asia',
+      horizonId: 'syn_s5_east',
+      horizonLabel: 'Synthetic S5 East',
+      horizonColor: '#0f766e',
+      country: 'China',
+      citationId: 'aadr_v66',
+      n: 20,
+      lat: 34.5,
+      lon: 113.5,
+      yearMean: -1200,
+      yearP25: -1300,
+      yearP75: -1100,
+      dateRange: '1300-1100 BCE',
+      coords: synVec,
+      yCalled: 20,
+      ySubcladeShares: { O2: 0.6, O1b: 0.2, C2: 0.2 },
+      mtCalled: 20,
+      mtSubcladeShares: { D: 0.5, B: 0.5 },
+    };
+    const synIaCohort = {
+      id: 'syn_ia_east_1',
+      rawKey: 'Synthetic_IA_East',
+      display: 'Synthetic IA East',
+      epoch: 'iron_age',
+      worldScope: 'east_asia',
+      parentGroup: 'Han Warring States',
+      subgroup: 'Han Warring States',
+      region: 'China',
+      period: 'Iron Age',
+      dateRange: '500-200 BCE',
+      citationId: 'aadr_v66',
+      n: 20,
+      lat: 35.0,
+      lon: 114.0,
+      coords: synVec,
+      yHaplogroups: ['O2-M122', 'O1b-M268', 'C2-M217'],
+      ySubcladeShares: { 'O2-M122': 0.6, 'O1b-M268': 0.2, 'C2-M217': 0.2 },
+      mtHaplogroups: ['D', 'B'],
+      mtSubcladeShares: { D: 0.5, B: 0.5 },
+      models: ['east_asia_iron_age'],
+    };
+    const synResult = atlas.computeLineageVectors({
+      fromSlice: 'S5_late_bronze',
+      toSlice: 'iron_age',
+      prehistoricCohorts: [synS5Cohort],
+      ancientCohorts: [synIaCohort],
+      region: 'world',
+      maxVectors: 10,
+    });
+    assert.equal(synResult.vectors.length, 1);
+    assert.equal(synResult.vectors[0].kind, 'continuity');
+    assert.ok(synResult.vectors[0].distanceKm <= 200);
+    assert.equal(synResult.vectors[0].yTurnover, 0, 'Harmonized O2/O1b/C2 vs O2-M122/O1b-M268/C2-M217 must have 0 turnover');
+    assert.equal(synResult.vectors[0].dominantYClade, 'O2');
 
     // CODE-02 & CODE-10: Pulse vectors never assign declining clades as dominantYClade, and uniqueDois matches trimmed vectors
     for (const step of atlas.computeFullTimelineLineageVectors({
@@ -620,6 +686,13 @@ describe('M26-2 (v1.15.0): m35-2 Prehistoric Anomaly Audit and Source Writing Hy
     assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, y: 'bad' }, '', 0)), RangeError);
     assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, y: [null] }, '', 0)), RangeError);
     assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, y: [{ G2a: 2 }] }, '', 0)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, y: [{}] }, '', 0)), RangeError);
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope({ ...validTbl, y: [{ G2a: 0.8, R1b: 0.8 }] }, '', 0)), RangeError);
+    // Linear two-pointer TSV newline trim resists 100k-newline ReDoS payloads
+    const redosPayload = buildTestEnvelope(validTbl, `${'\n'.repeat(100_000)}bad`, 1);
+    const tRedos = performance.now();
+    assert.throws(() => atlas.decodePrehistoricAtlasPayload(redosPayload), RangeError);
+    assert.ok(performance.now() - tRedos < 200, '100k-newline TSV trim must execute in linear time (< 200 ms)');
     assert.throws(
       () => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope('{"hz":["h0"],"hl":["H0"],"hc":["#0f766e"],"c":["Germany"],"ci":["aadr_v66"],"y":[{"__proto__":1}],"mt":[]}', '', 0)),
       RangeError,
@@ -636,10 +709,19 @@ describe('M26-2 (v1.15.0): m35-2 Prehistoric Anomaly Audit and Source Writing Hy
     assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, 'id0\tKey0\t0\t0\t0\t0\t0\t1\t50000\t10000\t-5000\t\t\t\t\t3\t0', 1)), RangeError);
     assert.throws(() => atlas.decodePrehistoricAtlasPayload(buildTestEnvelope(validTbl, 'id0\tKey0\t0\t0\t0\t0\t0\t2\t50000\t10000\t-5000\t\t\t\t\t1\t', 1)), RangeError);
 
-    // CODE-07: NaN / out-of-range guards on evaluateEmpiricalSupportAtPoint and featherTop
+    // CODE-07: NaN / out-of-range guards on evaluateEmpiricalSupportAtPoint, declusterDeg, featherTop, and custom GeoBounds
+    assert.throws(() => atlas.resolvePrehistoricRegionBounds(null), RangeError);
+    assert.throws(() => atlas.resolvePrehistoricRegionBounds({ minLon: -200, maxLon: 10, minLat: 0, maxLat: 20 }), RangeError);
+    assert.throws(() => atlas.resolvePrehistoricRegionBounds({ minLon: 0, maxLon: 10, minLat: -95, maxLat: 20 }), RangeError);
     assert.throws(() => atlas.evaluateEmpiricalSupportAtPoint(Number.NaN, 48, cohorts), RangeError);
     assert.throws(() => atlas.evaluateEmpiricalSupportAtPoint(10, 95, cohorts), RangeError);
     assert.throws(() => atlas.evaluateEmpiricalSupportAtPoint(10, 48, cohorts, 'S1_early_neolithic', 'world', { sigmaKm: 0 }), RangeError);
+    assert.throws(() => atlas.evaluateEmpiricalSupportAtPoint(10, 48, cohorts, 'S1_early_neolithic', 'world', { declusterDeg: 0 }), RangeError);
+    assert.throws(() => atlas.evaluateEmpiricalSupportAtPoint(10, 48, cohorts, 'S1_early_neolithic', 'world', { declusterDeg: Number.NaN }), RangeError);
+    assert.throws(
+      () => atlas.computeEmpiricalSupportMask(cohorts, 'europe', 'S1_early_neolithic', { cols: 8, rows: 8, declusterDeg: -1 }),
+      RangeError,
+    );
     assert.throws(
       () => atlas.computeEmpiricalSupportMask(cohorts, 'europe', 'S1_early_neolithic', { cols: 8, rows: 8, featherTop: Number.NaN }),
       RangeError,
@@ -677,11 +759,19 @@ describe('M26-2 (v1.15.0): m35-2 Prehistoric Anomaly Audit and Source Writing Hy
     assert.equal(dipEval.voidState, atlas.SUPPORT_VOID_CREMATION_DIP);
     assert.equal(dipEval.alphaSupport, 0.22);
 
-    // CODE-15: Macro rollup preserves startsWith clades (Q-M3, L-M20, D1a-M174) and basal I*
-    const macroExtra = atlas.rollupPrehistoricYToMacro({ 'Q-M3': 0.25, 'L-M20': 0.25, 'D1a-M174': 0.25, 'I*': 0.25 });
-    assert.equal(macroExtra.Q, 0.25);
-    assert.equal(macroExtra.L, 0.25);
-    assert.equal(macroExtra.D, 0.25);
-    assert.equal(macroExtra['I*'], 0.25);
+    // CODE-15: Macro rollup preserves startsWith clades (Q-M3, L-M20, D1a-M174), basal I*/J*/R1*, and literal Other
+    assert.equal(atlas.rollupPrehistoricYCladeToMacro('Other'), 'Other');
+    assert.equal(atlas.rollupPrehistoricYCladeToMacro('J*'), 'J*');
+    assert.equal(atlas.rollupPrehistoricYCladeToMacro('R1*'), 'R1*');
+    assert.equal(atlas.rollupPrehistoricYCladeToMacro('O2-M122'), 'O');
+    assert.equal(atlas.rollupPrehistoricYCladeToMacro('O'), 'O');
+    assert.equal(atlas.rollupPrehistoricYCladeToMacro('O*'), 'O');
+    const macroExtra = atlas.rollupPrehistoricYToMacro({ 'Q-M3': 0.2, 'L-M20': 0.2, 'D1a-M174': 0.2, 'I*': 0.2, Other: 0.2 });
+    assert.equal(macroExtra.Q, 0.2);
+    assert.equal(macroExtra.L, 0.2);
+    assert.equal(macroExtra.D, 0.2);
+    assert.equal(macroExtra['I*'], 0.2);
+    assert.equal(macroExtra.Other, 0.2);
+    assert.equal(macroExtra.O, undefined);
   });
 });

@@ -460,12 +460,19 @@ export function resolvePrehistoricRegionBounds(
       bounds: MAP_REGION_BOUNDS[regionOrBounds],
     };
   }
+  if (regionOrBounds === null || typeof regionOrBounds !== 'object') {
+    throw new RangeError('Invalid region or GeoBounds supplied to prehistoric atlas');
+  }
   const { minLon, maxLon, minLat, maxLat } = regionOrBounds;
   if (
     !Number.isFinite(minLon) ||
     !Number.isFinite(maxLon) ||
     !Number.isFinite(minLat) ||
     !Number.isFinite(maxLat) ||
+    minLon < -180 ||
+    maxLon > 180 ||
+    minLat < -90 ||
+    maxLat > 90 ||
     maxLon <= minLon ||
     maxLat <= minLat
   ) {
@@ -891,6 +898,7 @@ function validateSupportKernelParams(
   sigmaKm: number,
   minSupport: number,
   featherTop: number,
+  declusterDeg: number,
 ): void {
   if (!Number.isFinite(sigmaKm) || sigmaKm <= 0) {
     throw new RangeError(`Invalid sigmaKm: ${sigmaKm}`);
@@ -900,6 +908,9 @@ function validateSupportKernelParams(
   }
   if (!Number.isFinite(featherTop) || featherTop < minSupport) {
     throw new RangeError(`Invalid featherTop: ${featherTop} (must be finite and >= minSupport ${minSupport})`);
+  }
+  if (!Number.isFinite(declusterDeg) || declusterDeg <= 0) {
+    throw new RangeError(`Invalid declusterDeg: ${declusterDeg}`);
   }
 }
 
@@ -925,9 +936,9 @@ export function evaluateEmpiricalSupportAtPoint(
   const sigmaKm = options.sigmaKm ?? defs.sigmaKm;
   const minSupport = options.minSupport ?? 0.28;
   const featherTop = options.featherTop ?? minSupport * 1.65;
-  validateSupportKernelParams(sigmaKm, minSupport, featherTop);
-
   const declusterDeg = options.declusterDeg ?? defs.declusterDeg;
+  validateSupportKernelParams(sigmaKm, minSupport, featherTop, declusterDeg);
+
   const enableBarrierImpedance = options.enableBarrierImpedance ?? true;
   const enableAridityDampening = options.enableAridityDampening ?? true;
   const aridPolys = enableAridityDampening ? getAridTundraBiomePolys() : [];
@@ -970,9 +981,9 @@ export function computeEmpiricalSupportMask(
   const sigmaKm = options.sigmaKm ?? defs.sigmaKm;
   const minSupport = options.minSupport ?? 0.28;
   const featherTop = options.featherTop ?? minSupport * 1.65;
-  validateSupportKernelParams(sigmaKm, minSupport, featherTop);
-
   const declusterDeg = options.declusterDeg ?? defs.declusterDeg;
+  validateSupportKernelParams(sigmaKm, minSupport, featherTop, declusterDeg);
+
   const enableBarrierImpedance = options.enableBarrierImpedance ?? true;
   const enableAridityDampening = options.enableAridityDampening ?? true;
   const aridPolys = enableAridityDampening ? getAridTundraBiomePolys() : [];
@@ -1182,8 +1193,10 @@ const MT_CLADE_SWATCHES: Readonly<Record<string, readonly [color: string, ink: s
 
 /** Roll a prehistoric Y-DNA subclade key up to its canonical phylogenetic macro-haplogroup. */
 export function rollupPrehistoricYCladeToMacro(clade: string): string {
+  if (clade === 'Other') return 'Other';
   if (clade.startsWith('R1b')) return 'R1b';
   if (clade.startsWith('R1a')) return 'R1a';
+  if (clade === 'R1*') return 'R1*';
   if (clade.startsWith('R2')) return 'R2';
   if (clade.startsWith('I1')) return 'I1';
   if (clade.startsWith('I2')) return 'I2';
@@ -1192,13 +1205,14 @@ export function rollupPrehistoricYCladeToMacro(clade: string): string {
   if (clade.startsWith('G')) return 'G';
   if (clade.startsWith('J2')) return 'J2';
   if (clade.startsWith('J1')) return 'J1';
+  if (clade === 'J*') return 'J*';
   if (clade.startsWith('E1b1a') || clade === 'E-M2') return 'E1b1a';
   if (clade.startsWith('E')) return 'E1b1b';
   if (clade.startsWith('N1c')) return 'N1c';
   if (clade.startsWith('N')) return 'N';
   if (clade.startsWith('C')) return 'C';
   if (clade.startsWith('H')) return 'H';
-  if (clade.startsWith('O')) return 'O';
+  if (/^O(?:$|\d|\*|-)/.test(clade)) return 'O';
   if (clade.startsWith('Q')) return 'Q';
   if (clade.startsWith('T')) return 'T';
   if (clade.startsWith('L')) return 'L';

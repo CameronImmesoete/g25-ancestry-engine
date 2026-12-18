@@ -2,6 +2,12 @@
 
 All notable changes to `g25-ancestry-engine` are documented in this file.
 
+## [1.15.0] - 2026-12-18
+
+### Added
+
+- **M26-2 Bottom-Up Empirical Prehistoric Atlas Engine Core (`src/prehistoricAtlas.ts`, `src/prehistoricAtlasDecode.ts`, `src/prehistoricAtlasShard.ts`, `scripts/build-prehistoric-atlas.mjs`, `tests/prehistoricAtlas.test.mjs`):** Added six radiocarbon-dated prehistoric and Bronze-Age slices from `5500 to 1000 BCE` (`S1_early_neolithic`, `S1b_middle_neolithic`, `S2_late_neolithic_copper`, `S3_early_bronze`, `S4_middle_bronze`, `S5_late_bronze`) built strictly bottom-up from QC-PASS (`>= 50k` SNPs) AADR `v66.p1`, published G25, and Poseidon `.janno` genomes (`1,331` folded site-horizon cohorts across `4,223` deduplicated, Col 31 1st-degree kinship-pruned individuals, `2,212` Y-DNA, and `3,813` mtDNA calls) inside a separate lazy-loaded RFC 1951 raw-DEFLATE + ZigZag-delta Int16 module (`dist/prehistoricAtlasShard.js`: `134,605` bytes / `131.5 KiB` raw, `100,514` bytes / `98.2 KiB` gz, `2 MiB` bounded `maxOutputLength` DEFLATE-bomb guard, `"sideEffects": false` tree-shaking, `0 B` eager prehistoric shard payload for non-atlas consumers). Added `28` Crossref HTTP 200 prehistoric DOIs to `G25_CITATIONS` (`380` total entries, `532` deduplicated six-table DOIs, `0` orphans), extended `SETTLEMENT_EPOCH_RANK` across `S1..S5` in `src/worldGeo.ts` while keeping `WORLD_LAND_POLYGONS`, `dist/datasets.js` (`127,270 B`), and all `14` core leaf shards (`850,162 B`) bit-exact, and exported `loadPrehistoricAtlasShard`, `computeEmpiricalSupportMask`, `evaluateEmpiricalSupportAtPoint`, `computePrehistoricHorizonTable`, `computeAllPrehistoricHorizonTables`, `computePrehistoricContactGrid`, `computeLineageVectors`, and `computeFullTimelineLineageVectors` across the ten-stage `S1 -> modern` timeline (`58` `src/` modules, `3,275,391 B` total compiled `dist/*.js`).
+
 ## [1.14.0] - 2026-12-17
 
 ### Added

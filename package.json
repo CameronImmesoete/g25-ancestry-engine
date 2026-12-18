@@ -4,6 +4,7 @@
   "license": "Apache-2.0",
   "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions, Wave 5A+5B+5C 11,981 cited core-epoch cohorts (70,396 individuals) + lazy M26-2 prehistoric atlas shard across 6 radiocarbon-dated slices from 5500 to 1000 BCE (1,331 folded cohorts, 4,223 deduplicated individuals, 2,212 Y-DNA, 3,813 mtDNA, 131.5 KiB raw / 98.2 KiB gz, support-radius empirical void masking, horizon tables, and 10-stage T-1->T lineage vectors), 380 G25_CITATIONS / 532 unique 6-table DOIs, zero unvetted n<=2 spatial/modeled bullseyes, m38-2 121-region 2026 demographic composites, m21-1 5-mode maternal mtDNA, H2-B-15 Delta-ZigZag Varint + RFC 1951 raw-DEFLATE compilation, deterministic Simplex QP with Known Group Pinning, Shared-LU Dual Ordinary Kriging, typed-array duo phasing, fail-closed STDIO MCP server, and 23-command CLI.",
   "type": "module",
+  "sideEffects": false,
   "repository": {
     "type": "git",
     "url": "https://github.com/CameronImmesoete/g25-ancestry-engine.git"
