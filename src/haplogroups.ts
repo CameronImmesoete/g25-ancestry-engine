@@ -15,8 +15,14 @@ import { G25_CITATIONS } from './citations.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { collapseCoLocatedAnchors, filterModernSurfaceAnchors, solveScalarKrigingGrid } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
-import { MAP_REGION_BOUNDS, resolveSettlementEpoch } from './worldGeo.js';
-import { filterIndigenousModernPopulations, getPeripheryScopes } from './worldScopes.js';
+import { isEuropeanLandOutsideMena, MAP_REGION_BOUNDS, resolveSettlementEpoch } from './worldGeo.js';
+import {
+  filterAncientByScope,
+  filterIndigenousModernPopulations,
+  filterModernByScope,
+  getPeripheryScopes,
+  isExcludedNonMenaCohort,
+} from './worldScopes.js';
 
 /** Haplogroup key entry annotated with the WorldScopeIds where it is a primary native lineage. */
 export interface ScopedHaplogroupKeyEntry extends HaplogroupKeyEntry {
@@ -1643,6 +1649,8 @@ export function computeHaplogroupMapPoints(
   region: MapRegionId,
   options: {
     readonly includePrehistoric?: boolean;
+    readonly worldScope?: WorldScopeId;
+    readonly includePeriphery?: boolean;
     readonly populations?: readonly ModernPopulation[];
     readonly cohorts?: readonly AncientCohort[];
     readonly extraModern?: readonly ModernPopulation[];
@@ -1651,6 +1659,9 @@ export function computeHaplogroupMapPoints(
 ): readonly HaplogroupMapPoint[] {
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
   const bounds = MAP_REGION_BOUNDS[safeRegion];
+  const worldScope = options.worldScope;
+  const includePeriphery = Boolean(options.includePeriphery);
+  const strictMenaOnly = worldScope === 'mena' && !includePeriphery;
   const inBounds = (lon: number, lat: number): boolean =>
     safeRegion === 'world' ||
     (lon >= bounds.minLon && lon <= bounds.maxLon && lat >= bounds.minLat && lat <= bounds.maxLat);
@@ -1661,7 +1672,16 @@ export function computeHaplogroupMapPoints(
       options.extraModern && options.extraModern.length > 0
         ? [...basePops, ...options.extraModern]
         : basePops;
-    const pops = filterIndigenousModernPopulations(rawPops);
+    const indigenousPops = filterIndigenousModernPopulations(rawPops);
+    const scopedPops =
+      worldScope && worldScope !== 'global'
+        ? filterModernByScope(indigenousPops, worldScope, includePeriphery)
+        : indigenousPops;
+    const pops = strictMenaOnly
+      ? scopedPops.filter(
+          m => !isExcludedNonMenaCohort(m) && !isEuropeanLandOutsideMena(m.lon, m.lat),
+        )
+      : scopedPops;
     const out: HaplogroupMapPoint[] = [];
     for (const m of pops) {
       if (!inBounds(m.lon, m.lat) || !m.ySubcladeShares) continue;
@@ -1690,10 +1710,19 @@ export function computeHaplogroupMapPoints(
   }
 
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
-  const cohorts =
+  const combinedCohorts =
     options.extraAncient && options.extraAncient.length > 0
       ? [...baseCohorts, ...options.extraAncient]
       : baseCohorts;
+  const scopedCohorts =
+    worldScope && worldScope !== 'global'
+      ? filterAncientByScope(combinedCohorts, worldScope, includePeriphery)
+      : combinedCohorts;
+  const cohorts = strictMenaOnly
+    ? scopedCohorts.filter(
+        c => !isExcludedNonMenaCohort(c) && !isEuropeanLandOutsideMena(c.lon, c.lat),
+      )
+    : scopedCohorts;
   const includePrehistoric = Boolean(options.includePrehistoric);
   const out: HaplogroupMapPoint[] = [];
   for (const c of cohorts) {
@@ -1737,6 +1766,8 @@ export function computeMultiHaplogroupKriging(
   region: MapRegionId,
   options: {
     readonly includePrehistoric?: boolean;
+    readonly worldScope?: WorldScopeId;
+    readonly includePeriphery?: boolean;
     readonly populations?: readonly ModernPopulation[];
     readonly cohorts?: readonly AncientCohort[];
     readonly extraModern?: readonly ModernPopulation[];
@@ -1876,6 +1907,7 @@ export function computeMultiHaplogroupKriging(
     clampMax: 1,
     gridSize: options.gridSize ?? { cols: 168, rows: 108 },
     contourStepOverride: scaleCeil <= 0.4 ? 0.05 : 0.1,
+    worldScope: options.worldScope,
     epoch: settlementEpoch,
     atlanticBarrier: true,
   });

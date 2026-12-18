@@ -3012,6 +3012,9 @@ export function computeMapAncestryPies(
       ? undefined
       : epochToPresetId(sourceBasis, resolvedScope ?? 'europe'));
 
+  const canFilterAncientEpochs =
+    !includePeriphery && (!options.addedGroups || options.addedGroups.length === 0);
+
   const lruKey = [
     mapEpoch,
     sourceBasis,
@@ -3024,9 +3027,13 @@ export function computeMapAncestryPies(
     knownGroupPinning ? 'pin1' : 'pin0',
     canonicalStringListKey(options.excludedGroups),
     canonicalStringListKey(options.addedGroups),
-    getArrayCacheSignature(cohorts, mapEpoch, sourceBasis, resolvedPresetId),
+    canFilterAncientEpochs
+      ? getArrayCacheSignature(cohorts, mapEpoch, sourceBasis, resolvedPresetId)
+      : getArrayCacheSignature(cohorts),
     getArrayCacheSignature(modern),
-    getArrayCacheSignature(options.extraAncient, mapEpoch, sourceBasis, resolvedPresetId),
+    canFilterAncientEpochs
+      ? getArrayCacheSignature(options.extraAncient, mapEpoch, sourceBasis, resolvedPresetId)
+      : getArrayCacheSignature(options.extraAncient),
     getArrayCacheSignature(options.extraModern),
   ].join('|');
 

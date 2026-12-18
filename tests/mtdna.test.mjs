@@ -525,6 +525,40 @@ describe('m21-1: Maternal mtDNA Corpus, Normalization, Citations & WCAG Palette 
       { gridSize: { cols: 20, rows: 14 }, cohorts: [...g25.ANCIENT_COHORTS, ...extraAnc] },
     );
     assert.equal(sbExtra.meanSexBiasDelta, sbCombined.meanSexBiasDelta);
+    // Strict landMask[i] === 1 <=> Number.isFinite(sexBiasDelta[i]) invariant (incl. pre-settlement islands like Iceland)
+    for (let i = 0; i < sbExtra.sexBiasDelta.length; i++) {
+      assert.equal(
+        Boolean(sbExtra.landMask[i]),
+        Number.isFinite(sbExtra.sexBiasDelta[i]),
+        `sexBias landMask/NaN mismatch at cell ${i}`,
+      );
+    }
+    // Strict MENA scoping on both Y-DNA and mtDNA in computeMultiHaplogroupKriging & computeSexBiasedContrastMap
+    const menaYStrict = g25.computeMultiHaplogroupKriging(['R1b'], 'modern', 'macro', 'mena', {
+      worldScope: 'mena',
+      includePeriphery: false,
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.equal(
+      menaYStrict.points.filter(p => p.id === 'mod_basque' || p.id === 'mod_spanish').length,
+      0,
+      'Strict MENA Y-DNA must exclude European anchors',
+    );
+    const menaSbStrict = g25.computeSexBiasedContrastMap(
+      'copper_bronze',
+      'modern',
+      { yCladeIds: ['R1b'], mtCladeIds: ['H'], granularity: 'macro' },
+      'mena',
+      { worldScope: 'mena', includePeriphery: false, gridSize: { cols: 24, rows: 16 } },
+    );
+    const menaSbPeriph = g25.computeSexBiasedContrastMap(
+      'copper_bronze',
+      'modern',
+      { yCladeIds: ['R1b'], mtCladeIds: ['H'], granularity: 'macro' },
+      'mena',
+      { worldScope: 'mena', includePeriphery: true, gridSize: { cols: 24, rows: 16 } },
+    );
+    assert.notEqual(menaSbStrict.meanSexBiasDelta, menaSbPeriph.meanSexBiasDelta);
 
     // 5. Prototype-pollution Object.hasOwn guard + individual strata mtDNA resolution
     assert.equal(mtdnaBaselines.getCoreModernMtDnaProfile('toString'), undefined);

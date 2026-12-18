@@ -622,6 +622,79 @@ describe('Module 3: Alternative Modern Eras modern_1900 & modern_2026 (src/alter
     assert.deepEqual(cp2[0].slices, cp3[0].slices);
     assert.notDeepEqual(cp1[0].slices, cp2[0].slices);
 
+    // Cross-epoch addedGroups and includePeriphery cache invalidation
+    solver.clearMapPiesCache();
+    const germanRef = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_german');
+    const addedCross = [
+      {
+        ...baseIa,
+        id: 'syn_added_cross',
+        epoch: 'copper_bronze',
+        parentGroup: 'CustomCrossEpochGroup',
+        subgroup: 'CustomCrossEpochGroup',
+        models: [],
+        coords: baseIa.coords.slice(),
+      },
+    ];
+    solver.computeMapAncestryPies('modern', 'medieval', 'europe', {
+      worldScope: 'europe',
+      granularity: 'parent',
+      addedGroups: ['CustomCrossEpochGroup'],
+      extraAncient: addedCross,
+    });
+    addedCross[0] = { ...addedCross[0], coords: germanRef.coords.slice() };
+    const apCached = solver.computeMapAncestryPies('modern', 'medieval', 'europe', {
+      worldScope: 'europe',
+      granularity: 'parent',
+      addedGroups: ['CustomCrossEpochGroup'],
+      extraAncient: addedCross,
+    });
+    solver.clearMapPiesCache();
+    const apFresh = solver.computeMapAncestryPies('modern', 'medieval', 'europe', {
+      worldScope: 'europe',
+      granularity: 'parent',
+      addedGroups: ['CustomCrossEpochGroup'],
+      extraAncient: addedCross,
+    });
+    assert.deepEqual(
+      apCached.find(p => p.id === 'mod_german').slices,
+      apFresh.find(p => p.id === 'mod_german').slices,
+    );
+
+    const periphCross = [
+      {
+        ...baseIa,
+        id: 'syn_periph_cross',
+        epoch: 'copper_bronze',
+        worldScope: 'mena',
+        parentGroup: 'Medieval Levant & Arabia',
+        subgroup: 'Medieval Levant',
+        models: [],
+        coords: baseIa.coords.slice(),
+      },
+    ];
+    solver.computeMapAncestryPies('modern', 'medieval', 'europe', {
+      worldScope: 'europe',
+      granularity: 'parent',
+      includePeriphery: true,
+      extraAncient: periphCross,
+    });
+    periphCross[0] = { ...periphCross[0], coords: germanRef.coords.slice() };
+    const ppCached = solver.computeMapAncestryPies('modern', 'medieval', 'europe', {
+      worldScope: 'europe',
+      granularity: 'parent',
+      includePeriphery: true,
+      extraAncient: periphCross,
+    });
+    solver.clearMapPiesCache();
+    const ppFresh = solver.computeMapAncestryPies('modern', 'medieval', 'europe', {
+      worldScope: 'europe',
+      granularity: 'parent',
+      includePeriphery: true,
+      extraAncient: periphCross,
+    });
+    assert.deepEqual(ppCached[0].slices, ppFresh[0].slices);
+
     // 6. Partial baseModern subsets keep constituent weights summing strictly to 1.0000 and Case B ancient pies sum to 1.0
     const partial2026 = altEras.buildAlternativeModernPopulations('modern_2026', datasets.MODERN_POPULATIONS.slice(0, 50));
     for (const c of partial2026.filter(altEras.isAlternativeModernComposite)) {

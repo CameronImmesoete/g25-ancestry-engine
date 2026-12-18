@@ -1317,8 +1317,11 @@ export function computeMultiMtDnaKriging(
   const label = activeClades.join(' + ');
   const pts = computeMtDnaMapPoints(epoch, granularity, safeRegion, options);
 
-  const rawModern = options.populations ?? MODERN_POPULATIONS;
-  const settlementEpoch = resolveSettlementEpoch(epoch, rawModern);
+  const baseSettlement = resolveSettlementEpoch(epoch, options.populations ?? MODERN_POPULATIONS);
+  const settlementEpoch =
+    baseSettlement === 'modern' && options.extraModern && options.extraModern.length > 0
+      ? resolveSettlementEpoch(epoch, options.extraModern)
+      : baseSettlement;
 
   const scalarAnchors = pts.map(p => {
     let freq = 0;
@@ -1554,7 +1557,11 @@ export function computeMtDnaDiversityMap(
 
   const gridSize =
     options.gridSize ?? (safeRegion === 'world' ? { cols: 120, rows: 72 } : { cols: 64, rows: 44 });
-  const settlementEpoch = resolveSettlementEpoch(epoch, options.populations ?? MODERN_POPULATIONS);
+  const baseSettlement = resolveSettlementEpoch(epoch, options.populations ?? MODERN_POPULATIONS);
+  const settlementEpoch =
+    baseSettlement === 'modern' && options.extraModern && options.extraModern.length > 0
+      ? resolveSettlementEpoch(epoch, options.extraModern)
+      : baseSettlement;
 
   const solved = solveScalarKrigingGrid(
     collapsed.surfaceAnchors.map(a => ({
@@ -1690,19 +1697,27 @@ export function computeSexBiasedContrastMap(
 
   const total = mtTo.cols * mtTo.rows;
   const sexBiasDelta = new Float32Array(total);
+  const outLandMask = new Uint8Array(total);
   let sum = 0;
   let cnt = 0;
   let maxMaleBias = -Infinity;
   let maxFemaleBias = Infinity;
 
   for (let i = 0; i < total; i++) {
-    if (!mtTo.landMask[i] || !Number.isFinite(yTo[i]) || !Number.isFinite(yFrom[i]) || !Number.isFinite(mtTo.values[i]) || !Number.isFinite(mtFrom.values[i])) {
+    if (
+      !mtTo.landMask[i] ||
+      !Number.isFinite(yTo[i]) ||
+      !Number.isFinite(yFrom[i]) ||
+      !Number.isFinite(mtTo.values[i]) ||
+      !Number.isFinite(mtFrom.values[i])
+    ) {
       sexBiasDelta[i] = Number.NaN;
       continue;
     }
     const dY = yTo[i] - yFrom[i];
     const dMt = mtTo.values[i] - mtFrom.values[i];
     const contrast = Math.max(-2, Math.min(2, dY - dMt));
+    outLandMask[i] = 1;
     sexBiasDelta[i] = contrast;
     sum += contrast;
     cnt++;
@@ -1720,7 +1735,7 @@ export function computeSexBiasedContrastMap(
     yCladeLabel: target.yCladeIds.join(' + '),
     mtCladeLabel: target.mtCladeIds.join(' + '),
     sexBiasDelta,
-    landMask: mtTo.landMask,
+    landMask: outLandMask,
     meanSexBiasDelta: cnt > 0 ? Math.round((sum / cnt) * 10_000) / 10_000 : 0,
     maxMaleBias: cnt > 0 ? Math.round(maxMaleBias * 10_000) / 10_000 : 0,
     maxFemaleBias: cnt > 0 ? Math.round(maxFemaleBias * 10_000) / 10_000 : 0,
