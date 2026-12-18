@@ -90,7 +90,8 @@ const MAR2026_DROPPED_CLINICAL_RSIDS: readonly string[] = [
   'rs28929474',
   'rs1061170',
   'rs10490924',
-  'rs80357906',
+  'rs28897672',
+  'rs11571833',
 ];
 
 const ADDITIONAL_HAPLOTYPE_METAS: readonly RsidHaplotypeInterpreterMeta[] = [
@@ -764,7 +765,7 @@ function buildHaplotypeResult(
   for (const rsid of meta.rsids) {
     const hit = rawMatchedByRsid.get(rsid);
     if (hit) calledCount++;
-    if (meta.requiresConsentGate && !unlockSensitive && !unlockedSet.has(rsid)) {
+    if (hit && meta.requiresConsentGate && !unlockSensitive && !unlockedSet.has(rsid)) {
       anyGated = true;
     }
     gtRecord[rsid] = null;
@@ -877,9 +878,9 @@ function buildHaplotypeResult(
   }
 
   if (meta.id === 'tas2r38_bitter') {
-    const g1 = gtRecord.rs713598; // G=P, C=A
-    const g2 = gtRecord.rs1726866; // G=V, A=A
-    const g3 = gtRecord.rs10246939; // C=V, T=I
+    const g1 = gtRecord.rs713598; // G=P (Pro49), C=A (Ala49)
+    const g2 = gtRecord.rs1726866; // G=A (Ala262), A=V (Val262)
+    const g3 = gtRecord.rs10246939; // C=V (Val296), T=I (Ile296)
     if (!g1 || !g2 || !g3) {
       return {
         id: meta.id,
@@ -898,25 +899,25 @@ function buildHaplotypeResult(
       };
     }
     const pCount = countAllele(g1, 'G');
-    const v262Count = countAllele(g2, 'G');
+    const a262Count = countAllele(g2, 'G');
     const v296Count = countAllele(g3, 'C');
     let summaryLabel: string;
     let interpretation: string;
     let unphasedCaveat = false;
-    if (pCount === 2 && v262Count === 2 && v296Count === 2) {
+    if (pCount === 2 && a262Count === 2 && v296Count === 2) {
       summaryLabel = 'PAV/PAV (Strong Bitter Taster)';
       interpretation = 'Homozygous PAV haplotype across Ala49Pro, Val262Ala, and Ile296Val; heightened sensitivity to PTC, PROP, and brassica glucosinolates.';
-    } else if (pCount === 0 && v262Count === 0 && v296Count === 0) {
+    } else if (pCount === 0 && a262Count === 0 && v296Count === 0) {
       summaryLabel = 'AVI/AVI (Bitter Non-Taster)';
       interpretation = 'Homozygous AVI haplotype across all three TAS2R38 coding sites; low or absent sensitivity to PTC/PROP bitterness.';
-    } else if (pCount === 1 && v262Count === 1 && v296Count === 1) {
+    } else if (pCount === 1 && a262Count === 1 && v296Count === 1) {
       summaryLabel = 'PAV/AVI (Intermediate Taster)';
       interpretation = 'Heterozygous across all three TAS2R38 coding sites (most commonly PAV/AVI); intermediate bitter taste sensitivity.';
       unphasedCaveat = true;
     } else {
       summaryLabel = 'Rare recombinant TAS2R38 haplotype (e.g., AAV/PAI)';
-      interpretation = `Non-canonical allele dosage across the three TAS2R38 sites (P=${pCount}, V262=${v262Count}, V296=${v296Count}); rare intermediate-sensitivity haplotypes occur particularly in African populations.`;
-      unphasedCaveat = (pCount === 1 ? 1 : 0) + (v262Count === 1 ? 1 : 0) + (v296Count === 1 ? 1 : 0) >= 2;
+      interpretation = `Non-canonical allele dosage across the three TAS2R38 sites (P=${pCount}, A262=${a262Count}, V296=${v296Count}); rare intermediate-sensitivity haplotypes occur particularly in African populations.`;
+      unphasedCaveat = (pCount === 1 ? 1 : 0) + (a262Count === 1 ? 1 : 0) + (v296Count === 1 ? 1 : 0) >= 2;
     }
     return {
       id: meta.id,
@@ -939,15 +940,28 @@ function buildHaplotypeResult(
     const dq25 = countAllele(gtRecord.rs2187668, 'T');
     const dq8 = countAllele(gtRecord.rs7454108, 'C');
     const dq22 = countAllele(gtRecord.rs7775228, 'C');
+    const unassayed: string[] = [];
+    if (!gtRecord.rs2187668) unassayed.push('DQ2.5 (rs2187668)');
+    if (!gtRecord.rs7454108) unassayed.push('DQ8 (rs7454108)');
+    if (!gtRecord.rs7775228) unassayed.push('DQ2.2 (rs7775228)');
     const present: string[] = [];
     if (dq25 > 0) present.push(`HLA-DQ2.5 (${dq25}x)`);
     if (dq8 > 0) present.push(`HLA-DQ8 (${dq8}x)`);
     if (dq22 > 0) present.push(`HLA-DQ2.2 (${dq22}x)`);
-    const summaryLabel = present.length > 0 ? present.join(' + ') : 'No assayed HLA-DQ2.5 / DQ8 / DQ2.2 tags detected';
+    const summaryLabel =
+      present.length > 0
+        ? unassayed.length > 0
+          ? `${present.join(' + ')} (partial: ${calledCount}/3 tags assayed)`
+          : present.join(' + ')
+        : unassayed.length > 0
+          ? `Partial HLA-DQ call (${calledCount}/3 tags assayed; none detected at assayed loci)`
+          : 'No assayed HLA-DQ2.5 / DQ8 / DQ2.2 tags detected';
     const interpretation =
       present.length > 0
-        ? `Carries European-calibrated permissive HLA-DQ tag signal (${present.join(', ')}). Most carriers never develop celiac disease; clinical serology is required for evaluation.`
-        : 'None of the three assayed European HLA-DQ celiac tag alleles were present; tag-SNP coverage varies across non-European ancestries.';
+        ? `Carries European-calibrated permissive HLA-DQ tag signal (${present.join(', ')}).${unassayed.length > 0 ? ` Unassayed in file: ${unassayed.join(', ')}.` : ''} Most carriers never develop celiac disease; clinical serology is required for evaluation.`
+        : unassayed.length > 0
+          ? `No permissive tag detected across the ${calledCount} assayed locus/loci; unassayed in file: ${unassayed.join(', ')}. Tag-SNP coverage varies across non-European ancestries.`
+          : 'None of the three assayed European HLA-DQ celiac tag alleles were present; tag-SNP coverage varies across non-European ancestries.';
     return {
       id: meta.id,
       title: meta.title,
@@ -1013,11 +1027,47 @@ function buildHaplotypeResult(
   }
 
   if (meta.id === 'hfe_compound') {
+    const hasC282Y = Boolean(gtRecord.rs1800562);
+    const hasH63D = Boolean(gtRecord.rs1799945);
     const c282y = countAllele(gtRecord.rs1800562, 'A');
     const h63d = countAllele(gtRecord.rs1799945, 'G');
     let summaryLabel: string;
     let interpretation: string;
     let unphasedCaveat = false;
+    if (!hasC282Y || !hasH63D) {
+      if (hasC282Y) {
+        summaryLabel =
+          c282y === 2
+            ? 'Partial HFE: C282Y/C282Y (H63D unassayed)'
+            : c282y === 1
+              ? 'Partial HFE: C282Y Single Carrier (H63D unassayed)'
+              : 'Partial HFE: Reference at C282Y (H63D unassayed)';
+        interpretation = `Only rs1800562 (C282Y = ${gtRecord.rs1800562}) was present in the file; rs1799945 (H63D) was not assayed, so compound C282Y/H63D status cannot be determined.`;
+      } else {
+        summaryLabel =
+          h63d === 2
+            ? 'Partial HFE: H63D/H63D (C282Y unassayed)'
+            : h63d === 1
+              ? 'Partial HFE: H63D Single Carrier (C282Y unassayed)'
+              : 'Partial HFE: Reference at H63D (C282Y unassayed)';
+        interpretation = `Only rs1799945 (H63D = ${gtRecord.rs1799945}) was present in the file; rs1800562 (C282Y) was not assayed, so C282Y carrier or compound status cannot be ruled out.`;
+      }
+      return {
+        id: meta.id,
+        title: meta.title,
+        rsids: meta.rsids,
+        requiresConsentGate: meta.requiresConsentGate,
+        isGatedHidden: false,
+        calledCount,
+        totalRequiredCount: meta.rsids.length,
+        status: 'partial',
+        summaryLabel,
+        interpretation,
+        genotypes: gtRecord,
+        unphasedCaveat: false,
+        note: meta.note,
+      };
+    }
     if (c282y === 2) {
       summaryLabel = 'C282Y/C282Y (Homozygous)';
       interpretation = 'Two C282Y (rs1800562 A) alleles; associated with elevated hereditary iron-accumulation awareness, with incomplete penetrance modified by sex, age, and diet.';
@@ -1058,7 +1108,7 @@ function buildHaplotypeResult(
   if (meta.id === 'lct_lactase') {
     const eur13910 = countAllele(gtRecord.rs4988235, 'A');
     const eur22018 = countAllele(gtRecord.rs182549, 'T');
-    const afr14010 = countAllele(gtRecord.rs145946881, 'T');
+    const afr14010 = countAllele(gtRecord.rs145946881, 'G');
     const arab13915 = countAllele(gtRecord.rs41380347, 'C');
     const sweeps: string[] = [];
     if (eur13910 > 0) sweeps.push(`European -13910*T (${eur13910}x)`);
@@ -1091,11 +1141,47 @@ function buildHaplotypeResult(
   }
 
   // mthfr_folate
+  const has677 = Boolean(gtRecord.rs1801133);
+  const has1298 = Boolean(gtRecord.rs1801131);
   const c677t = countAllele(gtRecord.rs1801133, 'A');
   const a1298c = countAllele(gtRecord.rs1801131, 'G');
   let summaryLabel: string;
   let interpretation: string;
   let unphasedCaveat = false;
+  if (!has677 || !has1298) {
+    if (has677) {
+      summaryLabel =
+        c677t === 2
+          ? 'Partial MTHFR: 677T/T (A1298C unassayed)'
+          : c677t === 1
+            ? 'Partial MTHFR: 677C/T (A1298C unassayed)'
+            : 'Partial MTHFR: Reference at C677T (A1298C unassayed)';
+      interpretation = `Only rs1801133 (C677T = ${gtRecord.rs1801133}) was present in the file; rs1801131 (A1298C) was not assayed.`;
+    } else {
+      summaryLabel =
+        a1298c === 2
+          ? 'Partial MTHFR: 1298C/C (C677T unassayed)'
+          : a1298c === 1
+            ? 'Partial MTHFR: 1298A/C (C677T unassayed)'
+            : 'Partial MTHFR: Reference at A1298C (C677T unassayed)';
+      interpretation = `Only rs1801131 (A1298C = ${gtRecord.rs1801131}) was present in the file; rs1801133 (C677T) was not assayed, so compound or C677T status is undetermined.`;
+    }
+    return {
+      id: meta.id,
+      title: meta.title,
+      rsids: meta.rsids,
+      requiresConsentGate: false,
+      isGatedHidden: false,
+      calledCount,
+      totalRequiredCount: meta.rsids.length,
+      status: 'partial',
+      summaryLabel,
+      interpretation,
+      genotypes: gtRecord,
+      unphasedCaveat: false,
+      note: meta.note,
+    };
+  }
   if (c677t === 2) {
     summaryLabel = '677T/T (Val222/Val222) Reduced Activity';
     interpretation = 'Two rs1801133 A alleles (c.677T/T) confer thermolabile MTHFR with ~30% residual in vitro enzyme activity; dietary folate status modulates homocysteine.';
@@ -1171,18 +1257,18 @@ function computeStrandQcAudit(
     }
   }
 
-  // Palindromic canary flip audit against continental ancestry priors
+  // Palindromic canary flip audit strictly on ultra-low-frequency (<5% expected homozygote) continental priors
   let flipSignals = 0;
   const gIl6 = rawMatchedByRsid.get('rs1800795')?.genotype ?? null;
   const gSrd = rawMatchedByRsid.get('rs523349')?.genotype ?? null;
   const gSlc45 = rawMatchedByRsid.get('rs16891982')?.genotype ?? null;
-  if (dominantAncestry === 'AFR' || dominantAncestry === 'EAS') {
+  if (dominantAncestry === 'AFR') {
     if (gIl6 === 'CC') flipSignals++;
     if (gSrd === 'GG') flipSignals++;
     if (gSlc45 === 'GG') flipSignals++;
-  } else if (dominantAncestry === 'EUR') {
-    if (gSlc45 === 'CC') flipSignals++;
-    if (gSrd === 'GG') flipSignals++;
+  } else if (dominantAncestry === 'EAS') {
+    if (gIl6 === 'CC') flipSignals++;
+    if (gSlc45 === 'GG') flipSignals++;
   } else if (gIl6 === 'CC' && gSrd === 'GG' && gSlc45 === 'GG') {
     flipSignals = 2;
   }
@@ -1295,10 +1381,12 @@ export function searchRsidExplorerCalls(
 ): readonly RsidExplorerCall[] {
   const filter: RsidSearchFilterState = { ...DEFAULT_FILTER_STATE, ...filterInput };
   const catalog = loadRsidExplorerCatalog();
-  const chipBit =
-    filter.chipFilter === 'all'
-      ? 0
-      : 1 << (catalog.chipProfiles.find(c => c.id === filter.chipFilter)?.bit ?? 0);
+  let chipBit = 0;
+  if (filter.chipFilter !== 'all') {
+    const chipMeta = catalog.chipProfiles.find(c => c.id === filter.chipFilter);
+    if (!chipMeta) return [];
+    chipBit = 1 << chipMeta.bit;
+  }
 
   const tokens = foldSearchText(filter.query)
     .split(/\s+/)
@@ -1439,7 +1527,11 @@ export function analyzeRsidExplorer(
     if (hit && !isGatedHidden) {
       const altCount = countAllele(hit.genotype, marker.alt);
       const refCount = countAllele(hit.genotype, marker.ref);
-      const altAf = marker.af[dominantAncestry];
+      const rawDomAf = marker.af[dominantAncestry];
+      const altAf =
+        dominantAncestry !== 'global' && rawDomAf === 0 && marker.af.global >= 0.05
+          ? marker.af.global
+          : rawDomAf;
       if ((altCount > 0 && altAf < 0.05) || (refCount > 0 && 1 - altAf < 0.05)) {
         isRareInUserAncestry = true;
       }
@@ -1495,7 +1587,8 @@ export function analyzeRsidExplorer(
       const hit = rawMatchedByRsid.get(m.rsid);
       if (!hit) continue;
       assayedInFileCount++;
-      if (hit.isHeterozygous) multiHetRsids.push(m.rsid);
+      const isMarkerUnlocked = !m.clinicalConsentGate || unlockSensitive || unlockedSet.has(m.rsid);
+      if (isMarkerUnlocked && hit.isHeterozygous) multiHetRsids.push(m.rsid);
     }
     const estimatedLofCoveragePct = Number(
       ((assayedInFileCount / panel.knownCpicOrClinvarLof) * 100).toFixed(2),

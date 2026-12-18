@@ -670,31 +670,61 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
       assert.ok(ndMs < 500, `Expected 4 MiB chunked NDJSON < 500 ms, got ${ndMs.toFixed(1)} ms`);
     }
 
-    // H3-B-07: Reject conflicting or duplicate Content-Length headers fail-closed with -32600
-    for (const dupHeader of [
-      'Content-Length: 20\r\nContent-Length: 500\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"ping"}',
-      'Content-Length: 40\r\nContent-Length: 40\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"ping"}',
+    // H3-B-07: Reject conflicting, duplicate, bare-CR, obs-fold, and non-ASCII aliased Content-Length headers fail-closed with -32600
+    for (const badHeader of [
+      Buffer.from('Content-Length: 20\r\nContent-Length: 500\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"ping"}', 'utf8'),
+      Buffer.from('Content-Length: 40\r\nContent-Length: 40\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"ping"}', 'utf8'),
+      Buffer.from('Content-Length: 40\rContent-Length: 500\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"ping"}', 'utf8'),
+      Buffer.from('Content-Length: 40\r\n Content-Length: 500\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"ping"}', 'utf8'),
+      Buffer.concat([
+        Buffer.from('X-Trace: 1\r\n', 'utf8'),
+        Buffer.from([0xC3, 0xEF]), // high-bit bytes aliasing 'Co' under 7-bit ascii
+        Buffer.from('ntent-Length: 40\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"ping"}', 'utf8'),
+      ]),
     ]) {
       const dIn = new PassThrough();
       const dOut = new PassThrough();
       const dChunks = [];
       dOut.on('data', c => dChunks.push(c));
       const dCtrl = attachStdioLoop(dIn, dOut);
-      dIn.end(Buffer.from(dupHeader, 'utf8'));
+      dIn.end(badHeader);
       await dCtrl.whenIdle();
       const dText = Buffer.concat(dChunks).toString('utf8');
-      assert.ok(dText.includes('-32600'), `Expected -32600 on duplicate Content-Length, got: ${dText}`);
+      assert.ok(dText.includes('-32600'), `Expected -32600 on smuggled/duplicate Content-Length, got: ${dText}`);
     }
 
-    // H3-B-07: Exact maxFrameBytes Content-Length JSON-RPC body must NOT be falsely rejected by header-length overhead
+    // Standalone high-bit leading bytes must never alias 'Content-Length:' and must fail closed (-32700 or -32600)
+    {
+      const hIn = new PassThrough();
+      const hOut = new PassThrough();
+      const hChunks = [];
+      hOut.on('data', c => hChunks.push(c));
+      const hCtrl = attachStdioLoop(hIn, hOut);
+      hIn.end(
+        Buffer.concat([
+          Buffer.from([0xC3, 0xEF]),
+          Buffer.from('ntent-Length: 40\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"ping"}', 'utf8'),
+        ]),
+      );
+      await hCtrl.whenIdle();
+      const hText = Buffer.concat(hChunks).toString('utf8');
+      assert.equal(hText.includes('"result"'), false, `High-bit aliased header must never succeed: ${hText}`);
+      assert.ok(hText.includes('-32700') || hText.includes('-32600'));
+    }
+
+    // H3-B-07: Exact maxFrameBytes Content-Length JSON-RPC body paired with MAX_HEADER_BYTES header must succeed cleanly
     {
       const cap = 4096;
       const basePrefix = '{"jsonrpc":"2.0","id":708,"method":"ping","params":{"p":"';
       const baseSuffix = '"}}';
       const body = `${basePrefix}${'x'.repeat(cap - basePrefix.length - baseSuffix.length)}${baseSuffix}`;
       assert.equal(Buffer.byteLength(body, 'utf8'), cap);
-      const frame = `X-Trace: exact-cap\r\nContent-Length: ${cap}\r\n\r\n${body}`;
-      assert.ok(Buffer.byteLength(frame, 'utf8') > cap);
+      const clLine = `Content-Length: ${cap}`;
+      const padHeader = `X-Pad: ${'h'.repeat(8192 - clLine.length - 2 - 7)}`;
+      const headerBlock = `${padHeader}\r\n${clLine}`;
+      assert.equal(Buffer.byteLength(headerBlock, 'utf8'), 8192);
+      const frame = `${headerBlock}\r\n\r\n${body}`;
+      assert.equal(Buffer.byteLength(frame, 'utf8'), cap + 8192 + 4);
       const cIn = new PassThrough();
       const cOut = new PassThrough();
       const cChunks = [];
@@ -703,20 +733,48 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
       cIn.end(Buffer.from(frame, 'utf8'));
       await cCtrl.whenIdle();
       const cText = Buffer.concat(cChunks).toString('utf8');
-      assert.ok(cText.includes('"id":708'), `Expected legal maxFrameBytes body to succeed, got: ${cText}`);
+      assert.ok(cText.includes('"id":708'), `Expected legal maxFrameBytes + 8 KiB header body to succeed, got: ${cText}`);
       assert.equal(cText.includes('-32600'), false, 'Legal maxFrameBytes body must not emit -32600');
     }
 
-    // H3-B-08: auditCodeHygiene catches dynamic import('./...') missing .js extension
+    // H3-B-08: auditCodeHygiene catches dynamic import('./...') missing .js AND broken .js target; scanRepo rejects symlinks
     {
       const { auditCodeHygiene } = await import(pathToFileURL(path.join(REPO_ROOT, 'scripts', 'check-code-hygiene.mjs')).href);
+      const { scanRepo } = await import(pathToFileURL(path.join(REPO_ROOT, 'scripts', 'check-public-leaks.mjs')).href);
+      const { execFileSync } = await import('node:child_process');
+      const { symlinkSync } = await import('node:fs');
       const hyDir = path.join(REPO_ROOT, `.test-h3b08-hygiene-${process.pid}`);
       try {
         mkdirSync(path.join(hyDir, 'src'), { recursive: true });
-        writeFileSync(path.join(hyDir, 'src', 'bad.ts'), "export const load = () => import('./missingNoExt');\n");
+        writeFileSync(
+          path.join(hyDir, 'src', 'bad.ts'),
+          "export const a = () => import('./missingNoExt');\nexport const b = () => import('./missingTarget.js');\n",
+        );
         const hyRes = auditCodeHygiene(hyDir);
         assert.equal(hyRes.ok, false);
         assert.ok(hyRes.findings.some(f => f.rule === 'missing-esm-js-extension'));
+        assert.ok(hyRes.findings.some(f => f.rule === 'broken-relative-import'));
+
+        // Verify scanRepo rejects repository symlinks/junctions fail-closed
+        execFileSync('git', ['-C', hyDir, 'init', '-q']);
+        writeFileSync(path.join(hyDir, 'real.txt'), 'clean\n');
+        let createdLink = false;
+        try {
+          symlinkSync(path.join(hyDir, 'real.txt'), path.join(hyDir, 'link.txt'), 'file');
+          createdLink = true;
+        } catch {
+          try {
+            symlinkSync(path.join(hyDir, 'src'), path.join(hyDir, 'link-dir'), process.platform === 'win32' ? 'junction' : 'dir');
+            createdLink = true;
+          } catch {
+            createdLink = false;
+          }
+        }
+        if (createdLink) {
+          const leakRes = scanRepo(hyDir);
+          assert.equal(leakRes.ok, false);
+          assert.ok(leakRes.findings.some(f => f.rule === 'symlink-not-allowed'));
+        }
       } finally {
         rmSync(hyDir, { recursive: true, force: true });
       }

@@ -642,6 +642,27 @@ function resolveModernPoolForEra(era, baseModern) {
   return g25.buildAlternativeModernPopulations(era, baseModern);
 }
 
+function validateMtDnaCladeIds(cladeIds, granularity) {
+  const allowed = new Set(g25.getMtDnaKey(granularity, 'global').map(k => k.id));
+  const normalized = [];
+  const invalid = [];
+  for (const raw of cladeIds) {
+    const canonical = g25.getMtDnaEntry(raw)?.id ?? raw;
+    if (allowed.has(canonical)) {
+      normalized.push(canonical);
+    } else {
+      invalid.push(raw);
+    }
+  }
+  if (invalid.length > 0) {
+    throw new CliError(
+      `Unknown ${granularity} mtDNA clade(s): ${invalid.join(', ')}.`,
+      'INVALID_CLADE',
+    );
+  }
+  return [...new Set(normalized)];
+}
+
 function validateCladeIds(cladeIds, granularity, allowMacroExpansion = false) {
   const allowed = new Set(g25.getHaplogroupKey(granularity, 'global').map(k => k.id));
   const macroAllowed =
@@ -1352,15 +1373,21 @@ function cmdPies(flags) {
       ? resolveModernPoolForEra(era, g25.MODERN_POPULATIONS)
       : undefined;
 
-  const allPoints = g25.computeMapAncestryPies(epoch, basis, region, {
-    granularity,
-    worldScope: scope ?? undefined,
-    includePeriphery,
-    excludedGroups,
-    addedGroups,
-    adcPenalty,
-    ...(eraPopulations ? { populations: eraPopulations } : {}),
-  });
+  const allPoints = g25.computeMapAncestryPies(
+    epoch,
+    basis,
+    region,
+    {
+      granularity,
+      worldScope: scope ?? undefined,
+      includePeriphery,
+      excludedGroups,
+      addedGroups,
+      adcPenalty,
+    },
+    g25.ANCIENT_COHORTS,
+    eraPopulations ?? g25.MODERN_POPULATIONS,
+  );
 
   const points = allPoints.slice(0, limit).map(p => ({
     id: p.id,
@@ -2718,7 +2745,7 @@ async function cmdMtDna(flags) {
     const granularity = validateEnum(flags.granularity ?? defaultGran, VALID_HAPLO_GRANULARITIES, '--granularity');
     const rawClades = parseCsvList(flags.clades);
     const defaults = g25.getMtDnaKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 3).map(k => k.id);
-    const cladeIds = rawClades.length > 0 ? rawClades : defaults;
+    const cladeIds = validateMtDnaCladeIds(rawClades.length > 0 ? rawClades : defaults, granularity);
     const res = g25.computeMultiMtDnaKriging(cladeIds, epoch, granularity, region, {
       ...(scope ? { worldScope: scope } : {}),
       includePeriphery,
@@ -2822,7 +2849,7 @@ async function cmdMtDna(flags) {
     const granularity = validateEnum(flags.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, '--granularity');
     const rawClades = parseCsvList(flags.clades);
     const defaults = g25.getMtDnaKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 2).map(k => k.id);
-    const cladeIds = rawClades.length > 0 ? rawClades : defaults;
+    const cladeIds = validateMtDnaCladeIds(rawClades.length > 0 ? rawClades : defaults, granularity);
     const res = g25.computeMigrationFlow(
       fromEpoch,
       toEpoch,
@@ -2860,8 +2887,10 @@ async function cmdMtDna(flags) {
   const granularity = validateEnum(flags.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, '--granularity');
   const rawY = parseCsvList(flags['y-clades']);
   const rawMt = parseCsvList(flags.clades);
-  const yCladeIds = rawY.length > 0 ? rawY : ['R1b'];
-  const mtCladeIds = rawMt.length > 0 ? rawMt : ['H'];
+  const defaultY = g25.getHaplogroupKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 1).map(k => k.id);
+  const defaultMt = g25.getMtDnaKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 1).map(k => k.id);
+  const yCladeIds = validateCladeIds(rawY.length > 0 ? rawY : defaultY, granularity);
+  const mtCladeIds = validateMtDnaCladeIds(rawMt.length > 0 ? rawMt : defaultMt, granularity);
   const res = g25.computeSexBiasedContrastMap(
     fromEpoch,
     toEpoch,

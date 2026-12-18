@@ -52,16 +52,16 @@ Every command accepts `--json` for structured JSON output and returns exit code 
 | `catalog` | Query world scopes, epochs, groups, trait maps, modern populations, ancient cohorts, or extended corpus stats | `--kind`, `--scope`, `--epoch`, `--query`, `--limit`, `--extended` |
 | `list-epochs` | List all 5 map epochs and cohort counts | `--scope`, `--extended`, `--json` |
 | `list-groups` | List comparison groups | `--epoch iron_age`, `--granularity parent\|subgroup`, `--scope`, `--include-periphery`, `--extended` |
-| `list-haplogroups` | List Macro (`11` Europe / `22` Global) or Deep Subclade (`25` Europe / `39` Global) Y-DNA keys | `--granularity macro\|subclade`, `--scope`, `--include-periphery` |
+| `list-haplogroups` | List Macro (`11` Europe / `22` Global), Deep Subclade (`25` Europe / `39` Global), or Ancestral Y-DNA keys | `--granularity macro\|subclade\|ancestral`, `--scope`, `--include-periphery` |
 | `list-traits` | List `180` verified SNP trait markers (`10` domains, `34` subgroups) | `--category physical\|nutrition_fitness\|sleep_neuro\|pharmacogenomics\|health_awareness` |
 | `list-historical` | List all `14` verified peer-reviewed sequenced historical figures | `--json` |
-| `territories` | Compute People Groups territorial horizons across all `5` epochs | `--epoch`, `--granularity parent\|subgroup`, `--region`, `--scope`, `--include-periphery`, `--extended` |
+| `territories` | Compute People Groups territorial horizons across all `5` epochs and modern demographic eras | `--epoch`, `--era indigenous\|modern_1900\|modern_2026`, `--granularity parent\|subgroup`, `--region`, `--scope`, `--include-periphery`, `--extended` |
 | `admixture` | Run 16-run simplex admixture fit across all `35` presets | `--target`, `--scope`, `--preset`, `--granularity`, `--adc`, `--exclude`, `--add`, `--include-periphery` |
 | `ghost` | Subtract one component and refit residual ghost | `--target`, `--subtract`, `--scope`, `--preset`, `--granularity`, `--adc` |
 | `closest` | Rank closest modern and/or ancient populations | `--target`, `--period all\|modern\|ancient`, `--scope`, `--limit`, `--query`, `--extended` |
-| `kriging` | Net Greater declustered Ordinary Kriging distance summary (top 12 anchors + contour count) | `--target`, `--epoch`, `--region`, `--scope`, `--max-dist`, `--include-periphery`, `--include-grid`, `--extended` |
-| `pies` | Geographic ancestry pie breakdowns (parent or subgroup on all 5 epochs) | `--epoch`, `--basis`, `--region`, `--scope`, `--granularity`, `--adc`, `--include-periphery`, `--limit` |
-| `ydna` | Single- or multi-clade Net Greater global Y-DNA Kriging frequency summary | `--clades`, `--epoch`, `--granularity`, `--region`, `--scope`, `--include-periphery`, `--extended` |
+| `kriging` | Net Greater declustered Ordinary Kriging distance summary (top 12 anchors + contour count) | `--target`, `--epoch`, `--era indigenous\|modern_1900\|modern_2026`, `--region`, `--scope`, `--max-dist`, `--include-periphery`, `--include-grid`, `--extended` |
+| `pies` | Geographic ancestry pie breakdowns (parent or subgroup on all 5 epochs and modern demographic eras) | `--epoch`, `--era indigenous\|modern_1900\|modern_2026`, `--basis`, `--region`, `--scope`, `--granularity`, `--adc`, `--include-periphery`, `--limit` |
+| `ydna` | Single- or multi-clade Net Greater global Y-DNA Kriging frequency summary | `--clades`, `--epoch`, `--granularity macro\|subclade\|ancestral`, `--region`, `--scope`, `--include-periphery`, `--extended` |
 | `migration` | First-derivative temporal migration flow (`t1 -> t2`) | `--from`, `--to`, `--group` + `--basis` + `--adc` OR `--clades`, `--granularity`, `--region`, `--scope`, `--include-periphery` |
 | `trait-map` | Geographic & temporal Trait Map Kriging surface and group breakdown (`15` traits) | `--trait`, `--epoch`, `--region`, `--scope`, `--granularity`, `--include-periphery`, `--include-grid`, `--extended`, `--limit` |
 | `gedmatch` | Convert pasted Eurogenes K13/K15/K36 output to simulated G25 | `--input` OR `--file`, `--kit`, `--allowed-root` |

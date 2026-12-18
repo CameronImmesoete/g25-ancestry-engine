@@ -442,13 +442,17 @@ function parseVcfGenotypeFromSample(
   const alleles = [ref.toUpperCase(), ...altField.toUpperCase().split(',')];
   const sepIdx = gtRaw.indexOf('/') !== -1 ? gtRaw.indexOf('/') : gtRaw.indexOf('|');
   if (sepIdx === -1) {
+    if (!isAsciiDigitsRange(gtRaw, 0, gtRaw.length)) return '';
     const idx = Number(gtRaw);
     if (!Number.isInteger(idx) || idx < 0 || idx >= alleles.length) return '';
     const base = alleles[idx];
     return base.length === 1 && isDnaBaseCode(base.charCodeAt(0)) ? base : '';
   }
-  const idx0 = Number(gtRaw.slice(0, sepIdx));
-  const idx1 = Number(gtRaw.slice(sepIdx + 1));
+  const p0 = gtRaw.slice(0, sepIdx);
+  const p1 = gtRaw.slice(sepIdx + 1);
+  if (!isAsciiDigitsRange(p0, 0, p0.length) || !isAsciiDigitsRange(p1, 0, p1.length)) return '';
+  const idx0 = Number(p0);
+  const idx1 = Number(p1);
   if (
     !Number.isInteger(idx0) ||
     !Number.isInteger(idx1) ||
@@ -574,9 +578,14 @@ export function parseRawGenomeText(
             const idTok = cols[2].trim();
             let canonicalRsid: string | undefined;
             if (idTok.length > 2 && idTok !== '.') {
-              const rsNum = parseRsidNumber(idTok, 0, idTok.length);
-              if (rsNum > 0 && lookup.filter[rsNum & 4095] === 1) {
-                canonicalRsid = lookup.byNum.get(rsNum);
+              const idParts = idTok.includes(';') ? idTok.split(';') : [idTok];
+              for (const part of idParts) {
+                const trimmed = part.trim();
+                const rsNum = parseRsidNumber(trimmed, 0, trimmed.length);
+                if (rsNum > 0 && lookup.filter[rsNum & 4095] === 1) {
+                  canonicalRsid = lookup.byNum.get(rsNum);
+                  if (canonicalRsid !== undefined) break;
+                }
               }
             }
             if (canonicalRsid === undefined && coordFallback && coordFallback.size > 0) {

@@ -95,7 +95,10 @@ describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', 
     let ancientMapCount = 0;
     const traitMapIds = new Set(g25.TRAIT_MAP_CATALOG.map(t => t.id));
     const traitsByRsid = new Map(g25.TRAITS_CATALOG.map(t => [t.rsid, t]));
-    const STAR_DIPLOTYPE_RE = /\*\d+\/\*\d+|Normal Metabolizer|Poor Metabolizer|Intermediate Metabolizer|Ultra-?rapid Metabolizer/i;
+    const STAR_DIPLOTYPE_RE =
+      /\*[0-9]+[A-Za-z0-9]*\/\*[0-9]+[A-Za-z0-9]*|\b(?:Normal|Poor|Intermediate|Rapid|Ultra-?rapid)\s+Metabolizer\b/i;
+    const STAR_TITLE_RE =
+      /\*[0-9]+[A-Za-z0-9]*\/\*[0-9]+[A-Za-z0-9]*|\*[0-9]+[A-Za-z0-9]*(?![A-Za-z0-9:])|\b(?:Normal|Poor|Intermediate|Rapid|Ultra-?rapid)\s+Metabolizer\b/i;
 
     for (const m of cat.markers) {
       assert.equal(rsidSet.has(m.rsid), false, `Duplicate rsID ${m.rsid}`);
@@ -106,7 +109,17 @@ describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', 
         ancientMapCount++;
         assert.ok(traitMapIds.has(m.ancientMapId), `Unknown ancientMapId ${m.ancientMapId} on ${m.rsid}`);
       }
-      assert.equal(STAR_DIPLOTYPE_RE.test(m.title), false, `OD-N5-01 star-allele leakage in title of ${m.rsid}: ${m.title}`);
+      // AF consistency: global within continental range and no common variants with missing SAS=0
+      const contAfs = [m.af.EUR, m.af.AFR, m.af.EAS, m.af.SAS, m.af.AMR];
+      assert.ok(
+        m.af.global >= Math.min(...contAfs) - 1e-6 && m.af.global <= Math.max(...contAfs) + 1e-6,
+        `af.global (${m.af.global}) out of continental envelope on ${m.rsid}`,
+      );
+      if (m.af.global >= 0.05) {
+        assert.ok(m.af.SAS > 0, `Common variant ${m.rsid} (global=${m.af.global}) must not encode missing SAS as 0`);
+      }
+      const cleanTitle = m.title.replace(/\bHLA-[A-Z0-9-]+\*[0-9:]+\b/gi, '');
+      assert.equal(STAR_TITLE_RE.test(cleanTitle), false, `OD-N5-01 star-allele leakage in title of ${m.rsid}: ${m.title}`);
       for (const gt of Object.values(m.genotypes)) {
         assert.equal(
           STAR_DIPLOTYPE_RE.test(`${gt.label} ${gt.summary}`),
@@ -133,7 +146,7 @@ describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', 
 
     assert.equal(overlapCount, 116);
     assert.equal(consentGatedCount, 50);
-    assert.equal(palindromicCount, 27);
+    assert.equal(palindromicCount, 28);
     assert.equal(ancientMapCount, 22);
     const orphans = citationKeys.filter(id => !referenced.has(id));
     assert.deepEqual(orphans, [], 'Expected 0 orphan DOIs');
@@ -241,6 +254,31 @@ describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', 
     // XX diploid signal when chrX sentinel is heterozygous
     const xxRes = explorer.analyzeRsidExplorer(new Map([['rs6152', 'AG'], ['rs5934505', 'CT']]));
     assert.equal(xxRes.strandQc.chrXPloidyCall, 'XX_diploid_signal');
+
+    // East African MCM6 rs145946881 (-14010G>C, GRCh37 + C>G palindromic) must NOT auto-flip GG -> CC
+    const eaLct = explorer.analyzeRsidExplorer(new Map([['rs145946881', 'GG']]));
+    const eaCall = eaLct.calls.find(c => c.marker.rsid === 'rs145946881');
+    assert.ok(eaCall && eaCall.isMatched);
+    assert.equal(eaCall.genotype, 'GG');
+    assert.equal(eaCall.strandNormalized, false);
+    assert.equal(eaCall.palindromicCaution, true);
+    assert.ok(eaLct.haplotypes.find(h => h.id === 'lct_lactase')?.summaryLabel.includes('East African -14010*C (2x)'));
+
+    // Southern European normal forward-strand genotypes must NOT falsely trigger palindromicCanaryFlipSuspected
+    const eurNormal = explorer.analyzeRsidExplorer(
+      new Map([['rs16891982', 'CC'], ['rs523349', 'GG']]),
+      { dominantAncestry: 'EUR' },
+    );
+    assert.equal(eurNormal.strandQc.palindromicCanaryFlipSuspected, false);
+
+    // South Asian common variants must NOT be falsely flagged rare
+    const sasCommon = explorer.analyzeRsidExplorer(
+      new Map([['rs10741657', 'AG'], ['rs713598', 'CG'], ['rs505922', 'CT']]),
+      { dominantAncestry: 'SAS' },
+    );
+    for (const rsid of ['rs10741657', 'rs713598', 'rs505922']) {
+      assert.equal(sasCommon.calls.find(c => c.marker.rsid === rsid)?.isRareInUserAncestry, false);
+    }
   });
 
   it('enforces multi-format parser parity across 23andMe, AncestryDNA, MyHeritage/FTDNA CSV, and VCF (rsID and ID="." coordinate fallback)', () => {
@@ -308,6 +346,21 @@ describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', 
     assert.deepEqual(summarize(pAnc), refSummary);
     assert.deepEqual(summarize(pCsv), refSummary);
     assert.deepEqual(summarize(pVcf), refSummary);
+
+    // Malformed half-empty VCF GT fields must NOT fabricate homozygous REF, and multi-ID rsID;COSM must resolve
+    const edgeVcf = [
+      '##fileformat=VCFv4.2',
+      '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1',
+      'chr2\t136608646\trs4988235\tG\tA\t100\tPASS\t.\tGT\t0/',
+      'chr19\t45411941\trs429358\tT\tC\t100\tPASS\t.\tGT\t/',
+      'chr10\t96541616\trs4244285\tG\tA\t100\tPASS\t.\tGT\t/1',
+      'chr1\t11856378\trs1801133\tG\tA\t100\tPASS\t.\tGT\t|',
+      'chr2\t136608646\tCOSM123;rs4988235\tG\tA\t100\tPASS\t.\tGT\t0/1',
+    ].join('\n');
+    const pEdge = g25.parseRawGenomeText(edgeVcf, { extraRsids });
+    assert.equal(pEdge.noCallSnps, 4);
+    assert.equal(pEdge.calledSnps, 1);
+    assert.deepEqual(pEdge.panelGenotypes, { rs4988235: 'GA' });
   });
 
   it('enforces 50-marker opt-in consent gate with zero search side-channel leakage and single-locus unlock', () => {
@@ -344,6 +397,25 @@ describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', 
     assert.equal(apoeStillLocked?.isGatedHidden, true);
     assert.equal(apoeStillLocked?.genotype, null);
     assert.equal(partial.haplotypes.find(h => h.id === 'apoe_isoform')?.status, 'gated');
+    // Single-locus unlock of HFE when rs1799945 is absent must NOT deadlock hfe_compound in 'gated'
+    const hfePartial = partial.haplotypes.find(h => h.id === 'hfe_compound');
+    assert.equal(hfePartial?.status, 'partial');
+    assert.equal(hfePartial?.isGatedHidden, false);
+    assert.ok(hfePartial?.summaryLabel.includes('H63D unassayed'));
+
+    // Locked consent-gated markers must NEVER leak carrier heterozygosity via pharmwatchCoverage.multiHetRsids
+    const lockedCarrier = explorer.analyzeRsidExplorer(
+      new Map([
+        ['rs3918290', 'CT'],
+        ['rs75527207', 'CT'],
+        ['rs1142345', 'CT'],
+        ['rs1800460', 'CT'],
+      ]),
+    );
+    for (const panel of lockedCarrier.pharmwatchCoverage) {
+      assert.deepEqual(panel.multiHetRsids, [], `Locked panel ${panel.gene} must not leak heterozygous rsIDs`);
+      assert.equal(panel.multiHetUnphasedWarning, false);
+    }
   });
 
   it('computes OD-N5-01 PHARMWATCH unassayed-LoF coverage across all 18 panels, detects Mar 2026 reduced exports, and flags unphased multi-het', () => {
@@ -393,9 +465,9 @@ describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', 
       // APOE unphased e2/e4 (CT + CT)
       ['rs429358', 'CT'],
       ['rs7412', 'CT'],
-      // LCT European + East African sweeps
+      // LCT European + East African sweeps (GRCh37 + strand C>G at rs145946881)
       ['rs4988235', 'AG'],
-      ['rs145946881', 'CT'],
+      ['rs145946881', 'CG'],
       // MTHFR compound het
       ['rs1801133', 'AG'],
       ['rs1801131', 'GT'],
@@ -484,7 +556,26 @@ describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', 
       palindromicOnly: true,
       sortBy: 'gene_alpha',
     });
-    assert.equal(byGene.length, 27);
+    assert.equal(byGene.length, 28);
+
+    // Unknown chipFilter must fail closed to [] instead of mapping to 23andme_v3
+    assert.deepEqual(
+      explorer.searchRsidExplorerCalls(res.calls, { chipFilter: 'bogus_chip' }),
+      [],
+    );
+
+    // Partial HFE, MTHFR, and HLA-DQ must never fabricate reference calls for unassayed loci
+    const partialOnly = explorer.analyzeRsidExplorer(
+      new Map([['rs1799945', 'CC'], ['rs1801131', 'TT'], ['rs2187668', 'CC']]),
+      { unlockSensitive: true },
+    );
+    const pMap = new Map(partialOnly.haplotypes.map(h => [h.id, h]));
+    assert.equal(pMap.get('hfe_compound')?.status, 'partial');
+    assert.ok(pMap.get('hfe_compound')?.summaryLabel.includes('C282Y unassayed'));
+    assert.equal(pMap.get('mthfr_folate')?.status, 'partial');
+    assert.ok(pMap.get('mthfr_folate')?.summaryLabel.includes('C677T unassayed'));
+    assert.equal(pMap.get('celiac_hla_dq')?.status, 'partial');
+    assert.ok(pMap.get('celiac_hla_dq')?.interpretation.includes('Unassayed') || pMap.get('celiac_hla_dq')?.interpretation.includes('unassayed'));
 
     const ancientOnly = explorer.searchRsidExplorerCalls(res.calls, {
       ancientMapOnly: true,

@@ -1323,6 +1323,16 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       assert.equal(r.exitCode, 0, `CLI v2.0.0 command failed (${v2Argv.join(' ')}): ${r.stderr}`);
     }
 
+    // Value-level checks: pies --era modern_2026 / modern_1900 actually return era composites, and invalid mtDNA clades fail closed
+    const cliPies2026 = await runCli(['pies', '--epoch', 'modern', '--era', 'modern_2026', '--basis', 'iron_age', '--limit', '100', '--json']);
+    assert.equal(cliPies2026.exitCode, 0);
+    assert.ok(
+      cliPies2026.data.points.some(p => p.id.startsWith('m2026_')),
+      'CLI pies --era modern_2026 must include m2026_* composites',
+    );
+    const cliBadMt = await runCli(['mtdna', '--mode', 'haplogroups', '--clades', 'BOGUS_999', '--json']);
+    assert.equal(cliBadMt.exitCode, 1);
+
     // MCP JSON-RPC 2.0 protocol + all 21 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'open-human-genetics-engine');
@@ -1343,6 +1353,8 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       { name: 'ohge_mtdna', arguments: { mode: 'dominance', epoch: 'modern', region: 'europe' } },
       { name: 'ohge_mtdna', arguments: { mode: 'era_shift', fromEpoch: 'copper_bronze', toEpoch: 'modern', region: 'europe' } },
       { name: 'g25_mtdna', arguments: { mode: 'sex_bias', fromEpoch: 'copper_bronze', toEpoch: 'modern', region: 'europe' } },
+      { name: 'ohge_mtdna', arguments: { mode: 'sex_bias', granularity: 'subclade', fromEpoch: 'copper_bronze', toEpoch: 'modern', region: 'europe' } },
+      { name: 'ohge_mtdna', arguments: { mode: 'sex_bias', granularity: 'ancestral', fromEpoch: 'copper_bronze', toEpoch: 'modern', region: 'europe' } },
       { name: 'ohge_prehistoric_atlas', arguments: { mode: 'manifest' } },
       { name: 'ohge_prehistoric_atlas', arguments: { mode: 'horizon_table', slice: 'S3_early_bronze', region: 'eurasia' } },
       { name: 'g25_prehistoric_atlas', arguments: { mode: 'lineage_vectors', fromSlice: 'S2_late_neolithic_copper', toSlice: 'S3_early_bronze', region: 'eurasia' } },
@@ -1352,7 +1364,29 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     ]) {
       const resp = await handleMcpMessage({ jsonrpc: '2.0', id: 777, method: 'tools/call', params: call });
       assert.equal(resp.result.isError, false, `MCP tool ${call.name} failed: ${resp.result.content[0]?.text}`);
+      if (call.name === 'ohge_mtdna' && call.arguments.mode === 'sex_bias') {
+        const parsed = JSON.parse(resp.result.content[0].text);
+        assert.ok(parsed.yCladeLabel.length > 0 && parsed.mtCladeLabel.length > 0 && parsed.landCells > 0);
+      }
     }
+
+    // Value-level MCP checks: g25_map_pies era='modern_2026' returns m2026_* composites, and bogus mtDNA clade fails closed
+    const mcpPies2026 = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 778,
+      method: 'tools/call',
+      params: { name: 'g25_map_pies', arguments: { mapEpoch: 'modern', era: 'modern_2026', sourceBasis: 'iron_age', region: 'europe', limit: 100 } },
+    });
+    assert.equal(mcpPies2026.result.isError, false);
+    assert.ok(JSON.parse(mcpPies2026.result.content[0].text).points.some(p => p.id.startsWith('m2026_')));
+
+    const mcpBadMt = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 779,
+      method: 'tools/call',
+      params: { name: 'ohge_mtdna', arguments: { mode: 'haplogroups', cladeIds: ['BOGUS_999'] } },
+    });
+    assert.equal(mcpBadMt.result.isError, true);
 
     const mcpToolCalls = [
       { name: 'g25_catalog', arguments: { kind: 'epochs' } },

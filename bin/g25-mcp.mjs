@@ -181,8 +181,8 @@ export const MCP_TOOLS = Object.freeze([
         },
         granularity: {
           type: 'string',
-          enum: ['parent', 'subgroup', 'macro', 'subclade'],
-          description: 'Granularity for "groups" (parent|subgroup) or "haplogroups" (macro|subclade).',
+          enum: ['parent', 'subgroup', 'macro', 'subclade', 'ancestral'],
+          description: 'Granularity for "groups" (parent|subgroup) or "haplogroups" (macro|subclade|ancestral).',
         },
         category: {
           type: 'string',
@@ -589,7 +589,7 @@ export const MCP_TOOLS = Object.freeze([
         },
         granularity: {
           type: 'string',
-          enum: ['parent', 'subgroup', 'macro', 'subclade'],
+          enum: ['parent', 'subgroup', 'macro', 'subclade', 'ancestral'],
           description: 'Group or haplogroup granularity (auto-detected when omitted).',
         },
         region: {
@@ -858,18 +858,18 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: 'g25_duo_phase',
     description:
-      'Run 100% local two-genome KING kinship, contiguous IBS >= 1 shared segments (>= 7 cM), Mendelian duo phasing with simulated parental G25 ghosts, PhyloTree Build 17 mtDNA macro-clade calling, admixture clock dating, and sex-biased admixture index. Respects G25_ALLOWED_ROOT path jail.',
+      'Run 100% local two-genome KING kinship, contiguous IBS >= 1 shared segments (>= 7 cM), Mendelian duo phasing with simulated parental G25 ghosts, PhyloTree Build 17 mtDNA macro-clade calling, admixture clock dating, and sex-biased admixture index. Respects OHGE_ALLOWED_ROOT (or legacy G25_ALLOWED_ROOT) path jail.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
         primaryFilePath: {
           type: 'string',
-          description: 'Local raw DNA file path for primary individual (max 40 MB, subject to G25_ALLOWED_ROOT).',
+          description: 'Local raw DNA file path for primary individual (max 40 MB, subject to OHGE_ALLOWED_ROOT / G25_ALLOWED_ROOT).',
         },
         relativeFilePath: {
           type: 'string',
-          description: 'Local raw DNA file path for relative individual (max 40 MB, subject to G25_ALLOWED_ROOT).',
+          description: 'Local raw DNA file path for relative individual (max 40 MB, subject to OHGE_ALLOWED_ROOT / G25_ALLOWED_ROOT).',
         },
         primaryDemoProfile: {
           type: 'string',
@@ -1439,6 +1439,24 @@ function resolveModernPoolForEra(era, baseModern) {
   return g25.buildAlternativeModernPopulations(era, baseModern);
 }
 
+function validateMtDnaCladeIds(cladeIds, granularity) {
+  const allowed = new Set(g25.getMtDnaKey(granularity, 'global').map(k => k.id));
+  const normalized = [];
+  const invalid = [];
+  for (const raw of cladeIds) {
+    const canonical = g25.getMtDnaEntry(raw)?.id ?? raw;
+    if (allowed.has(canonical)) {
+      normalized.push(canonical);
+    } else {
+      invalid.push(raw);
+    }
+  }
+  if (invalid.length > 0) {
+    throw new Error(`Unknown ${granularity} mtDNA clade(s): ${invalid.join(', ')}.`);
+  }
+  return [...new Set(normalized)];
+}
+
 function validateCladeIds(cladeIds, granularity, allowMacroExpansion = false) {
   const allowed = new Set(g25.getHaplogroupKey(granularity, 'global').map(k => k.id));
   const macroAllowed =
@@ -1979,15 +1997,21 @@ async function executeTool(rawName, rawArgs) {
           ? resolveModernPoolForEra(era, g25.MODERN_POPULATIONS)
           : undefined;
 
-      const allPoints = g25.computeMapAncestryPies(mapEpoch, sourceBasis, region, {
-        granularity,
-        worldScope: scope ?? undefined,
-        includePeriphery,
-        excludedGroups,
-        addedGroups,
-        adcPenalty,
-        ...(eraPopulations ? { populations: eraPopulations } : {}),
-      });
+      const allPoints = g25.computeMapAncestryPies(
+        mapEpoch,
+        sourceBasis,
+        region,
+        {
+          granularity,
+          worldScope: scope ?? undefined,
+          includePeriphery,
+          excludedGroups,
+          addedGroups,
+          adcPenalty,
+        },
+        g25.ANCIENT_COHORTS,
+        eraPopulations ?? g25.MODERN_POPULATIONS,
+      );
       const points = allPoints.slice(0, limit).map(p => ({
         id: p.id,
         display: p.display,
@@ -3059,7 +3083,7 @@ async function executeTool(rawName, rawArgs) {
         const granularity = validateEnum(args.granularity ?? defaultGran, VALID_HAPLO_GRANULARITIES, 'granularity');
         const rawClades = validateStringArray(args.cladeIds, 'cladeIds');
         const defaults = g25.getMtDnaKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 3).map(k => k.id);
-        const cladeIds = rawClades.length > 0 ? rawClades : defaults;
+        const cladeIds = validateMtDnaCladeIds(rawClades.length > 0 ? rawClades : defaults, granularity);
         const res = g25.computeMultiMtDnaKriging(cladeIds, epoch, granularity, region, {
           ...(scope ? { worldScope: scope } : {}),
           includePeriphery,
@@ -3145,7 +3169,7 @@ async function executeTool(rawName, rawArgs) {
         const granularity = validateEnum(args.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, 'granularity');
         const rawClades = validateStringArray(args.cladeIds, 'cladeIds');
         const defaults = g25.getMtDnaKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 2).map(k => k.id);
-        const cladeIds = rawClades.length > 0 ? rawClades : defaults;
+        const cladeIds = validateMtDnaCladeIds(rawClades.length > 0 ? rawClades : defaults, granularity);
         const res = g25.computeMigrationFlow(
           fromEpoch,
           toEpoch,
@@ -3179,8 +3203,10 @@ async function executeTool(rawName, rawArgs) {
       const granularity = validateEnum(args.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, 'granularity');
       const rawY = validateStringArray(args.yCladeIds, 'yCladeIds');
       const rawMt = validateStringArray(args.cladeIds, 'cladeIds');
-      const yCladeIds = rawY.length > 0 ? rawY : ['R1b'];
-      const mtCladeIds = rawMt.length > 0 ? rawMt : ['H'];
+      const defaultY = g25.getHaplogroupKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 1).map(k => k.id);
+      const defaultMt = g25.getMtDnaKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 1).map(k => k.id);
+      const yCladeIds = validateCladeIds(rawY.length > 0 ? rawY : defaultY, granularity);
+      const mtCladeIds = validateMtDnaCladeIds(rawMt.length > 0 ? rawMt : defaultMt, granularity);
       const res = g25.computeSexBiasedContrastMap(
         fromEpoch,
         toEpoch,
@@ -3723,7 +3749,7 @@ export function attachStdioLoop(
       const looksJsonStart = firstByte === 123 || firstByte === 91; // '{' or '['
       if (!looksJsonStart) {
         const probeLen = Math.min(MAX_HEADER_BYTES, buffer.length);
-        const probe = buffer.subarray(0, probeLen).toString('ascii');
+        const probe = buffer.subarray(0, probeLen).toString('latin1');
         const sep = findHeaderSeparator(buffer.subarray(0, Math.min(MAX_HEADER_BYTES + 4, buffer.length)));
 
         // Recognize RFC multi-header framing (e.g. X-Trace: 1\r\nContent-Length: 42\r\n\r\n)
@@ -3741,16 +3767,73 @@ export function attachStdioLoop(
             }
             return;
           }
-          const headerText = buffer.subarray(0, sep.index).toString('ascii');
-          const clMatches = [...headerText.matchAll(/(?:^|\r?\n)content-length\s*:([^\r\n]*)/gi)];
-          if (clMatches.length === 0) {
+          const headerBytes = buffer.subarray(0, sep.index);
+          let hasIllegalHeaderByte = false;
+          for (let i = 0; i < headerBytes.length; i++) {
+            const b = headerBytes[i];
+            if (b >= 0x80 || b === 0) {
+              hasIllegalHeaderByte = true;
+              break;
+            }
+            if (b === 13 && (i + 1 >= headerBytes.length || headerBytes[i + 1] !== 10)) {
+              hasIllegalHeaderByte = true;
+              break;
+            }
+          }
+          if (hasIllegalHeaderByte) {
+            resetTransportBuffer();
+            writeFrame(
+              makeError(null, -32600, 'Invalid request: malformed header bytes.'),
+              'content-length',
+              outputStream,
+            );
+            return;
+          }
+          const headerText = headerBytes.toString('latin1');
+          const headerLines = headerText.split(/\r?\n/);
+          const clValues = [];
+          for (const hLine of headerLines) {
+            if (hLine.length === 0 || /^\s/.test(hLine)) {
+              resetTransportBuffer();
+              writeFrame(
+                makeError(null, -32600, 'Invalid request: malformed or folded header line.'),
+                'content-length',
+                outputStream,
+              );
+              return;
+            }
+            const colonIdx = hLine.indexOf(':');
+            if (colonIdx <= 0) {
+              resetTransportBuffer();
+              writeFrame(
+                makeError(null, -32600, 'Invalid request: malformed header syntax.'),
+                'content-length',
+                outputStream,
+              );
+              return;
+            }
+            const hName = hLine.slice(0, colonIdx);
+            if (!/^[A-Za-z0-9-]+$/.test(hName)) {
+              resetTransportBuffer();
+              writeFrame(
+                makeError(null, -32600, 'Invalid request: invalid header name.'),
+                'content-length',
+                outputStream,
+              );
+              return;
+            }
+            if (hName.toLowerCase() === 'content-length') {
+              clValues.push(hLine.slice(colonIdx + 1).trim());
+            }
+          }
+          if (clValues.length === 0) {
             setRemaining(buffer.subarray(sep.index + sep.sepLen));
             expectedHeaderBytes = -1;
             expectedBodyBytes = -1;
             writeFrame(makeError(null, -32700, 'Parse error: missing Content-Length header.'), 'content-length', outputStream);
             continue;
           }
-          if (clMatches.length > 1) {
+          if (clValues.length > 1) {
             resetTransportBuffer();
             writeFrame(
               makeError(null, -32600, 'Invalid request: duplicate Content-Length header.'),
@@ -3759,7 +3842,7 @@ export function attachStdioLoop(
             );
             return;
           }
-          const rawLengthVal = clMatches[0][1].trim();
+          const rawLengthVal = clValues[0];
           if (!/^\d+$/.test(rawLengthVal)) {
             setRemaining(buffer.subarray(sep.index + sep.sepLen));
             expectedHeaderBytes = -1;
@@ -3815,8 +3898,8 @@ export function attachStdioLoop(
 
   inputStream.on('data', chunk => {
     const piece = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8');
-    // Allow header-length overhead alongside a legal maxFrameBytes JSON-RPC body
-    if (bufferedBytes + piece.length > maxFrameBytes + MAX_HEADER_BYTES) {
+    // Allow MAX_HEADER_BYTES + 4-byte separator overhead alongside a legal maxFrameBytes JSON-RPC body
+    if (bufferedBytes + piece.length > maxFrameBytes + MAX_HEADER_BYTES + 4) {
       resetTransportBuffer();
       writeFrame(makeError(null, -32600, 'Input buffer limit exceeded.'), framingMode, outputStream);
       return;
