@@ -643,9 +643,9 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     const badOutText = Buffer.concat(badChunks).toString('utf8');
     assert.ok(badOutText.includes('-32700'), `Expected -32700 for malformed Content-Length: 10abc, got: ${badOutText}`);
 
-    // H2-B-13: dynamic exact modern population count in MCP tool descriptions & 1.15.0 version parity
-    assert.equal(CLI_VERSION, '1.15.0');
-    assert.equal(SERVER_INFO.version, '1.15.0');
+    // H2-B-13: dynamic exact modern population count in MCP tool descriptions & 1.15.1 version parity
+    assert.equal(CLI_VERSION, '1.15.1');
+    assert.equal(SERVER_INFO.version, '1.15.1');
     const estTool = MCP_TOOLS.find(t => t.name === 'g25_estimate_ancestry');
     assert.ok(estTool);
     const estDesc = estTool.inputSchema.properties.extended.description;

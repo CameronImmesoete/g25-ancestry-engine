@@ -75,6 +75,8 @@ export type MapRegionId =
   | 'americas'
   | 'world';
 
+export type AlternativeModernEraId = 'modern_1900' | 'modern_2026';
+
 export type ModernParentGroup =
   | 'Germanic'
   | 'Celtic & Insular'

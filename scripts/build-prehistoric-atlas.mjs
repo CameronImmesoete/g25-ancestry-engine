@@ -588,6 +588,16 @@ const HORIZON_META = {
   africa_lba_s5: { label: 'Sub-Saharan Africa LBA Window', color: '#6d28d9' },
 };
 
+export function isAnachronisticForSlice(slice, groupId) {
+  const g = String(groupId ?? '');
+  if (/(?:^|[^a-z])(?:La_?Tene|Hallstatt|Roman|Romano|Medieval|Viking)(?:[^a-z]|$)/i.test(g)) return true;
+  if (slice === 'S1_early_neolithic' && /(?:^|[^a-z])(?:Gumelnita|Yamnaya|Corded_?Ware|Bell_?Beaker|Sintashta)(?:[^a-z]|$)/i.test(g)) return true;
+  if (slice === 'S1b_middle_neolithic' && /(?:^|[^a-z])(?:Yamnaya|Corded_?Ware|Bell_?Beaker|Sintashta)(?:[^a-z]|$)/i.test(g)) return true;
+  if (slice === 'S2_late_neolithic_copper' && /(?:^|[^a-z])(?:Corded_?Ware|Bell_?Beaker|Sintashta)(?:[^a-z]|$)/i.test(g)) return true;
+  if (slice === 'S3_early_bronze' && /(?:^|[^a-z])Sintashta(?:[^a-z]|$)/i.test(g)) return true;
+  return false;
+}
+
 function classifyHorizon(slice, groupId, country, scope, lat, lon) {
   const g = `${groupId} ${country}`.toLowerCase();
 
@@ -1358,6 +1368,8 @@ async function main() {
       }
     }
 
+    if (isAnachronisticForSlice(slice, groupId)) continue;
+
     aadrCandidates.push({
       sampleKey: compactKey(masterId || geneticId),
       normSampleId: normalizeSampleId(masterId || geneticId),
@@ -1400,6 +1412,7 @@ async function main() {
     if (!slice) continue;
     if (
       !pos.group ||
+      isAnachronisticForSlice(slice, pos.group) ||
       REJECT_SIM_ANON_RE.test(`${pos.pid} ${pos.group}`) ||
       REJECT_SUFFIX_RE.test(pos.group) ||
       REJECT_O_OUTLIER_RE.test(pos.group)
@@ -1540,7 +1553,7 @@ async function main() {
       n,
       lat: Math.round((latSum / n) * 1000) / 1000,
       lon: Math.round((lonSum / n) * 1000) / 1000,
-      yearMean: meanYear,
+      yearMean: Math.min(p75Year, Math.max(p25Year, meanYear)),
       yearP25: p25Year,
       yearP75: p75Year,
       yCalled,
@@ -1846,7 +1859,7 @@ export interface PrehistoricAtlasShardStats {
 
 export const PREHISTORIC_ATLAS_SHARD_STATS: PrehistoricAtlasShardStats = ${JSON.stringify(
     {
-      version: '1.15.0',
+      version: '1.15.1',
       cohortCount: finalCohorts.length,
       totalIndividuals: totalIndivs,
       yCalledIndividuals: totalY,
@@ -1929,7 +1942,9 @@ export function getPrehistoricAtlasCohorts(
   }
 }
 
-main().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(err => {
+    console.error(err);
+    process.exit(1);
+  });
+}

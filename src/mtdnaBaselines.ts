@@ -1,5 +1,13 @@
 import type { MapEpoch, RegionalWorldScopeId } from './types.js';
 import { decodeUtf8Bytes, inflateRawBase64 } from './inflateRaw.js';
+import {
+  MTDNA_CORPUS_COUNTS,
+  registerMtDnaBaselines,
+  type AncientMtDnaSiteRecord,
+  type ModernMtDnaProfileEntry,
+} from './mtdnaBaselinesRegistry.js';
+
+export { MTDNA_CORPUS_COUNTS, type AncientMtDnaSiteRecord, type ModernMtDnaProfileEntry };
 
 /**
  * Compiled maternal mtDNA corpus (src/mtdnaBaselines.ts):
@@ -7,26 +15,8 @@ import { decodeUtf8Bytes, inflateRawBase64 } from './inflateRaw.js';
  *   - Peer-reviewed modern population mtDNA frequency baselines across all 190 core MODERN_POPULATIONS
  *
  * Stored as an RFC 1951 raw-DEFLATE Base64 payload decoded synchronously with bounded output cap.
+ * Loaded lazily via `loadMtDnaBaselines()` or subpath `./mtdna-baselines` / `./mtdnaBaselines`.
  */
-
-export interface AncientMtDnaSiteRecord {
-  readonly id: string;
-  readonly display: string;
-  readonly country: string;
-  readonly worldScope: RegionalWorldScopeId;
-  readonly epoch: Exclude<MapEpoch, 'modern'>;
-  readonly lat: number;
-  readonly lon: number;
-  readonly n: number;
-  readonly dateRange: string;
-  readonly citationId: string;
-  readonly mtSubcladeShares: Readonly<Record<string, number>>;
-}
-
-export interface ModernMtDnaProfileEntry {
-  readonly citationId: string;
-  readonly shares: Readonly<Record<string, number>>;
-}
 
 interface MtDnaBaselinesPayload {
   readonly c: readonly string[];
@@ -63,6 +53,11 @@ let cachedPayload: MtDnaBaselinesPayload | null = null;
 let cachedAncientSites: readonly AncientMtDnaSiteRecord[] | null = null;
 
 function getPayload(): MtDnaBaselinesPayload {
+  registerMtDnaBaselines({
+    getAadrAncientMtDnaSites,
+    getCoreModernMtDnaProfile,
+    getCoreModernMtSubcladeShares,
+  });
   if (!cachedPayload) {
     cachedPayload = JSON.parse(
       decodeUtf8Bytes(inflateRawBase64(MTDNA_BASELINES_Z64, MTDNA_BASELINES_MAX_INFLATED_BYTES)),
@@ -114,10 +109,8 @@ export function getCoreModernMtSubcladeShares(
   return getCoreModernMtDnaProfile(popId)?.shares;
 }
 
-/** Summary counts of the compiled maternal mtDNA reference corpus. */
-export const MTDNA_CORPUS_COUNTS = {
-  ancientIndividuals: 10758,
-  ancientSites: 1925,
-  modernBaselines: 190,
-  modernProfiles: 47,
-} as const;
+registerMtDnaBaselines({
+  getAadrAncientMtDnaSites,
+  getCoreModernMtDnaProfile,
+  getCoreModernMtSubcladeShares,
+});

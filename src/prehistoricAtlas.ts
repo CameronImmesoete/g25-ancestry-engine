@@ -12,8 +12,7 @@ import type {
 import { G25_DIMENSIONS } from './types.js';
 import { G25_CITATIONS } from './citations.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
-import { solveMultiChannelKrigingGrids } from './kriging.js';
-import { getAadrAncientMtDnaSites, getCoreModernMtDnaProfile } from './mtdnaBaselines.js';
+import { getAadrAncientMtDnaSites, getCoreModernMtDnaProfile } from './mtdnaBaselinesRegistry.js';
 import { normalizeMtDnaMacroClade } from './mtdna.js';
 import { getNaturalMapOverlays, type GeoCoord } from './naturalOverlays.js';
 import {
@@ -32,8 +31,11 @@ import {
   solveCentroidSimplex,
 } from './solver.js';
 import {
+  barrierMasksCross,
   crossesBiogeographicBarrier,
+  encodeBiogeographicBarrierMask,
   getCachedBaseLandMask,
+  getUnsettledIslandBoxesForEpoch,
   isPreSettlementUninhabitedIsland,
   MAP_REGION_BOUNDS,
   wrapLonDelta,
@@ -193,19 +195,19 @@ export interface PrehistoricAtlasManifest {
 
 /** Lightweight zero-vector manifest for inspecting prehistoric atlas coverage prior to lazy shard load. */
 export const PREHISTORIC_ATLAS_MANIFEST: PrehistoricAtlasManifest = {
-  version: '1.15.0',
+  version: '1.15.1',
   exportSubpath: './prehistoric-atlas-shard',
   sliceIds: PREHISTORIC_SLICE_IDS,
-  cohortCount: 1331,
-  totalIndividuals: 4223,
-  yCalledIndividuals: 2212,
-  mtCalledIndividuals: 3813,
+  cohortCount: 1326,
+  totalIndividuals: 4199,
+  yCalledIndividuals: 2201,
+  mtCalledIndividuals: 3790,
   uniqueCitationCount: 156,
   bySlice: {
-    S1_early_neolithic: { cohorts: 170, individuals: 729, yCalled: 368, mtCalled: 677, horizons: 13 },
-    S1b_middle_neolithic: { cohorts: 187, individuals: 646, yCalled: 335, mtCalled: 613, horizons: 14 },
-    S2_late_neolithic_copper: { cohorts: 223, individuals: 627, yCalled: 350, mtCalled: 583, horizons: 17 },
-    S3_early_bronze: { cohorts: 347, individuals: 946, yCalled: 537, mtCalled: 837, horizons: 19 },
+    S1_early_neolithic: { cohorts: 168, individuals: 710, yCalled: 360, mtCalled: 658, horizons: 13 },
+    S1b_middle_neolithic: { cohorts: 186, individuals: 645, yCalled: 334, mtCalled: 612, horizons: 14 },
+    S2_late_neolithic_copper: { cohorts: 222, individuals: 624, yCalled: 349, mtCalled: 581, horizons: 17 },
+    S3_early_bronze: { cohorts: 346, individuals: 945, yCalled: 536, mtCalled: 836, horizons: 19 },
     S4_middle_bronze: { cohorts: 214, individuals: 700, yCalled: 329, mtCalled: 596, horizons: 19 },
     S5_late_bronze: { cohorts: 190, individuals: 575, yCalled: 293, mtCalled: 507, horizons: 18 },
   },
@@ -604,6 +606,86 @@ function getAridTundraBiomePolys(): readonly IndexedBiomePoly[] {
   return out;
 }
 
+const CELL_ARID_IDX_CACHE = new Map<string, Int16Array>();
+const MAX_CELL_ARID_CACHE = 32;
+
+function getCachedCellAridIdx(
+  regionName: PrehistoricAtlasRegionId | 'custom',
+  cols: number,
+  rows: number,
+  bounds: GeoBounds,
+  aridPolys: readonly IndexedBiomePoly[],
+): Int16Array {
+  const key = `${regionName}:${cols}x${rows}:${bounds.minLon},${bounds.maxLon},${bounds.minLat},${bounds.maxLat}`;
+  const hit = CELL_ARID_IDX_CACHE.get(key);
+  if (hit) return hit;
+
+  const totalCells = cols * rows;
+  const out = new Int16Array(totalCells);
+  out.fill(-1);
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const invColsM1 = 1 / (cols - 1);
+  const invRowsM1 = 1 / (rows - 1);
+  const colLons = new Float64Array(cols);
+  for (let c = 0; c < cols; c++) colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
+
+  for (let r = 0; r < rows; r++) {
+    const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+    const rowOff = r * cols;
+    for (let c = 0; c < cols; c++) {
+      out[rowOff + c] = findContainingAridBiomeIndex(colLons[c], lat, aridPolys);
+    }
+  }
+  if (CELL_ARID_IDX_CACHE.size >= MAX_CELL_ARID_CACHE) {
+    const oldest = CELL_ARID_IDX_CACHE.keys().next().value;
+    if (oldest !== undefined) CELL_ARID_IDX_CACHE.delete(oldest);
+  }
+  CELL_ARID_IDX_CACHE.set(key, out);
+  return out;
+}
+
+const CELL_BARRIER_MASK_CACHE = new Map<string, Int32Array>();
+
+function getCachedCellBarrierMask(
+  regionName: PrehistoricAtlasRegionId | 'custom',
+  mapRegion: MapRegionId,
+  cols: number,
+  rows: number,
+  bounds: GeoBounds,
+): Int32Array {
+  const key = `${regionName}:${mapRegion}:${cols}x${rows}:${bounds.minLon},${bounds.maxLon},${bounds.minLat},${bounds.maxLat}`;
+  const hit = CELL_BARRIER_MASK_CACHE.get(key);
+  if (hit) return hit;
+
+  const out = new Int32Array(cols * rows);
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const invColsM1 = 1 / (cols - 1);
+  const invRowsM1 = 1 / (rows - 1);
+  const colLons = new Float64Array(cols);
+  for (let c = 0; c < cols; c++) colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
+
+  for (let r = 0; r < rows; r++) {
+    const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+    const rowOff = r * cols;
+    for (let c = 0; c < cols; c++) {
+      out[rowOff + c] = encodeBiogeographicBarrierMask(colLons[c], lat, mapRegion);
+    }
+  }
+  if (CELL_BARRIER_MASK_CACHE.size >= MAX_CELL_ARID_CACHE) {
+    const oldest = CELL_BARRIER_MASK_CACHE.keys().next().value;
+    if (oldest !== undefined) CELL_BARRIER_MASK_CACHE.delete(oldest);
+  }
+  CELL_BARRIER_MASK_CACHE.set(key, out);
+  return out;
+}
+
+function circularMeanLonDeg(sinSum: number, cosSum: number): number {
+  if (Math.abs(sinSum) < 1e-12 && Math.abs(cosSum) < 1e-12) return 0;
+  return Math.atan2(sinSum, cosSum) / DEG_TO_RAD;
+}
+
 function pointInGeoRing(lon: number, lat: number, ring: readonly GeoCoord[]): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -660,12 +742,14 @@ function segmentsIntersect2D(
   dx: number,
   dy: number,
 ): boolean {
-  const ccw = (px: number, py: number, qx: number, qy: number, rx: number, ry: number): number =>
-    (ry - py) * (qx - px) - (qy - py) * (rx - px);
-  const d1 = ccw(ax, ay, bx, by, cx, cy);
-  const d2 = ccw(ax, ay, bx, by, dx, dy);
-  const d3 = ccw(cx, cy, dx, dy, ax, ay);
-  const d4 = ccw(cx, cy, dx, dy, bx, by);
+  const abx = bx - ax;
+  const aby = by - ay;
+  const d1 = (cy - ay) * abx - aby * (cx - ax);
+  const d2 = (dy - ay) * abx - aby * (dx - ax);
+  const cdx = dx - cx;
+  const cdy = dy - cy;
+  const d3 = (ay - cy) * cdx - cdy * (ax - cx);
+  const d4 = (by - cy) * cdx - cdy * (bx - cx);
   if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
     return true;
   }
@@ -682,6 +766,7 @@ function ridgeImpedanceKm(lon1: number, lat1: number, lon2: number, lat2: number
   const maxX = lon1 > lon2 ? lon1 : lon2;
   const minY = lat1 < lat2 ? lat1 : lat2;
   const maxY = lat1 > lat2 ? lat1 : lat2;
+  if (maxX < -2.0 || minX > 96.0 || maxY < 27.0 || minY > 67.5) return 0;
 
   let penalty = 0;
   for (let i = 0; i < TOPOGRAPHIC_BARRIER_RIDGES.length; i++) {
@@ -696,20 +781,6 @@ function ridgeImpedanceKm(lon1: number, lat1: number, lon2: number, lat2: number
     }
   }
   return penalty;
-}
-
-function sphericalDistanceKmFromUnit(
-  ux1: number,
-  uy1: number,
-  uz1: number,
-  ux2: number,
-  uy2: number,
-  uz2: number,
-): number {
-  const dot = ux1 * ux2 + uy1 * uy2 + uz1 * uz2;
-  if (dot >= 1) return 0;
-  if (dot <= -1) return Math.PI * EARTH_RADIUS_KM;
-  return EARTH_RADIUS_KM * Math.acos(dot);
 }
 
 function geodesicKm(lon1: number, lat1: number, lon2: number, lat2: number): number {
@@ -738,43 +809,99 @@ interface DeclusteredSupportAnchor {
   readonly weight: number;
   readonly totalN: number;
   readonly aridBiomeIdx: number;
+  readonly barrierMask: number;
+  readonly activeChIdx?: Int16Array;
+  readonly activeChVal?: Float64Array;
 }
 
 function declusterSupportSites(
   sites: readonly EmpiricalSupportSite[],
   declusterDeg: number,
   aridPolys: readonly IndexedBiomePoly[],
+  mapRegion: MapRegionId,
+  channelValues?: readonly (readonly number[])[],
+  channelCount = 0,
 ): readonly DeclusteredSupportAnchor[] {
-  const buckets = new Map<string, { lonSum: number; latSum: number; nSum: number; wSum: number; count: number }>();
+  const buckets = new Map<
+    string,
+    {
+      sinSum: number;
+      cosSum: number;
+      latSum: number;
+      nSum: number;
+      wSum: number;
+      count: number;
+      chSums?: Float64Array;
+    }
+  >();
   const invDeg = declusterDeg > 0 ? 1 / declusterDeg : 2;
+  const wrapCols = Math.max(1, Math.round(360 * invDeg));
   for (let i = 0; i < sites.length; i++) {
     const s = sites[i];
     if (!Number.isFinite(s.lon) || !Number.isFinite(s.lat)) continue;
     if (s.lat < -90 || s.lat > 90 || s.lon < -180 || s.lon > 180) continue;
-    const bx = Math.round(s.lon * invDeg);
+    const bx = ((Math.round((s.lon + 180) * invDeg) % wrapCols) + wrapCols) % wrapCols;
     const by = Math.round(s.lat * invDeg);
     const key = `${bx}|${by}`;
     const nVal = typeof s.n === 'number' && Number.isFinite(s.n) && s.n > 0 ? s.n : 1;
     const wVal = typeof s.weight === 'number' && Number.isFinite(s.weight) && s.weight > 0 ? s.weight : nVal;
     let b = buckets.get(key);
     if (!b) {
-      b = { lonSum: 0, latSum: 0, nSum: 0, wSum: 0, count: 0 };
+      b = {
+        sinSum: 0,
+        cosSum: 0,
+        latSum: 0,
+        nSum: 0,
+        wSum: 0,
+        count: 0,
+        ...(channelCount > 0 ? { chSums: new Float64Array(channelCount) } : {}),
+      };
       buckets.set(key, b);
     }
-    b.lonSum += s.lon * wVal;
+    const rLon = s.lon * DEG_TO_RAD;
+    b.sinSum += Math.sin(rLon) * wVal;
+    b.cosSum += Math.cos(rLon) * wVal;
     b.latSum += s.lat * wVal;
     b.nSum += nVal;
     b.wSum += wVal;
     b.count++;
+    if (channelValues && b.chSums) {
+      const vals = channelValues[i];
+      if (vals) {
+        for (let ch = 0; ch < channelCount; ch++) b.chSums[ch] += vals[ch] * wVal;
+      }
+    }
   }
 
   const out: DeclusteredSupportAnchor[] = [];
   for (const b of buckets.values()) {
-    const lon = b.lonSum / b.wSum;
+    const lon = circularMeanLonDeg(b.sinSum, b.cosSum);
     const lat = b.latSum / b.wSum;
     const rLat = lat * DEG_TO_RAD;
     const rLon = lon * DEG_TO_RAD;
     const cosLat = Math.cos(rLat);
+    let activeChIdx: Int16Array | undefined;
+    let activeChVal: Float64Array | undefined;
+    if (b.chSums && channelCount > 0) {
+      let nnz = 0;
+      for (let ch = 0; ch < channelCount; ch++) {
+        if (b.chSums[ch] > 0) nnz++;
+      }
+      if (nnz > 0) {
+        activeChIdx = new Int16Array(nnz);
+        activeChVal = new Float64Array(nnz);
+        let p = 0;
+        const invW = 1 / b.wSum;
+        for (let ch = 0; ch < channelCount; ch++) {
+          const s = b.chSums[ch];
+          if (s > 0) {
+            activeChIdx[p] = ch;
+            activeChVal[p] = s * invW;
+            p++;
+          }
+        }
+      }
+    }
     out.push({
       lon,
       lat,
@@ -784,6 +911,8 @@ function declusterSupportSites(
       weight: Math.min(1.5, 1 + 0.12 * Math.log(1 + b.nSum)),
       totalN: b.nSum,
       aridBiomeIdx: findContainingAridBiomeIndex(lon, lat, aridPolys),
+      barrierMask: encodeBiogeographicBarrierMask(lon, lat, mapRegion),
+      ...(activeChIdx && activeChVal ? { activeChIdx, activeChVal } : {}),
     });
   }
   return out;
@@ -804,6 +933,67 @@ function isS5UrnfieldCremationBox(slice: SettlementEpochId, lon: number, lat: nu
   return slice === 'S5_late_bronze' && lon >= 8.0 && lon <= 20.0 && lat >= 47.0 && lat <= 53.0;
 }
 
+const S5_CREMATION_DIP_NEAREST_KM = 165;
+
+function snapUnsettledMicroIslands(
+  voidState: Uint8Array,
+  baseLand: Uint8Array,
+  nearestSampleKm: Float32Array,
+  supportScore: Float32Array,
+  effectiveN: Float32Array,
+  alphaSupport: Float32Array,
+  cols: number,
+  rows: number,
+  bounds: GeoBounds,
+  slice: SettlementEpochId,
+): number {
+  const boxes = getUnsettledIslandBoxesForEpoch(slice);
+  if (boxes.length === 0) return 0;
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  if (lonSpan <= 0 || latSpan <= 0) return 0;
+  let added = 0;
+
+  for (let bi = 0; bi < boxes.length; bi++) {
+    const box = boxes[bi];
+    if (
+      box.centerLon < bounds.minLon ||
+      box.centerLon > bounds.maxLon ||
+      box.centerLat < bounds.minLat ||
+      box.centerLat > bounds.maxLat
+    ) {
+      continue;
+    }
+    const cMin = Math.max(0, Math.floor(((box.minLon - bounds.minLon) / lonSpan) * (cols - 1)));
+    const cMax = Math.min(cols - 1, Math.ceil(((box.maxLon - bounds.minLon) / lonSpan) * (cols - 1)));
+    const rMin = Math.max(0, Math.floor(((bounds.maxLat - box.maxLat) / latSpan) * (rows - 1)));
+    const rMax = Math.min(rows - 1, Math.ceil(((bounds.maxLat - box.minLat) / latSpan) * (rows - 1)));
+    let alreadyHit = false;
+    for (let r = rMin; r <= rMax && !alreadyHit; r++) {
+      const rowOff = r * cols;
+      for (let c = cMin; c <= cMax; c++) {
+        if (voidState[rowOff + c] === SUPPORT_VOID_UNINHABITED_ISLAND) {
+          alreadyHit = true;
+          break;
+        }
+      }
+    }
+    if (alreadyHit) continue;
+    const sc = Math.max(0, Math.min(cols - 1, Math.round(((box.centerLon - bounds.minLon) / lonSpan) * (cols - 1))));
+    const sr = Math.max(0, Math.min(rows - 1, Math.round(((bounds.maxLat - box.centerLat) / latSpan) * (rows - 1))));
+    const idx = sr * cols + sc;
+    if (baseLand[idx] === 0 && voidState[idx] === SUPPORT_VOID_OCEAN) {
+      voidState[idx] = SUPPORT_VOID_UNINHABITED_ISLAND;
+      nearestSampleKm[idx] = Infinity;
+      supportScore[idx] = 0;
+      effectiveN[idx] = 0;
+      alphaSupport[idx] = 0;
+      added++;
+    }
+  }
+  return added;
+}
+
 function evaluateSupportKernelAtPoint(
   lon: number,
   lat: number,
@@ -816,6 +1006,13 @@ function evaluateSupportKernelAtPoint(
   enableBarrierImpedance: boolean,
   enableAridityDampening: boolean,
   aridPolys: readonly IndexedBiomePoly[],
+  precomputedAridIdx?: number,
+  uxIn?: number,
+  uyIn?: number,
+  uzIn?: number,
+  chAccum?: Float64Array,
+  chCount = 0,
+  precomputedBarrierMask?: number,
 ): {
   readonly supportScore: number;
   readonly nearestSampleKm: number;
@@ -833,50 +1030,110 @@ function evaluateSupportKernelAtPoint(
     };
   }
 
-  const rLat = lat * DEG_TO_RAD;
-  const rLon = lon * DEG_TO_RAD;
-  const cosLat = Math.cos(rLat);
-  const ux = cosLat * Math.cos(rLon);
-  const uy = cosLat * Math.sin(rLon);
-  const uz = Math.sin(rLat);
-  const cellAridIdx = enableAridityDampening ? findContainingAridBiomeIndex(lon, lat, aridPolys) : -1;
+  let ux: number;
+  let uy: number;
+  let uz: number;
+  if (uxIn !== undefined && uyIn !== undefined && uzIn !== undefined) {
+    ux = uxIn;
+    uy = uyIn;
+    uz = uzIn;
+  } else {
+    const rLat = lat * DEG_TO_RAD;
+    const rLon = lon * DEG_TO_RAD;
+    const cosLat = Math.cos(rLat);
+    ux = cosLat * Math.cos(rLon);
+    uy = cosLat * Math.sin(rLon);
+    uz = Math.sin(rLat);
+  }
+  const cellAridIdx = enableAridityDampening
+    ? precomputedAridIdx !== undefined
+      ? precomputedAridIdx
+      : findContainingAridBiomeIndex(lon, lat, aridPolys)
+    : -1;
+  const cellBarrierMask =
+    precomputedBarrierMask !== undefined
+      ? precomputedBarrierMask
+      : encodeBiogeographicBarrierMask(lon, lat, mapRegion);
   const maxCutoffKm = sigmaKm * 4.5;
+  const cosMaxCut =
+    maxCutoffKm >= Math.PI * EARTH_RADIUS_KM ? -1 : Math.cos(maxCutoffKm / EARTH_RADIUS_KM);
+  const invSigma = 1 / sigmaKm;
+  const invAridSigma = 1 / (sigmaKm * 0.55);
+
+  if (chAccum && chCount > 0) chAccum.fill(0);
 
   let support = 0;
   let effN = 0;
   let nearest = Infinity;
+  let bestFarDot = -2;
+  let bestFarIdx = -1;
 
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
-    const dKm = sphericalDistanceKmFromUnit(ux, uy, uz, a.ux, a.uy, a.uz);
-    if (dKm > maxCutoffKm && dKm >= nearest) continue;
-    if (crossesBiogeographicBarrier(lon, lat, a.lon, a.lat, mapRegion)) continue;
+    const dot = ux * a.ux + uy * a.uy + uz * a.uz;
+    if (dot < cosMaxCut) {
+      if (nearest === Infinity && dot > bestFarDot) {
+        if (!barrierMasksCross(cellBarrierMask, a.barrierMask)) {
+          bestFarDot = dot;
+          bestFarIdx = i;
+        }
+      }
+      continue;
+    }
+    if (barrierMasksCross(cellBarrierMask, a.barrierMask)) continue;
 
-    // Apply mountain-ridge impedance consistently whenever candidate can update nearest or kernel
+    const clampedDot = dot > 1 ? 1 : dot < -1 ? -1 : dot;
+    const dKm = Math.acos(clampedDot) * EARTH_RADIUS_KM;
     const dEff = enableBarrierImpedance ? dKm + ridgeImpedanceKm(lon, lat, a.lon, a.lat) : dKm;
     if (dEff < nearest) nearest = dEff;
     if (dEff > maxCutoffKm) continue;
 
-    const sigmaEff =
+    const invSigEff =
       enableAridityDampening && cellAridIdx >= 0 && a.aridBiomeIdx !== cellAridIdx
-        ? sigmaKm * 0.55
-        : sigmaKm;
-    const z = dEff / sigmaEff;
+        ? invAridSigma
+        : invSigma;
+    const z = dEff * invSigEff;
     const k = Math.exp(-0.5 * z * z);
-    support += a.weight * k;
+    const wk = a.weight * k;
+    support += wk;
     effN += a.totalN * k;
+    if (chAccum && chCount > 0 && a.activeChIdx && a.activeChVal) {
+      const aIdx = a.activeChIdx;
+      const aVal = a.activeChVal;
+      for (let ci = 0; ci < aIdx.length; ci++) {
+        chAccum[aIdx[ci]] += wk * aVal[ci];
+      }
+    }
   }
 
+  if (nearest === Infinity && bestFarIdx >= 0) {
+    const fa = anchors[bestFarIdx];
+    const clampedDot = bestFarDot > 1 ? 1 : bestFarDot < -1 ? -1 : bestFarDot;
+    const dKm = Math.acos(clampedDot) * EARTH_RADIUS_KM;
+    nearest = enableBarrierImpedance ? dKm + ridgeImpedanceKm(lon, lat, fa.lon, fa.lat) : dKm;
+  }
+
+  const inUrnfieldBox = isS5UrnfieldCremationBox(slice, lon, lat);
   if (support >= minSupport) {
+    const baseAlpha = smoothstep(minSupport, featherTop, support);
+    if (inUrnfieldBox && nearest >= S5_CREMATION_DIP_NEAREST_KM) {
+      return {
+        supportScore: support,
+        nearestSampleKm: nearest,
+        effectiveN: effN,
+        voidState: SUPPORT_VOID_CREMATION_DIP,
+        alphaSupport: Math.max(0.28, baseAlpha * 0.55),
+      };
+    }
     return {
       supportScore: support,
       nearestSampleKm: nearest,
       effectiveN: effN,
       voidState: SUPPORT_VOID_SUPPORTED,
-      alphaSupport: smoothstep(minSupport, featherTop, support),
+      alphaSupport: baseAlpha,
     };
   }
-  if (isS5UrnfieldCremationBox(slice, lon, lat) && support >= minSupport * 0.5) {
+  if (inUrnfieldBox && support >= minSupport * 0.5) {
     return {
       supportScore: support,
       nearestSampleKm: nearest,
@@ -942,7 +1199,7 @@ export function evaluateEmpiricalSupportAtPoint(
   const enableBarrierImpedance = options.enableBarrierImpedance ?? true;
   const enableAridityDampening = options.enableAridityDampening ?? true;
   const aridPolys = enableAridityDampening ? getAridTundraBiomePolys() : [];
-  const anchors = declusterSupportSites(sites, declusterDeg, aridPolys);
+  const anchors = declusterSupportSites(sites, declusterDeg, aridPolys, mapRegion);
   const res = evaluateSupportKernelAtPoint(
     lon,
     lat,
@@ -987,9 +1244,13 @@ export function computeEmpiricalSupportMask(
   const enableBarrierImpedance = options.enableBarrierImpedance ?? true;
   const enableAridityDampening = options.enableAridityDampening ?? true;
   const aridPolys = enableAridityDampening ? getAridTundraBiomePolys() : [];
-  const anchors = declusterSupportSites(sites, declusterDeg, aridPolys);
+  const anchors = declusterSupportSites(sites, declusterDeg, aridPolys, mapRegion);
 
   const baseLand = getCachedBaseLandMask(mapRegion, cols, rows, bounds);
+  const cellAridGrid = enableAridityDampening
+    ? getCachedCellAridIdx(regionName, cols, rows, bounds, aridPolys)
+    : null;
+  const cellBarrierGrid = getCachedCellBarrierMask(regionName, mapRegion, cols, rows, bounds);
   const totalCells = cols * rows;
   const supportScore = new Float32Array(totalCells);
   const nearestSampleKm = new Float32Array(totalCells);
@@ -1001,6 +1262,16 @@ export function computeEmpiricalSupportMask(
   const latSpan = bounds.maxLat - bounds.minLat;
   const invColsM1 = 1 / (cols - 1);
   const invRowsM1 = 1 / (rows - 1);
+  const colLons = new Float64Array(cols);
+  const colCosLon = new Float64Array(cols);
+  const colSinLon = new Float64Array(cols);
+  for (let c = 0; c < cols; c++) {
+    const lon = bounds.minLon + c * invColsM1 * lonSpan;
+    const rLon = lon * DEG_TO_RAD;
+    colLons[c] = lon;
+    colCosLon[c] = Math.cos(rLon);
+    colSinLon[c] = Math.sin(rLon);
+  }
 
   let supportedLandCells = 0;
   let unsampledVoidCells = 0;
@@ -1009,6 +1280,9 @@ export function computeEmpiricalSupportMask(
 
   for (let r = 0; r < rows; r++) {
     const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+    const rLat = lat * DEG_TO_RAD;
+    const cosLat = Math.cos(rLat);
+    const uz = Math.sin(rLat);
     const rowOff = r * cols;
     for (let c = 0; c < cols; c++) {
       const idx = rowOff + c;
@@ -1017,7 +1291,7 @@ export function computeEmpiricalSupportMask(
         voidState[idx] = SUPPORT_VOID_OCEAN;
         continue;
       }
-      const lon = bounds.minLon + c * invColsM1 * lonSpan;
+      const lon = colLons[c];
       const cell = evaluateSupportKernelAtPoint(
         lon,
         lat,
@@ -1030,6 +1304,13 @@ export function computeEmpiricalSupportMask(
         enableBarrierImpedance,
         enableAridityDampening,
         aridPolys,
+        cellAridGrid ? cellAridGrid[idx] : -1,
+        cosLat * colCosLon[c],
+        cosLat * colSinLon[c],
+        uz,
+        undefined,
+        0,
+        cellBarrierGrid[idx],
       );
       supportScore[idx] = cell.supportScore;
       nearestSampleKm[idx] = cell.nearestSampleKm;
@@ -1043,6 +1324,19 @@ export function computeEmpiricalSupportMask(
       else unsampledVoidCells++;
     }
   }
+
+  uninhabitedIslandCells += snapUnsettledMicroIslands(
+    voidState,
+    baseLand,
+    nearestSampleKm,
+    supportScore,
+    effectiveN,
+    alphaSupport,
+    cols,
+    rows,
+    bounds,
+    slice,
+  );
 
   const settledLandTotal = supportedLandCells + unsampledVoidCells + cremationDipCells;
   return {
@@ -1350,7 +1644,8 @@ export function computePrehistoricHorizonTable(
   for (const [horizonId, list] of byHorizon.entries()) {
     let totalN = 0;
     let latSum = 0;
-    let lonSum = 0;
+    let lonSinSum = 0;
+    let lonCosSum = 0;
     let yearSum = 0;
     let yCalled = 0;
     let mtCalled = 0;
@@ -1367,7 +1662,9 @@ export function computePrehistoricHorizonTable(
       const c = list[i];
       totalN += c.n;
       latSum += c.lat * c.n;
-      lonSum += c.lon * c.n;
+      const rLon = c.lon * DEG_TO_RAD;
+      lonSinSum += Math.sin(rLon) * c.n;
+      lonCosSum += Math.cos(rLon) * c.n;
       yearSum += c.yearMean * c.n;
       scopes.add(c.worldScope);
       yearPairs.push([c.yearP25, c.n * 0.5], [c.yearP75, c.n * 0.5]);
@@ -1431,7 +1728,7 @@ export function computePrehistoricHorizonTable(
       cohortCount: list.length,
       totalIndividuals: totalN,
       centroidLat: Math.round((latSum / totalN) * 1000) / 1000,
-      centroidLon: Math.round((lonSum / totalN) * 1000) / 1000,
+      centroidLon: Math.round(circularMeanLonDeg(lonSinSum, lonCosSum) * 1000) / 1000,
       g25Centroid,
       dateMeanYearCe: Math.round(yearSum / totalN),
       dateIqrYearCe: [p25, p75],
@@ -1491,7 +1788,8 @@ export function computeAllPrehistoricHorizonTables(
 
 /**
  * Compute support-masked empirical horizon territories and primary/secondary contact-zone tensors
- * (for cartographic stipple / diagonal-band rendering) via NNLS + Shared-LU Dual Ordinary Kriging.
+ * (for cartographic stipple / diagonal-band rendering) via unified single-pass barrier-, ridge-,
+ * and aridity-aware declustered Gaussian kernel evaluation across every viewport.
  */
 export function computePrehistoricContactGrid(
   cohorts: readonly PrehistoricCohort[],
@@ -1501,14 +1799,25 @@ export function computePrehistoricContactGrid(
 ): PrehistoricContactGridResult {
   const t0 = nowMs();
   const { regionName, mapRegion, bounds } = resolvePrehistoricRegionBounds(regionOrBounds);
+  const defs = defaultSupportParams(regionName);
+  const cols = options.cols ?? defs.cols;
+  const rows = options.rows ?? defs.rows;
+  if (!Number.isInteger(cols) || cols < 2 || !Number.isInteger(rows) || rows < 2) {
+    throw new RangeError(`Invalid support mask grid dimensions ${cols}x${rows}`);
+  }
+  const sigmaKm = options.sigmaKm ?? defs.sigmaKm;
+  const minSupport = options.minSupport ?? 0.28;
+  const featherTop = options.featherTop ?? minSupport * 1.65;
+  const declusterDeg = options.declusterDeg ?? defs.declusterDeg;
+  validateSupportKernelParams(sigmaKm, minSupport, featherTop, declusterDeg);
+
   const filtered = filterPrehistoricCohorts(cohorts, { slice, region: regionOrBounds });
-  const supportMask = computeEmpiricalSupportMask(filtered, regionOrBounds, slice, options);
   const table = computePrehistoricHorizonTable(filtered, slice, {
     region: regionOrBounds,
     minIndividuals: options.minHorizonIndividuals ?? 3,
   });
   const horizons = table.rows;
-  const totalCells = supportMask.cols * supportMask.rows;
+  const totalCells = cols * rows;
   const primaryHorizonIdx = new Int16Array(totalCells);
   const secondaryHorizonIdx = new Int16Array(totalCells);
   const secondaryWeight = new Uint8Array(totalCells);
@@ -1516,6 +1825,7 @@ export function computePrehistoricContactGrid(
   secondaryHorizonIdx.fill(-1);
 
   if (horizons.length === 0 || filtered.length === 0) {
+    const supportMask = computeEmpiricalSupportMask(filtered, regionOrBounds, slice, options);
     return {
       slice,
       region: regionName,
@@ -1548,11 +1858,12 @@ export function computePrehistoricContactGrid(
   const adcPenalty: AdcPenalty = options.adcPenalty ?? 0.25;
   const contactMin = options.contactMinSecondaryShare ?? 0.2;
   const contactMax = options.contactMaxSecondaryShare ?? 0.5001;
+  const hzCount = horizons.length;
 
-  const anchors = filtered.map(c => {
+  const perSiteValues: (readonly number[])[] = filtered.map(c => {
     const ownIdx = hzIndexById.get(c.horizonId);
     const fit = solveCentroidSimplex(prepared, c.coords, adcPenalty);
-    const vals = new Array<number>(horizons.length).fill(0);
+    const vals = new Array<number>(hzCount).fill(0);
     for (let i = 0; i < fit.weights.length; i++) {
       vals[i] = fit.weights[i];
     }
@@ -1563,174 +1874,177 @@ export function computePrehistoricContactGrid(
         vals[ownIdx] = 1;
       }
     }
-    return {
-      lon: c.lon,
-      lat: c.lat,
-      values: vals,
-      weight: Math.min(2.0, 1 + 0.15 * Math.log(1 + c.n)),
-    };
+    return vals;
   });
 
-  let channelGrids: readonly Float32Array[];
-  if (regionName !== 'eurasia' && regionName !== 'custom') {
-    const kriged = solveMultiChannelKrigingGrids(anchors, horizons.length, mapRegion, {
-      gridSize: { cols: supportMask.cols, rows: supportMask.rows },
-      epoch: slice,
-      farFieldIdw: true,
-    });
-    channelGrids = kriged.channelGrids;
-  } else {
-    // Declustered, aridity-dampened, ridge- and barrier-aware Gaussian interpolation over Eurasia/custom bounds
-    const defs = defaultSupportParams(regionName);
-    const declusterDeg = options.declusterDeg ?? defs.declusterDeg;
-    const invDeg = declusterDeg > 0 ? 1 / declusterDeg : 2;
-    const enableArid = options.enableAridityDampening ?? true;
-    const aridPolys = enableArid ? getAridTundraBiomePolys() : [];
-    const buckets = new Map<
-      string,
-      { lonSum: number; latSum: number; wSum: number; chSums: Float64Array }
-    >();
-    for (let i = 0; i < anchors.length; i++) {
-      const a = anchors[i];
-      const key = `${Math.round(a.lon * invDeg)}|${Math.round(a.lat * invDeg)}`;
-      let b = buckets.get(key);
-      if (!b) {
-        b = { lonSum: 0, latSum: 0, wSum: 0, chSums: new Float64Array(horizons.length) };
-        buckets.set(key, b);
-      }
-      b.lonSum += a.lon * a.weight;
-      b.latSum += a.lat * a.weight;
-      b.wSum += a.weight;
-      for (let ch = 0; ch < horizons.length; ch++) b.chSums[ch] += a.values[ch] * a.weight;
-    }
+  const enableBarrierImpedance = options.enableBarrierImpedance ?? true;
+  const enableAridityDampening = options.enableAridityDampening ?? true;
+  const aridPolys = enableAridityDampening ? getAridTundraBiomePolys() : [];
+  const decAnchors = declusterSupportSites(filtered, declusterDeg, aridPolys, mapRegion, perSiteValues, hzCount);
 
-    const decAnchors: {
-      readonly lon: number;
-      readonly lat: number;
-      readonly ux: number;
-      readonly uy: number;
-      readonly uz: number;
-      readonly weight: number;
-      readonly aridIdx: number;
-      readonly values: Float64Array;
-    }[] = [];
-    for (const b of buckets.values()) {
-      const lon = b.lonSum / b.wSum;
-      const lat = b.latSum / b.wSum;
-      const rLat = lat * DEG_TO_RAD;
-      const rLon = lon * DEG_TO_RAD;
-      const cosLat = Math.cos(rLat);
-      const vals = new Float64Array(horizons.length);
-      for (let ch = 0; ch < horizons.length; ch++) vals[ch] = b.chSums[ch] / b.wSum;
-      decAnchors.push({
-        lon,
-        lat,
-        ux: cosLat * Math.cos(rLon),
-        uy: cosLat * Math.sin(rLon),
-        uz: Math.sin(rLat),
-        weight: Math.min(1.5, 1 + 0.12 * Math.log(1 + b.wSum)),
-        aridIdx: enableArid ? findContainingAridBiomeIndex(lon, lat, aridPolys) : -1,
-        values: vals,
-      });
-    }
+  const baseLand = getCachedBaseLandMask(mapRegion, cols, rows, bounds);
+  const cellAridGrid = enableAridityDampening
+    ? getCachedCellAridIdx(regionName, cols, rows, bounds, aridPolys)
+    : null;
+  const cellBarrierGrid = getCachedCellBarrierMask(regionName, mapRegion, cols, rows, bounds);
+  const supportScore = new Float32Array(totalCells);
+  const nearestSampleKm = new Float32Array(totalCells);
+  const effectiveN = new Float32Array(totalCells);
+  const voidState = new Uint8Array(totalCells);
+  const alphaSupport = new Float32Array(totalCells);
 
-    const grids = horizons.map(() => new Float32Array(totalCells));
-    const anchorCount = decAnchors.length;
-    const lonSpan = bounds.maxLon - bounds.minLon;
-    const latSpan = bounds.maxLat - bounds.minLat;
-    const invColsM1 = 1 / (supportMask.cols - 1);
-    const invRowsM1 = 1 / (supportMask.rows - 1);
-    const sigma = supportMask.sigmaKm;
-    const maxCut = sigma * 4.5;
-    const enableRidge = options.enableBarrierImpedance ?? true;
-    const chAccum = new Float64Array(horizons.length);
-
-    for (let r = 0; r < supportMask.rows; r++) {
-      const lat = bounds.maxLat - r * invRowsM1 * latSpan;
-      const rLat = lat * DEG_TO_RAD;
-      const cosLat = Math.cos(rLat);
-      const uz = Math.sin(rLat);
-      const rowOff = r * supportMask.cols;
-      for (let c = 0; c < supportMask.cols; c++) {
-        const idx = rowOff + c;
-        const st = supportMask.voidState[idx];
-        if (st !== SUPPORT_VOID_SUPPORTED && st !== SUPPORT_VOID_CREMATION_DIP) continue;
-        const lon = bounds.minLon + c * invColsM1 * lonSpan;
-        const rLon = lon * DEG_TO_RAD;
-        const ux = cosLat * Math.cos(rLon);
-        const uy = cosLat * Math.sin(rLon);
-        const cellAridIdx = enableArid ? findContainingAridBiomeIndex(lon, lat, aridPolys) : -1;
-        chAccum.fill(0);
-        let wTot = 0;
-        for (let i = 0; i < anchorCount; i++) {
-          const da = decAnchors[i];
-          const dKm = sphericalDistanceKmFromUnit(ux, uy, uz, da.ux, da.uy, da.uz);
-          if (dKm > maxCut) continue;
-          if (crossesBiogeographicBarrier(lon, lat, da.lon, da.lat, mapRegion)) continue;
-          const dEff = enableRidge ? dKm + ridgeImpedanceKm(lon, lat, da.lon, da.lat) : dKm;
-          if (dEff > maxCut) continue;
-          const sigmaEff = enableArid && cellAridIdx >= 0 && da.aridIdx !== cellAridIdx ? sigma * 0.55 : sigma;
-          const z = dEff / sigmaEff;
-          const k = da.weight * Math.exp(-0.5 * z * z);
-          wTot += k;
-          const vals = da.values;
-          for (let ch = 0; ch < horizons.length; ch++) {
-            chAccum[ch] += k * vals[ch];
-          }
-        }
-        if (wTot > 0) {
-          for (let ch = 0; ch < horizons.length; ch++) {
-            grids[ch][idx] = chAccum[ch] / wTot;
-          }
-        }
-      }
-    }
-    channelGrids = grids;
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const invColsM1 = 1 / (cols - 1);
+  const invRowsM1 = 1 / (rows - 1);
+  const colLons = new Float64Array(cols);
+  const colCosLon = new Float64Array(cols);
+  const colSinLon = new Float64Array(cols);
+  for (let c = 0; c < cols; c++) {
+    const lon = bounds.minLon + c * invColsM1 * lonSpan;
+    const rLon = lon * DEG_TO_RAD;
+    colLons[c] = lon;
+    colCosLon[c] = Math.cos(rLon);
+    colSinLon[c] = Math.sin(rLon);
   }
 
+  let supportedLandCells = 0;
+  let unsampledVoidCells = 0;
+  let uninhabitedIslandCells = 0;
+  let cremationDipCells = 0;
   let contactCellCount = 0;
   let pureCoreCellCount = 0;
-  for (let idx = 0; idx < totalCells; idx++) {
-    const st = supportMask.voidState[idx];
-    if (st !== SUPPORT_VOID_SUPPORTED && st !== SUPPORT_VOID_CREMATION_DIP) continue;
+  const chAccum = new Float64Array(hzCount);
 
-    let sumPos = 0;
-    let best1 = -1;
-    let val1 = -1;
-    let best2 = -1;
-    let val2 = -1;
-    for (let ch = 0; ch < horizons.length; ch++) {
-      const v = channelGrids[ch][idx];
-      if (!Number.isFinite(v) || v <= 0) continue;
-      sumPos += v;
-      if (v > val1) {
-        val2 = val1;
-        best2 = best1;
-        val1 = v;
-        best1 = ch;
-      } else if (v > val2) {
-        val2 = v;
-        best2 = ch;
+  // Single fused (r, c) x anchor kernel pass computes empirical support mask AND horizon contact channels together.
+  for (let r = 0; r < rows; r++) {
+    const lat = bounds.maxLat - r * invRowsM1 * latSpan;
+    const rLat = lat * DEG_TO_RAD;
+    const cosLat = Math.cos(rLat);
+    const uz = Math.sin(rLat);
+    const rowOff = r * cols;
+    for (let c = 0; c < cols; c++) {
+      const idx = rowOff + c;
+      if (baseLand[idx] === 0) {
+        nearestSampleKm[idx] = Infinity;
+        voidState[idx] = SUPPORT_VOID_OCEAN;
+        continue;
+      }
+      const lon = colLons[c];
+      const cell = evaluateSupportKernelAtPoint(
+        lon,
+        lat,
+        decAnchors,
+        mapRegion,
+        slice,
+        sigmaKm,
+        minSupport,
+        featherTop,
+        enableBarrierImpedance,
+        enableAridityDampening,
+        aridPolys,
+        cellAridGrid ? cellAridGrid[idx] : -1,
+        cosLat * colCosLon[c],
+        cosLat * colSinLon[c],
+        uz,
+        chAccum,
+        hzCount,
+        cellBarrierGrid[idx],
+      );
+      supportScore[idx] = cell.supportScore;
+      nearestSampleKm[idx] = cell.nearestSampleKm;
+      effectiveN[idx] = cell.effectiveN;
+      voidState[idx] = cell.voidState;
+      alphaSupport[idx] = cell.alphaSupport;
+
+      if (cell.voidState === SUPPORT_VOID_SUPPORTED) supportedLandCells++;
+      else if (cell.voidState === SUPPORT_VOID_UNINHABITED_ISLAND) uninhabitedIslandCells++;
+      else if (cell.voidState === SUPPORT_VOID_CREMATION_DIP) cremationDipCells++;
+      else unsampledVoidCells++;
+
+      if (
+        (cell.voidState === SUPPORT_VOID_SUPPORTED || cell.voidState === SUPPORT_VOID_CREMATION_DIP) &&
+        cell.supportScore > 0
+      ) {
+        let sumPos = 0;
+        let best1 = -1;
+        let val1 = -1;
+        let best2 = -1;
+        let val2 = -1;
+        for (let ch = 0; ch < hzCount; ch++) {
+          const v = chAccum[ch];
+          if (!Number.isFinite(v) || v <= 0) continue;
+          sumPos += v;
+          if (v > val1) {
+            val2 = val1;
+            best2 = best1;
+            val1 = v;
+            best1 = ch;
+          } else if (v > val2) {
+            val2 = v;
+            best2 = ch;
+          }
+        }
+        if (best1 >= 0 && sumPos > 0) {
+          primaryHorizonIdx[idx] = best1;
+          const w2 = best2 >= 0 ? val2 / sumPos : 0;
+          if (best2 >= 0 && w2 >= contactMin && w2 <= contactMax) {
+            secondaryHorizonIdx[idx] = best2;
+            secondaryWeight[idx] = Math.round(w2 * 255);
+            contactCellCount++;
+          } else {
+            pureCoreCellCount++;
+          }
+        }
       }
     }
-    if (best1 < 0 || sumPos <= 0) continue;
-    primaryHorizonIdx[idx] = best1;
-    const w2 = best2 >= 0 ? val2 / sumPos : 0;
-    if (best2 >= 0 && w2 >= contactMin && w2 <= contactMax) {
-      secondaryHorizonIdx[idx] = best2;
-      secondaryWeight[idx] = Math.round(w2 * 255);
-      contactCellCount++;
-    } else {
-      pureCoreCellCount++;
-    }
   }
+
+  uninhabitedIslandCells += snapUnsettledMicroIslands(
+    voidState,
+    baseLand,
+    nearestSampleKm,
+    supportScore,
+    effectiveN,
+    alphaSupport,
+    cols,
+    rows,
+    bounds,
+    slice,
+  );
+
+  const settledLandTotal = supportedLandCells + unsampledVoidCells + cremationDipCells;
+  const elapsed = Math.round((nowMs() - t0) * 100) / 100;
+  const supportMask: EmpiricalSupportMaskResult = {
+    region: regionName,
+    slice,
+    bounds,
+    cols,
+    rows,
+    sigmaKm,
+    minSupport,
+    featherTop,
+    supportScore,
+    nearestSampleKm,
+    effectiveN,
+    voidState,
+    alphaSupport,
+    siteCount: filtered.length,
+    declusteredAnchorCount: decAnchors.length,
+    supportedLandCells,
+    unsampledVoidCells,
+    uninhabitedIslandCells,
+    cremationDipCells,
+    supportedLandFraction: settledLandTotal > 0 ? supportedLandCells / settledLandTotal : 0,
+    computeMs: elapsed,
+  };
 
   return {
     slice,
     region: regionName,
     bounds,
-    cols: supportMask.cols,
-    rows: supportMask.rows,
+    cols,
+    rows,
     supportMask,
     horizons,
     primaryHorizonIdx,
@@ -1738,7 +2052,7 @@ export function computePrehistoricContactGrid(
     secondaryWeight,
     contactCellCount,
     pureCoreCellCount,
-    computeMs: Math.round((nowMs() - t0) * 100) / 100,
+    computeMs: elapsed,
   };
 }
 
@@ -1757,6 +2071,7 @@ interface TimelineCluster {
   readonly g25Centroid: G25Vector;
   readonly yCalled: number;
   readonly yFreqs: Readonly<Record<string, number>>;
+  readonly yMacroFreqs: Readonly<Record<string, number>>;
   readonly mtCalled: number;
   readonly mtFreqs: Readonly<Record<string, number>>;
   readonly citationIds: readonly string[];
@@ -1844,6 +2159,10 @@ function extractTimelineClusters(
       for (let i = 0; i < r.ySubcladeStats.length; i++) {
         yFreqs[r.ySubcladeStats[i].cladeId] = r.ySubcladeStats[i].share;
       }
+      const yMacroFreqs = Object.create(null) as Record<string, number>;
+      for (let i = 0; i < r.yMacroStats.length; i++) {
+        yMacroFreqs[r.yMacroStats[i].cladeId] = r.yMacroStats[i].share;
+      }
       const mtFreqs = Object.create(null) as Record<string, number>;
       for (let i = 0; i < r.mtMacroStats.length; i++) {
         mtFreqs[r.mtMacroStats[i].cladeId] = r.mtMacroStats[i].share;
@@ -1859,6 +2178,7 @@ function extractTimelineClusters(
         g25Centroid: r.g25Centroid,
         yCalled: r.yCalledCount,
         yFreqs,
+        yMacroFreqs,
         mtCalled: r.mtCalledCount,
         mtFreqs,
         citationIds: r.primaryCitationIds,
@@ -1886,7 +2206,8 @@ function extractTimelineClusters(
     for (const [key, list] of byGroup.entries()) {
       let totalN = 0;
       let latSum = 0;
-      let lonSum = 0;
+      let lonSinSum = 0;
+      let lonCosSum = 0;
       const g25 = new Array<number>(G25_DIMENSIONS).fill(0);
       const yAcc = Object.create(null) as Record<string, number>;
       const mtAcc = Object.create(null) as Record<string, number>;
@@ -1900,7 +2221,9 @@ function extractTimelineClusters(
         const w = Math.max(1, m.n ?? 1);
         totalN += w;
         latSum += m.lat * w;
-        lonSum += m.lon * w;
+        const rLon = m.lon * DEG_TO_RAD;
+        lonSinSum += Math.sin(rLon) * w;
+        lonCosSum += Math.cos(rLon) * w;
         for (let k = 0; k < G25_DIMENSIONS; k++) g25[k] += m.coords[k] * w;
         if (m.citationId) {
           citIds.add(m.citationId);
@@ -1928,6 +2251,7 @@ function extractTimelineClusters(
       if (totalN < 1) continue;
       const yFreqs = Object.create(null) as Record<string, number>;
       if (yCalled > 0) for (const [k, v] of Object.entries(yAcc)) yFreqs[k] = v / yCalled;
+      const yMacroFreqs = yCalled > 0 ? rollupPrehistoricYToMacro(yFreqs) : (Object.create(null) as Record<string, number>);
       const mtFreqs = Object.create(null) as Record<string, number>;
       if (mtCalled > 0) for (const [k, v] of Object.entries(mtAcc)) mtFreqs[k] = v / mtCalled;
 
@@ -1935,13 +2259,14 @@ function extractTimelineClusters(
         id: `mod_${key.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
         label: list[0].macroGroup,
         slice,
-        centroidLon: Math.round((lonSum / totalN) * 1000) / 1000,
+        centroidLon: Math.round(circularMeanLonDeg(lonSinSum, lonCosSum) * 1000) / 1000,
         centroidLat: Math.round((latSum / totalN) * 1000) / 1000,
         meanYearCe: EPOCH_APPROX_YEAR.modern,
         n: totalN,
         g25Centroid: g25.map(v => v / totalN) as unknown as G25Vector,
         yCalled: Math.round(yCalled),
         yFreqs,
+        yMacroFreqs,
         mtCalled: Math.round(mtCalled),
         mtFreqs,
         citationIds: [...citIds].slice(0, 4),
@@ -1972,7 +2297,8 @@ function extractTimelineClusters(
   for (const [key, list] of byGroup.entries()) {
     let totalN = 0;
     let latSum = 0;
-    let lonSum = 0;
+    let lonSinSum = 0;
+    let lonCosSum = 0;
     const g25 = new Array<number>(G25_DIMENSIONS).fill(0);
     const yAcc = Object.create(null) as Record<string, number>;
     const mtAcc = Object.create(null) as Record<string, number>;
@@ -1985,7 +2311,9 @@ function extractTimelineClusters(
       const w = Math.max(1, c.n);
       totalN += w;
       latSum += c.lat * w;
-      lonSum += c.lon * w;
+      const rLon = c.lon * DEG_TO_RAD;
+      lonSinSum += Math.sin(rLon) * w;
+      lonCosSum += Math.cos(rLon) * w;
       for (let k = 0; k < G25_DIMENSIONS; k++) g25[k] += c.coords[k] * w;
       citCounts[c.citationId] = (citCounts[c.citationId] ?? 0) + w;
 
@@ -2011,13 +2339,14 @@ function extractTimelineClusters(
     }
 
     if (totalN < 1) continue;
-    const cLon = lonSum / totalN;
+    const cLon = circularMeanLonDeg(lonSinSum, lonCosSum);
     const cLat = latSum / totalN;
 
-    // Backfill empirical AADR ancient mtDNA from nearby same-epoch mtDNA sites when cohort mtShares absent
+    // Backfill empirical AADR ancient mtDNA from nearby same-epoch mtDNA sites respecting physical barriers
     if (mtCalled === 0) {
       for (let i = 0; i < mtSites.length; i++) {
         const ms = mtSites[i];
+        if (crossesBiogeographicBarrier(cLon, cLat, ms.lon, ms.lat, 'world')) continue;
         if (geodesicKm(cLon, cLat, ms.lon, ms.lat) <= 450) {
           mtCalled += ms.n;
           const rolled = rollupPrehistoricMtToMacro(ms.mtSubcladeShares);
@@ -2030,6 +2359,7 @@ function extractTimelineClusters(
 
     const yFreqs = Object.create(null) as Record<string, number>;
     if (yCalled > 0) for (const [k, v] of Object.entries(yAcc)) yFreqs[k] = v / yCalled;
+    const yMacroFreqs = yCalled > 0 ? rollupPrehistoricYToMacro(yFreqs) : (Object.create(null) as Record<string, number>);
     const mtFreqs = Object.create(null) as Record<string, number>;
     if (mtCalled > 0) for (const [k, v] of Object.entries(mtAcc)) mtFreqs[k] = v / mtCalled;
 
@@ -2052,6 +2382,7 @@ function extractTimelineClusters(
       g25Centroid: g25.map(v => v / totalN) as unknown as G25Vector,
       yCalled: Math.round(yCalled),
       yFreqs,
+      yMacroFreqs,
       mtCalled: Math.round(mtCalled),
       mtFreqs,
       citationIds: topCits,
@@ -2072,7 +2403,7 @@ function canonicalizeTimelineYClade(clade: string, crossBoundary: boolean): stri
   if (clade === 'O1a-M119' || clade === 'O1a') return 'O1a';
   if (clade === 'O1b-M268' || clade === 'O1b') return 'O1b';
   if (clade === 'C2-M217' || clade === 'C2') return 'C2';
-  if (clade === 'C1-F3393' || clade === 'C1*') return 'C1*';
+  if (clade === 'C1-F3393' || clade === 'C1*' || (crossBoundary && clade === 'C1a2')) return 'C1*';
   if (clade === 'H-M69' || clade === 'H1a') return 'H-M69';
   if (clade === 'R2-M479' || clade === 'R2') return 'R2';
   if (clade === 'L-M20' || clade === 'L') return 'L';
@@ -2081,7 +2412,13 @@ function canonicalizeTimelineYClade(clade: string, crossBoundary: boolean): stri
   if (clade === 'A-M13' || clade === 'A') return 'A';
   if (clade === 'B-M60' || clade === 'B') return 'B';
   if (clade === 'E-M2' || clade === 'E1b1a') return 'E1b1a';
-  if (clade === 'E-Other' || clade === 'E-M78' || clade === 'E-M123' || clade === 'E1b1b') {
+  if (
+    clade === 'E-Other' ||
+    clade === 'E-M78' ||
+    clade === 'E-V13' ||
+    clade === 'E-M123' ||
+    clade === 'E1b1b'
+  ) {
     return crossBoundary ? 'E1b1b' : clade;
   }
   if (crossBoundary) {
@@ -2109,8 +2446,8 @@ function canonicalizeTimelineYClade(clade: string, crossBoundary: boolean): stri
     if (clade === 'R1b-Other' || clade === 'R1b-L51' || clade === 'R1b-P312' || clade === 'R1b-M269' || clade === 'R1b*') {
       return 'R1b-L51/M269';
     }
-    if (clade === 'G2b' || clade === 'G*') return 'G2a';
-    if (clade === 'J2b' || clade === 'J2*') return 'J2a';
+    if (clade === 'G*') return 'G';
+    if (clade === 'J2*') return 'J2';
     if (clade === 'N*') return 'N1c-Tat';
   }
   return clade;
@@ -2209,8 +2546,33 @@ function buildCurvedSpline(
  * Computes autosomal G25 admixture shares, Y-DNA vs mtDNA turnover, male/female sex-bias ratios,
  * exact one-sided Fisher support p-values, barrier-aware Bezier splines, and primary DOIs.
  */
+const TIMELINE_SLICE_ORDER: Readonly<Record<AtlasTimelineSliceId, number>> = {
+  S1_early_neolithic: 0,
+  S1b_middle_neolithic: 1,
+  S2_late_neolithic_copper: 2,
+  S3_early_bronze: 3,
+  copper_bronze: 3.5,
+  S4_middle_bronze: 4,
+  S5_late_bronze: 5,
+  iron_age: 6,
+  migration: 7,
+  medieval: 8,
+  modern: 9,
+};
+
 export function computeLineageVectors(options: ComputeLineageVectorsOptions): LineageTransitionResult {
   const t0 = nowMs();
+  const fromRank = Object.hasOwn(TIMELINE_SLICE_ORDER, options.fromSlice)
+    ? TIMELINE_SLICE_ORDER[options.fromSlice]
+    : -1;
+  const toRank = Object.hasOwn(TIMELINE_SLICE_ORDER, options.toSlice)
+    ? TIMELINE_SLICE_ORDER[options.toSlice]
+    : -1;
+  if (fromRank < 0 || toRank < 0 || fromRank >= toRank) {
+    throw new RangeError(
+      `computeLineageVectors requires strictly forward chronology (got ${String(options.fromSlice)} -> ${String(options.toSlice)})`,
+    );
+  }
   const regionInfo = options.region
     ? resolvePrehistoricRegionBounds(options.region)
     : { regionName: 'world' as const, mapRegion: 'world' as MapRegionId, bounds: null };
@@ -2254,7 +2616,7 @@ export function computeLineageVectors(options: ComputeLineageVectorsOptions): Li
     const tgtY = getNormY(tgt);
 
     // Collect reachable T-1 candidate sources respecting biogeographic barriers and travel radius
-    const reachable: { readonly cluster: TimelineCluster; readonly distKm: number }[] = [];
+    const reachable: { readonly cluster: TimelineCluster; readonly distKm: number; readonly effDistKm: number }[] = [];
     for (let si = 0; si < sources.length; si++) {
       const src = sources[si];
       if (crossesBiogeographicBarrier(src.centroidLon, src.centroidLat, tgt.centroidLon, tgt.centroidLat, regionInfo.mapRegion)) {
@@ -2262,17 +2624,24 @@ export function computeLineageVectors(options: ComputeLineageVectorsOptions): Li
       }
       const dKm = geodesicKm(src.centroidLon, src.centroidLat, tgt.centroidLon, tgt.centroidLat);
       if (dKm > 4200) continue;
-      reachable.push({ cluster: src, distKm: dKm });
+      const effDistKm = dKm + ridgeImpedanceKm(src.centroidLon, src.centroidLat, tgt.centroidLon, tgt.centroidLat);
+      reachable.push({ cluster: src, distKm: dKm, effDistKm });
     }
     if (reachable.length === 0) continue;
 
-    // Closest local T-1 predecessor (<= 650 km) serves as counterfactual baseline for turnover
+    // Closest ridge-penalized local T-1 predecessor (<= 650 km, or <= 1,150 km on open corridors with G25 dist < 0.04)
+    // serves as counterfactual baseline so trans-Caucasus Maykop cannot become Pontic Yamnaya's baseline.
     let localBaseline: TimelineCluster | null = null;
-    let bestLocalDist = Infinity;
+    let bestLocalScore = Infinity;
     for (let i = 0; i < reachable.length; i++) {
-      if (reachable[i].distKm <= 650 && reachable[i].distKm < bestLocalDist) {
-        bestLocalDist = reachable[i].distKm;
-        localBaseline = reachable[i].cluster;
+      const r = reachable[i];
+      const g25Dist = euclideanDistance(r.cluster.g25Centroid, tgt.g25Centroid);
+      const qualifies = r.effDistKm <= 650 || (r.effDistKm <= 1150 && g25Dist < 0.04);
+      if (!qualifies) continue;
+      const score = r.effDistKm + g25Dist * 4000;
+      if (score < bestLocalScore) {
+        bestLocalScore = score;
+        localBaseline = r.cluster;
       }
     }
 
@@ -2303,9 +2672,11 @@ export function computeLineageVectors(options: ComputeLineageVectorsOptions): Li
       const baseline = isPulse ? localBaseline : (localBaseline ?? src);
       const baseY = baseline ? getNormY(baseline) : null;
 
+      // Compute Y-DNA and mtDNA turnover at matched macro-haplogroup granularity (eliminating
+      // Data Processing Inequality inflation from comparing 56 deep Y subclades against 30 mt macros)
       const yTurnover =
-        hasValidBaseline && baseline && baseY && tgt.yCalled >= 3 && baseline.yCalled >= 3
-          ? l1Turnover(tgtY, baseY)
+        hasValidBaseline && baseline && tgt.yCalled >= 3 && baseline.yCalled >= 3
+          ? l1Turnover(tgt.yMacroFreqs, baseline.yMacroFreqs)
           : 0;
       const mtTurnover =
         hasValidBaseline && baseline && tgt.mtCalled >= 3 && baseline.mtCalled >= 3

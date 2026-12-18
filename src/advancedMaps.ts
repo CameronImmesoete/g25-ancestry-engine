@@ -43,6 +43,7 @@ import {
   euclideanDistance,
   listEpochGroups,
 } from './solver.js';
+import { CANONICAL_GROUP_SWATCHES } from './territories.js';
 import {
   applyPreSettlementIslandMask,
   crossesBiogeographicBarrier,
@@ -109,132 +110,7 @@ interface SwatchPair {
   readonly ink: string;
 }
 
-const NAMED_ADVANCED_SWATCHES: Readonly<Record<string, SwatchPair>> = {
-  Germanic: { color: '#1d4ed8', ink: '#ffffff' },
-  'North Germanic': { color: '#1e40af', ink: '#ffffff' },
-  'West Germanic (North Sea)': { color: '#075985', ink: '#ffffff' },
-  'West Germanic (Weser-Rhine)': { color: '#0f766e', ink: '#ffffff' },
-  'West Germanic (Elbe)': { color: '#4338ca', ink: '#ffffff' },
-  'East Germanic': { color: '#0369a1', ink: '#ffffff' },
-  Celtic: { color: '#15803d', ink: '#ffffff' },
-  'Continental Celtic': { color: '#15803d', ink: '#ffffff' },
-  'Insular Celtic': { color: '#047857', ink: '#ffffff' },
-  'Celtic & Insular': { color: '#15803d', ink: '#ffffff' },
-  'Gaulish (La Tene)': { color: '#15803d', ink: '#ffffff' },
-  'Hallstatt & Central Celtic': { color: '#166534', ink: '#ffffff' },
-  'Insular Celtic (Brittonic)': { color: '#047857', ink: '#ffffff' },
-  'Brythonic (Britain & Wales)': { color: '#047857', ink: '#ffffff' },
-  'Gaelic & Pictish (Scotland & Ireland)': { color: '#059669', ink: '#ffffff' },
-  Celtiberian: { color: '#3f6212', ink: '#ffffff' },
-  'Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
-  'Northern Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
-  'Southern Gallo-Romance (Narbonensis / Aquitania)': { color: '#c026d3', ink: '#ffffff' },
-  'Italic Roman': { color: '#b45309', ink: '#ffffff' },
-  'Alpine Roman': { color: '#92400e', ink: '#ffffff' },
-  'Balkan & Daco-Roman': { color: '#7e22ce', ink: '#ffffff' },
-  'Balkan Roman': { color: '#7e22ce', ink: '#ffffff' },
-  'Daco-Roman & Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
-  'Late Antique Anatolia': { color: '#9f1239', ink: '#ffffff' },
-  'Byzantine Anatolia': { color: '#9f1239', ink: '#ffffff' },
-  'Byzantine Anatolian': { color: '#9f1239', ink: '#ffffff' },
-  'Anatolian IA': { color: '#9f1239', ink: '#ffffff' },
-  'Anatolian IA & Hellenistic': { color: '#9f1239', ink: '#ffffff' },
-  'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
-  Italic: { color: '#b45309', ink: '#ffffff' },
-  Romance: { color: '#b45309', ink: '#ffffff' },
-  'Latin & Italic': { color: '#b45309', ink: '#ffffff' },
-  Etruscan: { color: '#92400e', ink: '#ffffff' },
-  Hellenic: { color: '#be123c', ink: '#ffffff' },
-  'Classical & Hellenistic Greek': { color: '#be123c', ink: '#ffffff' },
-  'Paleo-Balkan': { color: '#7e22ce', ink: '#ffffff' },
-  'Hellenic & Paleo-Balkan': { color: '#7e22ce', ink: '#ffffff' },
-  Illyrian: { color: '#7e22ce', ink: '#ffffff' },
-  Thracian: { color: '#9333ea', ink: '#ffffff' },
-  'Dacian / North Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
-  Iberian: { color: '#a16207', ink: '#ffffff' },
-  'Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)': { color: '#854d0e', ink: '#ffffff' },
-  'Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)': { color: '#a16207', ink: '#ffffff' },
-  'Southern & Atlantic Hispano-Roman (Baetica / Lusitania)': { color: '#9a3412', ink: '#ffffff' },
-  Slavic: { color: '#b91c1c', ink: '#ffffff' },
-  'Early Slavic': { color: '#b91c1c', ink: '#ffffff' },
-  Baltic: { color: '#9f1239', ink: '#ffffff' },
-  'Baltic Iron Age': { color: '#9f1239', ink: '#ffffff' },
-  Finnic: { color: '#0e7490', ink: '#ffffff' },
-  'Finno-Ugric & Uralic': { color: '#0e7490', ink: '#ffffff' },
-  'Finnic / Uralic IA': { color: '#0e7490', ink: '#ffffff' },
-  'Baltic-Finnic & Saami (Levanluhta)': { color: '#0e7490', ink: '#ffffff' },
-  'Volga-Uralic & Proto-Ugric (Mazunino / Kushnarenkovo)': { color: '#155e75', ink: '#ffffff' },
-  'Avar & Steppe': { color: '#334155', ink: '#ffffff' },
-  'Avar Steppe': { color: '#334155', ink: '#ffffff' },
-  'Steppe & Sarmatian-Alan': { color: '#6d28d9', ink: '#ffffff' },
-  'Sarmatian & Alan (Iranic Steppe)': { color: '#6d28d9', ink: '#ffffff' },
-  'Khazar & Turkic Steppe (Volga-Pontic)': { color: '#5b21b6', ink: '#ffffff' },
-  'Corded Ware': { color: '#1d4ed8', ink: '#ffffff' },
-  'Bell Beaker': { color: '#b45309', ink: '#ffffff' },
-  'Yamnaya Steppe': { color: '#991b1b', ink: '#ffffff' },
-  'Unetice & Nordic BA': { color: '#1e3a8a', ink: '#ffffff' },
-  'Aegean BA': { color: '#be123c', ink: '#ffffff' },
-  'Viking / Norse': { color: '#1e40af', ink: '#ffffff' },
-  'Medieval Insular': { color: '#047857', ink: '#ffffff' },
-  'Medieval Scottish & Pictish': { color: '#047857', ink: '#ffffff' },
-  'Medieval Welsh & Breton': { color: '#065f46', ink: '#ffffff' },
-  'Medieval Western Euro': { color: '#0f766e', ink: '#ffffff' },
-  'Medieval French': { color: '#a21caf', ink: '#ffffff' },
-  'Medieval Central Euro': { color: '#4338ca', ink: '#ffffff' },
-  'Medieval Slavic & Rus': { color: '#b91c1c', ink: '#ffffff' },
-  'Medieval Iberian & Med': { color: '#b45309', ink: '#ffffff' },
-  'Medieval Balkan Romance & Albanian': { color: '#7e22ce', ink: '#ffffff' },
-  'Medieval Byzantine & Greek': { color: '#be123c', ink: '#ffffff' },
-  'Medieval Byzantine Greek': { color: '#be123c', ink: '#ffffff' },
-  'Late Antique Egypt & Nile': { color: '#0f766e', ink: '#ffffff' },
-  'Medieval Egypt & Nile': { color: '#0f766e', ink: '#ffffff' },
-  'Late Antique South Asia': { color: '#b45309', ink: '#ffffff' },
-  'Late Antique South Asia (Swat Historical / Roopkund)': { color: '#b45309', ink: '#ffffff' },
-  'Medieval Japan': { color: '#be123c', ink: '#ffffff' },
-  'West & Central African Atlantic': { color: '#166534', ink: '#ffffff' },
-  'West-Central African Atlantic (Congo Basin)': { color: '#166534', ink: '#ffffff' },
-  'Medieval Southern African Forager (Late LSA)': { color: '#713f12', ink: '#ffffff' },
-  'South American Lowland & Cone': { color: '#c2410c', ink: '#ffffff' },
-  'Anatolian & Turkic': { color: '#be123c', ink: '#ffffff' },
-  Caucasian: { color: '#6b21a8', ink: '#ffffff' },
-  'Levantine & Mesopotamian': { color: '#a21caf', ink: '#ffffff' },
-  Arabian: { color: '#9a3412', ink: '#ffffff' },
-  'Iranic & Pamir': { color: '#0f766e', ink: '#ffffff' },
-  'North African & Egyptian': { color: '#166534', ink: '#ffffff' },
-  'Indo-Aryan & Dardic': { color: '#b45309', ink: '#ffffff' },
-  'Dravidian & Peninsular': { color: '#9f1239', ink: '#ffffff' },
-  'Himalayan & Munda': { color: '#0e7490', ink: '#ffffff' },
-  Sinitic: { color: '#1d4ed8', ink: '#ffffff' },
-  'Han & Warring States': { color: '#1d4ed8', ink: '#ffffff' },
-  'Yellow River LN-BA': { color: '#1d4ed8', ink: '#ffffff' },
-  'Japonic & Koreanic': { color: '#be123c', ink: '#ffffff' },
-  'Yayoi & Taiwan IA': { color: '#be123c', ink: '#ffffff' },
-  'Tibetic & Highland': { color: '#4f46e5', ink: '#ffffff' },
-  'Tibetan Plateau IA': { color: '#4f46e5', ink: '#ffffff' },
-  'Steppe Mongolic & Turkic': { color: '#0369a1', ink: '#ffffff' },
-  'Xiongnu & Eastern Steppe IA': { color: '#0369a1', ink: '#ffffff' },
-  'Siberian & Arctic': { color: '#334155', ink: '#ffffff' },
-  'Mainland Southeast Asian': { color: '#0f766e', ink: '#ffffff' },
-  'Austronesian & Island SEA': { color: '#0369a1', ink: '#ffffff' },
-  'Oceanian & Papuan': { color: '#6d28d9', ink: '#ffffff' },
-  'West African': { color: '#166534', ink: '#ffffff' },
-  'Central & Southern Bantu': { color: '#15803d', ink: '#ffffff' },
-  'East & Southern African Bantu IA': { color: '#15803d', ink: '#ffffff' },
-  'East African (Cushitic & Nilotic)': { color: '#b45309', ink: '#ffffff' },
-  'East African Pastoralist & Cushitic': { color: '#b45309', ink: '#ffffff' },
-  'Southern African Forager': { color: '#713f12', ink: '#ffffff' },
-  'Central & East African Forager': { color: '#14532d', ink: '#ffffff' },
-  'West & Central African Forager': { color: '#166534', ink: '#ffffff' },
-  'North American & Arctic': { color: '#4338ca', ink: '#ffffff' },
-  Mesoamerican: { color: '#15803d', ink: '#ffffff' },
-  'Andean & South American': { color: '#9f1239', ink: '#ffffff' },
-  'Andean Ancient': { color: '#9f1239', ink: '#ffffff' },
-  'Americas Post-1492 Admixed': { color: '#7c2d12', ink: '#ffffff' },
-  Vasconic: { color: '#854d0e', ink: '#ffffff' },
-  'Sub-Saharan African': { color: '#15803d', ink: '#ffffff' },
-  'West Asian & North African': { color: '#7e22ce', ink: '#ffffff' },
-  European: { color: '#1d4ed8', ink: '#ffffff' },
-};
+const NAMED_ADVANCED_SWATCHES: Readonly<Record<string, SwatchPair>> = CANONICAL_GROUP_SWATCHES;
 
 const FALLBACK_SWATCHES: readonly SwatchPair[] = [
   { color: '#1d4ed8', ink: '#ffffff' },
@@ -1162,6 +1038,7 @@ function interpolateChannelsSharedKriging<
   aggregation: 'max' | 'mean' = 'max',
   linearWeight = false,
   settlementEpoch: SettlementEpochId = 'modern',
+  nuggetOverride?: number,
 ): {
   readonly channelGrids: readonly Float32Array[];
   readonly landMask: Uint8Array;
@@ -1193,6 +1070,7 @@ function interpolateChannelsSharedKriging<
     aggregation,
     clusterRadiusDeg,
     farFieldIdw: true,
+    ...(nuggetOverride !== undefined ? { nuggetOverride } : {}),
   });
   return {
     channelGrids: solved.channelGrids,
@@ -2020,6 +1898,52 @@ export function computeHybridTerritoryMap(
         hybridExtraModern = options.extraModern?.filter(m => !suppressedIds.has(m.id));
       }
     }
+    if (hasModern2026Composites) {
+      const comps2026 = rawAllModern.filter(
+        m =>
+          isAlternativeModernComposite(m) &&
+          (m as { readonly alternativeEra?: string }).alternativeEra === 'modern_2026',
+      );
+      const coveredCountries2026 = new Set(comps2026.map(c => c.country.toLowerCase()));
+      const isSuppressedBy2026 = (m: ModernPopulation, isExtra: boolean): boolean => {
+        if (isAlternativeModernComposite(m)) return false;
+        const mRec = m as { readonly isConstituentStratum?: boolean };
+        if (mRec.isConstituentStratum) return false;
+        const mCountry = m.country.toLowerCase();
+        const normCountry =
+          mCountry === 'england' ||
+          mCountry === 'scotland' ||
+          mCountry === 'wales' ||
+          mCountry === 'northern ireland' ||
+          mCountry === 'uk'
+            ? 'united kingdom'
+            : mCountry;
+        if (isExtra && normCountry.length > 0 && coveredCountries2026.has(normCountry)) {
+          return true;
+        }
+        for (let j = 0; j < comps2026.length; j++) {
+          const comp = comps2026[j];
+          const dLon = shortestLonDeltaDeg(comp.lon, m.lon);
+          const dLat = m.lat - comp.lat;
+          const dSq = dLon * dLon + dLat * dLat;
+          if (dSq <= 0.45 * 0.45) return true;
+          if (isExtra && dSq <= 2.2 * 2.2) return true;
+          const cCountry = comp.country.toLowerCase();
+          if (
+            normCountry.length > 0 &&
+            (normCountry === cCountry || cCountry.includes(normCountry)) &&
+            dSq <= 2.2 * 2.2
+          ) {
+            return true;
+          }
+        }
+        return false;
+      };
+      hybridBaseModern = hybridBaseModern.filter(m => !isSuppressedBy2026(m, false));
+      if (hybridExtraModern) {
+        hybridExtraModern = hybridExtraModern.filter(m => !isSuppressedBy2026(m, true));
+      }
+    }
   }
 
   const maskNonEuropeanMed = resolvedScope === 'europe' && !includePeriphery;
@@ -2182,6 +2106,7 @@ export function computeHybridTerritoryMap(
     'mean',
     false,
     settlementEpoch,
+    hasModern2026Composites ? 0.004 : undefined,
   );
   const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
   const landMask: Uint8Array = solvedMulti.landMask;
@@ -2296,8 +2221,8 @@ export function computeHybridTerritoryMap(
     const classicHybrid = s2 >= minSecondaryShare && top1Val - s2 < maxLeadGap;
     const pluralityHybrid =
       pluralityMaxPrimaryShare > 0 &&
-      top1Val < pluralityMaxPrimaryShare &&
-      s2 >= pluralityMinSecondaryShare;
+      ((top1Val < pluralityMaxPrimaryShare && s2 >= pluralityMinSecondaryShare) ||
+        (hasModern2026Composites && top1Val < 0.62 && s2 >= 0.15));
     const isHybrid = top2Idx >= 0 && (classicHybrid || pluralityHybrid);
 
     primaryIdx[i] = top1Idx;

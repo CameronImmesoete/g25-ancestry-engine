@@ -20,6 +20,7 @@ import { cohortMatchesEpoch } from './solver.js';
 import {
   arabianSeaBarrierSide,
   atlanticAmericasBarrierSide,
+  blackSeaBarrierSide,
   caribbeanNorthAmericaBarrierSide,
   caribbeanSouthAmericaBarrierSide,
   caspianSeaBarrierSide,
@@ -30,6 +31,7 @@ import {
   japanArchipelagoBarrierSide,
   MAP_REGION_BOUNDS,
   mediterraneanBarrierSide,
+  redSeaBarrierSide,
   resolveSettlementEpoch,
   sahulBarrierSide,
   southAmericaNorthAmericaBarrierSide,
@@ -55,22 +57,30 @@ interface TerritorySwatch {
   readonly ink: string;
 }
 
-const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
-  // Germanic subgroups (distinct cool-blue / indigo / steel / teal / gold-slate palette)
+/**
+ * Canonical WCAG AA (>= 4.5:1 vs #ffffff) and CIELAB Delta-E2000 >= 20 bordering-pair
+ * territory palette shared across `territories.ts`, `advancedMaps.ts`, and downstream UI consumers.
+ */
+export const CANONICAL_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
+  // Germanic subgroups (distinct cool-blue / indigo / steel / teal palette)
   Germanic: { color: '#1d4ed8', ink: '#ffffff' },
   'North Germanic': { color: '#1e40af', ink: '#ffffff' },
   'West Germanic (North Sea)': { color: '#075985', ink: '#ffffff' },
   'West Germanic (Weser-Rhine)': { color: '#0f766e', ink: '#ffffff' },
   'West Germanic (Elbe)': { color: '#4338ca', ink: '#ffffff' },
   'East Germanic': { color: '#0369a1', ink: '#ffffff' },
-  // Celtic subgroups (warm emerald / forest / olive)
+  // Celtic subgroups (emerald / forest / olive with >= 20 Delta-E2000 between Gaelic and Brittonic)
   Celtic: { color: '#15803d', ink: '#ffffff' },
   'Continental Celtic': { color: '#15803d', ink: '#ffffff' },
   'Insular Celtic': { color: '#047857', ink: '#ffffff' },
   'Gaulish (La Tene)': { color: '#15803d', ink: '#ffffff' },
   'Hallstatt & Central Celtic': { color: '#166534', ink: '#ffffff' },
-  'Insular Celtic (Brittonic)': { color: '#047857', ink: '#ffffff' },
-  'Brythonic (Britain & Wales)': { color: '#047857', ink: '#ffffff' },
+  'Insular Celtic (Brittonic)': { color: '#4d7c0f', ink: '#ffffff' },
+  'Brythonic (Britain & Wales)': { color: '#4d7c0f', ink: '#ffffff' },
+  Brittonic: { color: '#4d7c0f', ink: '#ffffff' },
+  'Brittonic (Welsh, Cornish & Breton)': { color: '#4d7c0f', ink: '#ffffff' },
+  Gaelic: { color: '#065f46', ink: '#ffffff' },
+  'Gaelic (Irish & Scottish)': { color: '#065f46', ink: '#ffffff' },
   'Gaelic & Pictish (Scotland & Ireland)': { color: '#065f46', ink: '#ffffff' },
   Celtiberian: { color: '#3f6212', ink: '#ffffff' },
   'Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
@@ -102,9 +112,12 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   'Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)': { color: '#854d0e', ink: '#ffffff' },
   'Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)': { color: '#a16207', ink: '#ffffff' },
   'Southern & Atlantic Hispano-Roman (Baetica / Lusitania)': { color: '#9a3412', ink: '#ffffff' },
-  // Slavic / Baltic / Finnic / Steppe
+  // Slavic / Baltic / Finnic / Steppe (high-contrast crimson vs purple vs teal for W/E/S Slavic)
   Slavic: { color: '#b91c1c', ink: '#ffffff' },
   'Early Slavic': { color: '#b91c1c', ink: '#ffffff' },
+  'West Slavic': { color: '#b91c1c', ink: '#ffffff' },
+  'East Slavic': { color: '#7e22ce', ink: '#ffffff' },
+  'South Slavic': { color: '#0f766e', ink: '#ffffff' },
   Baltic: { color: '#9f1239', ink: '#ffffff' },
   'Baltic Iron Age': { color: '#9f1239', ink: '#ffffff' },
   Finnic: { color: '#0e7490', ink: '#ffffff' },
@@ -140,42 +153,60 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   'Medieval Byzantine & Greek': { color: '#be123c', ink: '#ffffff' },
   'Medieval Byzantine Greek': { color: '#be123c', ink: '#ffffff' },
   'Medieval Baltic & Finnic': { color: '#0e7490', ink: '#ffffff' },
-  'Late Antique Egypt & Nile': { color: '#0f766e', ink: '#ffffff' },
-  'Medieval Egypt & Nile': { color: '#0f766e', ink: '#ffffff' },
+  'Late Antique Egypt & Nile': { color: '#0e7490', ink: '#ffffff' },
+  'Medieval Egypt & Nile': { color: '#0e7490', ink: '#ffffff' },
   'Late Antique South Asia': { color: '#b45309', ink: '#ffffff' },
+  'Late Antique South Asia (Swat Historical / Roopkund)': { color: '#b45309', ink: '#ffffff' },
   'Medieval Japan': { color: '#be123c', ink: '#ffffff' },
   'West & Central African Atlantic': { color: '#166534', ink: '#ffffff' },
+  'West-Central African Atlantic (Congo Basin)': { color: '#166534', ink: '#ffffff' },
+  'Medieval Southern African Forager (Late LSA)': { color: '#713f12', ink: '#ffffff' },
   'South American Lowland & Cone': { color: '#c2410c', ink: '#ffffff' },
-  // Modern closed-union parent groups (all WCAG AA >= 4.5:1 vs #ffffff)
+  // Modern closed-union parent groups & key bordering subgroups (all WCAG AA >= 4.5:1 & Delta-E2000 >= 20)
   'Celtic & Insular': { color: '#15803d', ink: '#ffffff' },
   Romance: { color: '#b45309', ink: '#ffffff' },
   'Finno-Ugric & Uralic': { color: '#0e7490', ink: '#ffffff' },
   'Hellenic & Paleo-Balkan': { color: '#7e22ce', ink: '#ffffff' },
   'Anatolian & Turkic': { color: '#be123c', ink: '#ffffff' },
-  Caucasian: { color: '#6b21a8', ink: '#ffffff' },
+  Caucasian: { color: '#334155', ink: '#ffffff' },
   'Levantine & Mesopotamian': { color: '#a21caf', ink: '#ffffff' },
-  Arabian: { color: '#9a3412', ink: '#ffffff' },
+  Arabian: { color: '#1e3a8a', ink: '#ffffff' },
   'Iranic & Pamir': { color: '#0f766e', ink: '#ffffff' },
+  'Western Iranic & Kurdish': { color: '#0f766e', ink: '#ffffff' },
+  'Eastern Iranic & Pamir': { color: '#1d4ed8', ink: '#ffffff' },
   'North African & Egyptian': { color: '#166534', ink: '#ffffff' },
+  'Egyptian & Coptic': { color: '#0e7490', ink: '#ffffff' },
+  'Maghrebi & Amazigh': { color: '#166534', ink: '#ffffff' },
   'Indo-Aryan & Dardic': { color: '#b45309', ink: '#ffffff' },
+  'Northwest Indo-Aryan & Dardic': { color: '#b45309', ink: '#ffffff' },
+  'Gangetic & Eastern Indo-Aryan': { color: '#7e22ce', ink: '#ffffff' },
   'Dravidian & Peninsular': { color: '#9f1239', ink: '#ffffff' },
   'Himalayan & Munda': { color: '#0e7490', ink: '#ffffff' },
   Sinitic: { color: '#1d4ed8', ink: '#ffffff' },
+  'Han & Warring States': { color: '#1d4ed8', ink: '#ffffff' },
+  'Yellow River LN-BA': { color: '#1d4ed8', ink: '#ffffff' },
   'Japonic & Koreanic': { color: '#be123c', ink: '#ffffff' },
+  'Yayoi & Taiwan IA': { color: '#be123c', ink: '#ffffff' },
   'Tibetic & Highland': { color: '#4f46e5', ink: '#ffffff' },
+  'Tibetan Plateau IA': { color: '#4f46e5', ink: '#ffffff' },
   'Steppe Mongolic & Turkic': { color: '#0369a1', ink: '#ffffff' },
+  'Xiongnu & Eastern Steppe IA': { color: '#0369a1', ink: '#ffffff' },
   'Siberian & Arctic': { color: '#334155', ink: '#ffffff' },
   'Mainland Southeast Asian': { color: '#0f766e', ink: '#ffffff' },
   'Austronesian & Island SEA': { color: '#0369a1', ink: '#ffffff' },
   'Oceanian & Papuan': { color: '#6d28d9', ink: '#ffffff' },
   'West African': { color: '#166534', ink: '#ffffff' },
   'Central & Southern Bantu': { color: '#15803d', ink: '#ffffff' },
-  'East African (Cushitic & Nilotic)': { color: '#b45309', ink: '#ffffff' },
+  'East & Southern African Bantu IA': { color: '#15803d', ink: '#ffffff' },
+  'East African (Cushitic & Nilotic)': { color: '#9a3412', ink: '#ffffff' },
+  'East African Pastoralist & Cushitic': { color: '#9a3412', ink: '#ffffff' },
   'Southern African Forager': { color: '#713f12', ink: '#ffffff' },
   'Central & East African Forager': { color: '#14532d', ink: '#ffffff' },
+  'West & Central African Forager': { color: '#166534', ink: '#ffffff' },
   'North American & Arctic': { color: '#4338ca', ink: '#ffffff' },
   Mesoamerican: { color: '#15803d', ink: '#ffffff' },
   'Andean & South American': { color: '#9f1239', ink: '#ffffff' },
+  'Andean Ancient': { color: '#9f1239', ink: '#ffffff' },
   'Americas Post-1492 Admixed': { color: '#7c2d12', ink: '#ffffff' },
   Vasconic: { color: '#854d0e', ink: '#ffffff' },
   // Global macro-groups (regional ancient presets & cosmopolitan diaspora fallback)
@@ -189,6 +220,8 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   'Oceanian & Southeast Asian': { color: '#0f766e', ink: '#ffffff' },
   European: { color: '#1d4ed8', ink: '#ffffff' },
 };
+
+const NAMED_GROUP_SWATCHES = CANONICAL_GROUP_SWATCHES;
 
 // All fallback swatches pass WCAG AA (>= 4.5:1) against `#ffffff` text
 const FALLBACK_PALETTE: readonly TerritorySwatch[] = [
@@ -417,7 +450,56 @@ export function computePeopleGroupTerritories(
       return true;
     });
   }
-  const modern = epoch === 'modern' ? filterModernSurfaceAnchors(modernUnscreened) : modernUnscreened;
+  const modernSurfaceRaw = epoch === 'modern' ? filterModernSurfaceAnchors(modernUnscreened) : modernUnscreened;
+  const modern2026Anchors =
+    epoch === 'modern'
+      ? modernSurfaceRaw.filter(
+          m => isAlternativeModernComposite(m) && m.alternativeEra === 'modern_2026',
+        )
+      : [];
+  const extraModernIdSet =
+    options.extraModern && options.extraModern.length > 0
+      ? new Set(options.extraModern.map(m => m.id))
+      : null;
+  const coveredCountries2026 = new Set(modern2026Anchors.map(c => c.country.toLowerCase()));
+  const modern =
+    modern2026Anchors.length > 0
+      ? modernSurfaceRaw.filter(m => {
+          if (isAlternativeModernComposite(m)) return true;
+          const mRec = m as { readonly isConstituentStratum?: boolean };
+          if (mRec.isConstituentStratum) return true;
+          const isExtra = extraModernIdSet !== null && extraModernIdSet.has(m.id);
+          const mCountry = m.country.toLowerCase();
+          const normCountry =
+            mCountry === 'england' ||
+            mCountry === 'scotland' ||
+            mCountry === 'wales' ||
+            mCountry === 'northern ireland' ||
+            mCountry === 'uk'
+              ? 'united kingdom'
+              : mCountry;
+          if (isExtra && normCountry.length > 0 && coveredCountries2026.has(normCountry)) {
+            return false;
+          }
+          for (let j = 0; j < modern2026Anchors.length; j++) {
+            const comp = modern2026Anchors[j];
+            const dLon = wrapLonDelta(m.lon - comp.lon);
+            const dLat = m.lat - comp.lat;
+            const dSq = dLon * dLon + dLat * dLat;
+            if (dSq <= 0.45 * 0.45) return false;
+            if (isExtra && dSq <= 2.2 * 2.2) return false;
+            const cCountry = comp.country.toLowerCase();
+            if (
+              normCountry.length > 0 &&
+              (normCountry === cCountry || cCountry.includes(normCountry)) &&
+              dSq <= 2.2 * 2.2
+            ) {
+              return false;
+            }
+          }
+          return true;
+        })
+      : modernSurfaceRaw;
 
   const landMask = getCachedLandMaskForEpoch(safeRegion, cols, rows, bounds, settlementEpoch);
   const allPts = collectTerritoryPoints(epoch, granularity, cohorts, modern);
@@ -574,11 +656,15 @@ export function computePeopleGroupTerritories(
   const ptLat = new Float64Array(ptCount);
   const ptGroupIdx = new Int32Array(ptCount);
   const ptWeight = new Float64Array(ptCount);
+  const ptShareMean = new Float64Array(ptCount);
+  const ptCellWeight = new Float64Array(ptCount);
   const ptAtlSide = new Int8Array(ptCount);
   const ptHimSide = new Int8Array(ptCount);
   const ptSahulSide = new Int8Array(ptCount);
   const ptMedSide = new Int8Array(ptCount);
   const ptArabSide = new Int8Array(ptCount);
+  const ptRedSeaSide = new Int8Array(ptCount);
+  const ptBlackSeaSide = new Int8Array(ptCount);
   const ptCaribSide = new Int8Array(ptCount);
   const ptCaribSaSide = new Int8Array(ptCount);
   const ptSaNaSide = new Int8Array(ptCount);
@@ -597,25 +683,35 @@ export function computePeopleGroupTerritories(
     safeRegion === 'world';
   const useArabBarrier =
     safeRegion === 'south_asia' || safeRegion === 'mena' || safeRegion === 'world';
+  const useRedSeaBarrier =
+    safeRegion === 'mena' || safeRegion === 'sub_saharan_africa' || safeRegion === 'world';
+  const useBlackSeaBarrier =
+    safeRegion === 'europe' ||
+    safeRegion === 'mediterranean' ||
+    safeRegion === 'mena' ||
+    safeRegion === 'world';
   const useCaribBarrier = safeRegion === 'americas' || safeRegion === 'world';
   const useCaribSaBarrier = safeRegion === 'americas' || safeRegion === 'world';
   const useSaNaBarrier = safeRegion === 'americas' || safeRegion === 'world';
   const useJapBarrier = safeRegion === 'east_asia' || safeRegion === 'world';
-  const useCaspBarrier = safeRegion === 'mena' || safeRegion === 'world';
+  const useCaspBarrier = safeRegion === 'europe' || safeRegion === 'mena' || safeRegion === 'world';
   for (let i = 0; i < ptCount; i++) {
     const b = declustered[i];
     ptLon[i] = b.lonSum / b.nSum;
     ptLat[i] = b.latSum / b.nSum;
     ptGroupIdx[i] = b.gIdx;
     // Bounded weak log-n weight [1.0, 1.45] multiplied by exact fractional demographic share.
-    // On modern_2026, normalize by total spatial-cell sample size (cellNSum) so co-located
-    // single-group extended modern cohorts dilute composite minority shares cleanly.
     if (hasModern2026) {
       const cellN = cellNSums.get(b.cellKey) ?? b.nSum;
       const shareMean = cellN > 0 ? b.shareWeightedSum / cellN : 1;
-      ptWeight[i] = Math.min(1.45, 1 + Math.log1p(cellN) * 0.08) * shareMean;
+      const cellW = Math.min(1.45, 1 + Math.log1p(cellN) * 0.08);
+      ptShareMean[i] = shareMean;
+      ptCellWeight[i] = cellW;
+      ptWeight[i] = cellW * shareMean;
     } else {
-      ptWeight[i] = Math.min(1.45, 1 + Math.log1p(b.nSum) * 0.08);
+      ptShareMean[i] = 1;
+      ptCellWeight[i] = Math.min(1.45, 1 + Math.log1p(b.nSum) * 0.08);
+      ptWeight[i] = ptCellWeight[i];
     }
     if (checkAtlBarrier) {
       const side = atlanticAmericasBarrierSide(ptLon[i], ptLat[i]);
@@ -627,6 +723,8 @@ export function computePeopleGroupTerritories(
     if (useSahulBarrier) ptSahulSide[i] = sahulBarrierSide(ptLon[i], ptLat[i]);
     if (useMedBarrier) ptMedSide[i] = mediterraneanBarrierSide(ptLon[i], ptLat[i]);
     if (useArabBarrier) ptArabSide[i] = arabianSeaBarrierSide(ptLon[i], ptLat[i]);
+    if (useRedSeaBarrier) ptRedSeaSide[i] = redSeaBarrierSide(ptLon[i], ptLat[i]);
+    if (useBlackSeaBarrier) ptBlackSeaSide[i] = blackSeaBarrierSide(ptLon[i], ptLat[i]);
     if (useCaribBarrier) ptCaribSide[i] = caribbeanNorthAmericaBarrierSide(ptLon[i], ptLat[i]);
     if (useCaribSaBarrier) ptCaribSaSide[i] = caribbeanSouthAmericaBarrierSide(ptLon[i], ptLat[i]);
     if (useSaNaBarrier) ptSaNaSide[i] = southAmericaNorthAmericaBarrierSide(ptLon[i], ptLat[i]);
@@ -636,8 +734,28 @@ export function computePeopleGroupTerritories(
   const useAtlBarrier = checkAtlBarrier && hasAtlPos && hasAtlNeg;
 
   // Tight local kernel bandwidth & maximum influence radius (degrees) scaled cleanly to map region.
-  const sigmaDeg = safeRegion === 'world' ? 3.8 : granularity === 'subgroup' ? 1.55 : 1.95;
-  const maxReachDeg = safeRegion === 'world' ? 13.5 : epoch === 'modern' ? 6.0 : 7.5;
+  // On modern_2026, use compact Nadaraya-Watson bandwidth so multi-origin cosmopolitan hubs
+  // recover their exact local census plurality rather than losing to adjacent single-group neighbors.
+  const sigmaDeg = hasModern2026
+    ? safeRegion === 'world'
+      ? 1.4
+      : 0.25
+    : safeRegion === 'world'
+      ? 3.8
+      : granularity === 'subgroup'
+        ? 1.55
+        : 1.95;
+  const maxReachDeg =
+    safeRegion === 'world' ||
+    safeRegion === 'mena' ||
+    safeRegion === 'americas' ||
+    safeRegion === 'sub_saharan_africa' ||
+    safeRegion === 'east_asia' ||
+    safeRegion === 'southeast_asia'
+      ? 13.5
+      : epoch === 'modern'
+        ? 6.0
+        : 7.5;
   const maxReachSq = maxReachDeg * maxReachDeg;
   const invTwoSigmaSq = 1 / (2 * sigmaDeg * sigmaDeg);
 
@@ -648,6 +766,8 @@ export function computePeopleGroupTerritories(
   const groupLocalCount = new Int32Array(gCount);
   const cellCounts = new Int32Array(gCount);
   const channelGrids: Float32Array[] = Array.from({ length: gCount }, () => new Float32Array(totalCells));
+  const candIndices: number[] = [];
+  const candDistSq: number[] = [];
 
   // Coarse spatial grid index (cell size >= maxReachDeg in latitude and >= maxReachDeg / cosMidLat
   // in longitude with antimeridian wraparound for global maps) visits strictly the 3x3 neighbor cells
@@ -698,6 +818,8 @@ export function computePeopleGroupTerritories(
       const cellSahulSide = useSahulBarrier ? sahulBarrierSide(lon, lat) : 0;
       const cellMedSide = useMedBarrier ? mediterraneanBarrierSide(lon, lat) : 0;
       const cellArabSide = useArabBarrier ? arabianSeaBarrierSide(lon, lat) : 0;
+      const cellRedSeaSide = useRedSeaBarrier ? redSeaBarrierSide(lon, lat) : 0;
+      const cellBlackSeaSide = useBlackSeaBarrier ? blackSeaBarrierSide(lon, lat) : 0;
       const cellCaribSide = useCaribBarrier ? caribbeanNorthAmericaBarrierSide(lon, lat) : 0;
       const cellCaribSaSide = useCaribSaBarrier ? caribbeanSouthAmericaBarrierSide(lon, lat) : 0;
       const cellSaNaSide = useSaNaBarrier ? southAmericaNorthAmericaBarrierSide(lon, lat) : 0;
@@ -708,6 +830,10 @@ export function computePeopleGroupTerritories(
       groupSum.fill(0);
       groupMax.fill(0);
       groupLocalCount.fill(0);
+      if (hasModern2026) {
+        candIndices.length = 0;
+        candDistSq.length = 0;
+      }
       let minDistSq = Infinity;
       const bxCenter = lonToBucket(lon);
 
@@ -740,6 +866,12 @@ export function computePeopleGroupTerritories(
             if (useArabBarrier && cellArabSide !== 0 && ptArabSide[i] !== 0 && cellArabSide !== ptArabSide[i]) {
               continue;
             }
+            if (useRedSeaBarrier && cellRedSeaSide !== 0 && ptRedSeaSide[i] !== 0 && cellRedSeaSide !== ptRedSeaSide[i]) {
+              continue;
+            }
+            if (useBlackSeaBarrier && cellBlackSeaSide !== 0 && ptBlackSeaSide[i] !== 0 && cellBlackSeaSide !== ptBlackSeaSide[i]) {
+              continue;
+            }
             if (useCaribBarrier && cellCaribSide !== 0 && ptCaribSide[i] !== 0 && cellCaribSide !== ptCaribSide[i]) {
               continue;
             }
@@ -762,11 +894,16 @@ export function computePeopleGroupTerritories(
             const dSq = dx * dx + dy * dy;
             if (dSq < minDistSq) minDistSq = dSq;
             if (dSq > maxReachSq) continue;
-            const gIdx = ptGroupIdx[i];
-            const kVal = ptWeight[i] * Math.exp(-dSq * invTwoSigmaSq);
-            if (kVal > groupMax[gIdx]) groupMax[gIdx] = kVal;
-            groupSum[gIdx] += kVal;
-            groupLocalCount[gIdx] += 1;
+            if (hasModern2026) {
+              candIndices.push(i);
+              candDistSq.push(dSq);
+            } else {
+              const gIdx = ptGroupIdx[i];
+              const kVal = ptWeight[i] * Math.exp(-dSq * invTwoSigmaSq);
+              if (kVal > groupMax[gIdx]) groupMax[gIdx] = kVal;
+              groupSum[gIdx] += kVal;
+              groupLocalCount[gIdx] += 1;
+            }
           }
         }
       }
@@ -776,18 +913,39 @@ export function computePeopleGroupTerritories(
       let bestIdx = -1;
       let bestScore = 0;
       let totalScore = 0;
-      for (let g = 0; g < gCount; g++) {
-        if (groupMax[g] <= 0) continue;
-        // O(1) sample-size-invariant local score: peak nearest-anchor affinity plus capped mean local KDE.
-        // Immune to O(sqrt(N)) swamping so dense neighbors cannot erase adjacent groups on top of their own sites.
-        const localMean = groupSum[g] / Math.max(1, groupLocalCount[g]);
-        const cappedSupport = Math.min(groupMax[g] * 1.35, localMean * 1.15);
-        const s = groupMax[g] * 0.72 + cappedSupport * 0.28;
-        scores[g] = s;
-        totalScore += s;
-        if (s > bestScore) {
-          bestScore = s;
-          bestIdx = g;
+      if (hasModern2026) {
+        // Shifted-Gaussian Nadaraya-Watson kernel regression over fractional anchor shares:
+        // sum_i K(x, x_i) * share_{i,g} / sum_i K(x, x_i), immune to underflow and single-group swamping.
+        for (let ci = 0; ci < candIndices.length; ci++) {
+          const i = candIndices[ci];
+          const shifted = candDistSq[ci] - minDistSq;
+          const kVal = ptCellWeight[i] * ptShareMean[i] * Math.exp(-shifted * invTwoSigmaSq);
+          const gIdx = ptGroupIdx[i];
+          scores[gIdx] += kVal;
+        }
+        for (let g = 0; g < gCount; g++) {
+          const s = scores[g];
+          if (s <= 0) continue;
+          totalScore += s;
+          if (s > bestScore) {
+            bestScore = s;
+            bestIdx = g;
+          }
+        }
+      } else {
+        for (let g = 0; g < gCount; g++) {
+          if (groupMax[g] <= 0) continue;
+          // O(1) sample-size-invariant local score: peak nearest-anchor affinity plus capped mean local KDE.
+          // Immune to O(sqrt(N)) swamping so dense neighbors cannot erase adjacent groups on top of their own sites.
+          const localMean = groupSum[g] / Math.max(1, groupLocalCount[g]);
+          const cappedSupport = Math.min(groupMax[g] * 1.35, localMean * 1.15);
+          const s = groupMax[g] * 0.72 + cappedSupport * 0.28;
+          scores[g] = s;
+          totalScore += s;
+          if (s > bestScore) {
+            bestScore = s;
+            bestIdx = g;
+          }
         }
       }
 
@@ -819,7 +977,27 @@ export function computePeopleGroupTerritories(
       0,
       Math.min(rows - 1, Math.round(((bounds.maxLat - ptLat[i]) / Math.max(1e-9, bounds.maxLat - bounds.minLat)) * (rows - 1))),
     );
-    const cellIdx = sr * cols + sc;
+    let cellIdx = sr * cols + sc;
+    if (!outLandMask[cellIdx]) {
+      let bestNb = -1;
+      let bestDist = Infinity;
+      for (let dr = -1; dr <= 1; dr++) {
+        const nr = sr + dr;
+        if (nr < 0 || nr >= rows) continue;
+        for (let dc = -1; dc <= 1; dc++) {
+          const nc = sc + dc;
+          if (nc < 0 || nc >= cols) continue;
+          const nIdx = nr * cols + nc;
+          if (!outLandMask[nIdx]) continue;
+          const d2 = dr * dr + dc * dc;
+          if (d2 < bestDist) {
+            bestDist = d2;
+            bestNb = nIdx;
+          }
+        }
+      }
+      if (bestNb >= 0) cellIdx = bestNb;
+    }
     if (groupIndexGrid[cellIdx] === ptGroupIdx[i]) {
       cellSiteHits[cellIdx] += 1;
     }

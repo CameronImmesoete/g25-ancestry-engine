@@ -70,7 +70,15 @@ describe('m21-1: Maternal mtDNA Corpus, Normalization, Citations & WCAG Palette 
       ['U6a1', 'U', 'U6'],
       ['U7a', 'U', 'U7'],
       ['U8a1', 'U', 'U8'],
-      ['U8b1', 'K', 'K1a'],
+      ['U8b1', 'U', 'U8'],
+      ['U8b1a', 'U', 'U8'],
+      ['U8b1b', 'K', 'K1a'],
+      ['pre-V', 'HV', 'HV0'],
+      ['X2a1', 'X', 'X2a'],
+      ['D4h3a1', 'D', 'D4h3a'],
+      ['N13', 'N', 'N-Other'],
+      ['R9b', 'R', 'R-Other'],
+      ['M42a', 'M', 'M-Other'],
       ['k1a+195T!', 'K', 'K1a'],
       ['K1b1+(16093)', 'K', 'K1b'],
       ['K1c1', 'K', 'K1c'],
@@ -126,7 +134,7 @@ describe('m21-1: Maternal mtDNA Corpus, Normalization, Citations & WCAG Palette 
 
   it('verifies globally unique WCAG AA (>= 4.5:1) swatches, zero-orphan Crossref DOIs, and 35/35 non-zero region x epoch coverage', () => {
     assert.equal(mtdna.MTDNA_MACRO_KEY.length, 30);
-    assert.equal(mtdna.MTDNA_SUBCLADE_KEY.length, 69);
+    assert.equal(mtdna.MTDNA_SUBCLADE_KEY.length, 74);
     assert.equal(mtdna.MTDNA_ANCESTRAL_KEY.length, 15);
 
     const macroColors = new Set();
@@ -244,10 +252,11 @@ describe('m21-1: Maternal mtDNA Corpus, Normalization, Citations & WCAG Palette 
   });
 
   it('Mode 3 (Diversity H): enforces strict 0 <= H <= 1 bounds across edge distributions, all 5 epochs, and both Nei and Shannon metrics', () => {
-    assert.deepEqual(g25.computeMtDnaDiversityIndex({}), { shannonH: 0, neiH: 0, effectiveClades: 0, cladeCount: 0 });
-    assert.deepEqual(g25.computeMtDnaDiversityIndex({ H: 1 }), { shannonH: 0, neiH: 0, effectiveClades: 1, cladeCount: 1 });
+    assert.deepEqual(g25.computeMtDnaDiversityIndex({}), { shannonH: 0, pielouEvenness: 0, neiH: 0, effectiveClades: 0, cladeCount: 0 });
+    assert.deepEqual(g25.computeMtDnaDiversityIndex({ H: 1 }), { shannonH: 0, pielouEvenness: 0, neiH: 0, effectiveClades: 1, cladeCount: 1 });
     const twoUniform = g25.computeMtDnaDiversityIndex({ H: 0.5, U: 0.5 });
-    assert.equal(twoUniform.shannonH, 1);
+    assert.equal(twoUniform.pielouEvenness, 1);
+    assert.ok(twoUniform.shannonH > 0.2 && twoUniform.shannonH < 0.21);
     assert.equal(twoUniform.neiH, 0.5);
     assert.equal(twoUniform.effectiveClades, 2);
     const fourUniform = g25.computeMtDnaDiversityIndex([
@@ -256,7 +265,8 @@ describe('m21-1: Maternal mtDNA Corpus, Normalization, Citations & WCAG Palette 
       { key: 'C', share: 0.25 },
       { key: 'D', share: 0.25 },
     ]);
-    assert.equal(fourUniform.shannonH, 1);
+    assert.equal(fourUniform.pielouEvenness, 1);
+    assert.ok(fourUniform.shannonH > twoUniform.shannonH * 1.9);
     assert.equal(fourUniform.neiH, 0.75);
 
     for (const epoch of ['copper_bronze', 'iron_age', 'migration', 'medieval', 'modern']) {
@@ -438,9 +448,9 @@ describe('m21-1: Maternal mtDNA Corpus, Normalization, Citations & WCAG Palette 
     }
     assert.equal(mtdna.normalizeMtDnaSubclade('A20'), 'A-EAS');
     assert.equal(mtdna.normalizeMtDnaSubclade('B20'), 'B4');
-    assert.equal(mtdna.normalizeMtDnaSubclade('M71a'), 'M2-M6');
-    assert.equal(mtdna.normalizeMtDnaSubclade('M80'), 'M2-M6');
-    assert.equal(mtdna.normalizeMtDnaSubclade('M90'), 'M2-M6');
+    assert.equal(mtdna.normalizeMtDnaSubclade('M71a'), 'M-Other');
+    assert.equal(mtdna.normalizeMtDnaSubclade('M80'), 'M-Other');
+    assert.equal(mtdna.normalizeMtDnaSubclade('M90'), 'M-Other');
     assert.equal(mtdna.normalizeMtDnaSubclade('A2a'), 'A2');
     assert.equal(mtdna.normalizeMtDnaSubclade('B2b'), 'B2');
     assert.equal(mtdna.normalizeMtDnaSubclade('M7b1a1'), 'M7');
@@ -573,5 +583,114 @@ describe('m21-1: Maternal mtDNA Corpus, Normalization, Citations & WCAG Palette 
       populations: strataOnly,
     });
     assert.ok(strataMtPts.length >= 20, 'Individual diaspora strata must resolve mtDNA shares');
+  });
+
+  it('v1.15.1 Cycle 3 hardening (H3-A-06..09): enforces PhyloTree union rejection, fixed-alphabet Shannon + 1e308 guard, fail-closed n=0/empty clades, and lazy mtdnaBaselines isolation', async () => {
+    const { readFileSync } = await import('node:fs');
+    const pathMod = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const repoRoot = pathMod.resolve(pathMod.dirname(fileURLToPath(import.meta.url)), '..');
+
+    // H3-A-06: PhyloTree apostrophe union calls fail closed; multi-subclade calls avoid resolved[0] bias
+    for (const unionCall of ["L2'3'4'6", "L3'4", "L1'2'3'4'5'6", "U2'3'4'7'8'9", "R9'F", "H1'3"]) {
+      assert.equal(mtdna.normalizeMtDnaSubclade(unionCall), null, `Union ${unionCall} must return null`);
+      assert.equal(mtdna.normalizeMtDnaMacroClade(unionCall), null, `Union macro ${unionCall} must return null`);
+    }
+    assert.equal(mtdna.normalizeMtDnaSubclade('U8b1a'), 'U8');
+    assert.equal(mtdna.normalizeMtDnaSubclade('U8b1b'), 'K1a');
+    assert.equal(mtdna.getMtDnaEntry('X2a')?.horizon, 'Indigenous Americas Founders');
+    assert.equal(mtdna.getMtDnaEntry('D4h3a')?.horizon, 'Indigenous Americas Founders');
+    assert.equal(mtdna.normalizeMtDnaSubclade('N13'), 'N-Other');
+    assert.equal(mtdna.normalizeMtDnaSubclade('R9'), 'R-Other');
+    assert.equal(mtdna.normalizeMtDnaSubclade('M42'), 'M-Other');
+    assert.equal(mtdna.normalizeMtDnaSubclade('pre-V'), 'HV0');
+    assert.equal(mtdna.normalizeMtDnaSubclade('H1/H3'), 'H-Other');
+    assert.equal(mtdna.normalizeMtDnaMacroClade('H1/H3'), 'H');
+    assert.equal(mtdna.normalizeMtDnaSubclade('U5a/U5b'), null);
+    assert.equal(mtdna.normalizeMtDnaMacroClade('U5a/U5b'), 'U');
+
+    // H3-A-07: Cosmopolitan 15-clade Shannon outranks n=2 2-clade site; 1e308 weights do not overflow
+    const twoSite = g25.computeMtDnaDiversityIndex({ H: 0.5, U: 0.5 });
+    const cosmo15 = g25.computeMtDnaDiversityIndex({
+      H: 0.3, U: 0.15, K: 0.1, J: 0.1, T: 0.08, V: 0.06, HV: 0.05,
+      I: 0.04, W: 0.04, X: 0.03, N: 0.01, R: 0.01, M: 0.01, D: 0.01, L3: 0.01,
+    });
+    assert.ok(cosmo15.shannonH > twoSite.shannonH * 2.5);
+    const huge = g25.computeMtDnaDiversityIndex({ H: 1e308, U: 1e308 });
+    assert.equal(huge.shannonH, twoSite.shannonH);
+    assert.equal(huge.neiH, twoSite.neiH);
+    assert.equal(huge.effectiveClades, twoSite.effectiveClades);
+
+    // H3-A-08: Zero-site Era Shift, unknown/empty clades, and zero-site Kriging/Diversity fail closed cleanly
+    const shiftZero = g25.computeMtDnaEraShiftMap('modern', 'iron_age', ['H'], 'europe', {
+      granularity: 'macro',
+      populations: [],
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.equal(shiftZero.minDelta, 0);
+    assert.equal(shiftZero.maxDelta, 0);
+    assert.equal(shiftZero.maxAbsDelta, 0);
+    const shiftBogus = g25.computeMtDnaEraShiftMap('copper_bronze', 'iron_age', ['NOT_A_CLADE'], 'europe', {
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.equal(shiftBogus.targetLabel, '');
+    assert.equal(shiftBogus.vectors.length, 0);
+    assert.equal(shiftBogus.maxAbsDelta, 0);
+    const shiftEmpty = g25.computeMtDnaEraShiftMap('copper_bronze', 'iron_age', [], 'europe', {
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.equal(shiftEmpty.targetLabel, '');
+    assert.equal(shiftEmpty.vectors.length, 0);
+    const sbEmpty = g25.computeSexBiasedContrastMap(
+      'copper_bronze',
+      'iron_age',
+      { yCladeIds: [], mtCladeIds: [] },
+      'europe',
+      { gridSize: { cols: 24, rows: 16 } },
+    );
+    assert.equal(sbEmpty.yCladeLabel, '');
+    assert.equal(sbEmpty.mtCladeLabel, '');
+    assert.equal(sbEmpty.meanSexBiasDelta, 0);
+    assert.equal(sbEmpty.maxMaleBias, 0);
+    assert.equal(sbEmpty.maxFemaleBias, 0);
+    const sbZeroMt = g25.computeSexBiasedContrastMap(
+      'modern',
+      'iron_age',
+      { yCladeIds: ['R1b'], mtCladeIds: ['H'] },
+      'europe',
+      { populations: [], gridSize: { cols: 24, rows: 16 } },
+    );
+    assert.equal(sbZeroMt.meanSexBiasDelta, 0);
+    assert.equal(sbZeroMt.maxMaleBias, 0);
+    assert.equal(sbZeroMt.maxFemaleBias, 0);
+    for (let i = 0; i < sbZeroMt.sexBiasDelta.length; i++) {
+      assert.equal(sbZeroMt.landMask[i], 0);
+      assert.ok(Number.isNaN(sbZeroMt.sexBiasDelta[i]));
+    }
+    const krigZero = g25.computeMultiMtDnaKriging(['H'], 'modern', 'macro', 'europe', {
+      populations: [],
+      gridSize: { cols: 24, rows: 16 },
+    });
+    const divZero = g25.computeMtDnaDiversityMap('modern', 'europe', {
+      populations: [],
+      gridSize: { cols: 24, rows: 16 },
+    });
+    for (let i = 0; i < krigZero.values.length; i++) {
+      if (krigZero.landMask[i]) assert.equal(krigZero.values[i], 0);
+      else assert.ok(Number.isNaN(krigZero.values[i]));
+      if (divZero.landMask[i]) assert.equal(divZero.values[i], 0);
+      else assert.ok(Number.isNaN(divZero.values[i]));
+    }
+
+    // H3-A-09: Root barrel & mtdna/prehistoricAtlas do not statically import mtdnaBaselines
+    assert.equal('MTDNA_BASELINES_Z64' in g25, false);
+    const mtdnaCompiled = readFileSync(pathMod.join(repoRoot, 'dist', 'mtdna.js'), 'utf8');
+    const atlasCompiled = readFileSync(pathMod.join(repoRoot, 'dist', 'prehistoricAtlas.js'), 'utf8');
+    assert.equal(mtdnaCompiled.includes("from './mtdnaBaselines.js'"), false);
+    assert.equal(atlasCompiled.includes("from './mtdnaBaselines.js'"), false);
+    const pkg = JSON.parse(readFileSync(pathMod.join(repoRoot, 'package.json'), 'utf8'));
+    assert.ok(pkg.exports['./mtdna-baselines'], 'Missing ./mtdna-baselines subpath export');
+    const loadedMod = await g25.loadMtDnaBaselines();
+    assert.equal(loadedMod.getAadrAncientMtDnaSites().length, 1925);
   });
 });

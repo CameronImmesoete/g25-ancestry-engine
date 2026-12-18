@@ -9,7 +9,11 @@ import type {
   WorldScopeId,
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
-import { computeHaplogroupMapPoints, getHaplogroupEntry } from './haplogroups.js';
+import {
+  computeHaplogroupMapPoints,
+  getHaplogroupEntry,
+  resolveHaplogroupCladeIds,
+} from './haplogroups.js';
 import {
   computeMtDnaMapPoints,
   getMtDnaEntry,
@@ -86,11 +90,11 @@ function collectEpochScalarPoints(
         )
       : combinedModern;
     const isMt = target.kind === 'mtdna';
-    const cladeSet = new Set(
-      isMt
-        ? resolveMtDnaCladeIdsForGranularity(target.cladeIds, target.granularity)
-        : target.cladeIds.map(id => getHaplogroupEntry(id)?.id ?? id),
-    );
+    const resolvedIds = isMt
+      ? resolveMtDnaCladeIdsForGranularity(target.cladeIds, target.granularity)
+      : resolveHaplogroupCladeIds(target.cladeIds, target.granularity);
+    if (resolvedIds.length === 0) return [];
+    const cladeSet = new Set(resolvedIds);
     const pts = isMt
       ? computeMtDnaMapPoints(epoch, target.granularity, region, {
           worldScope,
@@ -277,6 +281,40 @@ export function computeMigrationFlow(
   const resolvedScope = inferScopeForMigration(safeRegion, options.worldScope);
   const gridSize = options.gridSize ?? { cols: 140, rows: 90 };
   const maxVectors = Math.max(3, Math.min(24, options.maxVectors ?? 12));
+  const resolvedYClades =
+    target.kind === 'ydna' ? resolveHaplogroupCladeIds(target.cladeIds, target.granularity) : [];
+  const resolvedMtClades =
+    target.kind === 'mtdna' ? resolveMtDnaCladeIdsForGranularity(target.cladeIds, target.granularity) : [];
+  if (
+    (target.kind === 'ydna' && resolvedYClades.length === 0) ||
+    (target.kind === 'mtdna' && resolvedMtClades.length === 0)
+  ) {
+    const emptyBounds = MAP_REGION_BOUNDS[safeRegion];
+    const emptyTotal = gridSize.cols * gridSize.rows;
+    const emptyGrid = new Float32Array(emptyTotal);
+    emptyGrid.fill(Number.NaN);
+    return {
+      fromEpoch,
+      toEpoch,
+      targetLabel: '',
+      targetColor: target.kind === 'mtdna' ? '#0f766e' : '#dc2626',
+      region: safeRegion,
+      bounds: emptyBounds,
+      cols: gridSize.cols,
+      rows: gridSize.rows,
+      fromValues: emptyGrid.slice(),
+      toValues: emptyGrid.slice(),
+      deltaValues: emptyGrid,
+      landMask: new Uint8Array(emptyTotal),
+      minDelta: 0,
+      maxDelta: 0,
+      maxAbsDelta: 0,
+      sourceCores: [],
+      vectors: [],
+      elapsedMs: Math.max(1, Math.round(nowMs() - t0)),
+    };
+  }
+
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
   const rawBaseModern = options.populations ?? MODERN_POPULATIONS;
   const rawCombinedMod =
@@ -394,7 +432,14 @@ export function computeMigrationFlow(
   const invRowsM1 = rows > 1 ? 1 / (rows - 1) : 0;
   let minDelta = 0;
   let maxDelta = 0;
+  let validDeltaCells = 0;
+  const hasBothEras = fromActive.length > 0 && toActive.length > 0;
   for (let i = 0; i < totalCells; i++) {
+    if (!hasBothEras) {
+      deltaValues[i] = Number.NaN;
+      mergedLandMask[i] = 0;
+      continue;
+    }
     if (maskEuropeanOutsideMena) {
       const r = Math.floor(i / cols);
       const c = i - r * cols;
@@ -413,15 +458,28 @@ export function computeMigrationFlow(
       mergedLandMask[i] = 0;
       continue;
     }
+    // Allow fromVal = 0 only on genuine uninhabited pre-settlement islands in fromEpoch;
+    // fail closed to NaN when settled land lacks finite baseline interpolation.
+    let fromVal: number;
+    if (fromSolved.landMask[i]) {
+      if (!Number.isFinite(fromSolved.values[i])) {
+        deltaValues[i] = Number.NaN;
+        mergedLandMask[i] = 0;
+        continue;
+      }
+      fromVal = fromSolved.values[i];
+    } else {
+      fromVal = 0;
+    }
     mergedLandMask[i] = 1;
-    const fromVal =
-      fromSolved.landMask[i] && Number.isFinite(fromSolved.values[i]) ? fromSolved.values[i] : 0;
     const d = toSolved.values[i] - fromVal;
     deltaValues[i] = d;
+    validDeltaCells++;
     if (d < minDelta) minDelta = d;
     if (d > maxDelta) maxDelta = d;
   }
-  const maxAbsDelta = Math.max(0.12, Math.abs(minDelta), Math.abs(maxDelta));
+  const maxAbsDelta =
+    validDeltaCells > 0 ? Math.max(0.12, Math.abs(minDelta), Math.abs(maxDelta)) : 0;
 
   const inView = (p: ScalarPoint) =>
     p.lon >= bounds.minLon && p.lon <= bounds.maxLon && p.lat >= bounds.minLat && p.lat <= bounds.maxLat;
@@ -536,11 +594,11 @@ export function computeMigrationFlow(
   let targetLabel: string;
   let targetColor = '#fdb515';
   if (target.kind === 'ydna') {
-    targetLabel = target.cladeIds.map(id => getHaplogroupEntry(id)?.label ?? id).join(' + ');
-    targetColor = getHaplogroupEntry(target.cladeIds[0] ?? '')?.color ?? '#dc2626';
+    targetLabel = resolvedYClades.map(id => getHaplogroupEntry(id)?.label ?? id).join(' + ');
+    targetColor = getHaplogroupEntry(resolvedYClades[0] ?? '')?.color ?? '#dc2626';
   } else if (target.kind === 'mtdna') {
-    targetLabel = target.cladeIds.map(id => getMtDnaEntry(id)?.label ?? id).join(' + ');
-    targetColor = getMtDnaEntry(target.cladeIds[0] ?? '')?.color ?? '#0f766e';
+    targetLabel = resolvedMtClades.map(id => getMtDnaEntry(id)?.label ?? id).join(' + ');
+    targetColor = getMtDnaEntry(resolvedMtClades[0] ?? '')?.color ?? '#0f766e';
   } else {
     targetLabel = target.group;
     targetColor = '#fdb515';

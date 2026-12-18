@@ -1755,6 +1755,25 @@ export function computeHaplogroupMapPoints(
 }
 
 /**
+ * Resolve arbitrary Y-DNA clade IDs strictly into valid canonical IDs for `granularity`,
+ * returning an empty array (never silently substituting a default clade) when no valid IDs match.
+ */
+export function resolveHaplogroupCladeIds(
+  cladeIds: readonly string[],
+  granularity: HaplogroupGranularity,
+): readonly string[] {
+  const allowedClades = new Set(getHaplogroupKey(granularity, 'global').map(k => k.id));
+  return Array.from(
+    new Set(
+      cladeIds
+        .filter(id => typeof id === 'string')
+        .map(id => normalizeCladeAlias(id))
+        .filter(id => allowedClades.has(id)),
+    ),
+  );
+}
+
+/**
  * Compute an Ordinary Kriging spatial frequency heatmap (0.0 to 1.0) for ANY single or
  * multi-selected combination of Y-DNA macro haplogroups or deep subclades (e.g. combining
  * I1-M253 + R1b-U106 + I2a2a-M223 + R1a-Z284) across Modern or any historical epoch.
@@ -1781,15 +1800,7 @@ export function computeMultiHaplogroupKriging(
   const padLon = (bounds.maxLon - bounds.minLon) * 0.18;
   const padLat = (bounds.maxLat - bounds.minLat) * 0.18;
 
-  const allowedClades = new Set(getHaplogroupKey(granularity, 'global').map(k => k.id));
-  const uniqueClades = Array.from(
-    new Set(
-      cladeIds
-        .filter(id => typeof id === 'string')
-        .map(id => normalizeCladeAlias(id))
-        .filter(id => allowedClades.has(id)),
-    ),
-  );
+  const uniqueClades = resolveHaplogroupCladeIds(cladeIds, granularity);
   const activeClades =
     uniqueClades.length > 0
       ? uniqueClades

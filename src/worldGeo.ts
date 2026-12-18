@@ -1,5 +1,4 @@
-import type { GeoBounds, MapEpoch, MapRegionId, ModernPopulation } from './types.js';
-import type { AlternativeModernEraId } from './alternativeModernEras.js';
+import type { AlternativeModernEraId, GeoBounds, MapEpoch, MapRegionId, ModernPopulation } from './types.js';
 import { inflateRawBase64 } from './inflateRaw.js';
 import { decodeDeltaZigZagVarintPolygons } from './vectorCodec.js';
 
@@ -17,10 +16,12 @@ export const MAP_REGION_BOUNDS: Readonly<Record<MapRegionId, GeoBounds>> = {
   mediterranean: { minLon: -10, maxLon: 45, minLat: 27, maxLat: 48 },
   mena: { minLon: -18, maxLon: 72, minLat: 11, maxLat: 45 },
   south_asia: { minLon: 58, maxLon: 98, minLat: 5, maxLat: 39 },
-  east_asia: { minLon: 72, maxLon: 149, minLat: 17, maxLat: 56 },
-  // Widened to 172E to include Vanuatu (168.32E); antimeridian Polynesia (Samoa/Tonga) sits in world bounds.
-  southeast_asia: { minLon: 91, maxLon: 172, minLat: -22, maxLat: 29 },
-  sub_saharan_africa: { minLon: -19, maxLon: 53, minLat: -36, maxLat: 19 },
+  // Widened to 64E to include Kazakhstan and Uzbekistan Central Asian hubs inside the regional viewport.
+  east_asia: { minLon: 64, maxLon: 149, minLat: 17, maxLat: 56 },
+  // Widened to 179E / -46S to include Australia, New Zealand, and Vanuatu inside the regional viewport.
+  southeast_asia: { minLon: 91, maxLon: 179, minLat: -46, maxLat: 29 },
+  // Widened to 59E to include Mauritius and Reunion Indian Ocean hubs.
+  sub_saharan_africa: { minLon: -19, maxLon: 59, minLat: -36, maxLat: 19 },
   americas: { minLon: -168, maxLon: -33, minLat: -56, maxLat: 71 },
   world: { minLon: -180, maxLon: 180, minLat: -56, maxLat: 73 },
 };
@@ -457,6 +458,45 @@ const LATE_SETTLED_ISLAND_BOXES: readonly LateSettledIslandBox[] = [
   // Galapagos Islands: uninhabited pre-1832 CE (well west of Ecuador mainland at lon >= -81.0).
   { id: 'galapagos', minLon: -92.1, maxLon: -89.0, minLat: -1.6, maxLat: 1.8, firstSettledRank: SETTLEMENT_EPOCH_RANK.modern_1900 },
 ];
+
+export interface UnsettledIslandBox {
+  readonly id: string;
+  readonly minLon: number;
+  readonly maxLon: number;
+  readonly minLat: number;
+  readonly maxLat: number;
+  readonly centerLon: number;
+  readonly centerLat: number;
+}
+
+/**
+ * Return all historically verified late-settled oceanic island boxes that were still uninhabited
+ * during `epoch` (enabling coarse-grid micro-archipelago snapping on global raster maps).
+ */
+export function getUnsettledIslandBoxesForEpoch(
+  epoch: SettlementEpochId,
+): readonly UnsettledIslandBox[] {
+  const epochRank = Object.hasOwn(SETTLEMENT_EPOCH_RANK, epoch)
+    ? SETTLEMENT_EPOCH_RANK[epoch]
+    : SETTLEMENT_EPOCH_RANK.modern;
+  if (epochRank >= SETTLEMENT_EPOCH_RANK.modern_1900) return [];
+  const out: UnsettledIslandBox[] = [];
+  for (let i = 0; i < LATE_SETTLED_ISLAND_BOXES.length; i++) {
+    const b = LATE_SETTLED_ISLAND_BOXES[i];
+    if (epochRank < b.firstSettledRank) {
+      out.push({
+        id: b.id,
+        minLon: b.minLon,
+        maxLon: b.maxLon,
+        minLat: b.minLat,
+        maxLat: b.maxLat,
+        centerLon: (b.minLon + b.maxLon) * 0.5,
+        centerLat: (b.minLat + b.maxLat) * 0.5,
+      });
+    }
+  }
+  return out;
+}
 
 /**
  * Return true when `(lon, lat)` falls inside a verified late-settled oceanic island
@@ -952,6 +992,134 @@ export function japanArchipelagoBarrierSide(lon: number, lat: number): -1 | 0 | 
   return -1;
 }
 
+function redSeaMidLon(lat: number): number {
+  if (lat >= 27.8) return 34.55 - ((lat - 27.8) / 2.0) * (34.55 - 32.55);
+  if (lat >= 25.0) return 36.1 - ((lat - 25.0) / 2.8) * (36.1 - 34.55);
+  if (lat >= 21.5) return 38.05 - ((lat - 21.5) / 3.5) * (38.05 - 36.1);
+  if (lat >= 15.5) return 41.6 - ((lat - 15.5) / 6.0) * (41.6 - 38.05);
+  return 43.35 - ((lat - 12.6) / 2.9) * (43.35 - 41.6);
+}
+
+function gulfOfAdenMidLat(lon: number): number {
+  if (lon <= 45.03) return 12.35 - ((lon - 43.35) / 1.68) * (12.35 - 11.6);
+  if (lon <= 49.0) return 11.6 + ((lon - 45.03) / 3.97) * (12.8 - 11.6);
+  return 12.8 + ((Math.min(54.0, lon) - 49.0) / 5.0) * (14.2 - 12.8);
+}
+
+/**
+ * Return 1 for the Arabian Peninsula (Hijaz, Najd, Yemen, Oman) east/north of the Red Sea,
+ * Bab-el-Mandeb Strait, and Gulf of Aden midline, and -1 for Africa south of the Isthmus of Suez
+ * (Upper Egypt, Sudan, Eritrea, Djibouti, Ethiopia, Somalia, and Sub-Saharan Africa), keeping
+ * Lower Egypt, Sinai, and the Levant north of 29.8N at 0 so overland Sinai continuity remains intact.
+ */
+export function redSeaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return 0;
+  if (lat > 29.8 || lat < -36.0 || lon < -19.0 || lon > 60.5) return 0;
+  if (lat >= 12.6) {
+    if (lon > 43.35 && lon <= 54.0 && lat < gulfOfAdenMidLat(lon)) {
+      return -1;
+    }
+    return lon >= redSeaMidLon(lat) ? 1 : -1;
+  }
+  if (lon > 43.35 && lon <= 54.0 && lat >= gulfOfAdenMidLat(lon)) {
+    return 1;
+  }
+  if (lon <= 52.0) return -1;
+  return 0;
+}
+
+/**
+ * Return -1 for Northern and Central Anatolia south of the Black Sea (36.0N..42.3N, 29.2E..41.5E)
+ * and 1 for Crimea, Southern Ukraine, Krasnodar, and the Northern Black Sea shore (43.5N..56.0N,
+ * 29.2E..41.5E), keeping Thrace / Bosphorus west of 29.2E and the Caucasus east of 41.5E at 0
+ * for overland continuity while blocking marine bleed across the Black Sea.
+ */
+export function blackSeaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return 0;
+  if (lon < 29.2 || lon > 41.5) return 0;
+  if (lat >= 36.0 && lat <= 42.3) return -1;
+  if (lat >= 43.5 && lat <= 56.0) return 1;
+  return 0;
+}
+
+/**
+ * Encode all active biogeographic barrier sides at `(lon, lat)` for `region` into a compact
+ * 24-bit integer mask: bit `k` (0..11) is set for side `-1`, bit `k + 12` (12..23) is set for
+ * side `+1`, and neutral `0` sets neither bit. Paired with `barrierMasksCross`, this replaces
+ * repeated per-pair barrier evaluations with a single O(1) bitwise check.
+ */
+export function encodeBiogeographicBarrierMask(
+  lon: number,
+  lat: number,
+  region: MapRegionId,
+): number {
+  let mask = 0;
+  let side: -1 | 0 | 1;
+  if (region === 'world' || region === 'americas') {
+    side = atlanticAmericasBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 0;
+    else if (side === 1) mask |= 1 << 12;
+    side = caribbeanNorthAmericaBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 1;
+    else if (side === 1) mask |= 1 << 13;
+    side = caribbeanSouthAmericaBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 2;
+    else if (side === 1) mask |= 1 << 14;
+    side = southAmericaNorthAmericaBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 3;
+    else if (side === 1) mask |= 1 << 15;
+  }
+  if (region === 'south_asia' || region === 'east_asia' || region === 'world') {
+    side = himalayanBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 4;
+    else if (side === 1) mask |= 1 << 16;
+  }
+  if (region === 'southeast_asia' || region === 'world') {
+    side = sahulBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 5;
+    else if (side === 1) mask |= 1 << 17;
+  }
+  if (
+    region === 'europe' ||
+    region === 'mediterranean' ||
+    region === 'mena' ||
+    region === 'world'
+  ) {
+    side = mediterraneanBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 6;
+    else if (side === 1) mask |= 1 << 18;
+    side = blackSeaBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 7;
+    else if (side === 1) mask |= 1 << 19;
+  }
+  if (region === 'south_asia' || region === 'mena' || region === 'world') {
+    side = arabianSeaBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 8;
+    else if (side === 1) mask |= 1 << 20;
+  }
+  if (region === 'mena' || region === 'sub_saharan_africa' || region === 'world') {
+    side = redSeaBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 9;
+    else if (side === 1) mask |= 1 << 21;
+  }
+  if (region === 'east_asia' || region === 'world') {
+    side = japanArchipelagoBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 10;
+    else if (side === 1) mask |= 1 << 22;
+  }
+  if (region === 'europe' || region === 'mena' || region === 'world') {
+    side = caspianSeaBarrierSide(lon, lat);
+    if (side === -1) mask |= 1 << 11;
+    else if (side === 1) mask |= 1 << 23;
+  }
+  return mask;
+}
+
+/** Return true iff two masks from `encodeBiogeographicBarrierMask` sit on opposite non-zero sides of any barrier. */
+export function barrierMasksCross(m1: number, m2: number): boolean {
+  return ((((m1 >>> 12) & m2) | ((m2 >>> 12) & m1)) & 0xfff) !== 0;
+}
+
 /**
  * Return true when two geographic points cross any active sea, strait, or mountain
  * biogeographic barrier for `region`.
@@ -996,18 +1164,26 @@ export function crossesBiogeographicBarrier(
     const m1 = mediterraneanBarrierSide(lon1, lat1);
     const m2 = mediterraneanBarrierSide(lon2, lat2);
     if (m1 !== 0 && m2 !== 0 && m1 !== m2) return true;
+    const bs1 = blackSeaBarrierSide(lon1, lat1);
+    const bs2 = blackSeaBarrierSide(lon2, lat2);
+    if (bs1 !== 0 && bs2 !== 0 && bs1 !== bs2) return true;
   }
   if (region === 'south_asia' || region === 'mena' || region === 'world') {
     const ar1 = arabianSeaBarrierSide(lon1, lat1);
     const ar2 = arabianSeaBarrierSide(lon2, lat2);
     if (ar1 !== 0 && ar2 !== 0 && ar1 !== ar2) return true;
   }
+  if (region === 'mena' || region === 'sub_saharan_africa' || region === 'world') {
+    const rs1 = redSeaBarrierSide(lon1, lat1);
+    const rs2 = redSeaBarrierSide(lon2, lat2);
+    if (rs1 !== 0 && rs2 !== 0 && rs1 !== rs2) return true;
+  }
   if (region === 'east_asia' || region === 'world') {
     const j1 = japanArchipelagoBarrierSide(lon1, lat1);
     const j2 = japanArchipelagoBarrierSide(lon2, lat2);
     if (j1 !== 0 && j2 !== 0 && j1 !== j2) return true;
   }
-  if (region === 'mena' || region === 'world') {
+  if (region === 'europe' || region === 'mena' || region === 'world') {
     const cp1 = caspianSeaBarrierSide(lon1, lat1);
     const cp2 = caspianSeaBarrierSide(lon2, lat2);
     if (cp1 !== 0 && cp2 !== 0 && cp1 !== cp2) return true;

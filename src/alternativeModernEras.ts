@@ -1,4 +1,5 @@
 import type {
+  AlternativeModernEraId,
   G25Vector,
   ModernParentGroup,
   ModernPopulation,
@@ -6,11 +7,18 @@ import type {
   WorldScopeId,
 } from './types.js';
 import { G25_DIMENSIONS } from './types.js';
+import { decodeUtf8Bytes, inflateRawBase64 } from './inflateRaw.js';
+import {
+  indexPolygons,
+  isPointOnLand,
+  polygonsForRegion,
+  type IndexedPolygon,
+} from './worldGeo.js';
 
 /**
  * Alternative modern demographic era models for g25-ancestry-engine:
  *   1. `modern_1900`: Post-European Migration (~1900 CE census benchmark)
- *   2. `modern_2026`: Simulated 2026 Total-Resident Demographics (121 regions, 45 cosmopolitan hubs)
+ *   2. `modern_2026`: Simulated 2026 Total-Resident Demographics (121 regions)
  *
  * Maintenance notice: Both alternative eras are permanent annual maintenance
  * points. Every blended regional centroid is computed strictly as a convex
@@ -18,8 +26,39 @@ import { G25_DIMENSIONS } from './types.js';
  * Y-DNA subclade shares from `baseModern`, with zero fabricated vectors.
  */
 
-export type AlternativeModernEraId = 'modern_1900' | 'modern_2026';
+export type { AlternativeModernEraId };
 export type CompositeRegionTier = 'metro' | 'regional' | 'national';
+
+let cachedWorldLandPolys: readonly IndexedPolygon[] | null = null;
+function getWorldLandPolys(): readonly IndexedPolygon[] {
+  if (!cachedWorldLandPolys) {
+    cachedWorldLandPolys = indexPolygons(polygonsForRegion('world'));
+  }
+  return cachedWorldLandPolys;
+}
+
+function snapStratumOntoLand(
+  baseLat: number,
+  baseLon: number,
+  stratumIdx: number,
+  worldPolys: readonly IndexedPolygon[],
+): readonly [number, number] {
+  const baseAngle = (stratumIdx * 2.399963229728653) % (Math.PI * 2);
+  const baseRadius = 0.14 + 0.04 * (stratumIdx % 3);
+  const radii = [baseRadius, baseRadius * 0.65, baseRadius * 0.35, 0.05];
+  for (let ri = 0; ri < radii.length; ri++) {
+    const rad = radii[ri];
+    for (let k = 0; k < 12; k++) {
+      const ang = baseAngle + (k * Math.PI * 2) / 12;
+      const lat = Math.round((baseLat + Math.sin(ang) * rad) * 1000) / 1000;
+      const lon = Math.round((baseLon + Math.cos(ang) * rad) * 1000) / 1000;
+      if (lat >= -89 && lat <= 89 && lon >= -180 && lon <= 180 && isPointOnLand(lon, lat, worldPolys)) {
+        return [lat, lon];
+      }
+    }
+  }
+  return [baseLat, baseLon];
+}
 
 export const MODERN_1900_DISCLAIMER =
   'Historical demographic composite (~1900 CE) reusing published G25 reference cohorts weighted by primary national census records; not newly sequenced historical DNA samples.' as const;
@@ -83,383 +122,10 @@ export interface BuildAlternativeModernOptions {
   readonly minStratumWeight?: number;
 }
 
-/** Single-source-of-truth registry of verified primary statistical agency sources (15 historical 1900 + 47 modern 2026). */
-export const PRIMARY_STATISTICAL_SOURCES = {
-  us_1900: {
-    id: 'us_1900',
-    name: 'US Census Bureau, Twelfth Census of the United States (1900)',
-    url: 'https://www.census.gov/library/publications/1901/dec/vol-01-population.html',
-    surveyYear: 1900,
-  },
-  ca_1901: {
-    id: 'ca_1901',
-    name: 'Statistics Canada, Fourth Census of Canada (1901)',
-    url: 'https://www12.statcan.gc.ca/census-recensement/index-eng.cfm',
-    surveyYear: 1901,
-  },
-  mx_1900: {
-    id: 'mx_1900',
-    name: 'INEGI, Censo General de la Republica Mexicana (1900)',
-    url: 'https://www.inegi.org.mx/programas/ccpv/1900/',
-    surveyYear: 1900,
-  },
-  ar_1895: {
-    id: 'ar_1895',
-    name: 'INDEC, Segundo Censo de la Republica Argentina (1895)',
-    url: 'https://www.indec.gob.ar/',
-    surveyYear: 1895,
-  },
-  br_1890: {
-    id: 'br_1890',
-    name: 'IBGE, Recenseamento Geral do Brazil (1890)',
-    url: 'https://biblioteca.ibge.gov.br/',
-    surveyYear: 1890,
-  },
-  cl_1895: {
-    id: 'cl_1895',
-    name: 'INE Chile, Septimo Censo Jeneral de la Poblacion (1895)',
-    url: 'https://www.ine.gob.cl/',
-    surveyYear: 1895,
-  },
-  maddison_1900: {
-    id: 'maddison_1900',
-    name: 'Maddison Project Database (2023) & Historical Censuses (1899-1901)',
-    url: 'https://www.rug.nl/ggdc/historicaldevelopment/maddison/',
-    surveyYear: 1900,
-  },
-  au_1901: {
-    id: 'au_1901',
-    name: 'Australian Bureau of Statistics (ABS), 1901 Colonial Censuses',
-    url: 'https://www.abs.gov.au/ausstats/abs@.nsf/mf/2105.0',
-    surveyYear: 1901,
-  },
-  nz_1901: {
-    id: 'nz_1901',
-    name: 'Stats NZ, Census of the Colony of New Zealand (1901)',
-    url: 'https://www.stats.govt.nz/',
-    surveyYear: 1901,
-  },
-  za_1904: {
-    id: 'za_1904',
-    name: 'South Africa 1904 Colonial Censuses (Stats SA Archive)',
-    url: 'https://www.statssa.gov.za/',
-    surveyYear: 1904,
-  },
-  ru_1897: {
-    id: 'ru_1897',
-    name: 'First General Census of the Russian Empire (1897)',
-    url: 'https://www.demoscope.ru/weekly/ssp/emp_lan_97_uezd.php',
-    surveyYear: 1897,
-  },
-  de_1900: {
-    id: 'de_1900',
-    name: 'Kaiserliches Statistisches Amt, Volkszaehlung im Deutschen Reich (1 Dec 1900)',
-    url: 'https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bevoelkerung/Bevoelkerungsstand/_inhalt.html',
-    surveyYear: 1900,
-  },
-  at_hu_1900: {
-    id: 'at_hu_1900',
-    name: 'k.k. Statistische Central-Commission & Magyar Kiralyi Kozponti Statisztikai Hivatal (1900 Austro-Hungarian Census)',
-    url: 'https://www.statistik.at/statistiken/bevoelkerung-und-soziales/bevoelkerung/bevoelkerungsstand',
-    surveyYear: 1900,
-  },
-  ott_1906: {
-    id: 'ott_1906',
-    name: 'Ottoman General Population Census (1893 / 1905-1906, Karpat 1985 / Shaw 1978 primary archival tables)',
-    url: 'https://www.tuik.gov.tr/',
-    surveyYear: 1906,
-  },
-  fi_1900: {
-    id: 'fi_1900',
-    name: 'Tilastokeskus, Statistical Yearbook of Finland (1900)',
-    url: 'https://www.doria.fi/handle/10024/67152',
-    surveyYear: 1900,
-  },
-  de_2026: {
-    id: 'de_2026',
-    name: 'Destatis Mikrozensus 2025 (Migrationshintergrund, Apr 2026), Municipal Statistical Offices & MIrreM',
-    url: 'https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bevoelkerung/Migration-Integration/Publikationen/Downloads-Migration/statistischer-bericht-migrationshintergrund-erst-2010220257005.html',
-    surveyYear: 2025,
-  },
-  uk_2025: {
-    id: 'uk_2025',
-    name: 'UK ONS Census 2021/2022, Oxford Migration Observatory (2025-2026) & MIrreM UK Estimates',
-    url: 'https://migrationobservatory.ox.ac.uk/resources/briefings/migrants-in-the-uk-an-overview/',
-    surveyYear: 2025,
-  },
-  fr_2025: {
-    id: 'fr_2025',
-    name: 'INSEE Immigres et descendants d-immigres (Jun 2026 release) & MIrreM France Estimates',
-    url: 'https://www.insee.fr/fr/statistiques/4186761',
-    surveyYear: 2025,
-  },
-  nl_2026: {
-    id: 'nl_2026',
-    name: 'CBS Netherlands StatLine Population by Origin (1 Jan 2026)',
-    url: 'https://www.cbs.nl/nl-nl/dossier/dossier-asiel-migratie-en-integratie/hoeveel-inwoners-hebben-een-herkomst-buiten-nederland',
-    surveyYear: 2026,
-  },
-  be_2026: {
-    id: 'be_2026',
-    name: 'Statbel Diversity according to Origin in Belgium (1 Jan 2026, released Jun 2026)',
-    url: 'https://statbel.fgov.be/en/news/diversity-according-origin-belgium-3',
-    surveyYear: 2026,
-  },
-  se_2025: {
-    id: 'se_2025',
-    name: 'Statistics Sweden (SCB) PxWeb Foreign/Swedish Background (2025, Mar 2026)',
-    url: 'https://www.statistikdatabasen.scb.se/pxweb/en/ssd/START__BE__BE0101__BE0101Q/UtlSvBakgFinCKM/',
-    surveyYear: 2025,
-  },
-  ch_2025: {
-    id: 'ch_2025',
-    name: 'Swiss Federal Statistical Office (BFS) SAKE Migration Status (2025, Nov 2026)',
-    url: 'https://statistik.admin.ch/de/asset/36853870',
-    surveyYear: 2025,
-  },
-  at_2026: {
-    id: 'at_2026',
-    name: 'Statistik Austria Migration & Integration Yearbook 2026 (2025 annual averages)',
-    url: 'https://www.statistik.at/statistiken/bevoelkerung-und-soziales/bevoelkerung/migration-und-einbuergerung/migrationshintergrund',
-    surveyYear: 2025,
-  },
-  es_2025: {
-    id: 'es_2025',
-    name: 'INE Spain Annual Population Census & Migration Statistics (2025, Nov 2026) & MIrreM',
-    url: 'https://ine.es/dyngs/INEbase/operacion.htm?c=Estadistica_C&cid=1254736177098&menu=ultiDatos&idp=1254735573002',
-    surveyYear: 2025,
-  },
-  it_2025: {
-    id: 'it_2025',
-    name: 'ISTAT Demo Resident Foreign Population (2024-2025) & MIrreM Italy Estimates',
-    url: 'https://demo.istat.it/',
-    surveyYear: 2025,
-  },
-  dk_2025: {
-    id: 'dk_2025',
-    name: 'Statistics Denmark (DST) Population by Origin & Descendants (Jan 2025)',
-    url: 'https://www.dst.dk/en/Statistik/emner/borgere/befolkning/indvandrere-og-efterkommere',
-    surveyYear: 2025,
-  },
-  no_2025: {
-    id: 'no_2025',
-    name: 'Statistics Norway (SSB) Immigrants & Norwegian-born to Immigrant Parents (2025)',
-    url: 'https://www.ssb.no/en/befolkning/innvandrere/statistikk/innvandrere-og-norskfodte-med-innvandrerforeldre',
-    surveyYear: 2025,
-  },
-  ie_2025: {
-    id: 'ie_2025',
-    name: 'CSO Ireland & Eurostat Foreign-Born Population (1 Jan 2025: 23.3%)',
-    url: 'https://www.cso.ie/en/statistics/population/',
-    surveyYear: 2025,
-  },
-  pt_2025: {
-    id: 'pt_2025',
-    name: 'INE Portugal & AIMA Relatorio de Migracoes e Asilo (2024-2025)',
-    url: 'https://www.ine.pt/',
-    surveyYear: 2025,
-  },
-  pl_2025: {
-    id: 'pl_2025',
-    name: 'Statistics Poland (GUS), ZUS & UdSC Foreign Resident Estimates (end-2025/H1 2026)',
-    url: 'https://stat.gov.pl/en/',
-    surveyYear: 2025,
-  },
-  cz_2025: {
-    id: 'cz_2025',
-    name: 'Czech Statistical Office (CZSO) Foreigners in the Czech Republic (2025)',
-    url: 'https://csu.gov.cz/foreigners',
-    surveyYear: 2025,
-  },
-  gr_2025: {
-    id: 'gr_2025',
-    name: 'Hellenic Statistical Authority (ELSTAT) & MIrreM Irregular Estimates (2024-2025)',
-    url: 'https://www.statistics.gr/en/home/',
-    surveyYear: 2025,
-  },
-  ru_2026: {
-    id: 'ru_2026',
-    name: 'Rosstat & Russian MVD Foreign Worker and CIS Migration Statistics (2025-2026)',
-    url: 'https://rosstat.gov.ru/',
-    surveyYear: 2026,
-  },
-  us_2025: {
-    id: 'us_2025',
-    name: 'US Census Bureau Vintage 2025 (Jun 2026), Pew Research (Aug 2025) & CMS (2026)',
-    url: 'https://www.census.gov/newsroom/press-kits/2026/vintage-2025-pop-estimates.html',
-    surveyYear: 2025,
-  },
-  ca_2025: {
-    id: 'ca_2025',
-    name: 'Statistics Canada 2021 Census & Quarterly Non-Permanent Resident Estimates (2025-2026)',
-    url: 'https://www150.statcan.gc.ca/n1/en/catalogue/71-607-X2025009',
-    surveyYear: 2025,
-  },
-  mx_2025: {
-    id: 'mx_2025',
-    name: 'INEGI Mexico Censo 2020 & ENADID Demographic Updates (2023-2025)',
-    url: 'https://www.inegi.org.mx/temas/estructura/',
-    surveyYear: 2025,
-  },
-  latam_r4v_2026: {
-    id: 'latam_r4v_2026',
-    name: 'R4V Platform (H1 2026: 8.5M+ Venezuelan Diaspora), DANE, INEI, INE Chile, INEC & IOM',
-    url: 'https://www.r4v.info/en/refugeeandmigrants',
-    surveyYear: 2026,
-  },
-  br_2025: {
-    id: 'br_2025',
-    name: 'IBGE Brazil Censo 2022, PNAD Continua (2024-2025) & R4V Brazil',
-    url: 'https://educa.ibge.gov.br/jovens/conheca-o-brasil/populacao/18319-cor-ou-raca.html',
-    surveyYear: 2025,
-  },
-  ar_2022: {
-    id: 'ar_2022',
-    name: 'INDEC Argentina Censo Nacional 2022 & INE Uruguay',
-    url: 'https://www.indec.gob.ar/',
-    surveyYear: 2022,
-  },
-  uae_2024: {
-    id: 'uae_2024',
-    name: 'UAE FCSC (end-2024: 11.29M) & GLMM Gulf Labour Markets Estimates',
-    url: 'https://fcsc.gov.ae/',
-    surveyYear: 2024,
-  },
-  qa_2025: {
-    id: 'qa_2025',
-    name: 'Qatar National Planning Council (NPC, Dec 2025: 3.21M) & GLMM',
-    url: 'https://www.npc.qa/',
-    surveyYear: 2025,
-  },
-  kw_2025: {
-    id: 'kw_2025',
-    name: 'Kuwait PACI Civil-ID Registry (Jun 2025: 5.10M, 69.6% non-Kuwaiti)',
-    url: 'https://stat.paci.gov.kw/',
-    surveyYear: 2025,
-  },
-  bh_2024: {
-    id: 'bh_2024',
-    name: 'Bahrain iGA & GLMM GCC National Statistics (mid-2024: 53.4% non-Bahraini)',
-    url: 'https://gulfmigration.grc.net/gcc-total-population-and-percentage-of-nationals-and-non-nationals-in-gcc-countries-national-statistics-mid-2024/',
-    surveyYear: 2024,
-  },
-  om_2025: {
-    id: 'om_2025',
-    name: 'Oman NCSI Population Statistics (Dec 2025: 5.36M, 43.3% expats)',
-    url: 'https://www.ncsi.gov.om/',
-    surveyYear: 2025,
-  },
-  sa_2024: {
-    id: 'sa_2024',
-    name: 'Saudi GASTAT Population Estimates (mid-2024: 35.30M, 44.4% non-Saudi)',
-    url: 'https://www.stats.gov.sa/en',
-    surveyYear: 2024,
-  },
-  il_ps_2025: {
-    id: 'il_ps_2025',
-    name: 'Israel CBS (Rosh Hashanah 2025) & PCBS Palestine Population Estimates (2025)',
-    url: 'https://www.cbs.gov.il/he/mediarelease/DocLib/2025/304/11_25_304e.pdf',
-    surveyYear: 2025,
-  },
-  levant_2025: {
-    id: 'levant_2025',
-    name: 'Jordan DOS, Lebanon CAS, UNRWA & UNHCR Regional Refugee Statistics (end-2025)',
-    url: 'https://data.unhcr.org/en/situations/syria',
-    surveyYear: 2025,
-  },
-  tr_2025: {
-    id: 'tr_2025',
-    name: 'TurkStat (TUIK) & Turkish PMM / UNHCR Migrant Statistics (end-2025: 3.6M+ foreigners)',
-    url: 'https://en.goc.gov.tr/',
-    surveyYear: 2025,
-  },
-  eg_maghreb_2026: {
-    id: 'eg_maghreb_2026',
-    name: 'Egypt CAPMAS, UNHCR Egypt (Mar 2026: 1.1M+ registered refugees) & IOM North Africa',
-    url: 'https://data.unhcr.org/en/country/egy',
-    surveyYear: 2026,
-  },
-  au_2025: {
-    id: 'au_2025',
-    name: 'ABS Australia Population by Country of Birth (Jun 2025, Apr 2026 release: 32.0% overseas-born)',
-    url: 'https://www.abs.gov.au/statistics/people/population/australias-population-country-birth/latest-release',
-    surveyYear: 2025,
-  },
-  nz_2023: {
-    id: 'nz_2023',
-    name: 'Stats NZ 2023 Census National & Regional Ethnic Groups',
-    url: 'https://www.stats.govt.nz/infographics/2023-census-national-and-regional-data/',
-    surveyYear: 2023,
-  },
-  sg_2026: {
-    id: 'sg_2026',
-    name: 'Singapore NPTD & SingStat Population in Brief 2026 (Jun 2026: 6.21M total, 1.98M non-residents)',
-    url: 'https://www.population.gov.sg/our-population/population-trends/overall-population/',
-    surveyYear: 2026,
-  },
-  my_bn_2025: {
-    id: 'my_bn_2025',
-    name: 'DOSM Malaysia, IOM Malaysia Migrant Estimates & Brunei DEPS (2024-2025)',
-    url: 'https://www.dosm.gov.my/',
-    surveyYear: 2025,
-  },
-  th_2024: {
-    id: 'th_2024',
-    name: 'IOM Thailand Migration Report 2024-2025 & Thailand NSO (4-5M total migrants)',
-    url: 'https://reliefweb.int/report/thailand/thailand-migration-report-2024',
-    surveyYear: 2024,
-  },
-  jp_2026: {
-    id: 'jp_2026',
-    name: 'Immigration Services Agency of Japan (ISA, mid-2026: 4.28M foreign residents)',
-    url: 'https://www.moj.go.jp/isa/publications/publications/statistics.html',
-    surveyYear: 2026,
-  },
-  kr_2025: {
-    id: 'kr_2025',
-    name: 'South Korea Ministry of Justice (MOJ) & KOSTAT (Oct-Dec 2025: 2.78M-2.84M foreign residents)',
-    url: 'https://www.immigration.go.kr/immigration_eng/index.do',
-    surveyYear: 2025,
-  },
-  hk_tw_2025: {
-    id: 'hk_tw_2025',
-    name: 'Hong Kong C&SD & Taiwan National Immigration Agency / MOI (2025)',
-    url: 'https://www.censtatd.gov.hk/en/',
-    surveyYear: 2025,
-  },
-  cn_2025: {
-    id: 'cn_2025',
-    name: 'National Bureau of Statistics of China (Seventh Census 2020 & 2025 Updates)',
-    url: 'https://www.stats.gov.cn/english/',
-    surveyYear: 2025,
-  },
-  in_2025: {
-    id: 'in_2025',
-    name: 'Office of the Registrar General & Census Commissioner of India & UN DESA Migrant Stock',
-    url: 'https://censusindia.gov.in/',
-    surveyYear: 2025,
-  },
-  ca_asia_2025: {
-    id: 'ca_asia_2025',
-    name: 'Bureau of National Statistics of Kazakhstan (2025) & Statistics Agency of Uzbekistan',
-    url: 'https://stat.gov.kz/en/',
-    surveyYear: 2025,
-  },
-  za_2026: {
-    id: 'za_2026',
-    name: 'Stats SA Mid-Year 2026 (63.52M), Census 2022, IES 2022/23 (3M+ migrants) & UNHCR',
-    url: 'https://www.statssa.gov.za/',
-    surveyYear: 2026,
-  },
-  africa_2025: {
-    id: 'africa_2025',
-    name: 'Ivory Coast ANStat RGPH 2021 (22% foreign nationals), Gabon DGS, Botswana, Mauritius & UNHCR (2025)',
-    url: 'https://www.unhcr.org/refugee-statistics/',
-    surveyYear: 2025,
-  },
-} as const satisfies Readonly<Record<string, PrimaryStatisticalSource>>;
+/** Tight fail-closed output ceiling guarding alternative modern eras raw-DEFLATE decoding against bombs. */
+export const ALTERNATIVE_MODERN_ERAS_MAX_INFLATED_BYTES = 155648 as const;
 
-type SourceKey = keyof typeof PRIMARY_STATISTICAL_SOURCES;
+type SourceKey = string;
 type ConstituentTuple = readonly [sourceId: string, label: string, weight: number];
 
 interface CompactRegionSpec {
@@ -491,702 +157,73 @@ type Compact2026Tuple = readonly [
   constituents: readonly ConstituentTuple[],
 ];
 
-const MODERN_1900_SPECS: readonly CompactRegionSpec[] = [
-  // United States (1900 US Census, 6 regions)
-  {
-    id: 'm1900_us_new_england', rawKey: 'US_New_England_1900_Composite',
-    display: 'United States (New England, 1900)', country: 'United States',
-    macroGroup: 'Germanic', subgroup: 'Northwest Germanic (North Sea)', worldScope: 'americas',
-    lat: 42.36, lon: -71.06, sourceKey: 'us_1900',
-    constituents: [
-      ['mod_english', 'British / English American', 0.44], ['mod_irish', 'Irish American', 0.24],
-      ['mod_fr_norm', 'French-Canadian American', 0.14], ['mod_scottish', 'Scottish American', 0.07],
-      ['mod_it_cam', 'Italian American', 0.06], ['mod_polish', 'Polish & East European', 0.05],
-    ],
-  },
-  {
-    id: 'm1900_us_mid_atlantic', rawKey: 'US_Mid_Atlantic_1900_Composite',
-    display: 'United States (Mid-Atlantic, 1900)', country: 'United States',
-    macroGroup: 'Germanic', subgroup: 'Northwest Germanic (North Sea)', worldScope: 'americas',
-    lat: 40.71, lon: -74.01, sourceKey: 'us_1900',
-    constituents: [
-      ['mod_english', 'English & Welsh American', 0.30], ['mod_german', 'German American', 0.24],
-      ['mod_irish', 'Irish American', 0.18], ['mod_it_cam', 'Italian American', 0.09],
-      ['mod_polish', 'Polish & Slavic American', 0.08], ['mod_ashkenazi_poland', 'Ashkenazi Jewish American', 0.07],
-      ['mod_yoruba', 'African American (West African component)', 0.04],
-    ],
-  },
-  {
-    id: 'm1900_us_midwest', rawKey: 'US_Midwest_Minnesota_1900_Composite',
-    display: 'United States (Midwest & Minnesota, 1900)', country: 'United States',
-    macroGroup: 'Germanic', subgroup: 'Continental West Germanic (Central & Alpine)', worldScope: 'americas',
-    lat: 44.95, lon: -93.09, sourceKey: 'us_1900',
-    constituents: [
-      ['mod_german', 'German American', 0.36], ['mod_english', 'British American', 0.20],
-      ['mod_swedish', 'Swedish American', 0.11], ['mod_norwegian', 'Norwegian American', 0.10],
-      ['mod_irish', 'Irish American', 0.10], ['mod_polish', 'Polish & Bohemian American', 0.08],
-      ['mod_danish', 'Danish American', 0.03], ['mod_athabaskan', 'Indigenous North American', 0.02],
-    ],
-  },
-  {
-    id: 'm1900_us_south', rawKey: 'US_South_1900_Composite',
-    display: 'United States (South, 1900)', country: 'United States',
-    macroGroup: 'Germanic', subgroup: 'Northwest Germanic (North Sea)', worldScope: 'americas',
-    lat: 33.75, lon: -84.39, sourceKey: 'us_1900',
-    constituents: [
-      ['mod_english', 'English American', 0.41], ['mod_yoruba', 'African American (Niger-Congo)', 0.22],
-      ['mod_scottish', 'Scottish & Scots-Irish American', 0.17], ['mod_irish', 'Irish American', 0.08],
-      ['mod_mandinka', 'African American (Senegambian)', 0.06], ['mod_german', 'German American', 0.06],
-    ],
-  },
-  {
-    id: 'm1900_us_southwest', rawKey: 'US_Southwest_Texas_1900_Composite',
-    display: 'United States (Southwest & Texas, 1900)', country: 'United States',
-    macroGroup: 'Germanic', subgroup: 'Northwest Germanic (North Sea)', worldScope: 'americas',
-    lat: 31.05, lon: -99.3, sourceKey: 'us_1900',
-    constituents: [
-      ['mod_english', 'Anglo-American', 0.37], ['mod_scottish', 'Scots-Irish American', 0.15],
-      ['mod_german', 'Texas German & Czech', 0.12], ['mod_spanish', 'Hispanic (Iberian component)', 0.13],
-      ['mod_zapotec', 'Hispanic & Indigenous (Mesoamerican)', 0.11], ['mod_yoruba', 'African American', 0.09],
-      ['mod_athabaskan', 'Indigenous Southwest', 0.03],
-    ],
-  },
-  {
-    id: 'm1900_us_west', rawKey: 'US_West_Coast_1900_Composite',
-    display: 'United States (West Coast & California, 1900)', country: 'United States',
-    macroGroup: 'Germanic', subgroup: 'Northwest Germanic (North Sea)', worldScope: 'americas',
-    lat: 37.77, lon: -122.42, sourceKey: 'us_1900',
-    constituents: [
-      ['mod_english', 'British American', 0.37], ['mod_german', 'German American', 0.19],
-      ['mod_irish', 'Irish American', 0.15], ['mod_it_pie', 'Italian & Portuguese American', 0.08],
-      ['mod_spanish', 'Californio / Hispanic (Iberian)', 0.06], ['mod_zapotec', 'Hispanic (Mesoamerican)', 0.05],
-      ['mod_han_south', 'Chinese American (Cantonese)', 0.05], ['mod_japanese', 'Japanese American', 0.03],
-      ['mod_athabaskan', 'Indigenous Pacific', 0.02],
-    ],
-  },
+interface AlternativeModernErasPayload {
+  readonly sources: Readonly<Record<string, PrimaryStatisticalSource>>;
+  readonly m1900Specs: readonly CompactRegionSpec[];
+  readonly m2026Tuples: readonly Compact2026Tuple[];
+  readonly m1900Manifest: readonly AlternativeEraMaintenanceEntry[];
+}
 
-  // Canada (1901 Census of Canada, 3 regions)
-  {
-    id: 'm1900_ca_quebec', rawKey: 'Canada_Quebec_1901_Composite',
-    display: 'Canada (Quebec, 1901)', country: 'Canada',
-    macroGroup: 'Romance', subgroup: 'Gallo-Romance (French & Walloon)', worldScope: 'americas',
-    lat: 46.81, lon: -71.21, sourceKey: 'ca_1901',
-    constituents: [
-      ['mod_fr_norm', 'French-Canadian (Normandy / Poitou)', 0.56], ['mod_fr_idf', 'French-Canadian (North)', 0.24],
-      ['mod_irish', 'Irish Canadian', 0.09], ['mod_english', 'English Canadian', 0.06],
-      ['mod_scottish', 'Scottish Canadian', 0.03], ['mod_athabaskan', 'Indigenous First Nations', 0.02],
-    ],
-  },
-  {
-    id: 'm1900_ca_ontario_maritimes', rawKey: 'Canada_Ontario_Maritimes_1901_Composite',
-    display: 'Canada (Ontario & Maritimes, 1901)', country: 'Canada',
-    macroGroup: 'Germanic', subgroup: 'Northwest Germanic (North Sea)', worldScope: 'americas',
-    lat: 43.65, lon: -79.38, sourceKey: 'ca_1901',
-    constituents: [
-      ['mod_english', 'English Canadian', 0.34], ['mod_irish', 'Irish Canadian', 0.24],
-      ['mod_scottish', 'Scottish Canadian', 0.20], ['mod_german', 'German & Dutch Canadian', 0.10],
-      ['mod_fr_norm', 'Acadian & French Canadian', 0.09], ['mod_athabaskan', 'Indigenous First Nations', 0.03],
-    ],
-  },
-  {
-    id: 'm1900_ca_prairies', rawKey: 'Canada_Prairies_1901_Composite',
-    display: 'Canada (Prairies & West, 1901)', country: 'Canada',
-    macroGroup: 'Germanic', subgroup: 'Northwest Germanic (North Sea)', worldScope: 'americas',
-    lat: 51.05, lon: -104.6, sourceKey: 'ca_1901',
-    constituents: [
-      ['mod_english', 'English Canadian', 0.24], ['mod_athabaskan', 'Indigenous First Nations & Metis', 0.22],
-      ['mod_scottish', 'Scottish & Irish Canadian', 0.21], ['mod_ukrainian', 'Ukrainian & Galician Settlers', 0.14],
-      ['mod_german', 'German & Mennonite Settlers', 0.08], ['mod_fr_norm', 'French & Metis', 0.07],
-      ['mod_swedish', 'Scandinavian Settlers', 0.04],
-    ],
-  },
+const ALTERNATIVE_MODERN_ERAS_Z64 =
+  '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';
 
-  // Latin America & Caribbean (8 regions)
-  {
-    id: 'm1900_mx_central', rawKey: 'Mexico_1900_Composite',
-    display: 'Mexico (Mestizo & Indigenous, 1900)', country: 'Mexico',
-    macroGroup: 'Mesoamerican', subgroup: 'Mesoamerican & Caribbean', worldScope: 'americas',
-    lat: 19.43, lon: -99.13, sourceKey: 'mx_1900',
-    constituents: [
-      ['mod_zapotec', 'Indigenous Mesoamerican (Central/South)', 0.40], ['mod_spanish', 'Iberian / Castilian', 0.30],
-      ['mod_maya', 'Indigenous Maya', 0.15], ['mod_es_and', 'Iberian / Andalusian', 0.12],
-      ['mod_yoruba', 'Afro-Mexican', 0.03],
-    ],
-  },
-  {
-    id: 'm1900_ar_plata', rawKey: 'Argentina_Uruguay_1895_Composite',
-    display: 'Argentina & Uruguay (Rio de la Plata, 1895)', country: 'Argentina / Uruguay',
-    macroGroup: 'Romance', subgroup: 'Italo-Romance & Sardinian', worldScope: 'americas',
-    lat: -34.6, lon: -58.38, sourceKey: 'ar_1895',
-    constituents: [
-      ['mod_it_pie', 'Northern Italian Settlers', 0.22], ['mod_spanish', 'Spanish Settlers', 0.22],
-      ['mod_it_cam', 'Southern Italian Settlers', 0.16], ['mod_es_gal', 'Galician & Basque Settlers', 0.14],
-      ['mod_quechua', 'Indigenous Andean / Northwest', 0.14], ['mod_karitiana', 'Indigenous Guarani / South', 0.08],
-      ['mod_fr_idf', 'French & German Settlers', 0.04],
-    ],
-  },
-  {
-    id: 'm1900_br_southeast', rawKey: 'Brazil_Southeast_1890_Composite',
-    display: 'Brazil (Southeast & South, 1890-1900)', country: 'Brazil',
-    macroGroup: 'Romance', subgroup: 'Ibero-Romance & Basque', worldScope: 'americas',
-    lat: -23.55, lon: -46.63, sourceKey: 'br_1890',
-    constituents: [
-      ['mod_portuguese', 'Portuguese Brazilian', 0.42], ['mod_yoruba', 'Afro-Brazilian (West African)', 0.20],
-      ['mod_it_ven', 'Italian Brazilian', 0.16], ['mod_karitiana', 'Indigenous Brazilian', 0.11],
-      ['mod_mandinka', 'Afro-Brazilian (Senegambian/Central)', 0.08], ['mod_german', 'German Brazilian', 0.03],
-    ],
-  },
-  {
-    id: 'm1900_br_northeast', rawKey: 'Brazil_Northeast_1890_Composite',
-    display: 'Brazil (Northeast / Bahia, 1890-1900)', country: 'Brazil',
-    macroGroup: 'Romance', subgroup: 'Ibero-Romance & Basque', worldScope: 'americas',
-    lat: -12.97, lon: -38.51, sourceKey: 'br_1890',
-    constituents: [
-      ['mod_portuguese', 'Portuguese Brazilian', 0.40], ['mod_yoruba', 'Afro-Brazilian (West African)', 0.30],
-      ['mod_karitiana', 'Indigenous Brazilian', 0.18], ['mod_luhya', 'Afro-Brazilian (Bantu component)', 0.12],
-    ],
-  },
-  {
-    id: 'm1900_cl_central', rawKey: 'Chile_1895_Composite',
-    display: 'Chile (Central Valley, 1895)', country: 'Chile',
-    macroGroup: 'Romance', subgroup: 'Ibero-Romance & Basque', worldScope: 'americas',
-    lat: -33.45, lon: -70.66, sourceKey: 'cl_1895',
-    constituents: [
-      ['mod_spanish', 'Spanish Chilean', 0.40], ['mod_quechua', 'Indigenous Andean / Mapuche proxy', 0.28],
-      ['mod_karitiana', 'Indigenous Southern Cone', 0.14], ['mod_basque', 'Basque Chilean', 0.14],
-      ['mod_german', 'German & British Chilean', 0.04],
-    ],
-  },
-  {
-    id: 'm1900_co_ve', rawKey: 'Colombia_Venezuela_1900_Composite',
-    display: 'Colombia & Venezuela (1900)', country: 'Colombia / Venezuela',
-    macroGroup: 'Romance', subgroup: 'Ibero-Romance & Basque', worldScope: 'americas',
-    lat: 4.71, lon: -74.07, sourceKey: 'maddison_1900',
-    constituents: [
-      ['mod_spanish', 'Iberian', 0.48], ['mod_quechua', 'Indigenous Northern Andean', 0.22],
-      ['mod_yoruba', 'Afro-Colombian / Afro-Venezuelan', 0.18], ['mod_karitiana', 'Indigenous Lowland', 0.12],
-    ],
-  },
-  {
-    id: 'm1900_pe_bo', rawKey: 'Peru_Bolivia_1900_Composite',
-    display: 'Peru & Bolivia (Central Andes, 1900)', country: 'Peru / Bolivia',
-    macroGroup: 'Andean & South American', subgroup: 'Andean', worldScope: 'americas',
-    lat: -12.05, lon: -77.04, sourceKey: 'maddison_1900',
-    constituents: [
-      ['mod_quechua', 'Indigenous Andean (Quechua / Aymara)', 0.74], ['mod_spanish', 'Iberian Andean', 0.23],
-      ['mod_yoruba', 'Afro-Peruvian', 0.03],
-    ],
-  },
-  {
-    id: 'm1900_caribbean', rawKey: 'Caribbean_1900_Composite',
-    display: 'Caribbean (Greater Antilles & West Indies, 1900)', country: 'Caribbean',
-    macroGroup: 'West African', subgroup: 'West African (Niger-Congo)', worldScope: 'americas',
-    lat: 18.5, lon: -72.3, sourceKey: 'maddison_1900',
-    constituents: [
-      ['mod_yoruba', 'Afro-Caribbean (West African)', 0.42], ['mod_spanish', 'Spanish Caribbean', 0.27],
-      ['mod_mandinka', 'Afro-Caribbean (Senegambian)', 0.14], ['mod_english', 'British & French Caribbean', 0.10],
-      ['mod_karitiana', 'Indigenous Taino / Carib', 0.05], ['mod_bengali', 'Indo-Caribbean', 0.02],
-    ],
-  },
+/**
+ * Decode a raw-DEFLATE Base64 alternative modern eras payload under a strict fail-closed `maxOutputBytes` cap.
+ */
+export function decodeAlternativeModernErasPayload(
+  payloadZ64: string,
+  maxOutputBytes: number = ALTERNATIVE_MODERN_ERAS_MAX_INFLATED_BYTES,
+): AlternativeModernErasPayload {
+  if (
+    !Number.isInteger(maxOutputBytes) ||
+    maxOutputBytes < 0 ||
+    maxOutputBytes > ALTERNATIVE_MODERN_ERAS_MAX_INFLATED_BYTES
+  ) {
+    throw new RangeError(
+      `Invalid alternative modern eras maxOutputBytes ${String(maxOutputBytes)} (limit ${ALTERNATIVE_MODERN_ERAS_MAX_INFLATED_BYTES})`,
+    );
+  }
+  const parsed: unknown = JSON.parse(decodeUtf8Bytes(inflateRawBase64(payloadZ64, maxOutputBytes)));
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new RangeError('Invalid alternative modern eras JSON payload');
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (
+    typeof obj.sources !== 'object' ||
+    obj.sources === null ||
+    Array.isArray(obj.sources) ||
+    !Array.isArray(obj.m1900Specs) ||
+    !Array.isArray(obj.m2026Tuples) ||
+    !Array.isArray(obj.m1900Manifest)
+  ) {
+    throw new RangeError('Malformed alternative modern eras payload fields');
+  }
+  const cleanSources = Object.create(null) as Record<string, PrimaryStatisticalSource>;
+  for (const [k, v] of Object.entries(obj.sources as Record<string, unknown>)) {
+    if (k === '__proto__' || k === 'prototype' || k === 'constructor') {
+      throw new RangeError(`Forbidden source key ${k}`);
+    }
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) {
+      throw new RangeError(`Malformed statistical source record for ${k}`);
+    }
+    cleanSources[k] = v as PrimaryStatisticalSource;
+  }
+  return {
+    sources: cleanSources,
+    m1900Specs: obj.m1900Specs as readonly CompactRegionSpec[],
+    m2026Tuples: obj.m2026Tuples as readonly Compact2026Tuple[],
+    m1900Manifest: obj.m1900Manifest as readonly AlternativeEraMaintenanceEntry[],
+  };
+}
 
-  // Oceania (Australia 1901 & New Zealand 1901, 3 regions)
-  {
-    id: 'm1900_au_southeast', rawKey: 'Australia_Southeast_1901_Composite',
-    display: 'Australia (Southeast & East, 1901)', country: 'Australia',
-    macroGroup: 'Germanic', subgroup: 'Northwest Germanic (North Sea)', worldScope: 'southeast_asia',
-    lat: -33.87, lon: 151.21, sourceKey: 'au_1901',
-    constituents: [
-      ['mod_english', 'English Australian', 0.52], ['mod_irish', 'Irish Australian', 0.22],
-      ['mod_scottish', 'Scottish Australian', 0.15], ['mod_papuan', 'Aboriginal Australian (Sahul proxy)', 0.05],
-      ['mod_german', 'German Australian', 0.04], ['mod_han_south', 'Chinese Australian', 0.02],
-    ],
-  },
-  {
-    id: 'm1900_au_west_north', rawKey: 'Australia_West_North_1901_Composite',
-    display: 'Australia (West & North, 1901)', country: 'Australia',
-    macroGroup: 'Germanic', subgroup: 'Northwest Germanic (North Sea)', worldScope: 'southeast_asia',
-    lat: -26.5, lon: 121.0, sourceKey: 'au_1901',
-    constituents: [
-      ['mod_english', 'English Australian', 0.44], ['mod_papuan', 'Aboriginal Australian (Sahul proxy)', 0.21],
-      ['mod_irish', 'Irish Australian', 0.19], ['mod_scottish', 'Scottish Australian', 0.13],
-      ['mod_han_south', 'Chinese & SE Asian Australian', 0.03],
-    ],
-  },
-  {
-    id: 'm1900_nz', rawKey: 'New_Zealand_1901_Composite',
-    display: 'New Zealand (1901)', country: 'New Zealand',
-    macroGroup: 'Germanic', subgroup: 'Northwest Germanic (North Sea)', worldScope: 'southeast_asia',
-    lat: -41.29, lon: 174.78, sourceKey: 'nz_1901',
-    constituents: [
-      ['mod_english', 'English New Zealander', 0.51], ['mod_scottish', 'Scottish New Zealander', 0.23],
-      ['mod_irish', 'Irish New Zealander', 0.18], ['mod_samoan', 'Maori (Polynesian core proxy)', 0.06],
-      ['mod_danish', 'German & Scandinavian Settlers', 0.02],
-    ],
-  },
+const DECODED_ALT_ERAS = decodeAlternativeModernErasPayload(ALTERNATIVE_MODERN_ERAS_Z64);
 
-  // South Africa (1904 Census, 2 regions)
-  {
-    id: 'm1900_za_cape', rawKey: 'South_Africa_Cape_1904_Composite',
-    display: 'South Africa (Cape Colony, 1904)', country: 'South Africa',
-    macroGroup: 'Central & Southern Bantu', subgroup: 'Southern Bantu', worldScope: 'sub_saharan_africa',
-    lat: -33.92, lon: 18.42, sourceKey: 'za_1904',
-    constituents: [
-      ['mod_xhosa', 'Southern Bantu (Xhosa / Nguni)', 0.55], ['mod_san', 'Khoisan & Cape Coloured Indigenous', 0.13],
-      ['mod_english', 'British South African', 0.11], ['mod_dutch', 'Afrikaner (Dutch component)', 0.10],
-      ['mod_german', 'Afrikaner (German / Huguenot)', 0.05], ['mod_javanese', 'Cape Malay / SE Asian', 0.04],
-      ['mod_tamil', 'Indian South African', 0.02],
-    ],
-  },
-  {
-    id: 'm1900_za_transvaal_natal', rawKey: 'South_Africa_Transvaal_Natal_1904_Composite',
-    display: 'South Africa (Transvaal & Natal, 1904)', country: 'South Africa',
-    macroGroup: 'Central & Southern Bantu', subgroup: 'Southern Bantu', worldScope: 'sub_saharan_africa',
-    lat: -26.2, lon: 28.05, sourceKey: 'za_1904',
-    constituents: [
-      ['mod_xhosa', 'Southern Bantu (Nguni / Sotho-Tswana)', 0.74], ['mod_dutch', 'Afrikaner (Dutch / German)', 0.10],
-      ['mod_english', 'British South African', 0.09], ['mod_tamil', 'Indian South African (Natal)', 0.05],
-      ['mod_gujarati', 'Gujarati South African', 0.02],
-    ],
-  },
+/** Single-source-of-truth registry of verified primary statistical agency sources (15 historical 1900 + 47 modern 2026). */
+export const PRIMARY_STATISTICAL_SOURCES: Readonly<Record<string, PrimaryStatisticalSource>> =
+  DECODED_ALT_ERAS.sources;
 
-  // Russian Siberia & Far East (1897 Russian Empire Census, 2 regions)
-  {
-    id: 'm1900_ru_siberia', rawKey: 'Russia_Siberia_1897_Composite',
-    display: 'Russia (Western & Central Siberia, 1897)', country: 'Russia',
-    macroGroup: 'Slavic', subgroup: 'East Slavic', worldScope: 'east_asia',
-    lat: 55.0, lon: 82.9, sourceKey: 'ru_1897',
-    constituents: [
-      ['mod_russian', 'Russian Settlers', 0.50], ['mod_ru_vol', 'Northern Russian Settlers', 0.16],
-      ['mod_ukrainian', 'Ukrainian Settlers', 0.10], ['mod_tatar', 'Siberian Tatar & Turkic', 0.10],
-      ['mod_mongol', 'Buryat & Indigenous Siberian', 0.08], ['mod_kazakh', 'Steppe Kazakh / Altai', 0.06],
-    ],
-  },
-  {
-    id: 'm1900_ru_far_east', rawKey: 'Russia_Far_East_1897_Composite',
-    display: 'Russia (Far East / Amur-Primorye, 1897)', country: 'Russia',
-    macroGroup: 'Slavic', subgroup: 'East Slavic', worldScope: 'east_asia',
-    lat: 48.48, lon: 135.07, sourceKey: 'ru_1897',
-    constituents: [
-      ['mod_russian', 'Russian Settlers', 0.48], ['mod_ukrainian', 'Ukrainian Settlers', 0.22],
-      ['mod_mongol', 'Tungusic & Indigenous Far East', 0.14], ['mod_han', 'Manchurian / Northern Chinese', 0.10],
-      ['mod_korean', 'Korean Settlers (Koryo-saram)', 0.06],
-    ],
-  },
-
-  // Europe (Pre-1914 / Pre-1945 Historical Census Benchmarks, 1897-1906, 23 regions)
-  {
-    id: 'm1900_eu_east_prussia', rawKey: 'East_Prussia_1900_Composite',
-    display: 'East Prussia (Konigsberg & Allenstein, 1900)', country: 'Germany',
-    macroGroup: 'Germanic', subgroup: 'East-Contact Germanic (Elbe-Oder)', worldScope: 'europe',
-    lat: 54.71, lon: 20.51, sourceKey: 'de_1900',
-    constituents: [
-      ['mod_de_mv', 'East Prussian German (Baltic Coast)', 0.44],
-      ['mod_de_bb', 'East Prussian German (Brandenburg-Prussian)', 0.35],
-      ['mod_pl_pom', 'Masurian & Polish Minority', 0.14],
-      ['mod_lithuanian', 'Prussian Lithuanian (Memelland)', 0.05],
-      ['mod_ashkenazi_poland', 'Ashkenazi Jewish Minority', 0.02],
-    ],
-  },
-  {
-    id: 'm1900_eu_pomerania', rawKey: 'Pomerania_1900_Composite',
-    display: 'Farther Pomerania (Stettin & Kolberg, 1900)', country: 'Germany',
-    macroGroup: 'Germanic', subgroup: 'East-Contact Germanic (Elbe-Oder)', worldScope: 'europe',
-    lat: 53.95, lon: 15.80, sourceKey: 'de_1900', replacesBaseIds: ['mod_pl_pom'],
-    constituents: [
-      ['mod_de_mv', 'Pomeranian German (Northern)', 0.56],
-      ['mod_de_bb', 'Pomeranian German (Brandenburg)', 0.36],
-      ['mod_pl_pom', 'Kashubian & Polish Minority', 0.06],
-      ['mod_ashkenazi_poland', 'Ashkenazi Jewish Minority', 0.02],
-    ],
-  },
-  {
-    id: 'm1900_eu_silesia', rawKey: 'Silesia_1900_Composite',
-    display: 'Lower & Upper Silesia (Breslau & Oppeln, 1900)', country: 'Germany',
-    macroGroup: 'Germanic', subgroup: 'East-Contact Germanic (Elbe-Oder)', worldScope: 'europe',
-    lat: 51.11, lon: 17.03, sourceKey: 'de_1900',
-    constituents: [
-      ['mod_de_sn', 'Silesian German (Lower & Central)', 0.44],
-      ['mod_de_bb', 'Silesian German (Northern)', 0.28],
-      ['mod_polish', 'Upper Silesian Polish', 0.24],
-      ['mod_cz_mor', 'Moravian & Czech Minority', 0.02],
-      ['mod_ashkenazi_poland', 'Ashkenazi Jewish Minority', 0.02],
-    ],
-  },
-  {
-    id: 'm1900_eu_west_prussia_danzig', rawKey: 'West_Prussia_Danzig_1900_Composite',
-    display: 'West Prussia & Danzig (1900)', country: 'Germany',
-    macroGroup: 'Germanic', subgroup: 'East-Contact Germanic (Elbe-Oder)', worldScope: 'europe',
-    lat: 54.35, lon: 18.65, sourceKey: 'de_1900',
-    constituents: [
-      ['mod_de_mv', 'West Prussian & Danzig German (Coastal)', 0.36],
-      ['mod_de_bb', 'West Prussian German (Vistula)', 0.28],
-      ['mod_pl_pom', 'Kashubian & Polish', 0.34],
-      ['mod_ashkenazi_poland', 'Ashkenazi Jewish Minority', 0.02],
-    ],
-  },
-  {
-    id: 'm1900_eu_posen', rawKey: 'Province_of_Posen_1900_Composite',
-    display: 'Province of Posen (Poznan, 1900)', country: 'Germany',
-    macroGroup: 'Slavic', subgroup: 'West Slavic', worldScope: 'europe',
-    lat: 52.41, lon: 16.93, sourceKey: 'de_1900', replacesBaseIds: ['mod_pl_wlk'],
-    constituents: [
-      ['mod_pl_wlk', 'Greater Poland Polish Majority', 0.61],
-      ['mod_de_bb', 'Posen German Settler & Urban', 0.36],
-      ['mod_ashkenazi_poland', 'Ashkenazi Jewish Minority', 0.03],
-    ],
-  },
-  {
-    id: 'm1900_eu_alsace_lorraine', rawKey: 'Alsace_Lorraine_1900_Composite',
-    display: 'Alsace-Lorraine (Reichsland, 1900)', country: 'Germany',
-    macroGroup: 'Germanic', subgroup: 'Continental West Germanic (Central & Alpine)', worldScope: 'europe',
-    lat: 48.58, lon: 7.75, sourceKey: 'de_1900',
-    constituents: [
-      ['mod_de_bw', 'Alsatian Alemannic German', 0.50],
-      ['mod_de_rp', 'Rhenish & Palatine German', 0.32],
-      ['mod_fr_ge', 'French Lorrain & Vosges', 0.16],
-      ['mod_ashkenazi_poland', 'Alsatian Ashkenazi Jewish', 0.02],
-    ],
-  },
-  {
-    id: 'm1900_eu_sudetenland', rawKey: 'Sudetenland_Bohemia_1900_Composite',
-    display: 'Sudetenland (Northern & Western Bohemia, 1900)', country: 'Austria-Hungary',
-    macroGroup: 'Germanic', subgroup: 'Continental West Germanic (Central & Alpine)', worldScope: 'europe',
-    lat: 50.45, lon: 13.75, sourceKey: 'at_hu_1900',
-    constituents: [
-      ['mod_de_by', 'Sudeten German (Bavarian-Bohemian)', 0.44],
-      ['mod_de_sn', 'Sudeten German (Erzgebirge & Silesian)', 0.24],
-      ['mod_austrian', 'Sudeten German (Southern Moravian)', 0.14],
-      ['mod_czech', 'Bohemian Czech Minority', 0.16],
-      ['mod_ashkenazi_poland', 'Bohemian Ashkenazi Jewish', 0.02],
-    ],
-  },
-  {
-    id: 'm1900_eu_galicia_lviv', rawKey: 'Eastern_Galicia_Lviv_1900_Composite',
-    display: 'Eastern Galicia (Lviv / Lemberg, 1900)', country: 'Austria-Hungary',
-    macroGroup: 'Slavic', subgroup: 'East Slavic', worldScope: 'europe',
-    lat: 49.84, lon: 24.03, sourceKey: 'at_hu_1900', replacesBaseIds: ['mod_ua_lviv'],
-    constituents: [
-      ['mod_ua_lviv', 'Ruthenian / Ukrainian Majority', 0.58],
-      ['mod_pl_mlp', 'Galician Polish', 0.26],
-      ['mod_ashkenazi_poland', 'Galician Ashkenazi Jewish', 0.13],
-      ['mod_austrian', 'Galician German & Austrian', 0.03],
-    ],
-  },
-  {
-    id: 'm1900_eu_congress_poland', rawKey: 'Congress_Poland_1897_Composite',
-    display: 'Congress Poland (Warsaw & Lodz, 1897)', country: 'Russian Empire',
-    macroGroup: 'Slavic', subgroup: 'West Slavic', worldScope: 'europe',
-    lat: 52.23, lon: 21.01, sourceKey: 'ru_1897', replacesBaseIds: ['mod_polish', 'mod_ashkenazi_poland'],
-    constituents: [
-      ['mod_polish', 'Polish Majority', 0.72],
-      ['mod_ashkenazi_poland', 'Ashkenazi Jewish (14%)', 0.14],
-      ['mod_de_bb', 'Lodz & Vistula German', 0.07],
-      ['mod_russian', 'Russian Administrative & Garrison', 0.04],
-      ['mod_ukrainian', 'Eastern Borderlands Ukrainian', 0.03],
-    ],
-  },
-  {
-    id: 'm1900_eu_vilnius_kresy', rawKey: 'Vilnius_Kresy_1897_Composite',
-    display: 'Vilnius (Wilno) & Kresy (1897)', country: 'Russian Empire',
-    macroGroup: 'Slavic', subgroup: 'East Slavic', worldScope: 'europe',
-    lat: 54.69, lon: 25.28, sourceKey: 'ru_1897',
-    constituents: [
-      ['mod_pl_pdl', 'Kresy Polish', 0.30],
-      ['mod_belarusian', 'Belarusian', 0.28],
-      ['mod_ashkenazi_poland', 'Litvak Ashkenazi Jewish', 0.22],
-      ['mod_lithuanian', 'Lithuanian', 0.16],
-      ['mod_russian', 'Russian Minority', 0.04],
-    ],
-  },
-  {
-    id: 'm1900_eu_odessa_pale', rawKey: 'Odessa_Pale_Bessarabia_1897_Composite',
-    display: 'Pale of Settlement (Odessa & Bessarabia, 1897)', country: 'Russian Empire',
-    macroGroup: 'Slavic', subgroup: 'East Slavic', worldScope: 'europe',
-    lat: 46.48, lon: 30.73, sourceKey: 'ru_1897',
-    constituents: [
-      ['mod_ukrainian', 'Ukrainian', 0.38],
-      ['mod_ru_vor', 'Russian', 0.22],
-      ['mod_ashkenazi_poland', 'Ashkenazi Jewish (Pale of Settlement)', 0.18],
-      ['mod_ro_mol', 'Bessarabian Moldovan / Romanian', 0.15],
-      ['mod_de_bw', 'Black Sea German Colonists', 0.07],
-    ],
-  },
-  {
-    id: 'm1900_eu_baltic_provinces', rawKey: 'Baltic_Provinces_1897_Composite',
-    display: 'Baltic Provinces (Riga & Reval, 1897)', country: 'Russian Empire',
-    macroGroup: 'Baltic', subgroup: 'Baltic (Lithuanian & Latvian)', worldScope: 'europe',
-    lat: 56.95, lon: 24.11, sourceKey: 'ru_1897',
-    constituents: [
-      ['mod_latvian', 'Latvian (Livonia & Courland)', 0.48],
-      ['mod_estonian', 'Estonian (Estland & North Livonia)', 0.26],
-      ['mod_de_sh', 'Baltic German', 0.12],
-      ['mod_ru_psk', 'Russian', 0.08],
-      ['mod_ashkenazi_poland', 'Baltic Ashkenazi Jewish', 0.06],
-    ],
-  },
-  {
-    id: 'm1900_eu_volga_germans', rawKey: 'Volga_Germans_Saratov_1897_Composite',
-    display: 'Volga German Region (Saratov & Engels, 1897)', country: 'Russian Empire',
-    macroGroup: 'Germanic', subgroup: 'Continental West Germanic (Central & Alpine)', worldScope: 'europe',
-    lat: 51.48, lon: 46.12, sourceKey: 'ru_1897',
-    constituents: [
-      ['mod_de_he', 'Volga German (Hessian Founder Core)', 0.42],
-      ['mod_de_rp', 'Volga German (Palatine / Rhineland Core)', 0.22],
-      ['mod_ru_vor', 'Volga Russian', 0.26],
-      ['mod_ua_khar', 'Volga Ukrainian', 0.10],
-    ],
-  },
-  {
-    id: 'm1900_eu_crimea', rawKey: 'Crimea_1897_Composite',
-    display: 'Crimea (Taurida Peninsula, 1897)', country: 'Russian Empire',
-    macroGroup: 'Slavic', subgroup: 'East Slavic', worldScope: 'europe',
-    lat: 44.95, lon: 34.10, sourceKey: 'ru_1897',
-    constituents: [
-      ['mod_tatar', 'Crimean Tatar (36%)', 0.36],
-      ['mod_ru_krd', 'Russian (33%)', 0.33],
-      ['mod_ukrainian', 'Ukrainian (12%)', 0.12],
-      ['mod_de_bw', 'Crimean Black Sea German', 0.08],
-      ['mod_gr_cmac', 'Crimean Greek', 0.06],
-      ['mod_ashkenazi_poland', 'Crimean Jewish & Karaite', 0.05],
-    ],
-  },
-  {
-    id: 'm1900_eu_karelia_viipuri', rawKey: 'Finnish_Karelia_Viipuri_1900_Composite',
-    display: 'Finnish Karelia (Viipuri, 1900)', country: 'Finland',
-    macroGroup: 'Finno-Ugric & Uralic', subgroup: 'Baltic-Finnic & Saami', worldScope: 'europe',
-    lat: 60.71, lon: 28.75, sourceKey: 'fi_1900',
-    constituents: [
-      ['mod_fi_e', 'Eastern Finnish Majority', 0.66],
-      ['mod_karelian', 'Karelian', 0.22],
-      ['mod_ru_psk', 'Russian Minority', 0.08],
-      ['mod_swedish', 'Finland-Swedish Minority', 0.04],
-    ],
-  },
-  {
-    id: 'm1900_eu_transylvania', rawKey: 'Transylvania_1900_Composite',
-    display: 'Transylvania (1900)', country: 'Austria-Hungary',
-    macroGroup: 'Romance', subgroup: 'Eastern Romance (Romanian & Moldovan)', worldScope: 'europe',
-    lat: 46.77, lon: 23.62, sourceKey: 'at_hu_1900', replacesBaseIds: ['mod_ro_tra'],
-    constituents: [
-      ['mod_ro_tra', 'Transylvanian Romanian Majority', 0.55],
-      ['mod_hungarian', 'Hungarian & Szekely', 0.32],
-      ['mod_de_rp', 'Transylvanian Saxon German', 0.11],
-      ['mod_ashkenazi_poland', 'Ashkenazi Jewish Minority', 0.02],
-    ],
-  },
-  {
-    id: 'm1900_eu_banat_vojvodina', rawKey: 'Banat_Vojvodina_1900_Composite',
-    display: 'Banat & Vojvodina (1900)', country: 'Austria-Hungary',
-    macroGroup: 'Slavic', subgroup: 'South Slavic', worldScope: 'europe',
-    lat: 45.27, lon: 19.83, sourceKey: 'at_hu_1900', replacesBaseIds: ['mod_rs_voj'],
-    constituents: [
-      ['mod_rs_voj', 'Vojvodina & Banat Serbian', 0.36],
-      ['mod_hu_sgp', 'Hungarian', 0.28],
-      ['mod_de_bw', 'Danube Swabian German', 0.24],
-      ['mod_ro_tra', 'Banat Romanian', 0.08],
-      ['mod_slovak', 'Vojvodina Slovak', 0.04],
-    ],
-  },
-  {
-    id: 'm1900_eu_istria_trieste', rawKey: 'Istria_Trieste_Littoral_1900_Composite',
-    display: 'Trieste, Istria & Dalmatian Littoral (1900)', country: 'Austria-Hungary',
-    macroGroup: 'Romance', subgroup: 'Italo-Romance & Sardinian', worldScope: 'europe',
-    lat: 45.65, lon: 13.78, sourceKey: 'at_hu_1900',
-    constituents: [
-      ['mod_it_ven', 'Venetian-Adriatic Italian', 0.30],
-      ['mod_it_fvg', 'Friulian & Julian Italian', 0.16],
-      ['mod_slovene', 'Slovene Littoral', 0.26],
-      ['mod_hr_dal', 'Istrian & Dalmatian Croatian', 0.22],
-      ['mod_at_car', 'Austrian German', 0.06],
-    ],
-  },
-  {
-    id: 'm1900_eu_constantinople', rawKey: 'Constantinople_Istanbul_1900_Composite',
-    display: 'Constantinople (Istanbul, 1900)', country: 'Ottoman Empire',
-    macroGroup: 'Anatolian & Turkic', subgroup: 'Anatolian Turkish', worldScope: 'europe',
-    lat: 41.01, lon: 28.98, sourceKey: 'ott_1906',
-    constituents: [
-      ['mod_turkish', 'Ottoman Turkish Majority', 0.52],
-      ['mod_gr_cmac', 'Constantinopolitan Greek (Rum)', 0.24],
-      ['mod_armenian', 'Ottoman Armenian', 0.16],
-      ['mod_sephardic_jew', 'Ottoman Sephardic Jewish', 0.08],
-    ],
-  },
-  {
-    id: 'm1900_eu_smyrna_ionia', rawKey: 'Smyrna_Ionia_1900_Composite',
-    display: 'Smyrna & Western Anatolia (Ionia, 1900)', country: 'Ottoman Empire',
-    macroGroup: 'Hellenic & Paleo-Balkan', subgroup: 'Hellenic (Greek & Aegean)', worldScope: 'mena',
-    lat: 38.42, lon: 27.14, sourceKey: 'ott_1906', replacesBaseIds: ['mod_tr_ayd'],
-    constituents: [
-      ['mod_gr_rho', 'Ionian & East Aegean Greek', 0.30],
-      ['mod_gr_att', 'Aegean Greek', 0.18],
-      ['mod_tr_ayd', 'Western Anatolian Turkish', 0.42],
-      ['mod_armenian', 'Anatolian Armenian', 0.06],
-      ['mod_sephardic_jew', 'Smyrna Sephardic Jewish', 0.04],
-    ],
-  },
-  {
-    id: 'm1900_eu_pontus_trabzon', rawKey: 'Pontus_Trabzon_1900_Composite',
-    display: 'Pontus & Trebizond (Trabzon, 1900)', country: 'Ottoman Empire',
-    macroGroup: 'Anatolian & Turkic', subgroup: 'Anatolian Turkish', worldScope: 'mena',
-    lat: 41.00, lon: 39.72, sourceKey: 'ott_1906', replacesBaseIds: ['mod_tr_trb'],
-    constituents: [
-      ['mod_tr_trb', 'Eastern Black Sea Turkish & Laz', 0.58],
-      ['mod_gr_cyp', 'Pontic & Eastern Greek Component', 0.15],
-      ['mod_gr_cmac', 'Pontic Greek Component', 0.15],
-      ['mod_armenian', 'Pontic & Eastern Anatolian Armenian', 0.12],
-    ],
-  },
-  {
-    id: 'm1900_eu_thessaloniki', rawKey: 'Salonica_Thessaloniki_1900_Composite',
-    display: 'Salonica (Thessaloniki, 1900)', country: 'Ottoman Empire',
-    macroGroup: 'Hellenic & Paleo-Balkan', subgroup: 'Hellenic (Greek & Aegean)', worldScope: 'europe',
-    lat: 40.64, lon: 22.94, sourceKey: 'ott_1906', replacesBaseIds: ['mod_gr_cmac'],
-    constituents: [
-      ['mod_sephardic_jew', 'Salonica Sephardic Jewish Plurality', 0.42],
-      ['mod_gr_cmac', 'Macedonian Greek', 0.24],
-      ['mod_turkish', 'Ottoman Turkish & Donmeh', 0.22],
-      ['mod_bulgarian', 'Macedonian & Bulgarian', 0.12],
-    ],
-  },
-  {
-    id: 'm1900_eu_east_thrace', rawKey: 'Eastern_Thrace_Adrianople_1900_Composite',
-    display: 'Eastern Thrace (Adrianople / Edirne, 1900)', country: 'Ottoman Empire',
-    macroGroup: 'Anatolian & Turkic', subgroup: 'Anatolian Turkish', worldScope: 'europe',
-    lat: 41.68, lon: 26.56, sourceKey: 'ott_1906',
-    constituents: [
-      ['mod_turkish', 'Thracian Turkish', 0.48],
-      ['mod_gr_cmac', 'Thracian Greek', 0.34],
-      ['mod_bg_thr', 'Thracian Bulgarian', 0.15],
-      ['mod_sephardic_jew', 'Adrianople Sephardic Jewish', 0.03],
-    ],
-  },
-];
-
-/** 121 worldwide total-resident 2026 CE regional and cosmopolitan metropolitan demographic tuples. */
-const MODERN_2026_TUPLES: readonly Compact2026Tuple[] = [
-  ['m2026_de_frankfurt', 'Germany (Frankfurt / Rhine-Main & Offenbach, 2026)', 'Germany', 'europe', 50.11, 8.68, 'de_2026', 'metro', null, [['mod_de_he', 'German Baseline (Hesse)', 0.34], ['mod_turkish', 'Turkish Origin (1st-3rd Gen)', 0.13], ['mod_croat', 'Balkan (Croat/Serb/Bosniak)', 0.09], ['mod_syrian', 'Syrian, Moroccan & Arab MENA', 0.09], ['mod_polish', 'Polish & East EU', 0.08], ['mod_it_cam', 'Italian, Greek & Spanish', 0.08], ['mod_romanian', 'Romanian & Bulgarian', 0.06], ['mod_ukrainian', 'Ukrainian & Russian', 0.06], ['mod_punjabi', 'Afghan, Indian & Asian', 0.045], ['mod_oromo', 'African & Other', 0.025]]],
-  ['m2026_de_berlin', 'Germany (Berlin Proper, 2026)', 'Germany', 'europe', 52.52, 13.4, 'de_2026', 'metro', null, [['mod_de_bb', 'German Baseline (Berlin)', 0.48], ['mod_turkish', 'Turkish Origin (1st-3rd Gen)', 0.095], ['mod_syrian', 'Arab (Syrian/Lebanese/Palestinian)', 0.085], ['mod_ukrainian', 'Ukrainian & Russian', 0.075], ['mod_polish', 'Polish Origin', 0.065], ['mod_it_laz', 'Western & Southern EU', 0.06], ['mod_romanian', 'Balkan, Romanian & Bulgarian', 0.055], ['mod_vietnamese', 'Vietnamese, South & East Asian', 0.055], ['mod_yoruba', 'Sub-Saharan African', 0.03]]],
-  ['m2026_de_stuttgart', 'Germany (Stuttgart & Neckar Metro, 2026)', 'Germany', 'europe', 48.78, 9.18, 'de_2026', 'metro', null, [['mod_de_bw', 'German Baseline (Swabia/BW)', 0.44], ['mod_turkish', 'Turkish Origin (1st-3rd Gen)', 0.11], ['mod_croat', 'Croatian, Serbian & Bosnian', 0.1], ['mod_it_cam', 'Italian & Greek Origin', 0.09], ['mod_romanian', 'Romanian & Polish', 0.08], ['mod_syrian', 'Syrian, Arab & Iranian', 0.07], ['mod_ukrainian', 'Ukrainian & Russian', 0.05], ['mod_punjabi', 'South & East Asian', 0.04], ['mod_austrian', 'Other Western EU', 0.02]]],
-  ['m2026_de_munich', 'Germany (Munich Metro, 2026)', 'Germany', 'europe', 48.14, 11.58, 'de_2026', 'metro', null, [['mod_de_by', 'German Baseline (Bavaria)', 0.45], ['mod_croat', 'Croatian, Bosnian & Serbian', 0.1], ['mod_it_ven', 'Italian, Greek & Austrian', 0.1], ['mod_turkish', 'Turkish Origin (1st-3rd Gen)', 0.085], ['mod_romanian', 'Romanian & Polish', 0.08], ['mod_ukrainian', 'Ukrainian & Russian', 0.065], ['mod_syrian', 'Syrian, Iraqi & Iranian', 0.06], ['mod_gujarati', 'Indian, Afghan & East Asian', 0.06]]],
-  ['m2026_de_ruhr', 'Germany (Ruhr & Rhine-Ruhr / NRW, 2026)', 'Germany', 'europe', 51.45, 7.01, 'de_2026', 'metro', ['mod_de_nrw'], [['mod_de_nrw', 'German Baseline (NRW)', 0.48], ['mod_turkish', 'Turkish Origin (1st-3rd Gen)', 0.115], ['mod_polish', 'Polish Origin (incl. Ruhr-Poles)', 0.085], ['mod_syrian', 'Syrian, Moroccan & Lebanese', 0.08], ['mod_romanian', 'Romanian & Bulgarian', 0.06], ['mod_russian', 'Russian, Aussiedler & Ukrainian', 0.06], ['mod_it_cam', 'Italian & Greek Origin', 0.055], ['mod_serb', 'Balkan (Serb/Croat/Albanian)', 0.04], ['mod_punjabi', 'South Asian & African', 0.025]]],
-  ['m2026_de_hamburg', 'Germany (Hamburg & Bremen Metro, 2026)', 'Germany', 'europe', 53.55, 9.99, 'de_2026', 'metro', ['mod_de_hh'], [['mod_de_hh', 'German Baseline (Hamburg/North)', 0.53], ['mod_turkish', 'Turkish Origin (1st-3rd Gen)', 0.085], ['mod_polish', 'Polish Origin', 0.075], ['mod_russian', 'Russian & Ukrainian', 0.075], ['mod_persian', 'Afghan, Iranian & Syrian', 0.075], ['mod_romanian', 'Romanian & Balkan', 0.065], ['mod_it_pie', 'Western & Southern EU', 0.05], ['mod_yoruba', 'African & Asian', 0.045]]],
-  ['m2026_de_nw_rural', 'Germany (North-West Rural: Lower Saxony & SH, 2026)', 'Germany', 'europe', 52.65, 9.25, 'de_2026', 'regional', ['mod_german', 'mod_de_ni', 'mod_de_sh'], [['mod_de_ni', 'German Baseline (Lower Saxony)', 0.5], ['mod_de_sh', 'German Baseline (Schleswig-Holstein)', 0.22], ['mod_polish', 'Polish Origin', 0.06], ['mod_russian', 'Russian, Aussiedler & Ukrainian', 0.065], ['mod_turkish', 'Turkish Origin', 0.05], ['mod_syrian', 'Syrian & MENA', 0.045], ['mod_romanian', 'Romanian & Balkan', 0.04], ['mod_punjabi', 'Afghan & Asian', 0.02]]],
-  ['m2026_de_south_rural', 'Germany (South & Central Rural: Bavaria/BW/Hesse/RP, 2026)', 'Germany', 'europe', 49.05, 10.65, 'de_2026', 'regional', ['mod_de_by', 'mod_de_bw', 'mod_de_he', 'mod_de_rp', 'mod_de_sl'], [['mod_de_by', 'German Baseline (Rural Bavaria)', 0.38], ['mod_de_bw', 'German Baseline (Rural BW)', 0.22], ['mod_de_rp', 'German Baseline (RP/Hesse/Saar)', 0.11], ['mod_turkish', 'Turkish Origin', 0.055], ['mod_romanian', 'Romanian & Hungarian', 0.055], ['mod_croat', 'Croatian, Serbian & Bosnian', 0.05], ['mod_polish', 'Polish, Ukrainian & Russian', 0.06], ['mod_it_cam', 'Italian, Greek & Austrian', 0.04], ['mod_syrian', 'Syrian, Afghan & Other', 0.03]]],
-  ['m2026_de_east_rural', 'Germany (Eastern Rural: Brandenburg, Saxony & Thuringia, 2026)', 'Germany', 'europe', 51.55, 12.8, 'de_2026', 'regional', ['mod_de_bb', 'mod_de_sn', 'mod_de_th', 'mod_de_st', 'mod_de_mv'], [['mod_de_sn', 'German Baseline (Saxony/Thuringia)', 0.5], ['mod_de_bb', 'German Baseline (Brandenburg/MV/ST)', 0.355], ['mod_ukrainian', 'Ukrainian & Russian', 0.045], ['mod_syrian', 'Syrian, Afghan & MENA', 0.035], ['mod_polish', 'Polish Origin', 0.025], ['mod_romanian', 'Romanian & Balkan', 0.02], ['mod_vietnamese', 'Vietnamese & Asian', 0.02]]],
-  ['m2026_uk_london', 'United Kingdom (Greater London, 2026)', 'United Kingdom', 'europe', 51.51, -0.13, 'uk_2025', 'metro', null, [['mod_english', 'White British (~35.5%)', 0.355], ['mod_polish', 'Other European (Polish/Romanian/EU)', 0.145], ['mod_yoruba', 'Black African & Caribbean (~14%)', 0.14], ['mod_gujarati', 'Indian British (North/West)', 0.065], ['mod_punjabi', 'Pakistani British', 0.045], ['mod_irish', 'Irish & Mixed British', 0.05], ['mod_han_south', 'Chinese & East/SE Asian', 0.06], ['mod_bengali', 'Bangladeshi British', 0.04], ['mod_turkish', 'Turkish, Cypriot & Balkan', 0.04], ['mod_lebanese', 'Arab & Iranian MENA', 0.035], ['mod_tamil', 'Tamil & Sri Lankan', 0.025]]],
-  ['m2026_uk_birmingham', 'United Kingdom (Birmingham & West Midlands Metro, 2026)', 'United Kingdom', 'europe', 52.48, -1.9, 'uk_2025', 'metro', null, [['mod_english', 'White British', 0.46], ['mod_punjabi', 'Pakistani British', 0.16], ['mod_yoruba', 'Black Caribbean & African', 0.11], ['mod_gujarati', 'Indian British', 0.1], ['mod_polish', 'Polish, Romanian & Irish', 0.085], ['mod_bengali', 'Bangladeshi British', 0.04], ['mod_syrian', 'Arab, Somali & East Asian', 0.045]]],
-  ['m2026_uk_manchester', 'United Kingdom (Manchester, Leeds & Northern Metros, 2026)', 'United Kingdom', 'europe', 53.48, -2.24, 'uk_2025', 'metro', ['mod_en_yk'], [['mod_en_yk', 'White British (North)', 0.6], ['mod_punjabi', 'Pakistani British', 0.11], ['mod_polish', 'Polish, EU & Irish', 0.09], ['mod_yoruba', 'Black African & Caribbean', 0.075], ['mod_gujarati', 'Indian & Bangladeshi', 0.06], ['mod_han_south', 'Chinese & East Asian', 0.035], ['mod_syrian', 'Arab, Kurdish & MENA', 0.03]]],
-  ['m2026_uk_england_rural', 'United Kingdom (Southern, Eastern & Rural England, 2026)', 'United Kingdom', 'europe', 51.1, -1.75, 'uk_2025', 'regional', ['mod_english', 'mod_en_sw', 'mod_en_ee', 'mod_en_ne'], [['mod_english', 'White British (England)', 0.805], ['mod_polish', 'Polish, EU & Irish', 0.065], ['mod_gujarati', 'Indian & South Asian', 0.055], ['mod_yoruba', 'Black African & Caribbean', 0.035], ['mod_han_south', 'East/SE Asian & MENA', 0.04]]],
-  ['m2026_uk_scotland', 'United Kingdom (Scotland, 2026)', 'United Kingdom', 'europe', 55.95, -3.9, 'uk_2025', 'regional', ['mod_scottish', 'mod_sc_hi', 'mod_sc_wi'], [['mod_scottish', 'White Scottish', 0.78], ['mod_english', 'English & Irish Residents', 0.09], ['mod_polish', 'Polish & EU Residents', 0.045], ['mod_punjabi', 'South Asian Scottish', 0.045], ['mod_yoruba', 'Black African', 0.02], ['mod_han_south', 'Chinese & MENA', 0.02]]],
-  ['m2026_uk_wales_ni', 'United Kingdom (Wales & Northern Ireland, 2026)', 'United Kingdom', 'europe', 52.35, -3.85, 'uk_2025', 'regional', ['mod_welsh', 'mod_ie_ni'], [['mod_welsh', 'White Welsh', 0.56], ['mod_ie_ni', 'Northern Irish & British', 0.295], ['mod_polish', 'Polish & EU Residents', 0.055], ['mod_punjabi', 'South Asian Residents', 0.045], ['mod_yoruba', 'Black & MENA', 0.025], ['mod_han_south', 'East Asian', 0.02]]],
-  ['m2026_fr_paris', 'France (Paris & Ile-de-France, 2026)', 'France', 'europe', 48.86, 2.35, 'fr_2025', 'metro', ['mod_fr_idf'], [['mod_fr_idf', 'French Baseline (Ile-de-France)', 0.48], ['mod_mandinka', 'Sub-Saharan African & Afro-Caribbean', 0.13], ['mod_kabyle', 'Algerian Origin (1st-3rd Gen)', 0.095], ['mod_moroccan', 'Moroccan & Tunisian Origin', 0.095], ['mod_portuguese', 'Portuguese, Italian & Spanish', 0.095], ['mod_vietnamese', 'East, SE & South Asian', 0.065], ['mod_turkish', 'Turkish, Polish & Other EU', 0.04]]],
-  ['m2026_fr_marseille', 'France (Marseille & Provence-PACA, 2026)', 'France', 'europe', 43.3, 5.37, 'fr_2025', 'metro', ['mod_fr_paca'], [['mod_fr_paca', 'French Baseline (Provence)', 0.55], ['mod_kabyle', 'Algerian Origin (1st-3rd Gen)', 0.13], ['mod_it_pie', 'Italian, Spanish & Corsican', 0.11], ['mod_moroccan', 'Moroccan & Tunisian Origin', 0.09], ['mod_mandinka', 'Sub-Saharan & Comorian', 0.07], ['mod_armenian', 'Armenian, Turkish & Other', 0.05]]],
-  ['m2026_fr_lyon', 'France (Lyon & Auvergne-Rhone-Alpes, 2026)', 'France', 'europe', 45.76, 4.84, 'fr_2025', 'metro', ['mod_fr_ara'], [['mod_fr_ara', 'French Baseline (Rhone-Alpes)', 0.66], ['mod_kabyle', 'Algerian, Moroccan & Tunisian', 0.13], ['mod_it_pie', 'Italian, Portuguese & Spanish', 0.085], ['mod_mandinka', 'Sub-Saharan African', 0.055], ['mod_turkish', 'Turkish & Armenian', 0.045], ['mod_vietnamese', 'Asian & East EU', 0.025]]],
-  ['m2026_fr_rural', 'France (Northern, Western & Rural France, 2026)', 'France', 'europe', 48.1, 0.3, 'fr_2025', 'regional', ['mod_fr_norm', 'mod_fr_hdf', 'mod_fr_naq', 'mod_fr_occ', 'mod_fr_bfc', 'mod_fr_ge'], [['mod_fr_norm', 'French Baseline (North/West)', 0.44], ['mod_fr_occ', 'French Baseline (South/Central/East)', 0.35], ['mod_portuguese', 'Portuguese, Italian, Spanish & Polish', 0.085], ['mod_moroccan', 'Maghrebi Origin', 0.065], ['mod_mandinka', 'Sub-Saharan African', 0.04], ['mod_turkish', 'Turkish & Asian', 0.02]]],
-  ['m2026_nl_randstad', 'Netherlands (Randstad: Amsterdam, Rotterdam & The Hague, 2026)', 'Netherlands', 'europe', 52.15, 4.55, 'nl_2026', 'metro', ['mod_nl_nh'], [['mod_nl_nh', 'Dutch Baseline (Randstad ~41.5%)', 0.415], ['mod_yoruba', 'Afro-Surinamese, Antillean & African', 0.1], ['mod_moroccan', 'Moroccan Origin (1st-3rd Gen)', 0.095], ['mod_turkish', 'Turkish Origin (1st-3rd Gen)', 0.085], ['mod_polish', 'Polish & East EU', 0.065], ['mod_javanese', 'Indonesian & Indo-Dutch', 0.065], ['mod_bengali', 'Indo-Surinamese & South Asian', 0.065], ['mod_german', 'German & Western EU', 0.045], ['mod_syrian', 'Syrian, MENA & East Asian', 0.065]]],
-  ['m2026_nl_rural', 'Netherlands (Non-Randstad North, East & South, 2026)', 'Netherlands', 'europe', 52.75, 6.45, 'nl_2026', 'regional', ['mod_dutch', 'mod_nl_gr', 'mod_nl_fr', 'mod_nl_li'], [['mod_dutch', 'Dutch Baseline (Non-Randstad)', 0.79], ['mod_german', 'German, Belgian & Western EU', 0.05], ['mod_polish', 'Polish & East EU', 0.035], ['mod_turkish', 'Turkish & Moroccan Origin', 0.045], ['mod_javanese', 'Indonesian & Surinamese', 0.04], ['mod_syrian', 'Syrian, Ukrainian & Asian', 0.04]]],
-  ['m2026_be_brussels', 'Belgium (Brussels-Capital Region, 2026)', 'Belgium', 'europe', 50.85, 4.35, 'be_2026', 'metro', ['mod_belgian'], [['mod_moroccan', 'Moroccan & Maghrebi Origin (~22%)', 0.22], ['mod_belgian', 'Belgian Baseline (~21%)', 0.21], ['mod_fr_hdf', 'French, Italian, Spanish & Portuguese', 0.2], ['mod_luhya', 'Congolese & Sub-Saharan African', 0.12], ['mod_romanian', 'Romanian, Polish & East EU', 0.1], ['mod_syrian', 'Middle Eastern & Asian', 0.09], ['mod_turkish', 'Turkish Origin', 0.06]]],
-  ['m2026_be_flanders', 'Belgium (Flanders: Antwerp & Ghent, 2026)', 'Belgium', 'europe', 51.15, 3.45, 'be_2026', 'regional', ['mod_be_wf'], [['mod_be_wf', 'Flemish Belgian Baseline', 0.69], ['mod_dutch', 'Dutch & Western EU', 0.085], ['mod_moroccan', 'Moroccan & Maghrebi Origin', 0.07], ['mod_polish', 'Polish & Romanian', 0.05], ['mod_turkish', 'Turkish Origin', 0.04], ['mod_luhya', 'Sub-Saharan African & Asian', 0.065]]],
-  ['m2026_be_wallonia', 'Belgium (Wallonia: Liege & Charleroi, 2026)', 'Belgium', 'europe', 50.45, 5.1, 'be_2026', 'regional', ['mod_be_lg'], [['mod_be_lg', 'Walloon Belgian Baseline', 0.6], ['mod_it_cam', 'Italian, French & Spanish Origin', 0.19], ['mod_moroccan', 'Moroccan & Maghrebi Origin', 0.085], ['mod_luhya', 'Congolese & Sub-Saharan African', 0.055], ['mod_turkish', 'Turkish, Polish & MENA', 0.07]]],
-  ['m2026_se_metros', 'Sweden (Stockholm, Gothenburg & Malmo Metros, 2026)', 'Sweden', 'europe', 59.33, 18.07, 'se_2025', 'metro', ['mod_se_skn'], [['mod_swedish', 'Swedish Baseline (Metros)', 0.56], ['mod_syrian', 'Syrian, Iraqi & Arab', 0.11], ['mod_bosniak', 'Former Yugoslav, Polish & East EU', 0.095], ['mod_persian', 'Iranian, Afghan & Kurdish', 0.065], ['mod_oromo', 'Somali, Eritrean & African', 0.06], ['mod_finnish', 'Finnish & Nordic', 0.055], ['mod_thai', 'South & Southeast Asian', 0.055]]],
-  ['m2026_se_rural', 'Sweden (Rural & Northern Sweden, 2026)', 'Sweden', 'europe', 62.8, 16.5, 'se_2025', 'regional', ['mod_swedish', 'mod_se_vb'], [['mod_se_vb', 'Swedish Baseline (Rural/North)', 0.81], ['mod_finnish', 'Finnish & Nordic', 0.055], ['mod_syrian', 'Syrian & Iraqi', 0.045], ['mod_polish', 'Polish & Balkan', 0.04], ['mod_oromo', 'Afghan, Somali & Asian', 0.05]]],
-  ['m2026_ch_metros', 'Switzerland (Zurich, Geneva & Basel Metros, 2026)', 'Switzerland', 'europe', 47.37, 8.54, 'ch_2025', 'metro', ['mod_ch_fr'], [['mod_ch_de', 'Swiss German Baseline', 0.3], ['mod_ch_fr', 'Swiss French Baseline', 0.14], ['mod_de_bw', 'German, French & Austrian', 0.16], ['mod_it_lom', 'Italian Origin', 0.12], ['mod_portuguese', 'Portuguese & Spanish', 0.1], ['mod_albanian', 'Kosovo Albanian & Balkan', 0.08], ['mod_turkish', 'Turkish & MENA', 0.045], ['mod_tamil', 'South/East Asian & African', 0.055]]],
-  ['m2026_ch_alpine', 'Switzerland (Alpine & Rural Cantons, 2026)', 'Switzerland', 'europe', 46.75, 8.4, 'ch_2025', 'regional', ['mod_ch_de', 'mod_ch_it'], [['mod_ch_de', 'Swiss German Alpine', 0.58], ['mod_ch_it', 'Swiss Italian & Romansh', 0.13], ['mod_de_bw', 'German, Austrian & Italian', 0.14], ['mod_portuguese', 'Portuguese & Balkan', 0.09], ['mod_turkish', 'MENA & Asian', 0.06]]],
-  ['m2026_at_vienna', 'Austria (Vienna Metro, 2026)', 'Austria', 'europe', 48.21, 16.37, 'at_2026', 'metro', ['mod_austrian'], [['mod_austrian', 'Austrian Baseline (~46%)', 0.46], ['mod_serb', 'Serbian, Bosnian & Croatian', 0.14], ['mod_romanian', 'Romanian, Polish, Hungarian & German', 0.15], ['mod_syrian', 'Syrian, Afghan & Iranian', 0.095], ['mod_turkish', 'Turkish Origin', 0.08], ['mod_ukrainian', 'Ukrainian, Russian & Asian', 0.075]]],
-  ['m2026_at_provinces', 'Austria (Alpine & Provincial States, 2026)', 'Austria', 'europe', 47.25, 13.4, 'at_2026', 'regional', ['mod_at_tyr', 'mod_at_car'], [['mod_at_tyr', 'Austrian Alpine Baseline', 0.76], ['mod_serb', 'Balkan (Bosnian/Croatian/Serbian)', 0.07], ['mod_de_by', 'German Origin', 0.065], ['mod_romanian', 'Romanian, Hungarian & Polish', 0.055], ['mod_turkish', 'Turkish, Syrian & Afghan', 0.05]]],
-  ['m2026_es_madrid_cat', 'Spain (Madrid & Barcelona / Catalonia Metros, 2026)', 'Spain', 'europe', 40.42, -3.7, 'es_2025', 'metro', ['mod_es_cat', 'mod_es_val'], [['mod_es_cat', 'Spanish Baseline (Metros)', 0.66], ['mod_es_and', 'Latin American (Iberian Component)', 0.1], ['mod_quechua', 'Latin American (Indigenous/Mestizo)', 0.095], ['mod_moroccan', 'Moroccan & Maghrebi', 0.055], ['mod_romanian', 'Romanian, Italian & EU', 0.05], ['mod_han_south', 'Chinese, Pakistani, Filipino & African', 0.04]]],
-  ['m2026_es_andalusia', 'Spain (Andalusia & Southern Coast, 2026)', 'Spain', 'europe', 37.39, -4.75, 'es_2025', 'regional', ['mod_es_and'], [['mod_es_and', 'Spanish Baseline (Andalusia)', 0.81], ['mod_moroccan', 'Moroccan & Maghrebi', 0.06], ['mod_quechua', 'Latin American (Mestizo/Iberian)', 0.065], ['mod_romanian', 'British, German & Romanian', 0.045], ['mod_mandinka', 'Sub-Saharan African & Asian', 0.02]]],
-  ['m2026_es_rural', 'Spain (Interior & Northern Spain, 2026)', 'Spain', 'europe', 41.8, -4.7, 'es_2025', 'regional', ['mod_spanish', 'mod_es_cyl', 'mod_es_gal'], [['mod_spanish', 'Spanish Baseline (Interior/North)', 0.86], ['mod_quechua', 'Latin American Origin', 0.07], ['mod_romanian', 'Romanian & Portuguese', 0.04], ['mod_moroccan', 'Moroccan & Other', 0.03]]],
-  ['m2026_it_north_rome', 'Italy (Milan/Lombardy & Rome Metro Belt, 2026)', 'Italy', 'europe', 45.47, 9.19, 'it_2025', 'metro', ['mod_it_lom', 'mod_it_emr', 'mod_it_laz'], [['mod_it_lom', 'Italian Baseline (North)', 0.5], ['mod_it_laz', 'Italian Baseline (Center/South)', 0.29], ['mod_romanian', 'Romanian, Ukrainian & Moldovan', 0.06], ['mod_moroccan', 'Moroccan, Egyptian & Tunisian', 0.045], ['mod_bengali', 'Bangladeshi, Indian, Chinese & Filipino', 0.045], ['mod_albanian', 'Albanian & Balkan', 0.03], ['mod_yoruba', 'Sub-Saharan African & Latin American', 0.03]]],
-  ['m2026_it_south', 'Italy (Southern Italy & Islands, 2026)', 'Italy', 'europe', 40.6, 15.6, 'it_2025', 'regional', ['mod_it_cam', 'mod_it_apu', 'mod_it_cal', 'mod_it_sic'], [['mod_it_cam', 'Italian Baseline (South)', 0.62], ['mod_it_sic', 'Italian Baseline (Sicily/Calabria)', 0.295], ['mod_romanian', 'Romanian & Ukrainian', 0.03], ['mod_tunisian', 'Tunisian, Moroccan & Egyptian', 0.025], ['mod_bengali', 'South Asian & Sub-Saharan African', 0.03]]],
-  ['m2026_dk_avg', 'Denmark (Copenhagen & National, 2026)', 'Denmark', 'europe', 55.68, 12.57, 'dk_2025', 'national', ['mod_danish'], [['mod_danish', 'Danish Baseline (~80%)', 0.8], ['mod_polish', 'Polish, Romanian, German & Nordic', 0.07], ['mod_turkish', 'Turkish, Syrian, Iraqi & Lebanese', 0.065], ['mod_punjabi', 'Pakistani, Vietnamese & Asian', 0.035], ['mod_ukrainian', 'Ukrainian & Somali', 0.03]]],
-  ['m2026_no_avg', 'Norway (Oslo Metro & National, 2026)', 'Norway', 'europe', 59.91, 10.75, 'no_2025', 'national', ['mod_norwegian'], [['mod_norwegian', 'Norwegian Baseline (~77.5%)', 0.775], ['mod_polish', 'Polish, Lithuanian, Ukrainian & Nordic', 0.085], ['mod_punjabi', 'Pakistani, Indian, Filipino & Vietnamese', 0.05], ['mod_syrian', 'Syrian, Iraqi, Turkish & Iranian', 0.045], ['mod_oromo', 'Somali, Eritrean & African', 0.045]]],
-  ['m2026_ie_avg', 'Ireland (Dublin Metro & National, 2026)', 'Ireland', 'europe', 53.35, -6.26, 'ie_2025', 'national', ['mod_irish'], [['mod_irish', 'Irish Baseline (~71.5%)', 0.715], ['mod_polish', 'Polish, Romanian, Ukrainian & EU', 0.105], ['mod_english', 'British Residents', 0.06], ['mod_gujarati', 'Indian, Pakistani, Filipino & Chinese', 0.06], ['mod_portuguese', 'Brazilian & Latin American', 0.03], ['mod_yoruba', 'Nigerian & African', 0.03]]],
-  ['m2026_pt_avg', 'Portugal (Lisbon/Porto & National, 2026)', 'Portugal', 'europe', 38.72, -9.14, 'pt_2025', 'national', ['mod_portuguese'], [['mod_portuguese', 'Portuguese Baseline (~81.5%)', 0.815], ['mod_es_and', 'Brazilian (Iberian/Mixed)', 0.075], ['mod_yoruba', 'PALOP (Angolan/Cape Verdean/Afro-Brazilian)', 0.05], ['mod_bengali', 'Indian, Bangladeshi, Nepali & Pakistani', 0.03], ['mod_ukrainian', 'Ukrainian, Romanian & British', 0.03]]],
-  ['m2026_pl_avg', 'Poland (Warsaw/Krakow & National, 2026)', 'Poland', 'europe', 52.23, 21.01, 'pl_2025', 'national', ['mod_polish'], [['mod_polish', 'Polish Baseline (~92.5%)', 0.925], ['mod_ukrainian', 'Ukrainian Residents (~1.7M)', 0.05], ['mod_belarusian', 'Belarusian & Post-Soviet', 0.015], ['mod_gujarati', 'Indian, Nepali, Filipino & Vietnamese', 0.01]]],
-  ['m2026_cz_avg', 'Czechia (Prague Metro & National, 2026)', 'Czechia', 'europe', 50.08, 14.44, 'cz_2025', 'national', ['mod_czech'], [['mod_czech', 'Czech Baseline (~86.5%)', 0.865], ['mod_ukrainian', 'Ukrainian Residents', 0.058], ['mod_slovak', 'Slovak Residents', 0.032], ['mod_vietnamese', 'Vietnamese Origin', 0.015], ['mod_russian', 'Russian, Polish, Romanian & Asian', 0.03]]],
-  ['m2026_gr_avg', 'Greece (Athens/Thessaloniki & National, 2026)', 'Greece', 'europe', 37.98, 23.73, 'gr_2025', 'national', ['mod_gr_att'], [['mod_gr_att', 'Greek Baseline (~84.5%)', 0.845], ['mod_albanian', 'Albanian Origin (1st-2nd Gen)', 0.075], ['mod_punjabi', 'Pakistani, Bangladeshi, Afghan & Arab', 0.045], ['mod_bulgarian', 'Bulgarian, Romanian, Georgian & Ukrainian', 0.035]]],
-  ['m2026_ru_moscow', 'Russia (Moscow & St. Petersburg Metros, 2026)', 'Russia', 'europe', 55.76, 37.62, 'ru_2026', 'metro', ['mod_russian'], [['mod_russian', 'Ethnic Russian Baseline', 0.68], ['mod_uzbek', 'Central Asian Migrants (Uzbek/Tajik/Kyrgyz)', 0.13], ['mod_armenian', 'Caucasian (Armenian/Georgian/North Caucasus)', 0.085], ['mod_tatar', 'Tatar & Volga-Uralic', 0.045], ['mod_ukrainian', 'Ukrainian & Belarusian', 0.045], ['mod_han', 'Chinese & South Asian Workers', 0.015]]],
-  ['m2026_ru_provincial', 'Russia (Volga, Urals & Southern European Russia, 2026)', 'Russia', 'europe', 52.5, 44, 'ru_2026', 'regional', ['mod_ru_vor', 'mod_ru_krd'], [['mod_ru_vor', 'Ethnic Russian (Volga/South)', 0.76], ['mod_tatar', 'Tatar, Bashkir & Volga-Uralic', 0.1], ['mod_georgian', 'Caucasian & Armenian', 0.055], ['mod_uzbek', 'Central Asian Migrants (Uzbek/Kazakh/Tajik)', 0.055], ['mod_ukrainian', 'Ukrainian Origin', 0.03]]],
-  ['m2026_us_nyc', 'United States (NYC Metro & Tri-State, 2026)', 'United States', 'americas', 40.71, -74.01, 'us_2025', 'metro', null, [['mod_yoruba', 'Black / African American & Caribbean', 0.17], ['mod_it_cam', 'Italian American', 0.13], ['mod_spanish', 'Hispanic (Iberian Component)', 0.125], ['mod_english', 'British & Irish American', 0.12], ['mod_ashkenazi_poland', 'Ashkenazi Jewish & Slavic', 0.11], ['mod_zapotec', 'Hispanic (Indigenous/Mestizo)', 0.075], ['mod_han_south', 'Chinese & East Asian American', 0.075], ['mod_german', 'German & Western European', 0.07], ['mod_mandinka', 'Afro-Latino (Dominican/PR/Ecuadorian)', 0.06], ['mod_gujarati', 'South Asian American', 0.055], ['mod_lebanese', 'Arab & MENA American', 0.01]]],
-  ['m2026_us_new_england', 'United States (New England & Boston, 2026)', 'United States', 'americas', 42.36, -71.06, 'us_2025', 'regional', null, [['mod_english', 'British & Irish American', 0.34], ['mod_fr_norm', 'French-Canadian, Italian & Portuguese', 0.23], ['mod_german', 'German & Polish American', 0.1], ['mod_yoruba', 'Black, Haitian & Cape Verdean', 0.08], ['mod_spanish', 'Hispanic & Brazilian (Iberian)', 0.095], ['mod_zapotec', 'Hispanic (Indigenous Component)', 0.06], ['mod_han_south', 'East & South Asian American', 0.07], ['mod_mandinka', 'Afro-Latino & Afro-Brazilian', 0.025]]],
-  ['m2026_us_mid_atlantic', 'United States (Mid-Atlantic: DC, MD, VA & PA, 2026)', 'United States', 'americas', 38.91, -77.04, 'us_2025', 'metro', null, [['mod_english', 'British & Irish American', 0.25], ['mod_yoruba', 'Black / African American & West African', 0.215], ['mod_german', 'German, Italian & Polish', 0.21], ['mod_zapotec', 'Hispanic (Central Am/Mexican Indigenous)', 0.065], ['mod_spanish', 'Hispanic (Iberian Component)', 0.06], ['mod_han_south', 'East Asian & Korean American', 0.055], ['mod_gujarati', 'South Asian American', 0.055], ['mod_amhara', 'Ethiopian & East African (DC Metro)', 0.03], ['mod_filipino', 'Filipino & SE Asian', 0.025], ['mod_lebanese', 'Arab & Iranian MENA', 0.02], ['mod_athabaskan', 'Indigenous American', 0.015]]],
-  ['m2026_us_florida_miami', 'United States (South Florida & Miami-Dade, 2026)', 'United States', 'americas', 25.76, -80.19, 'us_2025', 'metro', null, [['mod_spanish', 'Hispanic (Cuban/Colombian/Venezuelan Iberian)', 0.31], ['mod_english', 'British, German & Italian American', 0.19], ['mod_yoruba', 'Black, Haitian & Jamaican', 0.185], ['mod_mandinka', 'Afro-Latino (Cuban/DR/PR/Venezuelan)', 0.11], ['mod_zapotec', 'Hispanic (Indigenous Component)', 0.1], ['mod_ashkenazi_poland', 'Ashkenazi Jewish American', 0.06], ['mod_gujarati', 'Asian & Other', 0.045]]],
-  ['m2026_us_deep_south', 'United States (Deep South & Atlanta Metro, 2026)', 'United States', 'americas', 33.75, -84.39, 'us_2025', 'regional', null, [['mod_english', 'British & Scots-Irish American', 0.36], ['mod_yoruba', 'Black / African American', 0.3], ['mod_german', 'German, French & Other Euro', 0.12], ['mod_spanish', 'Hispanic (Iberian Component)', 0.075], ['mod_zapotec', 'Hispanic (Indigenous Component)', 0.07], ['mod_gujarati', 'South & East Asian American', 0.055], ['mod_athabaskan', 'Indigenous American', 0.02]]],
-  ['m2026_us_appalachia', 'United States (Appalachia & Upland South, 2026)', 'United States', 'americas', 36.5, -83.5, 'us_2025', 'regional', null, [['mod_english', 'British & Scots-Irish American', 0.52], ['mod_german', 'German & Dutch American', 0.18], ['mod_yoruba', 'Black / African American', 0.12], ['mod_spanish', 'Hispanic (Iberian)', 0.05], ['mod_zapotec', 'Hispanic (Indigenous)', 0.05], ['mod_athabaskan', 'Indigenous North American', 0.045], ['mod_gujarati', 'Asian American', 0.035]]],
-  ['m2026_us_great_lakes', 'United States (Great Lakes: Chicago, Detroit & Cleveland, 2026)', 'United States', 'americas', 41.88, -87.63, 'us_2025', 'metro', null, [['mod_german', 'German, British & Irish American', 0.28], ['mod_yoruba', 'Black / African American', 0.195], ['mod_polish', 'Polish, Slavic & Italian American', 0.18], ['mod_zapotec', 'Hispanic (Mexican Indigenous)', 0.105], ['mod_spanish', 'Hispanic (Iberian)', 0.1], ['mod_gujarati', 'South & East Asian American', 0.075], ['mod_lebanese', 'Arab & Chaldean MENA (Detroit/Chicago)', 0.04], ['mod_athabaskan', 'Indigenous & Other', 0.025]]],
-  ['m2026_us_upper_midwest', 'United States (Upper Midwest & Plains: MN/WI/IA/Plains, 2026)', 'United States', 'americas', 44.95, -93.27, 'us_2025', 'regional', null, [['mod_german', 'German American', 0.33], ['mod_english', 'British, Irish & Polish', 0.24], ['mod_swedish', 'Scandinavian (Swedish/Norwegian)', 0.16], ['mod_yoruba', 'Black / African American', 0.065], ['mod_spanish', 'Hispanic (Iberian)', 0.05], ['mod_zapotec', 'Hispanic (Indigenous)', 0.05], ['mod_vietnamese', 'Hmong, SE, East & South Asian', 0.05], ['mod_athabaskan', 'Indigenous Plains/Woodland', 0.03], ['mod_oromo', 'Somali & East African (Twin Cities)', 0.025]]],
-  ['m2026_us_texas_triangle', 'United States (Texas Triangle: Houston, DFW, Austin & SA, 2026)', 'United States', 'americas', 29.76, -95.37, 'us_2025', 'metro', null, [['mod_english', 'Anglo & Scots-Irish American', 0.24], ['mod_zapotec', 'Hispanic (Mesoamerican Indigenous)', 0.2], ['mod_spanish', 'Hispanic (Iberian)', 0.19], ['mod_yoruba', 'Black / African American & Nigerian', 0.16], ['mod_german', 'Texas German & European', 0.115], ['mod_gujarati', 'Indian & South Asian American', 0.045], ['mod_vietnamese', 'Vietnamese & East Asian', 0.04], ['mod_athabaskan', 'Indigenous American', 0.01]]],
-  ['m2026_us_texas_border', 'United States (Rio Grande Valley & South Texas Border, 2026)', 'United States', 'americas', 26.2, -98.23, 'us_2025', 'regional', null, [['mod_zapotec', 'Hispanic (Mesoamerican Indigenous)', 0.44], ['mod_spanish', 'Hispanic (Iberian)', 0.4], ['mod_english', 'Anglo & German American', 0.11], ['mod_yoruba', 'Afro-Mexican & Black', 0.03], ['mod_filipino', 'Asian & Other', 0.02]]],
-  ['m2026_us_southwest', 'United States (Southwest: AZ, NM & NV, 2026)', 'United States', 'americas', 33.45, -112.07, 'us_2025', 'regional', null, [['mod_english', 'Anglo & European American', 0.305], ['mod_zapotec', 'Hispanic (Mesoamerican Indigenous)', 0.18], ['mod_spanish', 'Hispanic (Iberian)', 0.165], ['mod_german', 'German & Central European', 0.14], ['mod_yoruba', 'Black & Afro-Latino', 0.075], ['mod_filipino', 'Filipino, East & South Asian', 0.07], ['mod_athabaskan', 'Indigenous Southwest (Navajo/Apache/Pueblo)', 0.065]]],
-  ['m2026_us_socal', 'United States (Southern California: LA, OC & San Diego, 2026)', 'United States', 'americas', 34.05, -118.24, 'us_2025', 'metro', null, [['mod_zapotec', 'Hispanic (Mexican/Central Am Indigenous)', 0.235], ['mod_spanish', 'Hispanic (Iberian)', 0.21], ['mod_english', 'Anglo, German & Italian American', 0.235], ['mod_han_south', 'Chinese, Korean & Japanese American', 0.09], ['mod_yoruba', 'Black & Afro-Latino', 0.08], ['mod_filipino', 'Filipino & Vietnamese American', 0.065], ['mod_armenian', 'Armenian & Iranian (LA Metro)', 0.045], ['mod_gujarati', 'South Asian American', 0.03], ['mod_samoan', 'Indigenous & Pasifika', 0.01]]],
-  ['m2026_us_norcal', 'United States (Northern California: SF Bay Area & Sacramento, 2026)', 'United States', 'americas', 37.77, -122.42, 'us_2025', 'metro', null, [['mod_english', 'British, Irish & European American', 0.225], ['mod_german', 'German, Italian & Slavic American', 0.14], ['mod_han_south', 'Chinese, Korean & Japanese American', 0.14], ['mod_zapotec', 'Hispanic (Mesoamerican Indigenous)', 0.13], ['mod_spanish', 'Hispanic (Iberian)', 0.125], ['mod_gujarati', 'Indian & South Asian (Silicon Valley)', 0.095], ['mod_filipino', 'Filipino & Vietnamese American', 0.075], ['mod_yoruba', 'Black & Afro-Latino', 0.06], ['mod_samoan', 'Indigenous & Pasifika', 0.01]]],
-  ['m2026_us_pnw', 'United States (Pacific Northwest: Seattle & Portland, 2026)', 'United States', 'americas', 47.61, -122.33, 'us_2025', 'regional', null, [['mod_english', 'British & Irish American', 0.34], ['mod_german', 'German, Scandinavian & Slavic', 0.26], ['mod_zapotec', 'Hispanic (Indigenous)', 0.08], ['mod_spanish', 'Hispanic (Iberian)', 0.075], ['mod_han_south', 'East Asian American', 0.065], ['mod_filipino', 'Filipino & Vietnamese', 0.05], ['mod_yoruba', 'Black & East African (Seattle)', 0.055], ['mod_gujarati', 'South Asian (Seattle Tech)', 0.045], ['mod_athabaskan', 'Indigenous & Pasifika', 0.03]]],
-  ['m2026_us_mountain', 'United States (Mountain West: CO, UT, ID, MT & WY, 2026)', 'United States', 'americas', 39.74, -104.99, 'us_2025', 'regional', null, [['mod_english', 'British & Scandinavian American', 0.4], ['mod_german', 'German & Central European', 0.28], ['mod_zapotec', 'Hispanic (Indigenous)', 0.1], ['mod_spanish', 'Hispanic (Iberian)', 0.095], ['mod_han_south', 'East, South & SE Asian', 0.045], ['mod_athabaskan', 'Indigenous & Pasifika', 0.04], ['mod_yoruba', 'Black / African American', 0.04]]],
-  ['m2026_us_hawaii', 'United States (Hawaii, 2026)', 'United States', 'americas', 21.31, -157.86, 'us_2025', 'regional', null, [['mod_japanese', 'Japanese, Chinese & Korean', 0.26], ['mod_filipino', 'Filipino & SE Asian', 0.24], ['mod_english', 'European & Portuguese American', 0.23], ['mod_samoan', 'Native Hawaiian & Pasifika', 0.22], ['mod_spanish', 'Hispanic & Black', 0.05]]],
-  ['m2026_us_alaska', 'United States (Alaska, 2026)', 'United States', 'americas', 61.22, -149.9, 'us_2025', 'regional', null, [['mod_english', 'European & Anglo American', 0.37], ['mod_german', 'German & Nordic American', 0.2], ['mod_athabaskan', 'Alaska Native & Indigenous', 0.19], ['mod_filipino', 'Filipino, Asian & Pasifika', 0.11], ['mod_spanish', 'Hispanic (Iberian/Indigenous)', 0.08], ['mod_yoruba', 'Black / African American', 0.05]]],
-  ['m2026_us_puerto_rico', 'United States (Puerto Rico, 2026)', 'Puerto Rico', 'americas', 18.22, -66.59, 'us_2025', 'regional', null, [['mod_spanish', 'Iberian / Canarian Component', 0.64], ['mod_yoruba', 'West African Component', 0.22], ['mod_karitiana', 'Indigenous Taino Component', 0.14]]],
-  ['m2026_ca_toronto', 'Canada (Toronto GTA & Southern Ontario, 2026)', 'Canada', 'americas', 43.65, -79.38, 'ca_2025', 'metro', null, [['mod_english', 'British & Irish Canadian', 0.28], ['mod_it_cam', 'Italian, Portuguese & EU Canadian', 0.16], ['mod_punjabi', 'South Asian (Punjabi/Gujarati/Pakistani)', 0.155], ['mod_han_south', 'Chinese & East Asian', 0.125], ['mod_yoruba', 'Black African & Caribbean', 0.085], ['mod_tamil', 'Tamil & South Indian', 0.065], ['mod_filipino', 'Filipino & SE Asian', 0.055], ['mod_lebanese', 'Arab & Iranian MENA', 0.045], ['mod_athabaskan', 'Indigenous & Latin American', 0.03]]],
-  ['m2026_ca_vancouver', 'Canada (Vancouver Metro & BC, 2026)', 'Canada', 'americas', 49.28, -123.12, 'ca_2025', 'metro', null, [['mod_english', 'British & European Canadian', 0.48], ['mod_han_south', 'Chinese & Korean Canadian', 0.235], ['mod_punjabi', 'Punjabi & South Asian Canadian', 0.135], ['mod_filipino', 'Filipino & SE Asian', 0.065], ['mod_athabaskan', 'Indigenous First Nations', 0.055], ['mod_persian', 'Iranian, MENA & Latin American', 0.03]]],
-  ['m2026_ca_montreal', 'Canada (Montreal & Quebec, 2026)', 'Canada', 'americas', 45.5, -73.57, 'ca_2025', 'metro', null, [['mod_fr_norm', 'French-Canadian Majority', 0.61], ['mod_english', 'British, Irish & Italian Quebecois', 0.125], ['mod_moroccan', 'Maghrebi & Arab Canadian', 0.085], ['mod_yoruba', 'Haitian & Sub-Saharan African', 0.08], ['mod_han_south', 'Chinese, Vietnamese & South Asian', 0.05], ['mod_spanish', 'Latin American Canadian', 0.025], ['mod_athabaskan', 'Indigenous First Nations', 0.025]]],
-  ['m2026_ca_prairies', 'Canada (Prairies & Alberta: Calgary/Edmonton/Winnipeg, 2026)', 'Canada', 'americas', 51.05, -114.07, 'ca_2025', 'regional', null, [['mod_english', 'British Canadian', 0.3], ['mod_german', 'German & Scandinavian Canadian', 0.16], ['mod_athabaskan', 'Indigenous & Metis', 0.135], ['mod_ukrainian', 'Ukrainian & Polish Canadian', 0.13], ['mod_punjabi', 'South Asian Canadian', 0.105], ['mod_filipino', 'Filipino & East Asian', 0.095], ['mod_yoruba', 'Black & Arab Canadian', 0.075]]],
-  ['m2026_ca_atlantic', 'Canada (Atlantic Provinces, 2026)', 'Canada', 'americas', 44.65, -63.58, 'ca_2025', 'regional', null, [['mod_scottish', 'Scottish, Irish & English Canadian', 0.69], ['mod_fr_norm', 'Acadian French Canadian', 0.14], ['mod_punjabi', 'South Asian, Filipino & East Asian', 0.07], ['mod_athabaskan', 'Indigenous Mi-kmaq & First Nations', 0.055], ['mod_yoruba', 'Black & Arab Canadian', 0.045]]],
-  ['m2026_mx_central', 'Mexico (CDMX, Central & National, 2026)', 'Mexico', 'americas', 19.43, -99.13, 'mx_2025', 'national', null, [['mod_zapotec', 'Indigenous Mesoamerican (Central/South)', 0.37], ['mod_spanish', 'Iberian / Castilian', 0.33], ['mod_maya', 'Indigenous Maya', 0.14], ['mod_es_and', 'Iberian / Andalusian', 0.1], ['mod_yoruba', 'Afro-Mexican & Haitian/Central Am', 0.045], ['mod_lebanese', 'Levantine, European & Asian', 0.015]]],
-  ['m2026_co_ve', 'Colombia & Venezuela (incl. 2.9M+ Venezuelan Diaspora, 2026)', 'Colombia / Venezuela', 'americas', 4.71, -74.07, 'latam_r4v_2026', 'regional', null, [['mod_spanish', 'Iberian Component', 0.46], ['mod_yoruba', 'Afro-Colombian & Afro-Venezuelan', 0.21], ['mod_quechua', 'Indigenous Northern Andean', 0.19], ['mod_karitiana', 'Indigenous Lowland / Caribbean', 0.1], ['mod_it_cam', 'Italian, Lebanese & German', 0.04]]],
-  ['m2026_pe_ec', 'Peru & Ecuador (incl. 2.0M+ Venezuelan Diaspora, 2026)', 'Peru / Ecuador', 'americas', -12.05, -77.04, 'latam_r4v_2026', 'regional', null, [['mod_quechua', 'Indigenous Andean (Quechua/Aymara)', 0.59], ['mod_spanish', 'Iberian Component', 0.31], ['mod_yoruba', 'Afro-Peruvian, Afro-Ecuadorian & Venezuelan', 0.075], ['mod_han_south', 'Chinese (Tusan) & Japanese (Nikkei)', 0.025]]],
-  ['m2026_cl_central', 'Chile (Santiago & Central, incl. Venezuelan/Haitian, 2026)', 'Chile', 'americas', -33.45, -70.66, 'latam_r4v_2026', 'regional', null, [['mod_spanish', 'Spanish & Basque Chilean', 0.52], ['mod_quechua', 'Indigenous Andean & Mapuche', 0.29], ['mod_karitiana', 'Indigenous Southern Cone', 0.1], ['mod_yoruba', 'Haitian & Afro-Venezuelan Migrants', 0.045], ['mod_german', 'German, Italian & Palestinian Chilean', 0.045]]],
-  ['m2026_br_southeast', 'Brazil (Sao Paulo, Rio & South, 2026)', 'Brazil', 'americas', -23.55, -46.63, 'br_2025', 'regional', null, [['mod_portuguese', 'Portuguese Brazilian', 0.43], ['mod_yoruba', 'Afro-Brazilian (West/Central)', 0.25], ['mod_it_ven', 'Italian Brazilian', 0.135], ['mod_karitiana', 'Indigenous Brazilian', 0.11], ['mod_german', 'German & Polish Brazilian', 0.045], ['mod_lebanese', 'Lebanese & Syrian Brazilian', 0.015], ['mod_japanese', 'Japanese Brazilian (Nikkei)', 0.015]]],
-  ['m2026_br_northeast', 'Brazil (Bahia, Northeast & Amazonia, 2026)', 'Brazil', 'americas', -12.97, -38.51, 'br_2025', 'regional', null, [['mod_portuguese', 'Portuguese Brazilian', 0.44], ['mod_yoruba', 'Afro-Brazilian (West African)', 0.26], ['mod_karitiana', 'Indigenous Brazilian', 0.18], ['mod_luhya', 'Afro-Brazilian (Bantu) & Venezuelan', 0.1], ['mod_lebanese', 'Lebanese & Other', 0.02]]],
-  ['m2026_ar_uy', 'Argentina & Uruguay (Rio de la Plata, 2026)', 'Argentina / Uruguay', 'americas', -34.6, -58.38, 'ar_2022', 'regional', null, [['mod_spanish', 'Spanish & Galician Argentine', 0.25], ['mod_it_pie', 'Northern Italian Argentine', 0.21], ['mod_quechua', 'Indigenous Andean / Mestizo', 0.21], ['mod_it_cam', 'Southern Italian Argentine', 0.17], ['mod_karitiana', 'Indigenous Guarani / South', 0.08], ['mod_german', 'German, French, Ashkenazi & Lebanese', 0.055], ['mod_yoruba', 'Afro-Argentine & Venezuelan', 0.025]]],
-  ['m2026_caribbean', 'Caribbean (Greater Antilles, DR/Haiti, Jamaica & Trinidad, 2026)', 'Caribbean', 'americas', 18.48, -69.93, 'latam_r4v_2026', 'regional', null, [['mod_yoruba', 'Afro-Caribbean (West African)', 0.43], ['mod_spanish', 'Spanish Caribbean', 0.27], ['mod_mandinka', 'Afro-Caribbean (Senegambian/Haitian)', 0.15], ['mod_bengali', 'Indo-Caribbean (Trinidad/Guyana)', 0.06], ['mod_karitiana', 'Indigenous Taino / Carib', 0.05], ['mod_english', 'British, French, Chinese & Levantine', 0.04]]],
-  ['m2026_uae', 'United Arab Emirates (Dubai & Abu Dhabi, ~88.5% Expats, 2026)', 'United Arab Emirates', 'mena', 25.2, 55.27, 'uae_2024', 'metro', null, [['mod_gujarati', 'Indian Residents (North/West)', 0.235], ['mod_punjabi', 'Pakistani Residents', 0.17], ['mod_tamil', 'Indian Residents (South/Kerala)', 0.145], ['mod_saudi', 'Emirati Gulf Arab Citizens (~11.5%)', 0.115], ['mod_egyptian', 'Egyptian & Levantine Arab Expats', 0.1], ['mod_bengali', 'Bangladeshi Residents', 0.075], ['mod_filipino', 'Filipino Residents', 0.065], ['mod_english', 'Western, European & African Expats', 0.05], ['mod_persian', 'Iranian Residents', 0.045]]],
-  ['m2026_qatar', 'Qatar (Doha, ~88.5% Expats, 2026)', 'Qatar', 'mena', 25.29, 51.53, 'qa_2025', 'metro', null, [['mod_bengali', 'Bangladeshi & Nepali Residents', 0.24], ['mod_egyptian', 'Egyptian & Levantine Arab Expats', 0.16], ['mod_gujarati', 'Indian Residents (North/West)', 0.145], ['mod_saudi', 'Qatari Citizens (~11.5%)', 0.115], ['mod_punjabi', 'Pakistani Residents', 0.1], ['mod_tamil', 'Indian Residents (South/Kerala)', 0.095], ['mod_filipino', 'Filipino Residents', 0.095], ['mod_luhya', 'East African & Western Expats', 0.05]]],
-  ['m2026_kuwait', 'Kuwait (~70% Non-Kuwaiti, 2026)', 'Kuwait', 'mena', 29.38, 47.98, 'kw_2025', 'metro', null, [['mod_saudi', 'Kuwaiti Arab Citizens (~30.5%)', 0.305], ['mod_egyptian', 'Egyptian & Levantine Arab', 0.195], ['mod_bengali', 'Bangladeshi & Pakistani', 0.13], ['mod_gujarati', 'Indian Residents (North/West)', 0.125], ['mod_tamil', 'Indian Residents (South/Kerala)', 0.085], ['mod_filipino', 'Filipino Residents', 0.085], ['mod_persian', 'Iranian, Sri Lankan & Other', 0.075]]],
-  ['m2026_bahrain', 'Bahrain (~53.4% Non-Bahraini, 2026)', 'Bahrain', 'mena', 26.22, 50.59, 'bh_2024', 'metro', null, [['mod_saudi', 'Bahraini Citizens (~46.5%)', 0.465], ['mod_bengali', 'Bangladeshi & Pakistani', 0.16], ['mod_gujarati', 'Indian Residents (North/West)', 0.135], ['mod_tamil', 'Indian Residents (South/Kerala)', 0.095], ['mod_egyptian', 'Arab, Iranian & Western Expats', 0.08], ['mod_filipino', 'Filipino & SE Asian', 0.065]]],
-  ['m2026_oman', 'Oman (Muscat & National, ~43.3% Expats, 2026)', 'Oman', 'mena', 23.59, 58.38, 'om_2025', 'national', null, [['mod_saudi', 'Omani Arab & Balochi-Swahili Citizens', 0.565], ['mod_bengali', 'Bangladeshi Residents', 0.13], ['mod_gujarati', 'Indian Residents (North/West)', 0.095], ['mod_tamil', 'Indian Residents (South/Kerala)', 0.075], ['mod_punjabi', 'Pakistani Residents', 0.075], ['mod_egyptian', 'Egyptian, Filipino & East African', 0.06]]],
-  ['m2026_sa_metros', 'Saudi Arabia (Riyadh, Jeddah & Eastern Metros, 2026)', 'Saudi Arabia', 'mena', 24.71, 46.68, 'sa_2024', 'metro', ['mod_saudi'], [['mod_saudi', 'Saudi Citizens (~48% in Metros)', 0.48], ['mod_egyptian', 'Egyptian, Yemeni, Sudanese & Levantine', 0.18], ['mod_gujarati', 'Indian Residents', 0.095], ['mod_bengali', 'Bangladeshi Residents', 0.085], ['mod_punjabi', 'Pakistani Residents', 0.075], ['mod_filipino', 'Filipino & Indonesian Residents', 0.06], ['mod_amhara', 'Horn of Africa & Western Expats', 0.025]]],
-  ['m2026_sa_interior', 'Saudi Arabia (Provincial & Interior Regions, 2026)', 'Saudi Arabia', 'mena', 26.35, 43.98, 'sa_2024', 'regional', null, [['mod_saudi', 'Saudi Citizens (Interior)', 0.69], ['mod_egyptian', 'Yemeni, Egyptian & Arab Expats', 0.13], ['mod_bengali', 'South Asian (Bangladeshi/Indian/Pakistani)', 0.13], ['mod_filipino', 'Filipino & Sudanese', 0.05]]],
-  ['m2026_il_ps', 'Israel & Palestine (Total 2026 Residents)', 'Israel / Palestine', 'mena', 31.95, 35.05, 'il_ps_2025', 'regional', ['mod_palestinian'], [['mod_palestinian', 'Palestinian & Arab Residents (~49.5%)', 0.495], ['mod_sephardic_jew', 'Mizrahi & Sephardic Jewish Israeli', 0.235], ['mod_ashkenazi_poland', 'Ashkenazi Jewish Israeli', 0.215], ['mod_russian', 'Post-Soviet & Other Citizens', 0.035], ['mod_amhara', 'Ethiopian Israeli & Foreign Workers', 0.02]]],
-  ['m2026_jordan', 'Jordan (Amman & National, incl. Palestinian/Syrian/Iraqi, 2026)', 'Jordan', 'mena', 31.95, 35.93, 'levant_2025', 'national', null, [['mod_palestinian', 'Jordanian & Palestinian Majority', 0.68], ['mod_syrian', 'Syrian Refugees & Residents', 0.13], ['mod_egyptian', 'Egyptian & Iraqi Residents', 0.11], ['mod_saudi', 'Jordanian Bedouin / Arabian', 0.06], ['mod_filipino', 'South/SE Asian & Circassian', 0.02]]],
-  ['m2026_lebanon', 'Lebanon (Beirut & National, incl. Syrian/Palestinian, 2026)', 'Lebanon', 'mena', 33.89, 35.5, 'levant_2025', 'national', ['mod_lebanese', 'mod_lb_mar'], [['mod_lebanese', 'Lebanese Majority', 0.47], ['mod_lb_mar', 'Lebanese Christian / Maronite', 0.22], ['mod_syrian', 'Syrian Refugees & Residents', 0.23], ['mod_palestinian', 'Palestinian Refugees', 0.055], ['mod_amhara', 'Ethiopian, Bangladeshi & Filipino', 0.025]]],
-  ['m2026_tr_istanbul', 'Turkey (Istanbul & Marmara Metro, 2026)', 'Turkey', 'mena', 41.01, 28.98, 'tr_2025', 'metro', null, [['mod_turkish', 'Anatolian & Rumelian Turkish', 0.67], ['mod_kurdish', 'Kurdish Residents', 0.15], ['mod_georgian', 'Balkan, Caucasian, Laz & Georgian', 0.07], ['mod_syrian', 'Syrian & Arab Residents', 0.06], ['mod_persian', 'Afghan, Iranian, Central Asian & Russian', 0.05]]],
-  ['m2026_tr_anatolia_se', 'Turkey (Anatolia & Southeast, 2026)', 'Turkey', 'mena', 38.2, 38.5, 'tr_2025', 'regional', ['mod_turkish', 'mod_tr_ank'], [['mod_tr_ank', 'Anatolian Turkish', 0.63], ['mod_kurdish', 'Kurdish Majority/Southeast', 0.27], ['mod_syrian', 'Syrian & Local Arab (Border)', 0.065], ['mod_armenian', 'Caucasian, Iranian & Afghan', 0.035]]],
-  ['m2026_egypt', 'Egypt (Greater Cairo & National, incl. Sudanese/Syrian, 2026)', 'Egypt', 'mena', 30.04, 31.24, 'eg_maghreb_2026', 'national', ['mod_egyptian'], [['mod_egyptian', 'Egyptian Majority', 0.835], ['mod_eg_copt', 'Egyptian Coptic', 0.08], ['mod_amhara', 'Sudanese Refugees & Nubian/Horn', 0.045], ['mod_syrian', 'Syrian, Palestinian, Yemeni & Libyan', 0.03], ['mod_luhya', 'Sub-Saharan African & Other', 0.01]]],
-  ['m2026_maghreb', 'Maghreb Urban & Transit Hubs (Morocco/Algeria/Tunisia/Libya, 2026)', 'Maghreb', 'mena', 34.5, 2, 'eg_maghreb_2026', 'regional', ['mod_moroccan', 'mod_tunisian'], [['mod_moroccan', 'Maghrebi Arab-Amazigh (West)', 0.48], ['mod_tunisian', 'Maghrebi Arab-Amazigh (Central/East)', 0.25], ['mod_kabyle', 'Amazigh / Berber Highland', 0.18], ['mod_mandinka', 'Sub-Saharan West/Central African Migrants', 0.06], ['mod_egyptian', 'Egyptian, Syrian & European Residents', 0.03]]],
-  ['m2026_in_mumbai_west', 'India (Mumbai & West Coast Metro, 2026)', 'India', 'south_asia', 19.08, 72.88, 'in_2025', 'metro', ['mod_gujarati'], [['mod_gujarati', 'West Indo-Aryan (Marathi/Gujarati)', 0.66], ['mod_punjabi', 'North/Gangetic Indo-Aryan Migrants', 0.18], ['mod_tamil', 'Dravidian South Indian Migrants', 0.12], ['mod_bengali', 'Bengali, Bangladeshi & Nepali', 0.04]]],
-  ['m2026_in_delhi_north', 'India (Delhi NCR & Gangetic Metro, 2026)', 'India', 'south_asia', 28.61, 77.21, 'in_2025', 'metro', null, [['mod_punjabi', 'Northwest Indo-Aryan (Punjabi/Haryanvi)', 0.49], ['mod_bengali', 'Gangetic & Eastern Indo-Aryan (UP/Bihar)', 0.38], ['mod_tibetan', 'Himalayan, Nepali & Tibetan', 0.06], ['mod_tamil', 'Dravidian South Indian', 0.05], ['mod_persian', 'Afghan, African & Global Expats', 0.02]]],
-  ['m2026_in_bengaluru_south', 'India (Bengaluru, Chennai & Hyderabad Tech Hubs, 2026)', 'India', 'south_asia', 12.97, 77.59, 'in_2025', 'metro', ['mod_tamil', 'mod_telugu'], [['mod_tamil', 'Dravidian (Tamil/Kannada/Malayali)', 0.44], ['mod_telugu', 'Dravidian (Telugu/Deccan)', 0.3], ['mod_gujarati', 'North & West Indo-Aryan Migrants', 0.19], ['mod_bengali', 'East/Northeast Indian & Nepali', 0.05], ['mod_luhya', 'Global & African Expats', 0.02]]],
-  ['m2026_in_northeast', 'India (Northeast & Himalayan Border, 2026)', 'India', 'south_asia', 26.14, 91.74, 'in_2025', 'regional', ['mod_bengali'], [['mod_bengali', 'Bengali & Bangladeshi-Origin', 0.34], ['mod_tibetan', 'Tibeto-Burman & Himalayan Indigenous', 0.26], ['mod_punjabi', 'Assamese & Nepali Indo-Aryan', 0.24], ['mod_munda', 'Austroasiatic / Khasi / Munda', 0.16]]],
-  ['m2026_jp_tokyo_osaka', 'Japan (Tokyo, Osaka & Aichi Metros, ~4.3M Foreigners, 2026)', 'Japan', 'east_asia', 35.68, 139.69, 'jp_2026', 'metro', ['mod_japanese'], [['mod_japanese', 'Japanese Majority', 0.935], ['mod_vietnamese', 'Vietnamese, Filipino, Indonesian & Myanmar', 0.023], ['mod_han_south', 'Chinese & Taiwanese Residents', 0.022], ['mod_korean', 'Korean (incl. Zainichi)', 0.011], ['mod_bengali', 'Nepali, South Asian, Brazilian & Western', 0.009]]],
-  ['m2026_kr_seoul', 'South Korea (Seoul Capital Region, ~2.8M Foreigners, 2026)', 'South Korea', 'east_asia', 37.57, 126.98, 'kr_2025', 'metro', ['mod_korean'], [['mod_korean', 'Korean Majority', 0.925], ['mod_han', 'Chinese (incl. Joseonjok)', 0.032], ['mod_vietnamese', 'Vietnamese, Thai & Filipino', 0.024], ['mod_english', 'US, Western & South Asian', 0.011], ['mod_uzbek', 'Uzbek, Central Asian & Russian', 0.008]]],
-  ['m2026_hk_macau', 'Hong Kong & Macau SAR (2026)', 'Hong Kong / Macau', 'east_asia', 22.32, 114.17, 'hk_tw_2025', 'metro', null, [['mod_han_south', 'Cantonese & Southern Han', 0.875], ['mod_filipino', 'Filipino & Indonesian Domestic/Service', 0.075], ['mod_gujarati', 'Indian, Nepali & Pakistani', 0.025], ['mod_english', 'British, Western & Japanese', 0.025]]],
-  ['m2026_tw_avg', 'Taiwan (Taipei & National, incl. SE Asian Workers, 2026)', 'Taiwan', 'east_asia', 25.03, 121.57, 'hk_tw_2025', 'national', null, [['mod_han_south', 'Southern Han (Hoklo/Hakka/Mainlander)', 0.915], ['mod_javanese', 'Indonesian, Vietnamese, Filipino & Thai', 0.055], ['mod_filipino', 'Taiwanese Indigenous Austronesian', 0.025], ['mod_japanese', 'Western & Japanese', 0.005]]],
-  ['m2026_cn_pearl_shanghai', 'China (Shanghai, Beijing & Pearl River Delta, 2026)', 'China', 'east_asia', 31.23, 121.47, 'cn_2025', 'metro', ['mod_han', 'mod_han_south'], [['mod_han_south', 'Southern Han Chinese', 0.52], ['mod_han', 'Northern Han Chinese', 0.445], ['mod_mongol', 'Hui, Manchu, Korean & Minority Migrants', 0.025], ['mod_english', 'Foreign Residents (Asian/African/Western)', 0.01]]],
-  ['m2026_cn_xinjiang', 'China (Xinjiang Uyghur Autonomous Region, 2026)', 'China', 'east_asia', 43.82, 87.62, 'cn_2025', 'regional', null, [['mod_uzbek', 'Uyghur (Central Asian Turkic Proxy)', 0.505], ['mod_han', 'Han Chinese', 0.425], ['mod_kazakh', 'Kazakh, Kyrgyz, Mongol & Hui', 0.07]]],
-  ['m2026_cn_tibet', 'China (Tibet & Qinghai-Tibetan Corridor, 2026)', 'China', 'east_asia', 29.65, 91.12, 'cn_2025', 'regional', ['mod_tibetan'], [['mod_tibetan', 'Tibetan Highland Majority', 0.78], ['mod_han', 'Han Chinese (Urban/Corridor)', 0.19], ['mod_mongol', 'Hui, Mongol & Qiangic', 0.03]]],
-  ['m2026_kz_central_asia', 'Kazakhstan (Almaty, Astana & National, 2026)', 'Kazakhstan', 'east_asia', 48.02, 66.92, 'ca_asia_2025', 'national', ['mod_kazakh'], [['mod_kazakh', 'Kazakh Majority', 0.71], ['mod_russian', 'Ethnic Russian', 0.15], ['mod_uzbek', 'Uzbek, Uyghur & Tatar', 0.08], ['mod_ukrainian', 'Ukrainian, German & Korean', 0.06]]],
-  ['m2026_uz_central_asia', 'Uzbekistan & Southern Central Asia (2026)', 'Uzbekistan', 'east_asia', 41.3, 69.24, 'ca_asia_2025', 'regional', ['mod_uzbek'], [['mod_uzbek', 'Uzbek Majority', 0.8], ['mod_persian', 'Tajik / Persian-Speaking', 0.08], ['mod_russian', 'Russian, Tatar & Korean', 0.065], ['mod_kazakh', 'Kazakh, Kyrgyz & Karakalpak', 0.055]]],
-  ['m2026_ru_siberia_fe', 'Russia (Siberia & Russian Far East, 2026)', 'Russia', 'east_asia', 55.01, 82.93, 'ru_2026', 'regional', null, [['mod_russian', 'Ethnic Russian Majority', 0.77], ['mod_tatar', 'Siberian Tatar, Buryat & Indigenous', 0.11], ['mod_uzbek', 'Central Asian Migrants (Uzbek/Tajik/Kyrgyz)', 0.065], ['mod_ukrainian', 'Ukrainian, German, Chinese & Korean', 0.055]]],
-  ['m2026_au_sydney', 'Australia (Sydney & NSW Metro, 2026)', 'Australia', 'southeast_asia', -33.87, 151.21, 'au_2025', 'metro', null, [['mod_english', 'English & Australian Heritage', 0.35], ['mod_irish', 'Irish & Scottish Australian', 0.14], ['mod_han_south', 'Chinese & East Asian', 0.13], ['mod_it_cam', 'Italian, Greek & Continental EU', 0.105], ['mod_gujarati', 'Indian & South Asian', 0.095], ['mod_vietnamese', 'Vietnamese & Filipino', 0.065], ['mod_lebanese', 'Lebanese & Arab MENA', 0.055], ['mod_samoan', 'Pasifika, Maori & Aboriginal', 0.04], ['mod_yoruba', 'African & Latin American', 0.02]]],
-  ['m2026_au_melbourne', 'Australia (Melbourne & Victoria Metro, 2026)', 'Australia', 'southeast_asia', -37.81, 144.96, 'au_2025', 'metro', null, [['mod_english', 'English & Australian Heritage', 0.365], ['mod_irish', 'Irish & Scottish Australian', 0.14], ['mod_it_cam', 'Italian, Greek & Continental EU', 0.125], ['mod_gujarati', 'Indian, Sri Lankan & South Asian', 0.105], ['mod_han_south', 'Chinese & East Asian', 0.105], ['mod_vietnamese', 'Vietnamese, Filipino & Malaysian', 0.075], ['mod_oromo', 'Horn of Africa, Pasifika & Aboriginal', 0.05], ['mod_lebanese', 'Lebanese & MENA', 0.035]]],
-  ['m2026_au_brisbane_perth', 'Australia (Brisbane, Perth & Regional, 2026)', 'Australia', 'southeast_asia', -31.95, 115.86, 'au_2025', 'regional', null, [['mod_english', 'English & Australian Heritage', 0.5], ['mod_irish', 'Irish & Scottish Australian', 0.17], ['mod_han_south', 'Chinese, Filipino & SE Asian', 0.09], ['mod_gujarati', 'Indian & South Asian', 0.065], ['mod_it_pie', 'Italian, Dutch & German', 0.065], ['mod_papuan', 'Aboriginal Australian (Sahul Proxy)', 0.06], ['mod_samoan', 'Maori, Pasifika & South African', 0.05]]],
-  ['m2026_nz_auckland', 'New Zealand (Auckland Metro, 2026)', 'New Zealand', 'southeast_asia', -36.85, 174.76, 'nz_2023', 'metro', null, [['mod_english', 'NZ European / Pakeha', 0.47], ['mod_samoan', 'Maori & Pasifika', 0.235], ['mod_han_south', 'Chinese & Korean', 0.13], ['mod_gujarati', 'Indian & South Asian', 0.095], ['mod_filipino', 'Filipino & SE Asian', 0.045], ['mod_lebanese', 'MELAA & South African', 0.025]]],
-  ['m2026_nz_regional', 'New Zealand (Wellington & Regional, 2026)', 'New Zealand', 'southeast_asia', -41.29, 174.78, 'nz_2023', 'regional', null, [['mod_english', 'NZ European / Pakeha', 0.53], ['mod_samoan', 'Maori & Pasifika', 0.185], ['mod_scottish', 'Scottish & Irish NZ', 0.16], ['mod_filipino', 'Chinese, Filipino & SE Asian', 0.06], ['mod_gujarati', 'Indian & South Asian', 0.045], ['mod_dutch', 'Other European & MELAA', 0.02]]],
-  ['m2026_singapore', 'Singapore (Total 6.21M Population incl. 1.98M Non-Residents, 2026)', 'Singapore', 'southeast_asia', 1.35, 103.82, 'sg_2026', 'metro', null, [['mod_han_south', 'Chinese (Citizens, PR & Work Permit)', 0.565], ['mod_javanese', 'Malay & Indonesian Residents', 0.14], ['mod_tamil', 'Indian (Citizens, PR & Workers)', 0.115], ['mod_bengali', 'Bangladeshi Work Permit Holders', 0.06], ['mod_filipino', 'Filipino Residents & MDWs', 0.055], ['mod_thai', 'Myanmar, Thai & Vietnamese Workers', 0.035], ['mod_english', 'Western & Eurasian Residents', 0.03]]],
-  ['m2026_malaysia', 'Malaysia (Klang Valley & National, incl. 3.5-5M Migrants, 2026)', 'Malaysia', 'southeast_asia', 3.14, 101.69, 'my_bn_2025', 'national', ['mod_javanese'], [['mod_javanese', 'Malay, Bumiputera & Indonesian/Filipino', 0.64], ['mod_han_south', 'Chinese Malaysian', 0.195], ['mod_tamil', 'Indian Malaysian & Indian Workers', 0.075], ['mod_bengali', 'Bangladeshi, Nepali & Pakistani Workers', 0.06], ['mod_thai', 'Myanmar & Mainland SEA Workers', 0.03]]],
-  ['m2026_brunei', 'Brunei Darussalam (incl. Migrant Workforce, 2026)', 'Brunei', 'southeast_asia', 4.9, 114.94, 'my_bn_2025', 'national', null, [['mod_javanese', 'Malay Bruneian & Indonesian', 0.72], ['mod_han_south', 'Chinese Bruneian', 0.1], ['mod_bengali', 'Bangladeshi, Indian & Nepali Workers', 0.08], ['mod_filipino', 'Filipino Workers', 0.07], ['mod_english', 'Western & Other Expats', 0.03]]],
-  ['m2026_thailand_bkk', 'Thailand (Greater Bangkok & Border, incl. 4-5M Migrants, 2026)', 'Thailand', 'southeast_asia', 13.76, 100.5, 'th_2024', 'metro', ['mod_thai'], [['mod_thai', 'Thai Majority & Lao/Shan', 0.79], ['mod_han_south', 'Thai-Chinese', 0.115], ['mod_vietnamese', 'Cambodian, Myanmar & Vietnamese Migrants', 0.07], ['mod_gujarati', 'South Asian, Japanese & Western', 0.025]]],
-  ['m2026_za_gauteng', 'South Africa (Gauteng / Johannesburg-Pretoria, 2026)', 'South Africa', 'sub_saharan_africa', -26.2, 28.05, 'za_2026', 'metro', null, [['mod_xhosa', 'Southern Bantu (SA, Zimbabwean & Mozambican)', 0.79], ['mod_dutch', 'White Afrikaner & European', 0.075], ['mod_english', 'White British South African', 0.04], ['mod_san', 'Coloured (Khoisan/Mixed Component)', 0.035], ['mod_tamil', 'Indian / South Asian', 0.03], ['mod_luhya', 'Congolese, Nigerian, Somali & Ethiopian', 0.03]]],
-  ['m2026_za_western_cape', 'South Africa (Western Cape / Cape Town, 2026)', 'South Africa', 'sub_saharan_africa', -33.92, 18.42, 'za_2026', 'metro', ['mod_xhosa'], [['mod_xhosa', 'Southern Bantu (Xhosa & Zimbabwean)', 0.41], ['mod_dutch', 'Afrikaner & Coloured European', 0.19], ['mod_san', 'Khoisan / Cape Coloured Indigenous', 0.16], ['mod_english', 'British South African', 0.11], ['mod_javanese', 'Cape Malay / SE Asian Component', 0.06], ['mod_tamil', 'Indian / South Asian Component', 0.04], ['mod_luhya', 'Congolese, Somali & Regional African', 0.03]]],
-  ['m2026_za_kzn', 'South Africa (KwaZulu-Natal / Durban, 2026)', 'South Africa', 'sub_saharan_africa', -29.86, 31.02, 'za_2026', 'regional', null, [['mod_xhosa', 'Southern Bantu (Zulu & Mozambican)', 0.855], ['mod_tamil', 'Indian South African (South Indian)', 0.065], ['mod_english', 'White British & Afrikaner', 0.035], ['mod_gujarati', 'Indian South African (North/Gujarati)', 0.03], ['mod_san', 'Coloured & Other', 0.015]]],
-  ['m2026_ci_abidjan', 'Ivory Coast (Abidjan & National, ~22-25% Migrants, 2026)', 'Ivory Coast', 'sub_saharan_africa', 5.36, -4.01, 'africa_2025', 'national', null, [['mod_yoruba', 'Ivorian Gulf-of-Guinea & Ghanaian/Nigerian', 0.665], ['mod_mandinka', 'Burkinabe, Malian & Guinean Migrants/Descendants', 0.32], ['mod_lebanese', 'Lebanese, French & Moroccan', 0.015]]],
-  ['m2026_gabon', 'Gabon (Libreville & National, ~19-20% Migrants, 2026)', 'Gabon', 'sub_saharan_africa', 0.39, 9.45, 'africa_2025', 'national', null, [['mod_luhya', 'Gabonese & Central African Bantu', 0.855], ['mod_mandinka', 'West African Migrants (Malian/Beninese/Senegalese)', 0.12], ['mod_fr_idf', 'French, Lebanese & Moroccan', 0.025]]],
-  ['m2026_botswana', 'Botswana (Gaborone & National, 2026)', 'Botswana', 'sub_saharan_africa', -24.63, 25.91, 'africa_2025', 'national', null, [['mod_xhosa', 'Tswana & Zimbabwean Southern Bantu', 0.895], ['mod_san', 'San / Khoisan', 0.045], ['mod_english', 'White Afrikaner & British', 0.035], ['mod_gujarati', 'Indian & Chinese', 0.025]]],
-  ['m2026_mauritius_reunion', 'Mauritius & Reunion (Indian Ocean Hubs, 2026)', 'Mauritius / Reunion', 'sub_saharan_africa', -20.35, 57.55, 'africa_2025', 'regional', null, [['mod_bengali', 'Indo-Mauritian (North/Bihari)', 0.36], ['mod_luhya', 'Afro-Creole & Malagasy Bantu', 0.25], ['mod_tamil', 'Tamil & Malbar South Indian', 0.2], ['mod_fr_norm', 'Franco-Mauritian & Reunionnais', 0.11], ['mod_javanese', 'Malagasy Austronesian Component', 0.04], ['mod_han_south', 'Sino-Mauritian', 0.04]]],
-  ['m2026_ea_urban_refugee', 'East Africa Urban & Refugee Hubs (Kenya/Uganda/Ethiopia, 2026)', 'Kenya / Uganda / Ethiopia', 'sub_saharan_africa', 1.29, 36.82, 'africa_2025', 'regional', ['mod_luhya'], [['mod_luhya', 'East African Bantu (Kenyan/Ugandan/Congolese)', 0.66], ['mod_oromo', 'Cushitic, Somali & Nilotic/South Sudanese', 0.21], ['mod_amhara', 'Ethiopian & Eritrean', 0.1], ['mod_gujarati', 'South Asian, Arab & Chinese', 0.03]]],
-  ['m2026_sudan_sahel', 'Sudan, Chad & Horn Transit Corridors (2026)', 'Sudan / Chad', 'sub_saharan_africa', 15.5, 32.56, 'africa_2025', 'regional', null, [['mod_amhara', 'Sudanese Nubian/Horn Component', 0.43], ['mod_egyptian', 'Northern Sudanese Arab-Nile Component', 0.38], ['mod_mandinka', 'Sahelian & Chadian Component', 0.11], ['mod_luhya', 'South Sudanese & Central African', 0.08]]],
-];
+const MODERN_1900_SPECS: readonly CompactRegionSpec[] = DECODED_ALT_ERAS.m1900Specs;
+const MODERN_2026_TUPLES: readonly Compact2026Tuple[] = DECODED_ALT_ERAS.m2026Tuples;
 
 function makeMaintenanceEntry(
   regionId: string,
@@ -1197,6 +234,9 @@ function makeMaintenanceEntry(
   maintenanceNotes: string,
   compositeIds: readonly string[],
 ): AlternativeEraMaintenanceEntry {
+  if (!Object.hasOwn(PRIMARY_STATISTICAL_SOURCES, sourceKey)) {
+    throw new RangeError(`Unknown primary statistical source key: ${sourceKey}`);
+  }
   const src = PRIMARY_STATISTICAL_SOURCES[sourceKey];
   return {
     regionId,
@@ -1257,117 +297,7 @@ function buildModern2026MaintenanceEntries(): readonly AlternativeEraMaintenance
  * survey year, review cadence (12 months), and refresh notes.
  */
 export const ALTERNATIVE_MODERN_ERA_MAINTENANCE_MANIFEST: readonly AlternativeEraMaintenanceEntry[] = [
-  // modern_1900 historical census maintenance points
-  makeMaintenanceEntry(
-    'm1900_united_states', 'modern_1900', 'United States (6 Regions, 1900)', 'americas', 'us_1900',
-    'Historical benchmark fixed to 1900 decennial census; verify source URL and core G25 IDs annually.',
-    ['m1900_us_new_england', 'm1900_us_mid_atlantic', 'm1900_us_midwest', 'm1900_us_south', 'm1900_us_southwest', 'm1900_us_west'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_canada', 'modern_1900', 'Canada (Quebec, Ontario/Maritimes, Prairies, 1901)', 'americas', 'ca_1901',
-    'Historical benchmark fixed to 1901 Census of Canada origins tables.',
-    ['m1900_ca_quebec', 'm1900_ca_ontario_maritimes', 'm1900_ca_prairies'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_mexico', 'modern_1900', 'Mexico (1900)', 'americas', 'mx_1900',
-    'Historical benchmark anchored to 1900 Mexican Census.',
-    ['m1900_mx_central'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_argentina', 'modern_1900', 'Argentina & Uruguay (1895)', 'americas', 'ar_1895',
-    'Historical benchmark anchored to 1895 Argentine National Census.',
-    ['m1900_ar_plata'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_brazil', 'modern_1900', 'Brazil (Southeast & Northeast, 1890-1900)', 'americas', 'br_1890',
-    'Historical benchmark anchored to 1890 Brazilian General Census.',
-    ['m1900_br_southeast', 'm1900_br_northeast'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_chile', 'modern_1900', 'Chile (1895)', 'americas', 'cl_1895',
-    'Historical benchmark anchored to 1895 Chilean Census.',
-    ['m1900_cl_central'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_andes_caribbean', 'modern_1900', 'Colombia, Venezuela, Peru, Bolivia & Caribbean (1900)', 'americas', 'maddison_1900',
-    'Historical benchmark anchored to Maddison Project Database 2023 and 1899-1901 colonial censuses.',
-    ['m1900_co_ve', 'm1900_pe_bo', 'm1900_caribbean'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_australia', 'modern_1900', 'Australia (Southeast & West/North, 1901)', 'southeast_asia', 'au_1901',
-    'Uses mod_papuan Sahul core proxy for Aboriginal Australian until a dedicated core cohort is added.',
-    ['m1900_au_southeast', 'm1900_au_west_north'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_new_zealand', 'modern_1900', 'New Zealand (1901)', 'southeast_asia', 'nz_1901',
-    'Uses mod_samoan Polynesian core proxy for Maori until a dedicated core cohort is added.',
-    ['m1900_nz'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_south_africa', 'modern_1900', 'South Africa (Cape, Transvaal & Natal, 1904)', 'sub_saharan_africa', 'za_1904',
-    'Historical 1904 benchmark combining Southern Bantu, Afrikaner, British, Khoisan, Cape Malay, and Indian cohorts.',
-    ['m1900_za_cape', 'm1900_za_transvaal_natal'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_russian_siberia', 'modern_1900', 'Russian Siberia & Far East (1897)', 'east_asia', 'ru_1897',
-    'Captures Trans-Siberian East Slavic settlement alongside Siberian Tatar, Kazakh, and Mongolic cohorts.',
-    ['m1900_ru_siberia', 'm1900_ru_far_east'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_german_empire_borderlands', 'modern_1900', 'German Empire Eastern & Western Provinces (1900)', 'europe', 'de_1900',
-    'Historical benchmark fixed to the 1 Dec 1900 German Empire census for East Prussia, Pomerania, Silesia, West Prussia, Posen, and Alsace-Lorraine.',
-    [
-      'm1900_eu_east_prussia',
-      'm1900_eu_pomerania',
-      'm1900_eu_silesia',
-      'm1900_eu_west_prussia_danzig',
-      'm1900_eu_posen',
-      'm1900_eu_alsace_lorraine',
-    ],
-  ),
-  makeMaintenanceEntry(
-    'm1900_austria_hungary_regions', 'modern_1900', 'Austro-Hungarian Borderlands (Sudetenland, Galicia, Transylvania, Banat, 1900)', 'europe', 'at_hu_1900',
-    'Historical benchmark anchored to 1900 Cisleithanian and Hungarian Royal Central Statistical Office censuses.',
-    [
-      'm1900_eu_sudetenland',
-      'm1900_eu_galicia_lviv',
-      'm1900_eu_transylvania',
-      'm1900_eu_banat_vojvodina',
-    ],
-  ),
-  makeMaintenanceEntry(
-    'm1900_russian_europe_pale', 'modern_1900', 'Russian Empire European Provinces & Pale of Settlement (1897)', 'europe', 'ru_1897',
-    'Historical benchmark fixed to the 1897 Russian Empire Census across Congress Poland, Vilnius/Kresy, Odessa/Bessarabia, Baltic Provinces, Volga Germans, and Crimea.',
-    [
-      'm1900_eu_congress_poland',
-      'm1900_eu_vilnius_kresy',
-      'm1900_eu_odessa_pale',
-      'm1900_eu_baltic_provinces',
-      'm1900_eu_volga_germans',
-      'm1900_eu_crimea',
-    ],
-  ),
-  makeMaintenanceEntry(
-    'm1900_finnish_karelia', 'modern_1900', 'Finnish Karelia / Viipuri (1900)', 'europe', 'fi_1900',
-    'Historical benchmark anchored to the 1900 Statistical Yearbook of Finland prior to post-1940 population displacement.',
-    ['m1900_eu_karelia_viipuri'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_adriatic_littoral', 'modern_1900', 'Trieste, Istria & Dalmatian Littoral (1900)', 'europe', 'at_hu_1900',
-    'Historical benchmark anchored to the 1900 Austro-Hungarian Cisleithanian Adriatic Littoral census prior to post-1945 population transfers.',
-    ['m1900_eu_istria_trieste'],
-  ),
-  makeMaintenanceEntry(
-    'm1900_ottoman_aegean_anatolia', 'modern_1900', 'Ottoman Constantinople, Ionia, Pontus, Salonica & Eastern Thrace (1900-1906)', 'europe', 'ott_1906',
-    'Historical pre-1923 benchmark anchored to Ottoman General Population Census archival tables across Constantinople, Smyrna, Pontus, Salonica, and Eastern Thrace.',
-    [
-      'm1900_eu_constantinople',
-      'm1900_eu_smyrna_ionia',
-      'm1900_eu_pontus_trabzon',
-      'm1900_eu_thessaloniki',
-      'm1900_eu_east_thrace',
-    ],
-  ),
+  ...DECODED_ALT_ERAS.m1900Manifest,
   ...buildModern2026MaintenanceEntries(),
 ];
 
@@ -1616,6 +546,7 @@ export function buildAlternativeModernPopulations(
 
   for (let i = 0; i < normalizedSpecs.length; i++) {
     const spec = normalizedSpecs[i];
+    if (!Object.hasOwn(PRIMARY_STATISTICAL_SOURCES, spec.sourceKey)) continue;
     const src = PRIMARY_STATISTICAL_SOURCES[spec.sourceKey];
     const matched: { readonly item: DemographicConstituent; readonly pop: ModernPopulation }[] = [];
     let rawWeightSum = 0;
@@ -1669,7 +600,7 @@ export function buildAlternativeModernPopulations(
     const nonPluralityShare = Math.round((1 - pluralityShare) * 10_000) / 10_000;
     const rawEffectiveGroupCount = simpsonDenom > 0 ? 1 / simpsonDenom : 1;
     const effectiveGroupCount = Math.round(rawEffectiveGroupCount * 100) / 100;
-    const isCosmopolitanMultiOrigin = rawTopParent < 0.5 || rawEffectiveGroupCount >= 2.6;
+    const isCosmopolitanMultiOrigin = rawTopParent < 0.5 || rawEffectiveGroupCount >= 2.45;
 
     const coords = blendG25Vectors(resolved);
     const ySubcladeShares = blendYDnaShares(resolved);
@@ -1724,13 +655,13 @@ export function buildAlternativeModernPopulations(
     output.push(composite);
 
     if (includeIndividualStrata) {
+      const worldPolys = getWorldLandPolys();
       let stratumIdx = 0;
       for (let j = 0; j < resolved.length; j++) {
         const r = resolved[j];
         if (r.normWeight < minStratumWeight) continue;
-        // Deterministic ring offset (~0.18 deg) avoids exact overlap with the parent centroid.
-        const angle = (stratumIdx * 2.399963229728653) % (Math.PI * 2);
-        const radius = 0.14 + 0.04 * (stratumIdx % 3);
+        // Deterministic land-snapped ring offset (~0.14 to 0.22 deg) avoids exact overlap and water drop.
+        const [stLat, stLon] = snapStratumOntoLand(spec.lat, spec.lon, stratumIdx, worldPolys);
         const pct = Math.round(r.normWeight * 1000) / 10;
         const stratum: AlternativeModernPopulation = {
           id: `${spec.id}__stratum_${stratumIdx}_${r.pop.id}`,
@@ -1740,8 +671,8 @@ export function buildAlternativeModernPopulations(
           macroGroup: r.pop.macroGroup,
           subgroup: r.pop.subgroup,
           worldScope: spec.worldScope,
-          lat: Math.round((spec.lat + Math.sin(angle) * radius) * 1000) / 1000,
-          lon: Math.round((spec.lon + Math.cos(angle) * radius) * 1000) / 1000,
+          lat: stLat,
+          lon: stLon,
           n: r.pop.n,
           citationId: r.pop.citationId,
           ySubcladeShares: r.pop.ySubcladeShares,

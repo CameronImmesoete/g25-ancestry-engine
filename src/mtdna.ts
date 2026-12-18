@@ -17,6 +17,7 @@ import { G25_CITATIONS } from './citations.js';
 import { MODERN_POPULATIONS } from './datasets.js';
 import {
   computeMultiHaplogroupKriging,
+  resolveHaplogroupCladeIds,
   type ScopedHaplogroupKeyEntry,
 } from './haplogroups.js';
 import { collapseCoLocatedAnchors, filterModernSurfaceAnchors, solveScalarKrigingGrid } from './kriging.js';
@@ -24,10 +25,16 @@ import {
   getAadrAncientMtDnaSites,
   getCoreModernMtDnaProfile,
   getCoreModernMtSubcladeShares,
+  isMtDnaBaselinesLoaded,
+  loadMtDnaBaselines,
   MTDNA_CORPUS_COUNTS,
+  registerMtDnaBaselines,
   type AncientMtDnaSiteRecord,
-} from './mtdnaBaselines.js';
+  type ModernMtDnaProfileEntry,
+  type MtDnaBaselinesProvider,
+} from './mtdnaBaselinesRegistry.js';
 import {
+  getCachedLandMaskForEpoch,
   isEuropeanLandOutsideMena,
   MAP_REGION_BOUNDS,
   resolveSettlementEpoch,
@@ -615,11 +622,14 @@ const RAW_SUBCLADE_SPECS: readonly SubcladeSpecTuple[] = [
   ['T2-Other', 'T2* (T2a / T2e / Basal T)', 'T', 'Near Eastern, Arabian & Mediterranean', '#831843', '#ffffff', 'West Eurasian T2a, T2e & Basal T', ['pala2012', 'richards2000'], ['europe', 'mena', 'global']],
   ['I', 'I (I1-I5 / Steppe & North Europe)', 'I', 'Steppe & Bronze Age Maternal', '#1d4ed8', '#ffffff', 'Steppe, Corded Ware & Nordic I1-I5', ['richards2000', 'brandt2013'], ['europe', 'mena', 'global']],
   ['W', 'W (W1-W6 / Steppe & NW South Asia)', 'W', 'Steppe & Bronze Age Maternal', '#15803d', '#ffffff', 'Steppe, Finnic & Northwest South Asian W', ['metspalu2004', 'brandt2013'], ['europe', 'mena', 'south_asia', 'global']],
-  ['X2', 'X2 (West Eurasian X2b/c & Americas X2a)', 'X', 'Early European Farmer (EEF)', '#78350f', '#ffffff', 'Levant/European X2b-c & North American X2a', ['perego2009', 'richards2000'], ['europe', 'mena', 'americas', 'global']],
+  ['X2', 'X2* (West Eurasian X2b/c/d)', 'X', 'Early European Farmer (EEF)', '#78350f', '#ffffff', 'Levant & European West Eurasian X2b/c/d', ['perego2009', 'richards2000'], ['europe', 'mena', 'global']],
+  ['X2a', 'X2a (Indigenous North America Founder)', 'X', 'Indigenous Americas Founders', '#15803d', '#ffffff', 'Indigenous Great Lakes & Plains North American Founder X2a', ['perego2009', 'tamm2007'], ['americas', 'global']],
   ['N1a', 'N1a/N1b (LBK Farmer & Near East)', 'N', 'Early European Farmer (EEF)', '#4d7c0f', '#ffffff', 'Early European Farmer LBK N1a & Near East N1b', ['brandt2013', 'costa2013'], ['europe', 'mena', 'global']],
   ['N9-Y', 'N9 / Y (East Asian & Okhotsk)', 'N', 'East Asian Core', '#84cc16', '#010133', 'East Asian, Jomon & Okhotsk N9a/N9b/Y', ['kong2006', 'derenko2007'], ['east_asia', 'southeast_asia', 'global']],
+  ['N-Other', 'N* (N2 / N5 / N10 / N13 Basal N)', 'N', 'Other', '#3f6212', '#ffffff', 'Non-EEF Eurasian, South/East Asian & Australian N2, N5, N10, N13', ['vanoven2009', 'malaspinas2016'], ['east_asia', 'south_asia', 'southeast_asia', 'mena', 'global']],
   ['R0a', 'R0a (Arabian Peninsula & Horn)', 'R', 'Near Eastern, Arabian & Mediterranean', '#7c3aed', '#ffffff', 'Arabian Peninsula, Levant & Horn R0a', ['behar2012', 'richards2000'], ['mena', 'sub_saharan_africa', 'global']],
-  ['R-SAS', 'R* (South Asian R5-R31 & Basal R)', 'R', 'Indigenous South Asian', '#c084fc', '#010133', 'Autochthonous South Asian R5-R31 & Basal R', ['palanichamy2004', 'macaulay2005'], ['south_asia', 'southeast_asia', 'mena', 'global']],
+  ['R-SAS', 'R5-R8 / R30-R32 (Indigenous South Asian)', 'R', 'Indigenous South Asian', '#c084fc', '#010133', 'Autochthonous South Asian R5-R8 and R30-R32', ['palanichamy2004', 'macaulay2005'], ['south_asia', 'southeast_asia', 'mena', 'global']],
+  ['R-Other', 'R* (East/SE Asian R9, Near East R2 & Sahul R14)', 'R', 'Other', '#6b21a8', '#ffffff', 'Non-South-Asian R9, R2, R11, R12, R14 & Basal R', ['vanoven2009', 'kong2006', 'malaspinas2016'], ['east_asia', 'southeast_asia', 'mena', 'global']],
   ['L0d-k', 'L0d / L0k (Southern African Khoisan)', 'L0', 'African Basal & Forager', '#713f12', '#ffffff', 'Deep Southern African Khoisan L0d & L0k', ['behar2008', 'chan2019'], ['sub_saharan_africa', 'global']],
   ['L0a-f', 'L0a / L0b / L0f (East-South Africa)', 'L0', 'African Basal & Forager', '#854d0e', '#ffffff', 'East, Central & Southern African L0a/L0f', ['gonder2007', 'salas2002'], ['sub_saharan_africa', 'global']],
   ['L1b', 'L1b (West African Niger-Congo)', 'L1', 'Niger-Congo & Bantu Maternal', '#ea580c', '#010133', 'West African Niger-Congo L1b', ['salas2002', 'wood2005'], ['sub_saharan_africa', 'global']],
@@ -633,8 +643,10 @@ const RAW_SUBCLADE_SPECS: readonly SubcladeSpecTuple[] = [
   ['M1', 'M1 (Horn of Africa & North Africa)', 'M', 'Maghreb & North African', '#9a3412', '#ffffff', 'Horn of Africa, Egypt & Maghreb M1', ['olivieri2006', 'gonder2007'], ['mena', 'sub_saharan_africa', 'global']],
   ['M7', 'M7 (East & Island Southeast Asia)', 'M', 'East Asian Core', '#ca8a04', '#010133', 'East & Island Southeast Asian M7a/M7b/M7c', ['kong2006', 'soares2008'], ['east_asia', 'southeast_asia', 'global']],
   ['M8-M9', 'M8 / M9a (Tibetan & Northeast Asia)', 'M', 'East Asian Core', '#a16207', '#ffffff', 'Tibetan Plateau M9a & Northeast Asian M8a', ['kong2006', 'derenko2007'], ['east_asia', 'south_asia', 'global']],
+  ['M-Other', 'M* (Sahul M27/M42, SEA M71 & Basal M)', 'M', 'Other', '#78350f', '#ffffff', 'Non-South-Asian Sahul M27/M42, SE Asian M71 & Basal M', ['vanoven2009', 'malaspinas2016', 'soares2008'], ['southeast_asia', 'east_asia', 'global']],
   ['D1', 'D1 (Indigenous Americas Founder)', 'D', 'Indigenous Americas Founders', '#1e1b4b', '#ffffff', 'Pan-American Indigenous Founder D1', ['tamm2007', 'achilli2008'], ['americas', 'global']],
-  ['D4', 'D4 (East/NE Asia & Coastal D4h3a)', 'D', 'East Asian Core', '#312e81', '#ffffff', 'East/Northeast Asian D4 & Pacific Coastal D4h3a', ['kong2006', 'perego2009'], ['east_asia', 'americas', 'global']],
+  ['D4', 'D4 (East & Northeast Asian Core)', 'D', 'East Asian Core', '#312e81', '#ffffff', 'East & Northeast Asian D4', ['kong2006', 'perego2009'], ['east_asia', 'global']],
+  ['D4h3a', 'D4h3a (Pacific Coastal Americas Founder)', 'D', 'Indigenous Americas Founders', '#166534', '#ffffff', 'Pacific Coastal Indigenous Americas Founder D4h3a', ['perego2009', 'tamm2007'], ['americas', 'global']],
   ['D5', 'D5 (East & Southeast Asia)', 'D', 'East Asian Core', '#4338ca', '#ffffff', 'Southern Sinitic, Japanese & SEA D5', ['kong2006', 'soares2008'], ['east_asia', 'southeast_asia', 'global']],
   ['C1', 'C1 (Indigenous Americas Founder)', 'C', 'Indigenous Americas Founders', '#f43f5e', '#010133', 'Pan-American Indigenous Founder C1b/C1c/C1d', ['tamm2007', 'llamas2016'], ['americas', 'global']],
   ['C4-C5', 'C4 / C5 (Siberia & Eastern Steppe)', 'C', 'Siberian & Uralic Steppe', '#e11d48', '#ffffff', 'Siberian, Mongolic & Steppe C4, C5 & C7', ['derenko2007'], ['east_asia', 'europe', 'global']],
@@ -654,7 +666,7 @@ const RAW_SUBCLADE_SPECS: readonly SubcladeSpecTuple[] = [
   ['Other', 'Other / Unresolved Maternal Lineage', 'Other', 'Other', '#475569', '#ffffff', 'Unresolved or trace maternal lineage', ['vanoven2009', 'vanoven2015'], ['europe', 'mena', 'south_asia', 'east_asia', 'southeast_asia', 'sub_saharan_africa', 'americas', 'global']],
 ];
 
-/** Tier 2: All 69 canonical PhyloTree Build 17 deep maternal subclades. */
+/** Tier 2: All 74 canonical PhyloTree Build 17 deep maternal subclades. */
 export const MTDNA_SUBCLADE_KEY: readonly ScopedHaplogroupKeyEntry[] = RAW_SUBCLADE_SPECS.map(s => ({
   id: s[0],
   label: s[1],
@@ -702,8 +714,8 @@ const RAW_ANCESTRAL_SPECS: readonly AncestralSpecTuple[] = [
   ['Sahul & Near Oceanian', 'Sahul & Near Oceanian (P + Q + O + S)', '#6d28d9', '#ffffff', ['P', 'Q', 'O', 'S'], ['malaspinas2016', 'kayser2006'], ['southeast_asia', 'global']],
   ['African Basal & Forager', 'African Basal & Forager (L0 + L1c + L4-L6)', '#713f12', '#ffffff', ['L0d-k', 'L0a-f', 'L1c', 'L4-L6'], ['behar2008', 'chan2019', 'gonder2007', 'destrobisol2004'], ['sub_saharan_africa', 'global']],
   ['Niger-Congo & Bantu Maternal', 'Niger-Congo & Bantu Maternal (L2 + L3 + L1b)', '#065f46', '#ffffff', ['L2a', 'L2-Other', 'L3e', 'L3-Other', 'L1b'], ['salas2002', 'wood2005'], ['sub_saharan_africa', 'americas', 'global']],
-  ['Indigenous Americas Founders', 'Indigenous Americas Founders (A2 + B2 + C1 + D1)', '#22c55e', '#010133', ['A2', 'B2', 'C1', 'D1'], ['tamm2007', 'achilli2008', 'perego2009', 'llamas2016', 'alves2000', 'carvalhosilva2001', 'bedoya2006', 'wang2008'], ['americas', 'global']],
-  ['Other', 'Other / Trace Maternal Clades', '#475569', '#ffffff', ['Other'], ['vanoven2009', 'vanoven2015'], ['europe', 'mena', 'south_asia', 'east_asia', 'southeast_asia', 'sub_saharan_africa', 'americas', 'global']],
+  ['Indigenous Americas Founders', 'Indigenous Americas Founders (A2 + B2 + C1 + D1 + D4h3a + X2a)', '#22c55e', '#010133', ['A2', 'B2', 'C1', 'D1', 'D4h3a', 'X2a'], ['tamm2007', 'achilli2008', 'perego2009', 'llamas2016', 'alves2000', 'carvalhosilva2001', 'bedoya2006', 'wang2008'], ['americas', 'global']],
+  ['Other', 'Other / Trace Maternal Clades', '#475569', '#ffffff', ['Other', 'N-Other', 'R-Other', 'M-Other'], ['vanoven2009', 'vanoven2015'], ['europe', 'mena', 'south_asia', 'east_asia', 'southeast_asia', 'sub_saharan_africa', 'americas', 'global']],
 ];
 
 /** Tier 3: 15 historically attested maternal expansion clusters mirroring HAPLOGROUP_ANCESTRAL_KEY. */
@@ -770,14 +782,28 @@ export function getPeripheryMtDnaKey(
 
 const VALID_PHYLOTREE_TOKEN_RE = /^(?:HV|JT|[A-Z])(?:\d+[a-z0-9]*)?$/i;
 
+const MACRO_BASAL_SUBCLADE_MAP: Readonly<Partial<Record<MtDnaMacroClade, string>>> = {
+  H: 'H-Other',
+  HV: 'HV',
+  T: 'T2-Other',
+  N: 'N-Other',
+  R: 'R-Other',
+  M: 'M-Other',
+  L2: 'L2-Other',
+  L3: 'L3-Other',
+};
+
 function normalizeSingleTokenToSubclade(rawTok: string): string | null {
   let t = rawTok.trim();
   if (!t || t === '..' || /^n\/?a$/i.test(t) || t === '-' || t.includes('?')) return null;
+  // Fail closed on PhyloTree Build 17 multi-clade union apostrophe notation (e.g. L2'3'4'6, U2'3'4'7'8'9, H1'3, R9'F).
+  if (t.includes("'")) return null;
   if (SUBCLADE_TO_MACRO_MAP.has(t)) return t;
   if (/^(?:r?CRS)$/i.test(t)) return 'H2';
   if (/^pre[- ]?hv/i.test(t)) return 'HV';
+  if (/^pre[- ]?v(?:$|\d|\W)/i.test(t)) return 'HV0';
   if (/^pre[- ]?jt/i.test(t)) return 'Other';
-  t = t.replace(/(?:[+(@*!']|_\d).*$/, '').trim();
+  t = t.replace(/(?:[+(@*!]|_\d).*$/, '').trim();
   if (!t || !VALID_PHYLOTREE_TOKEN_RE.test(t)) return null;
   if (/^hv/i.test(t)) t = 'HV' + t.slice(2);
   else if (/^jt/i.test(t)) t = 'JT' + t.slice(2);
@@ -805,7 +831,8 @@ function normalizeSingleTokenToSubclade(rawTok: string): string | null {
   if (/^U3(?!\d)/i.test(t)) return 'U3';
   if (/^U6(?!\d)/i.test(t)) return 'U6';
   if (/^U7(?!\d)/i.test(t)) return 'U7';
-  if (/^U8b/i.test(t)) return 'K1a';
+  // Under PhyloTree Build 17, only U8b1b equates to haplogroup K; U8b and U8b1a remain non-K U8.
+  if (/^U8b1b/i.test(t)) return 'K1a';
   if (/^U(?:\d|$)/i.test(t)) return 'U8';
 
   if (/^K1a/i.test(t)) return 'K1a';
@@ -826,13 +853,16 @@ function normalizeSingleTokenToSubclade(rawTok: string): string | null {
 
   if (/^I(?:\d|$)/i.test(t)) return 'I';
   if (/^W(?:\d|$)/i.test(t)) return 'W';
+  if (/^X2a/i.test(t)) return 'X2a';
   if (/^X(?:\d|$)/i.test(t)) return 'X2';
 
   if (/^N9(?!\d)|^Y(?:\d|$)/i.test(t)) return 'N9-Y';
-  if (/^N(?:\d|$)/i.test(t)) return 'N1a';
+  if (/^N1(?:[ab]|(?!\d))/i.test(t)) return 'N1a';
+  if (/^N(?:\d|$)/i.test(t)) return 'N-Other';
 
   if (/^R0(?!\d)/i.test(t)) return 'R0a';
-  if (/^R(?:\d|$)/i.test(t)) return 'R-SAS';
+  if (/^R(?:[5678]|3[012])(?!\d)/i.test(t)) return 'R-SAS';
+  if (/^R(?:\d|$)/i.test(t)) return 'R-Other';
 
   if (/^L0[dk]/i.test(t)) return 'L0d-k';
   if (/^L0(?!\d)/i.test(t)) return 'L0a-f';
@@ -849,9 +879,11 @@ function normalizeSingleTokenToSubclade(rawTok: string): string | null {
   if (/^M1(?!\d)/i.test(t)) return 'M1';
   if (/^M7(?!\d)/i.test(t)) return 'M7';
   if (/^M[89](?!\d)/i.test(t)) return 'M8-M9';
-  if (/^M(?:\d|$)/i.test(t)) return 'M2-M6';
+  if (/^M(?:[23456]|18|3[0-9]|4[019]|5[02378]|65)(?!\d)/i.test(t)) return 'M2-M6';
+  if (/^M(?:\d|$)/i.test(t)) return 'M-Other';
 
   if (/^D1(?!\d)/i.test(t)) return 'D1';
+  if (/^D4h3a/i.test(t)) return 'D4h3a';
   if (/^D5(?!\d)/i.test(t)) return 'D5';
   if (/^D(?:\d|$)/i.test(t)) return 'D4';
 
@@ -878,11 +910,7 @@ function normalizeSingleTokenToSubclade(rawTok: string): string | null {
   return null;
 }
 
-/**
- * Normalize a raw PhyloTree / AADR mtDNA call string (e.g. "rCRS", "U5a2+16294", "HV0+195", "L0d1a")
- * into its canonical PhyloTree Build 17 deep subclade ID, failing closed to `null` on invalid or conflicting calls.
- */
-export function normalizeMtDnaSubclade(rawCall: string): string | null {
+function parseRawMtDnaTokens(rawCall: string): readonly string[] | null {
   if (!rawCall || typeof rawCall !== 'string') return null;
   const trimmed = rawCall.trim();
   if (!trimmed || trimmed === '..' || /^n\/?a\b/i.test(trimmed) || trimmed.includes('?')) return null;
@@ -902,12 +930,27 @@ export function normalizeMtDnaSubclade(rawCall: string): string | null {
     if (!sub) return null;
     resolved.push(sub);
   }
+  return resolved;
+}
+
+/**
+ * Normalize a raw PhyloTree / AADR mtDNA call string (e.g. "rCRS", "U5a2+16294", "HV0+195", "L0d1a")
+ * into its canonical PhyloTree Build 17 deep subclade ID, failing closed to `null` on invalid,
+ * union-apostrophe, or conflicting calls (and falling back to basal macro-star rather than picking
+ * `resolved[0]` on multi-subclade ambiguity such as `H1/H3`).
+ */
+export function normalizeMtDnaSubclade(rawCall: string): string | null {
+  const resolved = parseRawMtDnaTokens(rawCall);
+  if (!resolved || resolved.length === 0) return null;
   const firstMacro = SUBCLADE_TO_MACRO_MAP.get(resolved[0]);
   if (!firstMacro) return null;
+  let allSameSub = true;
   for (let i = 1; i < resolved.length; i++) {
     if (SUBCLADE_TO_MACRO_MAP.get(resolved[i]) !== firstMacro) return null;
+    if (resolved[i] !== resolved[0]) allSameSub = false;
   }
-  return resolved[0];
+  if (allSameSub) return resolved[0];
+  return MACRO_BASAL_SUBCLADE_MAP[firstMacro] ?? null;
 }
 
 /**
@@ -1021,21 +1064,23 @@ export function resolveMtDnaCladeIdsForGranularity(
     }
   }
 
-  if (out.length === 0 && allowedEntries.length > 0) {
-    out.push(allowedEntries[0].id);
-  }
   return out;
 }
 
 /**
  * Normalize any raw mtDNA haplogroup call string into one of the 30 canonical macro-clades
  * (L0-L3, M, N, R, H, V, U, K, J, T, HV, W, X, I, A, B, C, D, F, G, Z, P, Q, E, O, S, Other),
- * or `null` when missing, uncertain, or macro-conflicting.
+ * or `null` when missing, uncertain, union-apostrophe, or macro-conflicting.
  */
 export function normalizeMtDnaMacroClade(rawCall: string): MtDnaMacroClade | null {
-  const sub = normalizeMtDnaSubclade(rawCall);
-  if (!sub) return null;
-  return SUBCLADE_TO_MACRO_MAP.get(sub) ?? 'Other';
+  const resolved = parseRawMtDnaTokens(rawCall);
+  if (!resolved || resolved.length === 0) return null;
+  const firstMacro = SUBCLADE_TO_MACRO_MAP.get(resolved[0]);
+  if (!firstMacro) return null;
+  for (let i = 1; i < resolved.length; i++) {
+    if (SUBCLADE_TO_MACRO_MAP.get(resolved[i]) !== firstMacro) return null;
+  }
+  return firstMacro;
 }
 
 /** Roll up canonical mtDNA subclade shares into normalized macro-haplogroup shares summing to 1. */
@@ -1315,13 +1360,49 @@ export function computeMultiMtDnaKriging(
   const activeClades = resolveMtDnaCladeIdsForGranularity(cladeIds, granularity);
   const cladeSet = new Set<string>(activeClades);
   const label = activeClades.join(' + ');
-  const pts = computeMtDnaMapPoints(epoch, granularity, safeRegion, options);
 
   const baseSettlement = resolveSettlementEpoch(epoch, options.populations ?? MODERN_POPULATIONS);
   const settlementEpoch =
     baseSettlement === 'modern' && options.extraModern && options.extraModern.length > 0
       ? resolveSettlementEpoch(epoch, options.extraModern)
       : baseSettlement;
+  const gridSize =
+    options.gridSize ?? (safeRegion === 'world' ? { cols: 120, rows: 72 } : { cols: 64, rows: 44 });
+
+  if (activeClades.length === 0) {
+    const bounds = MAP_REGION_BOUNDS[safeRegion];
+    const landMask = getCachedLandMaskForEpoch(
+      safeRegion,
+      gridSize.cols,
+      gridSize.rows,
+      bounds,
+      settlementEpoch,
+    ).slice();
+    const values = new Float32Array(gridSize.cols * gridSize.rows);
+    for (let i = 0; i < values.length; i++) {
+      values[i] = landMask[i] ? 0 : Number.NaN;
+    }
+    return {
+      cladeId: '',
+      cladeIds: [],
+      epoch,
+      granularity,
+      region: safeRegion,
+      bounds,
+      cols: gridSize.cols,
+      rows: gridSize.rows,
+      values,
+      landMask,
+      minFreq: 0,
+      maxFreq: 0,
+      points: [],
+      contours: [],
+      contourStep: 0.1,
+      elapsedMs: Math.max(1, Math.round(nowMs() - t0)),
+    };
+  }
+
+  const pts = computeMtDnaMapPoints(epoch, granularity, safeRegion, options);
 
   const scalarAnchors = pts.map(p => {
     let freq = 0;
@@ -1342,8 +1423,6 @@ export function computeMultiMtDnaKriging(
     'max',
     safeRegion === 'world' ? 0.9 : 0.45,
   );
-  const gridSize =
-    options.gridSize ?? (safeRegion === 'world' ? { cols: 120, rows: 72 } : { cols: 64, rows: 44 });
 
   const solved = solveScalarKrigingGrid(
     collapsed.surfaceAnchors.map(a => ({
@@ -1370,9 +1449,16 @@ export function computeMultiMtDnaKriging(
     },
   );
 
+  let minLand = Infinity;
+  let maxLand = -Infinity;
   for (let i = 0; i < solved.values.length; i++) {
-    if (solved.landMask[i] && Number.isFinite(solved.values[i])) {
-      solved.values[i] = Math.max(0, Math.min(1, solved.values[i]));
+    if (solved.landMask[i]) {
+      const val = Number.isFinite(solved.values[i]) ? Math.max(0, Math.min(1, solved.values[i])) : 0;
+      solved.values[i] = val;
+      if (val < minLand) minLand = val;
+      if (val > maxLand) maxLand = val;
+    } else {
+      solved.values[i] = Number.NaN;
     }
   }
 
@@ -1387,8 +1473,8 @@ export function computeMultiMtDnaKriging(
     rows: solved.rows,
     values: solved.values,
     landMask: solved.landMask,
-    minFreq: Math.max(0, Math.min(1, solved.minVal)),
-    maxFreq: Math.max(0, Math.min(1, solved.maxVal)),
+    minFreq: Number.isFinite(minLand) ? minLand : 0,
+    maxFreq: Number.isFinite(maxLand) ? maxLand : 0,
     points: collapsed.annotatedAnchors,
     contours: solved.contours,
     contourStep: solved.contourStep,
@@ -1408,8 +1494,10 @@ export function computeMtDnaKriging(
 }
 
 export interface MtDnaDiversityIndex {
-  /** Normalized Shannon diversity H in [0, 1] (`-sum(p_i ln p_i) / ln(K)`). */
+  /** Fixed-alphabet normalized Shannon diversity H in [0, 1] (`-sum(p_i ln p_i) / ln(K_tier)`). */
   readonly shannonH: number;
+  /** Pielou evenness J in [0, 1] (`-sum(p_i ln p_i) / ln(k_observed)`). */
+  readonly pielouEvenness: number;
   /** Nei / Simpson maternal gene diversity H in [0, 1] (`1 - sum(p_i^2)`). */
   readonly neiH: number;
   /** Inverse Simpson effective haplogroup count (`1 / sum(p_i^2)`). */
@@ -1419,53 +1507,71 @@ export interface MtDnaDiversityIndex {
 }
 
 /**
- * Compute bounded maternal haplogroup diversity indices (`0 <= shannonH <= 1` and `0 <= neiH <= 1`).
+ * Compute bounded maternal haplogroup diversity indices (`0 <= shannonH <= 1` and `0 <= neiH <= 1`),
+ * normalizing Shannon entropy against a fixed tier alphabet size (`maxClades`, default 30 macro-clades)
+ * so small-n 2-clade sites never outrank cosmopolitan multi-clade populations, with scale-invariant
+ * weight normalization preventing extreme-float (`1e308`) overflow.
  */
 export function computeMtDnaDiversityIndex(
   shares: Readonly<Record<string, number>> | readonly MapPieSlice[],
+  maxClades: number = MTDNA_MACRO_KEY.length,
 ): MtDnaDiversityIndex {
   const weights: number[] = [];
-  let sum = 0;
+  let maxWeight = 0;
   if (Array.isArray(shares)) {
     for (let i = 0; i < shares.length; i++) {
       const v = shares[i].share;
       if (Number.isFinite(v) && v > 0) {
         weights.push(v);
-        sum += v;
+        if (v > maxWeight) maxWeight = v;
       }
     }
   } else {
     for (const v of Object.values(shares)) {
       if (Number.isFinite(v) && v > 0) {
         weights.push(v);
-        sum += v;
+        if (v > maxWeight) maxWeight = v;
       }
     }
   }
 
   const k = weights.length;
-  if (k === 0 || sum <= 0) {
-    return { shannonH: 0, neiH: 0, effectiveClades: 0, cladeCount: 0 };
+  if (k === 0 || maxWeight <= 0) {
+    return { shannonH: 0, pielouEvenness: 0, neiH: 0, effectiveClades: 0, cladeCount: 0 };
   }
   if (k === 1) {
-    return { shannonH: 0, neiH: 0, effectiveClades: 1, cladeCount: 1 };
+    return { shannonH: 0, pielouEvenness: 0, neiH: 0, effectiveClades: 1, cladeCount: 1 };
+  }
+
+  let scaledSum = 0;
+  for (let i = 0; i < k; i++) {
+    scaledSum += weights[i] / maxWeight;
+  }
+  if (!Number.isFinite(scaledSum) || scaledSum <= 0) {
+    return { shannonH: 0, pielouEvenness: 0, neiH: 0, effectiveClades: 0, cladeCount: k };
   }
 
   let shannon = 0;
   let sumSq = 0;
   for (let i = 0; i < k; i++) {
-    const p = weights[i] / sum;
+    const p = (weights[i] / maxWeight) / scaledSum;
     if (p > 0) {
       shannon -= p * Math.log(p);
       sumSq += p * p;
     }
   }
-  const shannonH = Math.max(0, Math.min(1, shannon / Math.log(k)));
+  const fixedAlphabet = Math.max(
+    k,
+    Number.isFinite(maxClades) && maxClades >= 2 ? Math.floor(maxClades) : MTDNA_MACRO_KEY.length,
+  );
+  const shannonH = Math.max(0, Math.min(1, shannon / Math.log(fixedAlphabet)));
+  const pielouEvenness = Math.max(0, Math.min(1, shannon / Math.log(k)));
   const neiH = Math.max(0, Math.min(1, 1 - sumSq));
   const effectiveClades = sumSq > 0 ? Math.round((1 / sumSq) * 100) / 100 : 1;
 
   return {
     shannonH: Math.round(shannonH * 10_000) / 10_000,
+    pielouEvenness: Math.round(pielouEvenness * 10_000) / 10_000,
     neiH: Math.round(neiH * 10_000) / 10_000,
     effectiveClades,
     cladeCount: k,
@@ -1524,8 +1630,14 @@ export function computeMtDnaDiversityMap(
   const metric: 'nei' | 'shannon' = options.metric ?? 'nei';
   const pts = computeMtDnaMapPoints(epoch, granularity, safeRegion, options);
 
+  const tierAlphabet =
+    granularity === 'macro'
+      ? MTDNA_MACRO_KEY.length
+      : granularity === 'ancestral'
+        ? MTDNA_ANCESTRAL_KEY.length
+        : MTDNA_SUBCLADE_KEY.length;
   const divPoints: MtDnaDiversitySitePoint[] = pts.map(p => {
-    const idx = computeMtDnaDiversityIndex(p.slices);
+    const idx = computeMtDnaDiversityIndex(p.slices, tierAlphabet);
     return {
       id: p.id,
       display: p.display,
@@ -1541,9 +1653,12 @@ export function computeMtDnaDiversityMap(
     };
   });
 
-  // Prefer multi-individual sites (n >= 2) when abundant so n=1 singletons (H=0) do not artificially depress Kriging diversity
+  // Prefer well-sampled sites (n >= 5) when abundant so small-n burials do not bias Kriging diversity,
+  // falling back to n >= 2 before including singletons.
+  const strongSites = divPoints.filter(p => p.n >= 5);
   const multiIndiv = divPoints.filter(p => p.n >= 2);
-  const krigingPool = multiIndiv.length >= 4 ? multiIndiv : divPoints;
+  const krigingPool =
+    strongSites.length >= 6 ? strongSites : multiIndiv.length >= 4 ? multiIndiv : divPoints;
 
   const collapsed = collapseCoLocatedAnchors(
     krigingPool.map(p => ({
@@ -1551,7 +1666,7 @@ export function computeMtDnaDiversityMap(
       value: metric === 'shannon' ? p.shannonH : p.neiH,
     })),
     a => a.value,
-    'max',
+    'mean',
     safeRegion === 'world' ? 1.0 : 0.5,
   );
 
@@ -1593,13 +1708,17 @@ export function computeMtDnaDiversityMap(
   let minLand = Infinity;
   let maxLand = -Infinity;
   for (let i = 0; i < solved.values.length; i++) {
-    if (solved.landMask[i] && Number.isFinite(solved.values[i])) {
-      const clamped = Math.max(0, Math.min(1, solved.values[i]));
+    if (solved.landMask[i]) {
+      const clamped = Number.isFinite(solved.values[i])
+        ? Math.max(0, Math.min(1, solved.values[i]))
+        : 0;
       solved.values[i] = clamped;
       sumLand += clamped;
       countLand++;
       if (clamped < minLand) minLand = clamped;
       if (clamped > maxLand) maxLand = clamped;
+    } else {
+      solved.values[i] = Number.NaN;
     }
   }
 
@@ -1663,6 +1782,31 @@ export function computeSexBiasedContrastMap(
   const gridSize =
     options.gridSize ?? (safeRegion === 'world' ? { cols: 100, rows: 60 } : { cols: 56, rows: 38 });
 
+  const resolvedY = resolveHaplogroupCladeIds(target.yCladeIds, granularity);
+  const resolvedMt = resolveMtDnaCladeIdsForGranularity(target.mtCladeIds, granularity);
+  if (resolvedY.length === 0 || resolvedMt.length === 0) {
+    const emptyTotal = gridSize.cols * gridSize.rows;
+    const emptyDelta = new Float32Array(emptyTotal);
+    emptyDelta.fill(Number.NaN);
+    return {
+      fromEpoch,
+      toEpoch,
+      region: safeRegion,
+      bounds: MAP_REGION_BOUNDS[safeRegion],
+      cols: gridSize.cols,
+      rows: gridSize.rows,
+      yCladeLabel: resolvedY.join(' + '),
+      mtCladeLabel: resolvedMt.join(' + '),
+      sexBiasDelta: emptyDelta,
+      landMask: new Uint8Array(emptyTotal),
+      meanSexBiasDelta: 0,
+      maxMaleBias: 0,
+      maxFemaleBias: 0,
+      caveat: MTDNA_INTERPRETIVE_CAVEAT,
+      elapsedMs: Math.max(1, Math.round(nowMs() - t0)),
+    };
+  }
+
   const yOpts = {
     gridSize,
     worldScope: options.worldScope,
@@ -1672,25 +1816,25 @@ export function computeSexBiasedContrastMap(
     extraAncient: options.extraAncient,
     extraModern: options.extraModern,
   };
-  const yFrom = computeMultiHaplogroupKriging(
-    target.yCladeIds,
+  const yFromRes = computeMultiHaplogroupKriging(
+    resolvedY,
     fromEpoch,
     granularity,
     safeRegion,
     yOpts,
-  ).values;
-  const yTo = computeMultiHaplogroupKriging(
-    target.yCladeIds,
+  );
+  const yToRes = computeMultiHaplogroupKriging(
+    resolvedY,
     toEpoch,
     granularity,
     safeRegion,
     yOpts,
-  ).values;
-  const mtFrom = computeMultiMtDnaKriging(target.mtCladeIds, fromEpoch, granularity, safeRegion, {
+  );
+  const mtFrom = computeMultiMtDnaKriging(resolvedMt, fromEpoch, granularity, safeRegion, {
     ...options,
     gridSize,
   });
-  const mtTo = computeMultiMtDnaKriging(target.mtCladeIds, toEpoch, granularity, safeRegion, {
+  const mtTo = computeMultiMtDnaKriging(resolvedMt, toEpoch, granularity, safeRegion, {
     ...options,
     gridSize,
   });
@@ -1698,6 +1842,33 @@ export function computeSexBiasedContrastMap(
   const total = mtTo.cols * mtTo.rows;
   const sexBiasDelta = new Float32Array(total);
   const outLandMask = new Uint8Array(total);
+  if (
+    yFromRes.points.length === 0 ||
+    yToRes.points.length === 0 ||
+    mtFrom.points.length === 0 ||
+    mtTo.points.length === 0
+  ) {
+    sexBiasDelta.fill(Number.NaN);
+    return {
+      fromEpoch,
+      toEpoch,
+      region: safeRegion,
+      bounds: mtTo.bounds,
+      cols: mtTo.cols,
+      rows: mtTo.rows,
+      yCladeLabel: resolvedY.join(' + '),
+      mtCladeLabel: resolvedMt.join(' + '),
+      sexBiasDelta,
+      landMask: outLandMask,
+      meanSexBiasDelta: 0,
+      maxMaleBias: 0,
+      maxFemaleBias: 0,
+      caveat: MTDNA_INTERPRETIVE_CAVEAT,
+      elapsedMs: Math.max(1, Math.round(nowMs() - t0)),
+    };
+  }
+  const yFrom = yFromRes.values;
+  const yTo = yToRes.values;
   let sum = 0;
   let cnt = 0;
   let maxMaleBias = -Infinity;
@@ -1732,8 +1903,8 @@ export function computeSexBiasedContrastMap(
     bounds: mtTo.bounds,
     cols: mtTo.cols,
     rows: mtTo.rows,
-    yCladeLabel: target.yCladeIds.join(' + '),
-    mtCladeLabel: target.mtCladeIds.join(' + '),
+    yCladeLabel: resolvedY.join(' + '),
+    mtCladeLabel: resolvedMt.join(' + '),
     sexBiasDelta,
     landMask: outLandMask,
     meanSexBiasDelta: cnt > 0 ? Math.round((sum / cnt) * 10_000) / 10_000 : 0,
@@ -1744,4 +1915,15 @@ export function computeSexBiasedContrastMap(
   };
 }
 
-export { getAadrAncientMtDnaSites, getCoreModernMtDnaProfile, getCoreModernMtSubcladeShares, MTDNA_CORPUS_COUNTS };
+export {
+  getAadrAncientMtDnaSites,
+  getCoreModernMtDnaProfile,
+  getCoreModernMtSubcladeShares,
+  isMtDnaBaselinesLoaded,
+  loadMtDnaBaselines,
+  MTDNA_CORPUS_COUNTS,
+  registerMtDnaBaselines,
+  type AncientMtDnaSiteRecord,
+  type ModernMtDnaProfileEntry,
+  type MtDnaBaselinesProvider,
+};
