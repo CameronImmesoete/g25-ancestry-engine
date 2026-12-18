@@ -1959,20 +1959,25 @@ export function computeHybridTerritoryMap(
   const baseModern = options.populations ?? MODERN_POPULATIONS;
   const allCohorts = combineUniqueById(baseCohorts, options.extraAncient);
   const rawAllModern = combineUniqueById(baseModern, options.extraModern);
-  const hasDemographicComposites =
-    epoch === 'modern' && rawAllModern.some(isAlternativeModernComposite);
+  const hasModern2026Composites =
+    epoch === 'modern' &&
+    rawAllModern.some(
+      p =>
+        isAlternativeModernComposite(p) &&
+        (p as { readonly alternativeEra?: string }).alternativeEra === 'modern_2026',
+    );
   const defaultClusterRadius =
-    hasDemographicComposites && safeRegion !== 'world' ? 0.25 : DEFAULT_CLUSTER_RADIUS_DEG;
+    hasModern2026Composites && safeRegion !== 'world' ? 0.25 : DEFAULT_CLUSTER_RADIUS_DEG;
   const clusterRadiusDeg = Math.max(0, finiteOr(options.clusterRadiusDeg, defaultClusterRadius));
   const minSecondaryShare = clamp01(finiteOr(options.hybridMinSecondaryShare, 0.22));
   const maxLeadGap = clamp01(finiteOr(options.hybridMaxLeadGap, 0.16));
   const pluralityMaxPrimaryShare = clamp01(
-    finiteOr(options.pluralityMaxPrimaryShare, hasDemographicComposites ? 0.5 : 0),
+    finiteOr(options.pluralityMaxPrimaryShare, hasModern2026Composites ? 0.5 : 0),
   );
   const pluralityMinSecondaryShare = clamp01(
-    finiteOr(options.pluralityMinSecondaryShare, hasDemographicComposites ? 0.11 : 0),
+    finiteOr(options.pluralityMinSecondaryShare, hasModern2026Composites ? 0.11 : 0),
   );
-  const activeChannelMinShare = hasDemographicComposites ? 0.04 : 0.05;
+  const activeChannelMinShare = hasModern2026Composites ? 0.04 : 0.05;
   const settlementEpoch = resolveSettlementEpoch(epoch, rawAllModern);
   const allModern = filterIndigenousModernPopulations(rawAllModern);
   const parentMap = buildParentGroupMap(

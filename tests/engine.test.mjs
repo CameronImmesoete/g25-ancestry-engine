@@ -2324,6 +2324,24 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
       const entry = manifest.regions[scope];
       assert.equal(loaded.modernPopulations.length, entry.shardModernCount);
       assert.equal(loaded.ancientCohorts.length, entry.shardAncientCount);
+      assert.equal(loaded.stats.modernCount, loaded.modernPopulations.length, `${scope} stats.modernCount drift`);
+      assert.equal(loaded.stats.ancientCount, loaded.ancientCohorts.length, `${scope} stats.ancientCount drift`);
+      assert.equal(
+        loaded.stats.totalCount,
+        loaded.modernPopulations.length + loaded.ancientCohorts.length,
+        `${scope} stats.totalCount drift`,
+      );
+      const actualIndiv =
+        loaded.modernPopulations.reduce((s, m) => s + (m.n ?? 1), 0) +
+        loaded.ancientCohorts.reduce((s, c) => s + c.n, 0);
+      assert.equal(loaded.stats.totalIndividuals, actualIndiv, `${scope} stats.totalIndividuals drift`);
+      for (const ep of allEpochs) {
+        const expectedEp =
+          ep === 'modern'
+            ? loaded.modernPopulations.length
+            : loaded.ancientCohorts.filter(c => c.epoch === ep).length;
+        assert.equal(loaded.stats.byEpoch[ep], expectedEp, `${scope} stats.byEpoch.${ep} drift`);
+      }
       summedMod += loaded.modernPopulations.length;
       summedAnc += loaded.ancientCohorts.length;
 

@@ -2749,7 +2749,10 @@ interface MapPieHashItem {
   readonly models?: readonly string[];
   readonly isDemographicComposite?: boolean;
   readonly isConstituentStratum?: boolean;
+  readonly isCosmopolitanMultiOrigin?: boolean;
   readonly alternativeEra?: string;
+  readonly parentGroupShares?: Readonly<Record<string, number>>;
+  readonly subgroupShares?: Readonly<Record<string, number>>;
   readonly constituents?: readonly { readonly sourceId: string; readonly weight: number }[];
 }
 
@@ -2855,9 +2858,41 @@ function getArrayCacheSignature(
       h2 = Math.imul(h2 ^ 341 ^ p[1], 0x85ebca6b);
     }
     const eraFlags =
-      (item.isDemographicComposite ? 1 : 0) | (item.isConstituentStratum ? 2 : 0);
+      (item.isDemographicComposite ? 1 : 0) |
+      (item.isConstituentStratum ? 2 : 0) |
+      (item.isCosmopolitanMultiOrigin ? 4 : 0);
     h1 = Math.imul(h1 ^ (eraFlags + 0x55), 0x01000193);
     h2 = Math.imul(h2 ^ (eraFlags * 17 + 0x33), 0x85ebca6b);
+    const parentShares = item.parentGroupShares;
+    if (parentShares !== undefined) {
+      const pk = Object.keys(parentShares).sort();
+      h1 = Math.imul(h1 ^ (pk.length + 0x21), 0x01000193);
+      h2 = Math.imul(h2 ^ (pk.length + 0x21), 0x85ebca6b);
+      for (let pi = 0; pi < pk.length; pi++) {
+        const k = pk[pi];
+        p = strMap.get(k) ?? getStringHashPair(k);
+        h1 = Math.imul(h1 ^ 13 ^ p[0], 0x01000193);
+        h2 = Math.imul(h2 ^ 403 ^ p[1], 0x85ebca6b);
+        f64[0] = parentShares[k] + 0;
+        h1 = Math.imul(h1 ^ u32[0], 0x01000193);
+        h2 = Math.imul(h2 ^ u32[1], 0x85ebca6b);
+      }
+    }
+    const subShares = item.subgroupShares;
+    if (subShares !== undefined) {
+      const sk = Object.keys(subShares).sort();
+      h1 = Math.imul(h1 ^ (sk.length + 0x43), 0x01000193);
+      h2 = Math.imul(h2 ^ (sk.length + 0x43), 0x85ebca6b);
+      for (let si = 0; si < sk.length; si++) {
+        const k = sk[si];
+        p = strMap.get(k) ?? getStringHashPair(k);
+        h1 = Math.imul(h1 ^ 14 ^ p[0], 0x01000193);
+        h2 = Math.imul(h2 ^ 434 ^ p[1], 0x85ebca6b);
+        f64[0] = subShares[k] + 0;
+        h1 = Math.imul(h1 ^ u32[0], 0x01000193);
+        h2 = Math.imul(h2 ^ u32[1], 0x85ebca6b);
+      }
+    }
     const constituents = item.constituents;
     if (constituents !== undefined) {
       const cLen = constituents.length;
@@ -2971,22 +3006,27 @@ export function computeMapAncestryPies(
   const knownGroupPinning = options.knownGroupPinning ?? true;
   const resolvedScope = options.worldScope ?? inferRegionalScopeFromMapRegion(safeRegion);
   const includePeriphery = Boolean(options.includePeriphery);
+  const resolvedPresetId =
+    options.presetId ??
+    (sourceBasis === 'modern' || resolvedScope === 'global'
+      ? undefined
+      : epochToPresetId(sourceBasis, resolvedScope ?? 'europe'));
 
   const lruKey = [
     mapEpoch,
     sourceBasis,
     safeRegion,
     granularity,
-    options.presetId ?? '',
+    resolvedPresetId ?? '',
     resolvedScope ?? '',
     includePeriphery ? '1' : '0',
     String(adcPenalty),
     knownGroupPinning ? 'pin1' : 'pin0',
     canonicalStringListKey(options.excludedGroups),
     canonicalStringListKey(options.addedGroups),
-    getArrayCacheSignature(cohorts, mapEpoch, sourceBasis, options.presetId),
+    getArrayCacheSignature(cohorts, mapEpoch, sourceBasis, resolvedPresetId),
     getArrayCacheSignature(modern),
-    getArrayCacheSignature(options.extraAncient, mapEpoch, sourceBasis, options.presetId),
+    getArrayCacheSignature(options.extraAncient, mapEpoch, sourceBasis, resolvedPresetId),
     getArrayCacheSignature(options.extraModern),
   ].join('|');
 
@@ -3032,11 +3072,7 @@ export function computeMapAncestryPies(
     sourceBasis,
     granularity,
     {
-      presetId:
-        options.presetId ??
-        (sourceBasis === 'modern' || resolvedScope === 'global'
-          ? undefined
-          : epochToPresetId(sourceBasis, resolvedScope ?? 'europe')),
+      presetId: resolvedPresetId,
       worldScope: resolvedScope,
       includePeriphery,
       excludedGroups: options.excludedGroups,
@@ -3131,6 +3167,7 @@ export function computeMapAncestryPies(
   ): {
     readonly distance: number;
     readonly slices: readonly { readonly key: string; readonly share: number }[];
+    readonly fullSlices: readonly { readonly key: string; readonly share: number }[];
     readonly appliedPins?: readonly KnownGroupPin[];
   } => {
     const activePrepared = panelOverride ? panelOverride.preparedPanel : prepared;
@@ -3152,16 +3189,21 @@ export function computeMapAncestryPies(
     const solved = solveCentroidSimplex(activePrepared, target, adcPenalty, lowerBounds);
     const weights = solved.weights;
     const slices: { key: string; share: number }[] = [];
+    const fullSlices: { key: string; share: number }[] = [];
     for (let i = 0; i < weights.length; i++) {
       const share = weights[i];
-      if (share >= 0.005) {
-        slices.push({ key: activeGroups[i], share });
+      if (share > 1e-6) {
+        fullSlices.push({ key: activeGroups[i], share });
+        if (share >= 0.005) {
+          slices.push({ key: activeGroups[i], share });
+        }
       }
     }
     slices.sort((a, b) => b.share - a.share || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     return {
       distance: solved.distance,
       slices,
+      fullSlices,
       ...(appliedPins.length > 0 ? { appliedPins } : {}),
     };
   };
@@ -3267,7 +3309,7 @@ export function computeMapAncestryPies(
                 : undefined,
               useNopPanel ? getNorthOfPanamaPanel() : null,
             );
-            cachedFit = { distance: refFit.distance, slices: refFit.slices };
+            cachedFit = { distance: refFit.distance, slices: refFit.fullSlices };
             constituentFitCache.set(cKey, cachedFit);
           }
           coveredWeight += item.weight;
@@ -3280,11 +3322,19 @@ export function computeMapAncestryPies(
 
         if (coveredWeight > 0) {
           const invCov = 1 / coveredWeight;
-          const slices: { key: string; share: number }[] = [];
+          const rawSlices: { key: string; share: number }[] = [];
+          let keptSum = 0;
           for (const [key, val] of totalShares.entries()) {
             const share = val * invCov;
-            if (share >= 0.005) slices.push({ key, share });
+            if (share >= 0.005) {
+              rawSlices.push({ key, share });
+              keptSum += share;
+            }
           }
+          const slices: { key: string; share: number }[] =
+            keptSum > 0
+              ? rawSlices.map(s => ({ key: s.key, share: s.share / keptSum }))
+              : rawSlices;
           slices.sort((a, b) => b.share - a.share || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
           const topShare = slices.length > 0 ? slices[0].share : 0;
           const isMultiOrigin = Boolean(m.isCosmopolitanMultiOrigin || topShare < 0.5);

@@ -16,8 +16,7 @@ import { isAlternativeModernComposite } from './alternativeModernEras.js';
 import { G25_CITATIONS } from './citations.js';
 import { MODERN_POPULATIONS } from './datasets.js';
 import {
-  computeHaplogroupMapPoints,
-  getHaplogroupEntry,
+  computeMultiHaplogroupKriging,
   type ScopedHaplogroupKeyEntry,
 } from './haplogroups.js';
 import { collapseCoLocatedAnchors, filterModernSurfaceAnchors, solveScalarKrigingGrid } from './kriging.js';
@@ -769,107 +768,112 @@ export function getPeripheryMtDnaKey(
   return getMtDnaKey(granularity, worldScope, true).filter(e => !coreIds.has(e.id));
 }
 
+const VALID_PHYLOTREE_TOKEN_RE = /^(?:HV|JT|[A-Z])(?:\d+[a-z0-9]*)?$/i;
+
 function normalizeSingleTokenToSubclade(rawTok: string): string | null {
   let t = rawTok.trim();
   if (!t || t === '..' || /^n\/?a$/i.test(t) || t === '-' || t.includes('?')) return null;
-  if (/^rCRS$/i.test(t)) return 'H2';
-  t = t.replace(/[+(@*!'_].*$/, '').trim();
-  if (!t) return null;
+  if (SUBCLADE_TO_MACRO_MAP.has(t)) return t;
+  if (/^(?:r?CRS)$/i.test(t)) return 'H2';
+  if (/^pre[- ]?hv/i.test(t)) return 'HV';
+  if (/^pre[- ]?jt/i.test(t)) return 'Other';
+  t = t.replace(/(?:[+(@*!']|_\d).*$/, '').trim();
+  if (!t || !VALID_PHYLOTREE_TOKEN_RE.test(t)) return null;
   if (/^hv/i.test(t)) t = 'HV' + t.slice(2);
   else if (/^jt/i.test(t)) t = 'JT' + t.slice(2);
   else t = t[0].toUpperCase() + t.slice(1);
 
   if (/^JT/i.test(t)) return 'Other';
-  if (/^HV0/i.test(t)) return 'HV0';
+  if (/^HV0(?!\d)/i.test(t)) return 'HV0';
   if (/^HV/i.test(t)) return 'HV';
-  if (/^V(?:\d|$|[a-z])/i.test(t)) return 'V';
-  if (/^H1(?:\d|[a-z]|$)/i.test(t)) return /^H1[0-9]/i.test(t) ? 'H-Other' : 'H1';
-  if (/^H2(?:\d|[a-z]|$)/i.test(t)) return /^H2[0-9]/i.test(t) ? 'H-Other' : 'H2';
-  if (/^H3(?:\d|[a-z]|$)/i.test(t)) return /^H3[0-9]/i.test(t) ? 'H-Other' : 'H3';
-  if (/^H5(?:\d|[a-z]|$)/i.test(t)) return /^H5[0-9]/i.test(t) ? 'H-Other' : 'H5';
-  if (/^H6(?:\d|[a-z]|$)/i.test(t)) return /^H6[0-9]/i.test(t) ? 'H-Other' : 'H6';
-  if (/^H7(?:\d|[a-z]|$)/i.test(t)) return /^H7[0-9]/i.test(t) ? 'H-Other' : 'H7';
-  if (/^H(?:\d|[a-z]|$)/i.test(t)) return 'H-Other';
+  if (/^V(?:\d|$)/i.test(t)) return 'V';
+  if (/^H1(?!\d)/i.test(t)) return 'H1';
+  if (/^H2(?!\d)/i.test(t)) return 'H2';
+  if (/^H3(?!\d)/i.test(t)) return 'H3';
+  if (/^H5(?!\d)/i.test(t)) return 'H5';
+  if (/^H6(?!\d)/i.test(t)) return 'H6';
+  if (/^H7(?!\d)/i.test(t)) return 'H7';
+  if (/^H(?:\d|$)/i.test(t)) return 'H-Other';
 
   if (/^U5a/i.test(t)) return 'U5a';
   if (/^U5b/i.test(t)) return 'U5b';
-  if (/^U5/i.test(t)) return 'U5a';
-  if (/^U4/i.test(t)) return 'U4';
+  if (/^U5(?!\d)/i.test(t)) return 'U5a';
+  if (/^U4(?!\d)/i.test(t)) return 'U4';
   if (/^U2e/i.test(t)) return 'U2e';
   if (/^U2[abc]/i.test(t)) return 'U2-SAS';
-  if (/^U2/i.test(t)) return 'U2e';
-  if (/^U3/i.test(t)) return 'U3';
-  if (/^U6/i.test(t)) return 'U6';
-  if (/^U7/i.test(t)) return 'U7';
+  if (/^U2(?!\d)/i.test(t)) return 'U2e';
+  if (/^U3(?!\d)/i.test(t)) return 'U3';
+  if (/^U6(?!\d)/i.test(t)) return 'U6';
+  if (/^U7(?!\d)/i.test(t)) return 'U7';
   if (/^U8b/i.test(t)) return 'K1a';
-  if (/^U/i.test(t)) return 'U8';
+  if (/^U(?:\d|$)/i.test(t)) return 'U8';
 
   if (/^K1a/i.test(t)) return 'K1a';
   if (/^K1b/i.test(t)) return 'K1b';
   if (/^K1c/i.test(t)) return 'K1c';
-  if (/^K2/i.test(t)) return 'K2';
-  if (/^K/i.test(t)) return 'K1a';
+  if (/^K2(?!\d)/i.test(t)) return 'K2';
+  if (/^K(?:\d|$)/i.test(t)) return 'K1a';
 
   if (/^J1c/i.test(t)) return 'J1c';
   if (/^J1b/i.test(t)) return 'J1b';
-  if (/^J2/i.test(t)) return 'J2';
-  if (/^J/i.test(t)) return 'J1c';
+  if (/^J2(?!\d)/i.test(t)) return 'J2';
+  if (/^J(?:\d|$)/i.test(t)) return 'J1c';
 
-  if (/^T1/i.test(t)) return 'T1a';
+  if (/^T1(?!\d)/i.test(t)) return 'T1a';
   if (/^T2b/i.test(t)) return 'T2b';
   if (/^T2c/i.test(t)) return 'T2c';
-  if (/^T/i.test(t)) return 'T2-Other';
+  if (/^T(?:\d|$)/i.test(t)) return 'T2-Other';
 
-  if (/^I(?:\d|[a-z]|$)/i.test(t)) return 'I';
-  if (/^W(?:\d|[a-z]|$)/i.test(t)) return 'W';
-  if (/^X(?:\d|[a-z]|$)/i.test(t)) return 'X2';
+  if (/^I(?:\d|$)/i.test(t)) return 'I';
+  if (/^W(?:\d|$)/i.test(t)) return 'W';
+  if (/^X(?:\d|$)/i.test(t)) return 'X2';
 
-  if (/^N9|^Y(?:\d|[a-z]|$)/i.test(t)) return 'N9-Y';
-  if (/^N/i.test(t)) return 'N1a';
+  if (/^N9(?!\d)|^Y(?:\d|$)/i.test(t)) return 'N9-Y';
+  if (/^N(?:\d|$)/i.test(t)) return 'N1a';
 
-  if (/^R0/i.test(t)) return 'R0a';
-  if (/^R/i.test(t)) return 'R-SAS';
+  if (/^R0(?!\d)/i.test(t)) return 'R0a';
+  if (/^R(?:\d|$)/i.test(t)) return 'R-SAS';
 
   if (/^L0[dk]/i.test(t)) return 'L0d-k';
-  if (/^L0/i.test(t)) return 'L0a-f';
+  if (/^L0(?!\d)/i.test(t)) return 'L0a-f';
   if (/^L1b/i.test(t)) return 'L1b';
   if (/^L1c/i.test(t)) return 'L1c';
-  if (/^L1/i.test(t)) return 'L1b';
+  if (/^L1(?!\d)/i.test(t)) return 'L1b';
   if (/^L2a/i.test(t)) return 'L2a';
-  if (/^L2/i.test(t)) return 'L2-Other';
+  if (/^L2(?!\d)/i.test(t)) return 'L2-Other';
   if (/^L3e/i.test(t)) return 'L3e';
-  if (/^L3/i.test(t)) return 'L3-Other';
-  if (/^L[456]/i.test(t)) return 'L4-L6';
-  if (/^L/i.test(t)) return 'Other';
+  if (/^L3(?!\d)/i.test(t)) return 'L3-Other';
+  if (/^L[456](?!\d)/i.test(t)) return 'L4-L6';
+  if (/^L(?:\d|$)/i.test(t)) return 'Other';
 
-  if (/^M1(?:\d|[a-z]|$)/i.test(t) && !/^M1[0-9]/i.test(t)) return 'M1';
-  if (/^M7/i.test(t)) return 'M7';
-  if (/^M[89]/i.test(t)) return 'M8-M9';
-  if (/^M/i.test(t)) return 'M2-M6';
+  if (/^M1(?!\d)/i.test(t)) return 'M1';
+  if (/^M7(?!\d)/i.test(t)) return 'M7';
+  if (/^M[89](?!\d)/i.test(t)) return 'M8-M9';
+  if (/^M(?:\d|$)/i.test(t)) return 'M2-M6';
 
-  if (/^D1(?:\d|[a-z]|$)/i.test(t) && !/^D1[0-9]/i.test(t)) return 'D1';
-  if (/^D5/i.test(t)) return 'D5';
-  if (/^D/i.test(t)) return 'D4';
+  if (/^D1(?!\d)/i.test(t)) return 'D1';
+  if (/^D5(?!\d)/i.test(t)) return 'D5';
+  if (/^D(?:\d|$)/i.test(t)) return 'D4';
 
-  if (/^C1(?:\d|[a-z]|$)/i.test(t) && !/^C1[0-9]/i.test(t)) return 'C1';
-  if (/^C/i.test(t)) return 'C4-C5';
+  if (/^C1(?!\d)/i.test(t)) return 'C1';
+  if (/^C(?:\d|$)/i.test(t)) return 'C4-C5';
 
-  if (/^G/i.test(t)) return 'G2';
-  if (/^Z/i.test(t)) return 'Z';
+  if (/^G(?:\d|$)/i.test(t)) return 'G2';
+  if (/^Z(?:\d|$)/i.test(t)) return 'Z';
 
-  if (/^A2/i.test(t)) return 'A2';
-  if (/^A/i.test(t)) return 'A-EAS';
+  if (/^A2(?!\d)/i.test(t)) return 'A2';
+  if (/^A(?:\d|$)/i.test(t)) return 'A-EAS';
 
-  if (/^B2/i.test(t)) return 'B2';
-  if (/^B5/i.test(t)) return 'B5';
-  if (/^B/i.test(t)) return 'B4';
+  if (/^B2(?!\d)/i.test(t)) return 'B2';
+  if (/^B5(?!\d)/i.test(t)) return 'B5';
+  if (/^B(?:\d|$)/i.test(t)) return 'B4';
 
-  if (/^F/i.test(t)) return 'F1';
-  if (/^E/i.test(t)) return 'E1';
-  if (/^P/i.test(t)) return 'P';
-  if (/^Q/i.test(t)) return 'Q';
-  if (/^O(?:\d|[a-z]|$)/i.test(t)) return 'O';
-  if (/^S(?:\d|[a-z]|$)/i.test(t)) return 'S';
+  if (/^F(?:\d|$)/i.test(t)) return 'F1';
+  if (/^E(?:\d|$)/i.test(t)) return 'E1';
+  if (/^P(?:\d|$)/i.test(t)) return 'P';
+  if (/^Q(?:\d|$)/i.test(t)) return 'Q';
+  if (/^O(?:\d|$)/i.test(t)) return 'O';
+  if (/^S(?:\d|$)/i.test(t)) return 'S';
 
   return null;
 }
@@ -881,7 +885,7 @@ function normalizeSingleTokenToSubclade(rawTok: string): string | null {
 export function normalizeMtDnaSubclade(rawCall: string): string | null {
   if (!rawCall || typeof rawCall !== 'string') return null;
   const trimmed = rawCall.trim();
-  if (!trimmed || trimmed === '..' || /^n\/?a$/i.test(trimmed) || trimmed.includes('?')) return null;
+  if (!trimmed || trimmed === '..' || /^n\/?a\b/i.test(trimmed) || trimmed.includes('?')) return null;
   const cleaned = trimmed.replace(/\s+\(\d+[^)]*\)/g, '').replace(/\s+or\s+/gi, '/');
   const tokens = cleaned
     .split(/[;/,]+/)
@@ -891,8 +895,10 @@ export function normalizeMtDnaSubclade(rawCall: string): string | null {
 
   const resolved: string[] = [];
   for (let i = 0; i < tokens.length; i++) {
-    const firstWord = tokens[i].split(/\s+/)[0];
-    const sub = normalizeSingleTokenToSubclade(firstWord);
+    const words = tokens[i].split(/\s+/);
+    // Reject multi-word prose like "no data" or "not called"; only allow trailing parenthetical qualifiers.
+    if (words.length > 1 && !words[1].startsWith('(')) return null;
+    const sub = normalizeSingleTokenToSubclade(words[0]);
     if (!sub) return null;
     resolved.push(sub);
   }
@@ -902,6 +908,123 @@ export function normalizeMtDnaSubclade(rawCall: string): string | null {
     if (SUBCLADE_TO_MACRO_MAP.get(resolved[i]) !== firstMacro) return null;
   }
   return resolved[0];
+}
+
+/**
+ * Resolve arbitrary mtDNA clade IDs (macro, subclade, ancestral cluster, or raw PhyloTree strings)
+ * strictly into valid canonical IDs for the requested granularity tier, rolling up or expanding
+ * across tiers so frequency Kriging and Era Shift never silently return all-zero grids.
+ */
+export function resolveMtDnaCladeIdsForGranularity(
+  cladeIds: readonly string[],
+  granularity: HaplogroupGranularity,
+): readonly string[] {
+  const allowedEntries = getMtDnaKey(granularity, 'global');
+  const allowed = new Set<string>(allowedEntries.map(e => e.id));
+  const ancestralById = new Map<string, ScopedHaplogroupKeyEntry>(
+    MTDNA_ANCESTRAL_KEY.map(e => [e.id.toLowerCase(), e]),
+  );
+  const macroById = new Map<string, ScopedHaplogroupKeyEntry>(
+    MTDNA_MACRO_KEY.map(e => [e.id.toLowerCase(), e]),
+  );
+  const subcladeById = new Map<string, ScopedHaplogroupKeyEntry>(
+    MTDNA_SUBCLADE_KEY.map(e => [e.id.toLowerCase(), e]),
+  );
+  const out: string[] = [];
+  const pushUnique = (id: string): void => {
+    if (allowed.has(id) && !out.includes(id)) out.push(id);
+  };
+
+  for (let i = 0; i < cladeIds.length; i++) {
+    const raw = cladeIds[i];
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const lower = trimmed.toLowerCase();
+
+    if (allowed.has(trimmed)) {
+      pushUnique(trimmed);
+      continue;
+    }
+
+    const ancEntry = ancestralById.get(lower);
+    const macEntry = macroById.get(lower);
+    const subEntry = subcladeById.get(lower);
+
+    if (granularity === 'macro') {
+      if (macEntry) {
+        pushUnique(macEntry.id);
+        continue;
+      }
+      if (subEntry) {
+        pushUnique(subEntry.macroGroup);
+        continue;
+      }
+      if (ancEntry) {
+        for (let j = 0; j < ancEntry.synonyms.length; j++) {
+          const m = SUBCLADE_TO_MACRO_MAP.get(ancEntry.synonyms[j]);
+          if (m) pushUnique(m);
+        }
+        continue;
+      }
+    } else if (granularity === 'subclade') {
+      if (subEntry) {
+        pushUnique(subEntry.id);
+        continue;
+      }
+      if (macEntry) {
+        for (let j = 0; j < MTDNA_SUBCLADE_KEY.length; j++) {
+          if (MTDNA_SUBCLADE_KEY[j].macroGroup === macEntry.id) {
+            pushUnique(MTDNA_SUBCLADE_KEY[j].id);
+          }
+        }
+        continue;
+      }
+      if (ancEntry) {
+        for (let j = 0; j < ancEntry.synonyms.length; j++) {
+          pushUnique(ancEntry.synonyms[j]);
+        }
+        continue;
+      }
+    } else {
+      // granularity === 'ancestral'
+      if (ancEntry) {
+        pushUnique(ancEntry.id);
+        continue;
+      }
+      if (subEntry) {
+        const a = SUBCLADE_TO_ANCESTRAL_MAP.get(subEntry.id);
+        if (a) pushUnique(a);
+        continue;
+      }
+      if (macEntry) {
+        for (let j = 0; j < MTDNA_SUBCLADE_KEY.length; j++) {
+          if (MTDNA_SUBCLADE_KEY[j].macroGroup === macEntry.id) {
+            const a = SUBCLADE_TO_ANCESTRAL_MAP.get(MTDNA_SUBCLADE_KEY[j].id);
+            if (a) pushUnique(a);
+          }
+        }
+        continue;
+      }
+    }
+
+    const normSub = normalizeMtDnaSubclade(trimmed);
+    if (!normSub) continue;
+    if (granularity === 'subclade') {
+      pushUnique(normSub);
+    } else if (granularity === 'macro') {
+      const m = SUBCLADE_TO_MACRO_MAP.get(normSub);
+      if (m) pushUnique(m);
+    } else {
+      const a = SUBCLADE_TO_ANCESTRAL_MAP.get(normSub);
+      if (a) pushUnique(a);
+    }
+  }
+
+  if (out.length === 0 && allowedEntries.length > 0) {
+    out.push(allowedEntries[0].id);
+  }
+  return out;
 }
 
 /**
@@ -985,6 +1108,18 @@ function resolveModernMtShares(
   }
   const direct = getCoreModernMtDnaProfile(pop.id);
   if (direct) return { shares: direct.shares, citationId: direct.citationId };
+  const stratumRec = pop as {
+    readonly isConstituentStratum?: boolean;
+    readonly constituents?: readonly { readonly sourceId: string }[];
+  };
+  if (
+    stratumRec.isConstituentStratum &&
+    Array.isArray(stratumRec.constituents) &&
+    stratumRec.constituents.length === 1
+  ) {
+    const stratumProf = getCoreModernMtDnaProfile(stratumRec.constituents[0].sourceId);
+    if (stratumProf) return { shares: stratumProf.shares, citationId: stratumProf.citationId };
+  }
   return null;
 }
 
@@ -1177,15 +1312,7 @@ export function computeMultiMtDnaKriging(
 ): HaplogroupKrigingResult {
   const t0 = nowMs();
   const safeRegion: MapRegionId = Object.hasOwn(MAP_REGION_BOUNDS, region) ? region : 'europe';
-  const normalizedIds = cladeIds
-    .map(
-      id =>
-        getMtDnaEntry(id)?.id ??
-        (granularity === 'macro' ? normalizeMtDnaMacroClade(id) : normalizeMtDnaSubclade(id)) ??
-        id,
-    )
-    .filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx);
-  const activeClades = normalizedIds.length > 0 ? normalizedIds : ['H'];
+  const activeClades = resolveMtDnaCladeIdsForGranularity(cladeIds, granularity);
   const cladeSet = new Set<string>(activeClades);
   const label = activeClades.join(' + ');
   const pts = computeMtDnaMapPoints(epoch, granularity, safeRegion, options);
@@ -1219,7 +1346,14 @@ export function computeMultiMtDnaKriging(
     collapsed.surfaceAnchors.map(a => ({
       lon: a.lon,
       lat: a.lat,
-      value: a.value,
+      value:
+        typeof a.surfaceValue === 'number' && Number.isFinite(a.surfaceValue)
+          ? a.surfaceValue
+          : a.value,
+      weight:
+        typeof a.surfaceWeight === 'number' && Number.isFinite(a.surfaceWeight)
+          ? a.surfaceWeight
+          : Math.sqrt(Math.max(1, a.n ?? 1)),
     })),
     safeRegion,
     {
@@ -1426,7 +1560,14 @@ export function computeMtDnaDiversityMap(
     collapsed.surfaceAnchors.map(a => ({
       lon: a.lon,
       lat: a.lat,
-      value: a.value,
+      value:
+        typeof a.surfaceValue === 'number' && Number.isFinite(a.surfaceValue)
+          ? a.surfaceValue
+          : a.value,
+      weight:
+        typeof a.surfaceWeight === 'number' && Number.isFinite(a.surfaceWeight)
+          ? a.surfaceWeight
+          : Math.sqrt(Math.max(1, a.n ?? 1)),
     })),
     safeRegion,
     {
@@ -1514,31 +1655,30 @@ export function computeSexBiasedContrastMap(
   const granularity: HaplogroupGranularity = target.granularity ?? 'macro';
   const gridSize =
     options.gridSize ?? (safeRegion === 'world' ? { cols: 100, rows: 60 } : { cols: 56, rows: 38 });
-  const settlementEpoch = resolveSettlementEpoch(toEpoch, options.populations ?? MODERN_POPULATIONS);
 
-  const evalY = (ep: MapEpoch): Float32Array => {
-    const ySet = new Set(target.yCladeIds.map(id => getHaplogroupEntry(id)?.id ?? id));
-    const pts = computeHaplogroupMapPoints(ep, granularity, safeRegion, {
-      cohorts: options.cohorts,
-      populations: options.populations,
-    });
-    const anchors = pts.map(p => {
-      let s = 0;
-      for (const sl of p.slices) if (ySet.has(sl.key)) s += sl.share;
-      return { lon: p.lon, lat: p.lat, value: Math.max(0, Math.min(1, s)), weight: Math.min(3, Math.sqrt(Math.max(1, p.n ?? 1))) };
-    });
-    return solveScalarKrigingGrid(anchors, safeRegion, {
-      maxScale: 1,
-      clampMax: 1,
-      gridSize,
-      skipContours: true,
-      epoch: settlementEpoch,
-      atlanticBarrier: true,
-    }).values;
+  const yOpts = {
+    gridSize,
+    worldScope: options.worldScope,
+    includePeriphery: options.includePeriphery,
+    cohorts: options.cohorts,
+    populations: options.populations,
+    extraAncient: options.extraAncient,
+    extraModern: options.extraModern,
   };
-
-  const yFrom = evalY(fromEpoch);
-  const yTo = evalY(toEpoch);
+  const yFrom = computeMultiHaplogroupKriging(
+    target.yCladeIds,
+    fromEpoch,
+    granularity,
+    safeRegion,
+    yOpts,
+  ).values;
+  const yTo = computeMultiHaplogroupKriging(
+    target.yCladeIds,
+    toEpoch,
+    granularity,
+    safeRegion,
+    yOpts,
+  ).values;
   const mtFrom = computeMultiMtDnaKriging(target.mtCladeIds, fromEpoch, granularity, safeRegion, {
     ...options,
     gridSize,

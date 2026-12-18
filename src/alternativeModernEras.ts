@@ -1673,10 +1673,23 @@ export function buildAlternativeModernPopulations(
 
     const coords = blendG25Vectors(resolved);
     const ySubcladeShares = blendYDnaShares(resolved);
-    const normalizedConstituents: DemographicConstituent[] = resolved.map(r => ({
+    const rawRoundedConstituents = resolved.map(r => Math.round(r.normWeight * 10_000));
+    if (rawRoundedConstituents.length > 0) {
+      let cSumInt = 0;
+      let maxIdx = 0;
+      for (let j = 0; j < rawRoundedConstituents.length; j++) {
+        cSumInt += rawRoundedConstituents[j];
+        if (rawRoundedConstituents[j] > rawRoundedConstituents[maxIdx]) maxIdx = j;
+      }
+      const cDiff = 10_000 - cSumInt;
+      if (cDiff !== 0 && rawRoundedConstituents[maxIdx] + cDiff >= 0) {
+        rawRoundedConstituents[maxIdx] += cDiff;
+      }
+    }
+    const normalizedConstituents: DemographicConstituent[] = resolved.map((r, j) => ({
       sourceId: r.item.sourceId,
       label: r.item.label,
-      weight: Math.round(r.normWeight * 10_000) / 10_000,
+      weight: rawRoundedConstituents[j] / 10_000,
       macroGroup: r.pop.macroGroup,
       subgroup: r.pop.subgroup,
     }));
@@ -1732,6 +1745,7 @@ export function buildAlternativeModernPopulations(
           n: r.pop.n,
           citationId: r.pop.citationId,
           ySubcladeShares: r.pop.ySubcladeShares,
+          ...(r.pop.mtSubcladeShares ? { mtSubcladeShares: r.pop.mtSubcladeShares } : {}),
           coords: r.pop.coords,
           alternativeEra: era,
           isDemographicComposite: false,

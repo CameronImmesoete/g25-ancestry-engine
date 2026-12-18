@@ -549,12 +549,89 @@ describe('Module 3: Alternative Modern Eras modern_1900 & modern_2026 (src/alter
     }
     assert.ok(stripedCount >= 10, `Expected cosmopolitan striped cells on 2026 Europe map, got ${stripedCount}`);
 
-    // Indigenous maps preserve pluralityMaxPrimaryShare === 0 backwards compatibility
+    // Indigenous and modern_1900 maps preserve pluralityMaxPrimaryShare === 0 backwards compatibility
     const hybIndig = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'europe', {
       worldScope: 'europe',
       gridSize: { cols: 40, rows: 28 },
     });
     assert.equal(hybIndig.hybridThresholds.pluralityMaxPrimaryShare, 0);
     assert.equal(hybIndig.hybridThresholds.pluralityMinSecondaryShare, 0);
+    const pop1900 = altEras.buildAlternativeModernPopulations('modern_1900', datasets.MODERN_POPULATIONS);
+    const hyb1900 = advancedMaps.computeHybridTerritoryMap('modern', 'modern', 'europe', {
+      populations: pop1900,
+      worldScope: 'europe',
+      gridSize: { cols: 40, rows: 28 },
+    });
+    assert.equal(hyb1900.hybridThresholds.pluralityMaxPrimaryShare, 0);
+    assert.equal(hyb1900.hybridThresholds.pluralityMinSecondaryShare, 0);
+
+    // 4. Fractional KDE declustering normalizes by total spatial-cell cellNSum (no minority inflation)
+    const warsawPop = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_polish');
+    const dePop = datasets.MODERN_POPULATIONS.find(p => p.id === 'mod_de_ni');
+    const syntheticWarsaw = [
+      {
+        ...warsawPop,
+        id: 'm2026_syn_warsaw',
+        lat: 52.23,
+        lon: 21.01,
+        n: 25,
+        alternativeEra: 'modern_2026',
+        isDemographicComposite: true,
+        regionTier: 'country_avg',
+        parentGroupShares: { Slavic: 0.9, Germanic: 0.1 },
+        subgroupShares: { 'West Slavic': 0.9, 'Continental West Germanic (North)': 0.1 },
+      },
+      { ...warsawPop, id: 'syn_pl_big', lat: 52.23, lon: 21.01, n: 200 },
+      { ...dePop, id: 'syn_de_far', lat: 52.5, lon: 9.7, n: 50 },
+    ];
+    const terrCell = territories.computePeopleGroupTerritories('modern', 'parent', 'europe', {
+      populations: syntheticWarsaw,
+      worldScope: 'europe',
+      gridSize: { cols: 60, rows: 40 },
+    });
+    const gerIdx = terrCell.groups.findIndex(g => g.key === 'Germanic');
+    const wCol = Math.round(((21.01 - terrCell.bounds.minLon) / (terrCell.bounds.maxLon - terrCell.bounds.minLon)) * (terrCell.cols - 1));
+    const wRow = Math.round(((terrCell.bounds.maxLat - 52.23) / (terrCell.bounds.maxLat - terrCell.bounds.minLat)) * (terrCell.rows - 1));
+    const gerShareWarsaw = terrCell.channelGrids[gerIdx][wRow * terrCell.cols + wCol];
+    assert.ok(gerShareWarsaw < 0.03, `Expected pooled Germanic share < 3% at Warsaw, got ${(gerShareWarsaw * 100).toFixed(2)}%`);
+
+    // 5. LRU cache invalidates cleanly when composite parentGroupShares or isCosmopolitanMultiOrigin mutate
+    solver.clearMapPiesCache();
+    const mut2026 = pop2026.map(p => ({ ...p }));
+    const p1 = solver.computeMapAncestryPies('modern', 'modern', 'europe', { worldScope: 'europe', granularity: 'parent' }, datasets.ANCIENT_COHORTS, mut2026);
+    const lonIdx = mut2026.findIndex(p => p.id === 'm2026_uk_london');
+    mut2026[lonIdx] = { ...mut2026[lonIdx], parentGroupShares: { Slavic: 1 }, isCosmopolitanMultiOrigin: false };
+    const p2 = solver.computeMapAncestryPies('modern', 'modern', 'europe', { worldScope: 'europe', granularity: 'parent' }, datasets.ANCIENT_COHORTS, mut2026);
+    assert.equal(p1.find(p => p.id === 'm2026_uk_london').slices[0].key, 'Germanic');
+    assert.equal(p2.find(p => p.id === 'm2026_uk_london').slices[0].key, 'Slavic');
+
+    // Default-resolved presetId cache invalidation on cross-epoch cohort carrying the default Europe IA preset
+    const baseIa = datasets.ANCIENT_COHORTS.find(
+      c => c.epoch === 'iron_age' && c.worldScope === 'europe' && c.models.length > 0,
+    );
+    const crossAnc = [
+      { ...baseIa, id: 'syn_cross_ep', epoch: 'medieval', models: [...baseIa.models], coords: baseIa.coords.slice() },
+    ];
+    const cp1 = solver.computeMapAncestryPies('modern', 'iron_age', 'europe', { worldScope: 'europe', granularity: 'parent', extraAncient: crossAnc });
+    crossAnc[0] = { ...crossAnc[0], coords: crossAnc[0].coords.map((v, idx) => (idx === 0 ? v + 0.08 : v)) };
+    const cp2 = solver.computeMapAncestryPies('modern', 'iron_age', 'europe', { worldScope: 'europe', granularity: 'parent', extraAncient: crossAnc });
+    const cp3 = (() => {
+      solver.clearMapPiesCache();
+      return solver.computeMapAncestryPies('modern', 'iron_age', 'europe', { worldScope: 'europe', granularity: 'parent', extraAncient: crossAnc });
+    })();
+    assert.deepEqual(cp2[0].slices, cp3[0].slices);
+    assert.notDeepEqual(cp1[0].slices, cp2[0].slices);
+
+    // 6. Partial baseModern subsets keep constituent weights summing strictly to 1.0000 and Case B ancient pies sum to 1.0
+    const partial2026 = altEras.buildAlternativeModernPopulations('modern_2026', datasets.MODERN_POPULATIONS.slice(0, 50));
+    for (const c of partial2026.filter(altEras.isAlternativeModernComposite)) {
+      const s = c.constituents.reduce((a, b) => a + b.weight, 0);
+      assert.ok(Math.abs(s - 1) <= 1e-6, `Partial subset ${c.id} constituents summed to ${s}`);
+    }
+    const caseBPies = solver.computeMapAncestryPies('modern', 'migration', 'europe', { worldScope: 'europe', granularity: 'subgroup' }, datasets.ANCIENT_COHORTS, pop2026);
+    const stuttgartPie = caseBPies.find(p => p.id === 'm2026_de_stuttgart');
+    assert.ok(stuttgartPie);
+    const stutSum = stuttgartPie.slices.reduce((a, s) => a + s.share, 0);
+    assert.ok(Math.abs(stutSum - 1) <= 1e-6, `Expected Case B renormalized slices sum === 1.0, got ${stutSum}`);
   });
 });

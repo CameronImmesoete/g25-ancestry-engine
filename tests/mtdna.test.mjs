@@ -417,4 +417,127 @@ describe('m21-1: Maternal mtDNA Corpus, Normalization, Citations & WCAG Palette 
     const dec = decodeCompressedShardPayload('europe', z64);
     assert.deepEqual(dec.ancientCohorts[0].mtSubcladeShares, { U5b: 0.75, H3: 0.25 });
   });
+
+  it('enforces v1.14.0 adversarial review regressions (fail-closed normalization, multi-digit clades, cross-granularity Kriging/Shift, trimmed-mean surfaceValue, sex-bias extra corpus parity, Object.hasOwn, and strata mtDNA)', () => {
+    // 1. Fail-closed on arbitrary non-haplogroup strings + multi-digit PhyloTree Build 17 clades
+    for (const bad of [
+      'unknown',
+      'missing',
+      'none',
+      'no data',
+      'failed',
+      'contaminated',
+      'error',
+      'mtDNA_not_called',
+      'low_coverage',
+      'n/a (low cov)',
+      'unassigned',
+    ]) {
+      assert.equal(mtdna.normalizeMtDnaSubclade(bad), null, `Expected null subclade for "${bad}"`);
+      assert.equal(mtdna.normalizeMtDnaMacroClade(bad), null, `Expected null macro for "${bad}"`);
+    }
+    assert.equal(mtdna.normalizeMtDnaSubclade('A20'), 'A-EAS');
+    assert.equal(mtdna.normalizeMtDnaSubclade('B20'), 'B4');
+    assert.equal(mtdna.normalizeMtDnaSubclade('M71a'), 'M2-M6');
+    assert.equal(mtdna.normalizeMtDnaSubclade('M80'), 'M2-M6');
+    assert.equal(mtdna.normalizeMtDnaSubclade('M90'), 'M2-M6');
+    assert.equal(mtdna.normalizeMtDnaSubclade('A2a'), 'A2');
+    assert.equal(mtdna.normalizeMtDnaSubclade('B2b'), 'B2');
+    assert.equal(mtdna.normalizeMtDnaSubclade('M7b1a1'), 'M7');
+    assert.equal(mtdna.normalizeMtDnaSubclade('M9a'), 'M8-M9');
+
+    // 2. Cross-granularity clade resolution never silently produces all-zero grids
+    const h1Macro = g25.computeMtDnaKriging('H1', 'modern', 'macro', 'europe', {
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.deepEqual(h1Macro.cladeIds, ['H']);
+    assert.ok(h1Macro.maxFreq > 0.25, `Expected non-zero H1->macro Kriging, got ${h1Macro.maxFreq}`);
+
+    const hSub = g25.computeMtDnaKriging('H', 'modern', 'subclade', 'europe', {
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.ok(hSub.cladeIds.includes('H1') && hSub.cladeIds.includes('H-Other'));
+    assert.ok(hSub.maxFreq > 0.25, `Expected non-zero H->subclade Kriging, got ${hSub.maxFreq}`);
+
+    const h1Anc = g25.computeMtDnaKriging('H1', 'modern', 'ancestral', 'europe', {
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.deepEqual(h1Anc.cladeIds, ['Atlantic & Glacial Refugia']);
+    assert.ok(h1Anc.maxFreq > 0.25);
+
+    const h1Shift = g25.computeMtDnaEraShiftMap('copper_bronze', 'modern', ['H1'], 'europe', {
+      granularity: 'macro',
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.ok(h1Shift.maxAbsDelta > 0.05, 'Cross-granularity Era Shift must resolve H1 to H');
+
+    // 3. Co-located mtDNA Kriging uses trimmed-mean surfaceValue, not max cluster winner
+    const baseVec = g25.MODERN_POPULATIONS[0].coords;
+    const syntheticPops = [
+      { id: 'syn_h100', rawKey: 'Syn_H100', display: 'Syn H100', country: 'Germany', macroGroup: 'Germanic', subgroup: 'Continental West Germanic (Central & Alpine)', worldScope: 'europe', lat: 51.0, lon: 10.0, n: 1, coords: baseVec, mtSubcladeShares: { H1: 1 } },
+      { id: 'syn_h0_a', rawKey: 'Syn_H0A', display: 'Syn H0A', country: 'Germany', macroGroup: 'Germanic', subgroup: 'Continental West Germanic (Central & Alpine)', worldScope: 'europe', lat: 51.01, lon: 10.01, n: 10, coords: baseVec, mtSubcladeShares: { U5a: 1 } },
+      { id: 'syn_h0_b', rawKey: 'Syn_H0B', display: 'Syn H0B', country: 'Germany', macroGroup: 'Germanic', subgroup: 'Continental West Germanic (Central & Alpine)', worldScope: 'europe', lat: 51.02, lon: 10.02, n: 10, coords: baseVec, mtSubcladeShares: { U5b: 1 } },
+      { id: 'syn_far1', rawKey: 'Syn_Far1', display: 'Syn Far1', country: 'France', macroGroup: 'Romance', subgroup: 'Gallo-Romance (French)', worldScope: 'europe', lat: 46.0, lon: 2.0, n: 10, coords: baseVec, mtSubcladeShares: { U5a: 1 } },
+      { id: 'syn_far2', rawKey: 'Syn_Far2', display: 'Syn Far2', country: 'Poland', macroGroup: 'Slavic', subgroup: 'West Slavic', worldScope: 'europe', lat: 52.0, lon: 20.0, n: 10, coords: baseVec, mtSubcladeShares: { U5a: 1 } },
+    ];
+    const synKrig = g25.computeMtDnaKriging('H', 'modern', 'macro', 'europe', {
+      populations: syntheticPops,
+      gridSize: { cols: 24, rows: 16 },
+    });
+    assert.ok(synKrig.maxFreq < 0.35, `Expected trimmed mean (< 0.35) instead of 1.0 cluster max, got ${synKrig.maxFreq}`);
+
+    // 4. computeSexBiasedContrastMap honors extraAncient/extraModern identically to cohorts/populations
+    const extraAnc = [
+      {
+        id: 'syn_anc_r1b',
+        rawKey: 'Syn_Anc_R1b',
+        display: 'Syn Anc R1b',
+        parentGroup: 'Yamnaya Steppe',
+        subgroup: 'Yamnaya Steppe',
+        region: 'Germany',
+        period: 'Copper / Bronze Age',
+        dateRange: '~2200 BCE',
+        n: 20,
+        lat: 51.5,
+        lon: 11.5,
+        citationId: 'haak2015',
+        epoch: 'copper_bronze',
+        worldScope: 'europe',
+        yHaplogroups: ['R1b-L51'],
+        ySubcladeShares: { 'R1b-L51': 1 },
+        mtSubcladeShares: { U5a: 1 },
+        models: ['copper_bronze_europe'],
+        coords: baseVec,
+      },
+    ];
+    const sbExtra = g25.computeSexBiasedContrastMap(
+      'copper_bronze',
+      'modern',
+      { yCladeIds: ['R1b'], mtCladeIds: ['H'], granularity: 'macro' },
+      'europe',
+      { gridSize: { cols: 20, rows: 14 }, extraAncient: extraAnc },
+    );
+    const sbCombined = g25.computeSexBiasedContrastMap(
+      'copper_bronze',
+      'modern',
+      { yCladeIds: ['R1b'], mtCladeIds: ['H'], granularity: 'macro' },
+      'europe',
+      { gridSize: { cols: 20, rows: 14 }, cohorts: [...g25.ANCIENT_COHORTS, ...extraAnc] },
+    );
+    assert.equal(sbExtra.meanSexBiasDelta, sbCombined.meanSexBiasDelta);
+
+    // 5. Prototype-pollution Object.hasOwn guard + individual strata mtDNA resolution
+    assert.equal(mtdnaBaselines.getCoreModernMtDnaProfile('toString'), undefined);
+    assert.equal(mtdnaBaselines.getCoreModernMtDnaProfile('constructor'), undefined);
+    const popsWithStrata = g25.buildAlternativeModernPopulations('modern_2026', g25.MODERN_POPULATIONS, {
+      includeIndividualStrata: true,
+    });
+    const strataOnly = popsWithStrata.filter(p => p.isConstituentStratum);
+    assert.ok(strataOnly.length >= 100);
+    const strataMtPts = g25.computeMtDnaMapPoints('modern', 'macro', 'europe', {
+      worldScope: 'europe',
+      populations: strataOnly,
+    });
+    assert.ok(strataMtPts.length >= 20, 'Individual diaspora strata must resolve mtDNA shares');
+  });
 });

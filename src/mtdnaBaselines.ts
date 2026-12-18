@@ -102,8 +102,9 @@ export function getAadrAncientMtDnaSites(): readonly AncientMtDnaSiteRecord[] {
 /** Look up the peer-reviewed modern mtDNA frequency profile for a core ModernPopulation ID. */
 export function getCoreModernMtDnaProfile(popId: string): ModernMtDnaProfileEntry | undefined {
   const p = getPayload();
+  if (!Object.hasOwn(p.modMap, popId)) return undefined;
   const key = p.modMap[popId];
-  return key ? p.modProf[key] : undefined;
+  return key && Object.hasOwn(p.modProf, key) ? p.modProf[key] : undefined;
 }
 
 /** Look up the normalized mtDNA subclade share map for a core ModernPopulation ID. */

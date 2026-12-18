@@ -531,22 +531,33 @@ export function computePeopleGroupTerritories(
       : 0.5;
   const bucketMap = new Map<
     string,
-    { gIdx: number; lonSum: number; latSum: number; nSum: number; shareWeightedSum: number; count: number }
+    {
+      gIdx: number;
+      cellKey: string;
+      lonSum: number;
+      latSum: number;
+      nSum: number;
+      shareWeightedSum: number;
+      count: number;
+    }
   >();
+  const cellNSums = new Map<string, number>();
   for (let i = 0; i < activePts.length; i++) {
     const pt = activePts[i];
     const bx = Math.round(pt.lon / declusterDeg);
     const by = Math.round(pt.lat / declusterDeg);
     const metroTag = hasModern2026 && pt.isMetro ? 1 : 0;
     const nVal = Math.max(1, pt.n);
+    const cellKey = hasModern2026 ? `${bx}|${by}|${metroTag}` : `${bx}|${by}`;
+    cellNSums.set(cellKey, (cellNSums.get(cellKey) ?? 0) + nVal);
     for (let wi = 0; wi < pt.groupWeights.length; wi++) {
       const gw = pt.groupWeights[wi];
       if (gw.weight <= 0) continue;
       const gIdx = groupIndexByKey.get(gw.groupKey)!;
-      const bKey = hasModern2026 ? `${gIdx}|${bx}|${by}|${metroTag}` : `${gIdx}|${bx}|${by}`;
+      const bKey = `${gIdx}|${cellKey}`;
       let b = bucketMap.get(bKey);
       if (!b) {
-        b = { gIdx, lonSum: 0, latSum: 0, nSum: 0, shareWeightedSum: 0, count: 0 };
+        b = { gIdx, cellKey, lonSum: 0, latSum: 0, nSum: 0, shareWeightedSum: 0, count: 0 };
         bucketMap.set(bKey, b);
       }
       b.lonSum += pt.lon * nVal;
@@ -596,9 +607,16 @@ export function computePeopleGroupTerritories(
     ptLon[i] = b.lonSum / b.nSum;
     ptLat[i] = b.latSum / b.nSum;
     ptGroupIdx[i] = b.gIdx;
-    // Bounded weak log-n weight [1.0, 1.45] multiplied by exact fractional demographic share (1.0 for standard cohorts).
-    const shareMean = b.nSum > 0 ? b.shareWeightedSum / b.nSum : 1;
-    ptWeight[i] = Math.min(1.45, 1 + Math.log1p(b.nSum) * 0.08) * shareMean;
+    // Bounded weak log-n weight [1.0, 1.45] multiplied by exact fractional demographic share.
+    // On modern_2026, normalize by total spatial-cell sample size (cellNSum) so co-located
+    // single-group extended modern cohorts dilute composite minority shares cleanly.
+    if (hasModern2026) {
+      const cellN = cellNSums.get(b.cellKey) ?? b.nSum;
+      const shareMean = cellN > 0 ? b.shareWeightedSum / cellN : 1;
+      ptWeight[i] = Math.min(1.45, 1 + Math.log1p(cellN) * 0.08) * shareMean;
+    } else {
+      ptWeight[i] = Math.min(1.45, 1 + Math.log1p(b.nSum) * 0.08);
+    }
     if (checkAtlBarrier) {
       const side = atlanticAmericasBarrierSide(ptLon[i], ptLat[i]);
       ptAtlSide[i] = side;

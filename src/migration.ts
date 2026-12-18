@@ -13,8 +13,7 @@ import { computeHaplogroupMapPoints, getHaplogroupEntry } from './haplogroups.js
 import {
   computeMtDnaMapPoints,
   getMtDnaEntry,
-  normalizeMtDnaMacroClade,
-  normalizeMtDnaSubclade,
+  resolveMtDnaCladeIdsForGranularity,
 } from './mtdna.js';
 import { filterModernSurfaceAnchors, solveScalarKrigingGrid } from './kriging.js';
 import { computeMapAncestryPies } from './solver.js';
@@ -88,13 +87,9 @@ function collectEpochScalarPoints(
       : combinedModern;
     const isMt = target.kind === 'mtdna';
     const cladeSet = new Set(
-      target.cladeIds.map(id =>
-        isMt
-          ? (getMtDnaEntry(id)?.id ??
-            (target.granularity === 'macro' ? normalizeMtDnaMacroClade(id) : normalizeMtDnaSubclade(id)) ??
-            id)
-          : (getHaplogroupEntry(id)?.id ?? id),
-      ),
+      isMt
+        ? resolveMtDnaCladeIdsForGranularity(target.cladeIds, target.granularity)
+        : target.cladeIds.map(id => getHaplogroupEntry(id)?.id ?? id),
     );
     const pts = isMt
       ? computeMtDnaMapPoints(epoch, target.granularity, region, {
