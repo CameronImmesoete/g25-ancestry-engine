@@ -1,8 +1,8 @@
 {
   "name": "open-human-genetics-engine",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "license": "Apache-2.0",
-  "description": "Zero-dependency, 100% client-side pure TypeScript Open Human Genetics & Global25 (G25) population genetics and local microarray analysis engine: 7 world regions, Wave 5A+5B+5C 11,981 cited core-epoch cohorts (70,396 individuals) + lazy M26-2 prehistoric atlas shard across 6 radiocarbon-dated slices from 5500 to 1000 BCE (1,326 folded cohorts, 4,199 deduplicated individuals, 2,201 Y-DNA, 3,790 mtDNA), lazy m30-1 local rsID Explorer (./rsid-explorer, 194 GRCh37 SNPs, 171 DOIs, 18 PHARMWATCH panels), lazy v2.1.0 Studio 11 frontier modules (./open-basis-pane smartpca/PANE K=2..25 stability, ./frame-migration FRAME-Lite directed asymmetric migration, ./sex-biased-mobility macro F_ST^Y vs F_ST^mt patrilocality/matrilocality lab, ./phylotree-auditor MIT PhyloTree 17.3 rCRS Kulczynski & aDNA deamination auditor; 0 B eager FLJS), 380 G25_CITATIONS / 532+ unique DOIs, m38-2 121-region 2026 demographics, lazy m21-1 5-mode maternal mtDNA (./mtdna-baselines), hardened O(N) fail-closed STDIO MCP server (25 tools, ohge-mcp + g25-mcp), and 31-command CLI (open-human-genetics + g25-engine).",
+  "description": "Zero-dependency, 100% client-side pure TypeScript Open Human Genetics & Global25 (G25) population genetics and local microarray analysis engine: 7 world regions, Wave 5A+5B+5C 11,981 cited core-epoch cohorts (70,396 individuals) + lazy M26-2 prehistoric atlas shard across 6 radiocarbon-dated slices from 5500 to 1000 BCE (1,326 folded cohorts, 4,199 deduplicated individuals, 2,201 Y-DNA, 3,790 mtDNA), lazy m30-1 local rsID Explorer (./rsid-explorer, 194 GRCh37 SNPs, 171 DOIs, 18 PHARMWATCH panels), lazy v2.2.0 cross-app contracts (./parsers streaming AsyncIterable<CallBatch> for 23andMe/AncestryDNA/MyHeritage/FTDNA/LivingDNA/VCF, ./rsid-explorer/non-clinical FDA-safe allowlist, ./license-meta commercial-safe SPDX provenance registry, ./shardAfrica alias; 0 B eager root FLJS), lazy v2.1.0 Studio 11 frontier modules (./open-basis-pane, ./frame-migration, ./sex-biased-mobility, ./phylotree-auditor), M60 balanced terminology policy gate, 380 G25_CITATIONS / 532+ unique DOIs, m38-2 121-region 2026 demographics, lazy m21-1 5-mode maternal mtDNA (./mtdna-baselines), hardened O(N) fail-closed STDIO MCP server (25 tools, ohge-mcp + g25-mcp), and 31-command CLI (open-human-genetics + g25-engine).",
   "type": "module",
   "sideEffects": [
     "./dist/mtdnaBaselines.js",
@@ -137,6 +137,10 @@
       "import": "./dist/shardSoutheastAsia.js"
     },
     "./shardSubSaharanAfrica": {
+      "types": "./dist/shardSubSaharanAfrica.d.ts",
+      "import": "./dist/shardSubSaharanAfrica.js"
+    },
+    "./shardAfrica": {
       "types": "./dist/shardSubSaharanAfrica.d.ts",
       "import": "./dist/shardSubSaharanAfrica.js"
     },
@@ -319,6 +323,26 @@
     "./phylotreeAuditorShard": {
       "types": "./dist/phylotreeAuditorShard.d.ts",
       "import": "./dist/phylotreeAuditorShard.js"
+    },
+    "./parsers": {
+      "types": "./dist/parsers.d.ts",
+      "import": "./dist/parsers.js"
+    },
+    "./rsid-explorer/non-clinical": {
+      "types": "./dist/rsidExplorerNonClinical.d.ts",
+      "import": "./dist/rsidExplorerNonClinical.js"
+    },
+    "./rsidExplorerNonClinical": {
+      "types": "./dist/rsidExplorerNonClinical.d.ts",
+      "import": "./dist/rsidExplorerNonClinical.js"
+    },
+    "./license-meta": {
+      "types": "./dist/licenseMeta.d.ts",
+      "import": "./dist/licenseMeta.js"
+    },
+    "./licenseMeta": {
+      "types": "./dist/licenseMeta.d.ts",
+      "import": "./dist/licenseMeta.js"
     }
   },
   "files": [
@@ -335,8 +359,8 @@
     "lint": "node scripts/check-code-hygiene.mjs",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "build": "node scripts/clean-dist.mjs && node node_modules/typescript/bin/tsc",
-    "test": "node --test tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mtdna.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs tests/prehistoricAtlas.test.mjs tests/rsidExplorer.test.mjs tests/studio11.test.mjs",
-    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=85 --test-coverage-functions=85 tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mtdna.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs tests/prehistoricAtlas.test.mjs tests/rsidExplorer.test.mjs tests/studio11.test.mjs",
+    "test": "node --test tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mtdna.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs tests/prehistoricAtlas.test.mjs tests/rsidExplorer.test.mjs tests/studio11.test.mjs tests/v22Contracts.test.mjs tests/terminologyPolicy.test.mjs",
+    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=85 --test-coverage-functions=85 tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mtdna.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs tests/prehistoricAtlas.test.mjs tests/rsidExplorer.test.mjs tests/studio11.test.mjs tests/v22Contracts.test.mjs tests/terminologyPolicy.test.mjs",
     "check:policy": "node scripts/check-repo-policy.mjs",
     "check:leaks": "node scripts/check-public-leaks.mjs --repo",
     "check:all": "npm run lint && npm run typecheck && npm run build && npm run test:coverage && npm run check:policy && npm run check:leaks"

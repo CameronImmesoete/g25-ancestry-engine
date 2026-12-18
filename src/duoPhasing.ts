@@ -213,7 +213,7 @@ export type BiogeographicHorizon =
   | 'West Eurasian'
   | 'East Eurasian'
   | 'South Asian'
-  | 'Sub-Saharan African'
+  | 'African'
   | 'Indigenous Americas'
   | 'Broad Eurasian'
   | 'Unknown';
@@ -1533,7 +1533,7 @@ export const MTDNA_MACRO_CLADE_TABLE: readonly MtCladeDefinition[] = [
     id: 'L0',
     label: 'Haplogroup L0 (Southern & East African Basal)',
     depth: 2,
-    horizon: 'Sub-Saharan African',
+    horizon: 'African',
     markers: [
       { pos: 1048, name: 'C1048T', derived: 'T', ancestral: 'C', diagnostic: true },
       { pos: 3516, name: 'G3516A', derived: 'A', ancestral: 'G', diagnostic: true },
@@ -1545,7 +1545,7 @@ export const MTDNA_MACRO_CLADE_TABLE: readonly MtCladeDefinition[] = [
     id: 'L1',
     label: 'Haplogroup L1 (Central & West African)',
     depth: 2,
-    horizon: 'Sub-Saharan African',
+    horizon: 'African',
     markers: [
       { pos: 3666, name: 'G3666A', derived: 'A', ancestral: 'G', diagnostic: true },
       { pos: 7055, name: 'T7055C', derived: 'C', ancestral: 'T', diagnostic: true },
@@ -1555,9 +1555,9 @@ export const MTDNA_MACRO_CLADE_TABLE: readonly MtCladeDefinition[] = [
   },
   {
     id: 'L2',
-    label: 'Haplogroup L2 (Pan-Sub-Saharan African)',
+    label: 'Haplogroup L2 (Pan-African)',
     depth: 2,
-    horizon: 'Sub-Saharan African',
+    horizon: 'African',
     markers: [
       { pos: 2416, name: 'T2416C', derived: 'C', ancestral: 'T', diagnostic: true },
       { pos: 8206, name: 'G8206A', derived: 'A', ancestral: 'G', diagnostic: true },
@@ -1568,9 +1568,9 @@ export const MTDNA_MACRO_CLADE_TABLE: readonly MtCladeDefinition[] = [
   },
   {
     id: 'L3',
-    label: 'Haplogroup L3 (East & Sub-Saharan African, Out-of-Africa Root)',
+    label: 'Haplogroup L3 (East & Pan-African, Out-of-Africa Root)',
     depth: 1,
-    horizon: 'Sub-Saharan African',
+    horizon: 'African',
     markers: [
       { pos: 3594, name: 'T3594C', derived: 'C', ancestral: 'T', diagnostic: true },
       { pos: 10873, name: '10873C (non-N)', derived: 'C', ancestral: 'T', diagnostic: true },
@@ -2105,7 +2105,7 @@ function inferYHorizon(yHaplogroup: string | null | undefined): BiogeographicHor
 
   if (norm.startsWith('Q-M3') || norm.startsWith('Q1B1A1A') || norm === 'Q') return 'Indigenous Americas';
   if (norm.startsWith('E-M2') || norm.startsWith('E1B1A') || norm.startsWith('A-M13') || norm.startsWith('B-M60') || norm === 'A' || norm === 'B') {
-    return 'Sub-Saharan African';
+    return 'African';
   }
   if (norm.startsWith('H-M69') || norm.startsWith('L-M20') || norm.startsWith('R2') || norm.startsWith('R1A-Z93')) {
     return 'South Asian';
@@ -2137,7 +2137,7 @@ function inferMtHorizon(mtHaplogroup: string | null | undefined): BiogeographicH
   if (!norm) return 'Unknown';
 
   if (norm.startsWith('L0') || norm.startsWith('L1') || norm.startsWith('L2') || norm.startsWith('L3') || norm === 'L') {
-    return 'Sub-Saharan African';
+    return 'African';
   }
   if (norm.startsWith('A2') || norm.startsWith('B2') || norm.startsWith('C1') || norm.startsWith('D1') || norm.startsWith('D4H3')) {
     return 'Indigenous Americas';
@@ -2170,12 +2170,15 @@ type ConcreteHorizon = Exclude<BiogeographicHorizon, 'Broad Eurasian' | 'Unknown
 function mapGroupKeyToHorizon(key: string): ConcreteHorizon | null {
   const k = key.trim().toUpperCase();
   if (k === 'EUR_NFE' || k === 'EUR_FIN') return 'West Eurasian';
-  if (k === 'AFR') return 'Sub-Saharan African';
+  if (k === 'AFR') return 'African';
   if (k === 'EAS') return 'East Eurasian';
   if (k === 'SAS') return 'South Asian';
   if (k === 'AMR') return 'Indigenous Americas';
 
   const lower = key.toLowerCase();
+  if (lower.includes('north africa') || lower.includes('maghreb') || lower.includes('egypt')) {
+    return 'West Eurasian';
+  }
   if (
     lower.includes('african') ||
     lower.includes('bantu') ||
@@ -2184,7 +2187,7 @@ function mapGroupKeyToHorizon(key: string): ConcreteHorizon | null {
     lower.includes('nilotic') ||
     lower.includes('shum laka')
   ) {
-    return 'Sub-Saharan African';
+    return 'African';
   }
   if (
     lower.includes('american') ||
@@ -2261,7 +2264,7 @@ function aggregateAutosomalHorizons(
     'West Eurasian': 0,
     'East Eurasian': 0,
     'South Asian': 0,
-    'Sub-Saharan African': 0,
+    African: 0,
     'Indigenous Americas': 0,
   };
 

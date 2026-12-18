@@ -170,6 +170,50 @@ async function main() {
     if (m.rsid === 'rs762551') {
       m.title = 'CYP1A2 Caffeine Metabolism Inducibility Variant (c.-163C>A)';
     }
+    if (m.rsid === 'rs11230664' && m.genotypes?.CC?.summary) {
+      m.genotypes = {
+        ...m.genotypes,
+        CC: {
+          ...m.genotypes.CC,
+          summary: m.genotypes.CC.summary.replace(
+            'Predominant in sub-Saharan Africa (~69% AFR AF)',
+            'Predominant across West, Central, East, and Southern Africa (~69% AFR AF)',
+          ),
+        },
+      };
+    }
+    if (m.rsid === 'rs2814778') {
+      if (typeof m.mechanism === 'string') {
+        m.mechanism = m.mechanism.replace(
+          'near-fixed (~96% AF) in sub-Saharan Africa.',
+          'near-fixed (~96% AF) across West, Central, East, and Southern Africa.',
+        );
+      }
+      if (typeof m.selectionContext === 'string') {
+        m.selectionContext = m.selectionContext.replace(
+          'Sub-Saharan African P. vivax selective sweep (~42 ka)',
+          'African P. vivax selective sweep (~42 ka)',
+        );
+      }
+    }
+    if (m.rsid === 'rs1050828' && typeof m.selectionContext === 'string') {
+      m.selectionContext = m.selectionContext.replace(
+        'Sub-Saharan African malaria selection on chrX',
+        'African malaria selection on chrX',
+      );
+    }
+    if (m.rsid === 'rs10756819' && m.genotypes?.GG?.summary) {
+      m.genotypes = {
+        ...m.genotypes,
+        GG: {
+          ...m.genotypes.GG,
+          summary: m.genotypes.GG.summary.replace(
+            'Ancestral state predominant in sub-Saharan Africa (~92% AFR).',
+            'Ancestral state predominant across West, Central, East, and Southern Africa (~92% AFR).',
+          ),
+        },
+      };
+    }
     if (m.rsid === 'rs145946881') {
       // Tishkoff et al. (2007) East African -14010 G>C on minus-strand MCM6 is palindromic C>G on GRCh37 + strand.
       m.ref = 'C';

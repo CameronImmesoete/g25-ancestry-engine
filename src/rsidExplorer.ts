@@ -94,7 +94,7 @@ const MAR2026_DROPPED_CLINICAL_RSIDS: readonly string[] = [
   'rs11571833',
 ];
 
-const ADDITIONAL_HAPLOTYPE_METAS: readonly RsidHaplotypeInterpreterMeta[] = [
+export const ADDITIONAL_HAPLOTYPE_METAS: readonly RsidHaplotypeInterpreterMeta[] = [
   {
     id: 'lct_lactase',
     title: 'MCM6 / LCT Multi-Sweep Lactase Persistence Summary (4-SNP)',

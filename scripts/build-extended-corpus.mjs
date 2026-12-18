@@ -1676,7 +1676,7 @@ const MODERN_PREFIX_CLOSED_SUBGROUP = {
   'Albanian': 'Albanian & Eastern Romance', 'Romanian': 'Albanian & Eastern Romance', 'Moldovan': 'Albanian & Eastern Romance',
   'Aromanian': 'Albanian & Eastern Romance', 'Vlach': 'Albanian & Eastern Romance', 'Gagauz': 'Albanian & Eastern Romance', 'Roma': 'Albanian & Eastern Romance',
   // MENA
-  'Turkish': 'Anatolian Turkish & Cypriot', 'Abdal': 'Anatolian Turkish & Cypriot', 'Cypriot': 'Anatolian Turkish & Cypriot',
+  'Turkish': 'Anatolian Turkish', 'Abdal': 'Anatolian Turkish', 'Cypriot': 'Hellenic (Greek & Aegean)',
   'Armenian': 'South Caucasian (Kartvelian & Armenian)', 'Georgian': 'South Caucasian (Kartvelian & Armenian)',
   'Mingrelian': 'South Caucasian (Kartvelian & Armenian)', 'Laz': 'South Caucasian (Kartvelian & Armenian)',
   'Svan': 'South Caucasian (Kartvelian & Armenian)', 'Abkhazian': 'South Caucasian (Kartvelian & Armenian)',
@@ -1691,11 +1691,11 @@ const MODERN_PREFIX_CLOSED_SUBGROUP = {
   'Godoberi': 'North Caucasian', 'Karata': 'North Caucasian', 'Tindi': 'North Caucasian', 'Tsez': 'North Caucasian',
   'Bezhta': 'North Caucasian', 'Hunzib': 'North Caucasian', 'Hinukh': 'North Caucasian', 'Tsakhur': 'North Caucasian',
   'Mountain': 'North Caucasian',
-  'Hatayan': 'Levantine & Jewish Diaspora', 'Alawite': 'Levantine & Jewish Diaspora', 'Druze': 'Levantine & Jewish Diaspora',
-  'Lebanese': 'Levantine & Jewish Diaspora', 'Syrian': 'Levantine & Jewish Diaspora', 'Palestinian': 'Levantine & Jewish Diaspora',
-  'Jordanian': 'Levantine & Jewish Diaspora', 'Samaritan': 'Levantine & Jewish Diaspora', 'Ashkenazi': 'Levantine & Jewish Diaspora',
-  'Sephardic': 'Levantine & Jewish Diaspora', 'Italki': 'Levantine & Jewish Diaspora', 'Romaniote': 'Levantine & Jewish Diaspora',
-  'Karaite': 'Levantine & Jewish Diaspora', 'Sabbatean': 'Levantine & Jewish Diaspora',
+  'Hatayan': 'Levantine', 'Alawite': 'Levantine', 'Druze': 'Levantine',
+  'Lebanese': 'Levantine', 'Syrian': 'Levantine', 'Palestinian': 'Levantine',
+  'Jordanian': 'Levantine', 'Samaritan': 'Levantine', 'Ashkenazi': 'Jewish Diaspora',
+  'Sephardic': 'Jewish Diaspora', 'Italki': 'Jewish Diaspora', 'Romaniote': 'Jewish Diaspora',
+  'Karaite': 'Jewish Diaspora', 'Sabbatean': 'Jewish Diaspora',
   'Iraqi': 'Mesopotamian & Assyrian', 'Assyrian': 'Mesopotamian & Assyrian', 'Mandaean': 'Mesopotamian & Assyrian',
   'Mhallami': 'Mesopotamian & Assyrian', 'Mardini': 'Mesopotamian & Assyrian', 'Siirti': 'Mesopotamian & Assyrian', 'Bitlisi': 'Mesopotamian & Assyrian',
   'Bedouin': 'Arabian Peninsula', 'Saudi': 'Arabian Peninsula', 'Yemeni': 'Arabian Peninsula', 'Yemenite': 'Arabian Peninsula',
@@ -1910,7 +1910,7 @@ function resolveModernClosedTaxonomy(prefix, rawKey, subRegion) {
     else if (/swiss_italian|ticino/i.test(lower)) subgroup = 'Italo-Romance & Sardinian';
     else subgroup = 'Continental West Germanic (Central & Alpine)';
   } else if (prefix === 'Greek') {
-    subgroup = /cyprus/i.test(lower) ? 'Anatolian Turkish & Cypriot' : 'Hellenic (Greek & Aegean)';
+    subgroup = 'Hellenic (Greek & Aegean)';
   } else if (prefix === 'Han') {
     subgroup = /guangdong|fujian|guangxi|jiangxi|zhejiang|hunan|shanghai|taiwan|hong_kong|hainan|guizhou|yunnan|chongqing/i.test(lower)
       ? 'Southern Sinitic'

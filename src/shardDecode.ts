@@ -108,13 +108,30 @@ function assertShareTable(arr: unknown, label: string): readonly Readonly<Record
   return arr as readonly Readonly<Record<string, number>>[];
 }
 
-/** Format a corpus rawKey into a clean human-readable display string without sample count suffixes. */
-export function formatShardDisplay(rawKey: string): string {
+const SHARD_EXACT_DISPLAY_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({
+  Eskimo: 'Siberian Yupik (Chukotka)', // m60-allow: upstream AADR rawKey display override
+  'Eskimo Chaplin': 'Siberian Yupik (Chaplino)', // m60-allow: upstream AADR rawKey display override
+  'Eskimo Naukan': 'Naukan Yupik', // m60-allow: upstream AADR rawKey display override
+  'Eskimo Sireniki': 'Sireniki Yupik', // m60-allow: upstream AADR rawKey display override
+});
+
+function formatRawShardBase(rawKey: string): string {
   return rawKey
     .replace(/_\(n=\d+\)/gi, '')
     .replace(/_/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** Format a corpus rawKey into a clean human-readable display string without sample count suffixes. */
+export function formatShardDisplay(rawKey: string): string {
+  const base = formatRawShardBase(rawKey);
+  if (Object.hasOwn(SHARD_EXACT_DISPLAY_OVERRIDES, base)) {
+    return SHARD_EXACT_DISPLAY_OVERRIDES[base];
+  }
+  return base
+    .replace(/\+SSA-Mixed\b/g, ' + African-Mixed') // m60-allow: display normalization for upstream rawKey
+    .replace(/\bSSA-Mixed\b/g, 'African-Mixed'); // m60-allow: display normalization for upstream rawKey
 }
 
 /** Deterministic ASCII lowercase identifier slug used for zero-byte shard ID derivation. */
@@ -250,6 +267,7 @@ function decodeModernShardRows(
       throw new RangeError(`Invalid modern shard TSV column count (${f.length}) at row ${i}`);
     }
     const rawKey = decodeRawKeySpec(f[0], tPrefix);
+    const rawBase = formatRawShardBase(rawKey);
     const display = formatShardDisplay(rawKey);
     const country = tCountry[parseTableIndex(f[1], tCountry.length, 'country')];
     const macroGroup = tModParent[parseTableIndex(f[2], tModParent.length, 'modParent')];
@@ -277,7 +295,7 @@ function decodeModernShardRows(
     if (idSpec.length === 0) {
       id = `m17_${slugifyShardToken(country, 14)}_${scopeCode}_${i}`;
     } else if (idSpec === 'x') {
-      id = `xmod_${slugifyShardToken(display, 64)}`;
+      id = `xmod_${slugifyShardToken(rawBase, 64)}`;
     } else {
       id = idSpec;
     }
@@ -340,6 +358,7 @@ function decodeAncientShardRows(
       throw new RangeError(`Invalid ancient shard TSV column count (${f.length}) at row ${i}`);
     }
     const rawKey = decodeRawKeySpec(f[0], tPrefix);
+    const rawBase = formatRawShardBase(rawKey);
     const display = formatShardDisplay(rawKey);
     const parentGroup = tAncParent[parseTableIndex(f[1], tAncParent.length, 'ancParent')];
     const subgroup = tAncSub[parseTableIndex(f[2], tAncSub.length, 'ancSub')];
@@ -375,7 +394,7 @@ function decodeAncientShardRows(
     if (idSpec.length === 0) {
       id = `a17_${epoch.slice(0, 3)}_${scopeCode}_${i}`;
     } else if (idSpec === 'x') {
-      id = `x_${epoch.slice(0, 3)}_${slugifyShardToken(display, 44)}`;
+      id = `x_${epoch.slice(0, 3)}_${slugifyShardToken(rawBase, 44)}`;
     } else {
       id = idSpec;
     }

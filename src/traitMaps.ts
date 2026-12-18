@@ -340,7 +340,9 @@ export const TRAIT_MAP_CATALOG: readonly TraitMapDescriptor[] = [
       'Italo-Romance & Sardinian': 0.82,
       'Hellenic & Paleo-Balkan': 0.78,
       'Medieval Ashkenazi & Sephardic': 0.62,
-      'Levantine & Jewish Diaspora': 0.34,
+      Levantine: 0.34,
+      'Jewish Diaspora': 0.34,
+      'Levantine & Jewish Diaspora': 0.34, // m60-allow: legacy fallback alias
       'Caucasian': 0.50,
       'Anatolian & Turkic': 0.48,
       'Iranic & Pamir': 0.38,
@@ -416,7 +418,9 @@ export const TRAIT_MAP_CATALOG: readonly TraitMapDescriptor[] = [
       'Caucasian': 0.22,
       'Anatolian & Turkic': 0.17,
       'Iranic & Pamir': 0.16,
-      'Levantine & Jewish Diaspora': 0.16,
+      Levantine: 0.16,
+      'Jewish Diaspora': 0.16,
+      'Levantine & Jewish Diaspora': 0.16, // m60-allow: legacy fallback alias
       'Arabian': 0.04,
       'North African & Egyptian': 0.08,
       'Steppe MLBA (Sintashta / Andronovo)': 0.44,
@@ -487,7 +491,9 @@ export const TRAIT_MAP_CATALOG: readonly TraitMapDescriptor[] = [
       'Hungarian & Volga-Uralic': 0.46,
       'Hellenic (Greek & Aegean)': 0.18,
       'Albanian & Eastern Romance': 0.24,
-      'Levantine & Jewish Diaspora': 0.08,
+      Levantine: 0.08,
+      'Jewish Diaspora': 0.08,
+      'Levantine & Jewish Diaspora': 0.08, // m60-allow: legacy fallback alias
       'Maghrebi & Amazigh (Berber)': 0.14,
       'Iranic & Pamir': 0.12,
       'Anatolian & Turkic': 0.08,
@@ -742,7 +748,9 @@ export const TRAIT_MAP_CATALOG: readonly TraitMapDescriptor[] = [
       'Mainland Southeast Asian': 0.58,
       'Austronesian & Island SEA': 0.44,
       'Oceanian & Papuan': 0.05,
-      'Levantine & Jewish Diaspora': 0.34,
+      Levantine: 0.34,
+      'Jewish Diaspora': 0.34,
+      'Levantine & Jewish Diaspora': 0.34, // m60-allow: legacy fallback alias
       'Medieval Ashkenazi & Sephardic': 0.24,
       'Arabian': 0.22,
       'Anatolian & Turkic': 0.20,
@@ -846,7 +854,7 @@ export const TRAIT_MAP_CATALOG: readonly TraitMapDescriptor[] = [
     colorHex: '#15803d',
     inkHex: '#ffffff',
     selectionSummary:
-      'One of the sharpest genetic differentiations in the human genome: ACKR1 rs2814778-C swept near fixation (95% to 99%) across West African and Bantu-speaking Sub-Saharan populations under Plasmodium vivax malaria selection, with gene-flow clines into North Africa and Arabia.',
+      'One of the sharpest genetic differentiations in the human genome: ACKR1 rs2814778-C swept near fixation (95% to 99%) across West African and Bantu-speaking African populations under Plasmodium vivax malaria selection, with gene-flow clines into North Africa and Arabia.',
     citationIds: ['tournamille1995ackr1', 'mcmanus2017duffy', 'skoglund2017afr', 'g1000_2015'],
     epochRegionPriors: {
       copper_bronze: { europe: 0.005, mena: 0.06, south_asia: 0.005, east_asia: 0.005, southeast_asia: 0.005, sub_saharan_africa: 0.72, americas: 0.005 },
@@ -868,7 +876,9 @@ export const TRAIT_MAP_CATALOG: readonly TraitMapDescriptor[] = [
       'Arabian': 0.28,
       'Egyptian & Coptic': 0.28,
       'Maghrebi & Amazigh (Berber)': 0.22,
-      'Levantine & Jewish Diaspora': 0.06,
+      Levantine: 0.06,
+      'Jewish Diaspora': 0.06,
+      'Levantine & Jewish Diaspora': 0.06, // m60-allow: legacy fallback alias
       'Anatolian & Turkic': 0.01,
       'Caucasian': 0.008,
       'Iranic & Pamir': 0.015,
@@ -885,7 +895,7 @@ export const TRAIT_MAP_CATALOG: readonly TraitMapDescriptor[] = [
     colorHex: '#9a3412',
     inkHex: '#ffffff',
     selectionSummary:
-      'The ancestral functional R577 allele (rs1815739-C) remains highest across Sub-Saharan Africa (~84% to 92%), sits near ~55% to 66% in Europe and East Asia, and reaches its lowest global frequency (~34% to 44%) in South Asia and the Indigenous Americas.',
+      'The ancestral functional R577 allele (rs1815739-C) remains highest across West, Central, East, and Southern Africa (~84% to 92%), sits near ~55% to 66% in Europe and East Asia, and reaches its lowest global frequency (~34% to 44%) in South Asia and the Indigenous Americas.',
     citationIds: ['yang2003actn3', 'g1000_2015', 'gnomad2020'],
     epochRegionPriors: {
       copper_bronze: { europe: 0.58, mena: 0.56, south_asia: 0.46, east_asia: 0.54, southeast_asia: 0.52, sub_saharan_africa: 0.88, americas: 0.36 },
@@ -921,7 +931,7 @@ export const TRAIT_MAP_CATALOG: readonly TraitMapDescriptor[] = [
     colorHex: '#9f1239',
     inkHex: '#ffffff',
     selectionSummary:
-      'Ancestral hominid APOE e4 (rs429358-C) exhibits a pronounced global latitudinal and founder cline: elevated in Sub-Saharan Africa (~24%), Papua/Oceania (~26%), and Northern Europe (~18% to 22%), and lowest in Mediterranean Europe, MENA, and East/South Asia (~8% to 10%).',
+      'Ancestral hominid APOE e4 (rs429358-C) exhibits a pronounced global latitudinal and founder cline: elevated in West, Central, East, and Southern Africa (~24%), Papua/Oceania (~26%), and Northern Europe (~18% to 22%), and lowest in Mediterranean Europe, MENA, and East/South Asia (~8% to 10%).',
     citationIds: ['corder1993apoe', 'allentoft2024a', 'g1000_2015', 'gnomad2020'],
     epochRegionPriors: {
       copper_bronze: { europe: 0.18, mena: 0.09, south_asia: 0.09, east_asia: 0.10, southeast_asia: 0.14, sub_saharan_africa: 0.25, americas: 0.15 },

@@ -138,13 +138,13 @@ export type ModernSubgroup =
   | 'Albanian'
   | 'Albanian & Eastern Romance'
   | 'Anatolian Turkish'
-  | 'Anatolian Turkish & Cypriot'
+  | 'Anatolian Turkish & Cypriot' // m60-allow: legacy fallback alias
   | 'Azerbaijani & Caucasian Turkic'
   | 'South Caucasian (Kartvelian & Armenian)'
   | 'North Caucasian'
   | 'Levantine'
   | 'Jewish Diaspora'
-  | 'Levantine & Jewish Diaspora'
+  | 'Levantine & Jewish Diaspora' // m60-allow: legacy fallback alias
   | 'Mesopotamian & Assyrian'
   | 'Arabian Peninsula'
   | 'Western Iranic & Kurdish'

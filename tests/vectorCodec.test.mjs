@@ -847,7 +847,7 @@ describe('H2-B-15 / H2-B-10: Delta-ZigZag Varint Polygon Codec, SHA-256 Bit-Exac
           includeIndividualStrata: true,
         }),
       }),
-      '195a023fc2483585d75b09bf18ef26ccb0c43159762a0f1a576f43091a9e776a',
+      '254138a52b92be81641daceefd7a200065fa51e7564b18df635ddc9d45657053',
     );
     assert.equal(
       sha256({
@@ -920,11 +920,14 @@ describe('H2-B-15 / H2-B-10: Delta-ZigZag Varint Polygon Codec, SHA-256 Bit-Exac
       'rsidExplorer.js',
       'rsidExplorerShard.js',
       'rsidExplorerTypes.js',
+      'rsidExplorerNonClinical.js',
       'openBasisPane.js',
       'frameMigration.js',
       'sexBiasedMobility.js',
       'phylotreeAuditor.js',
       'phylotreeAuditorShard.js',
+      'parsers.js',
+      'licenseMeta.js',
     ]);
     let coreAndPriorJsBytes = 0;
     for (const f of jsFiles) {

@@ -1009,7 +1009,7 @@ function gulfOfAdenMidLat(lon: number): number {
 /**
  * Return 1 for the Arabian Peninsula (Hijaz, Najd, Yemen, Oman) east/north of the Red Sea,
  * Bab-el-Mandeb Strait, and Gulf of Aden midline, and -1 for Africa south of the Isthmus of Suez
- * (Upper Egypt, Sudan, Eritrea, Djibouti, Ethiopia, Somalia, and Sub-Saharan Africa), keeping
+ * (Upper Egypt, Sudan, Eritrea, Djibouti, Ethiopia, Somalia, and East/Central/Southern Africa), keeping
  * Lower Egypt, Sinai, and the Levant north of 29.8N at 0 so overland Sinai continuity remains intact.
  */
 export function redSeaBarrierSide(lon: number, lat: number): -1 | 0 | 1 {
