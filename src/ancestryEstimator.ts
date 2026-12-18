@@ -380,7 +380,7 @@ const ANCESTRY_ALIAS_RULES: Readonly<Record<string, AliasRule>> = {
   'samoan': { patterns: [/samoan/i] },
   'papuan': { patterns: [/papuan/i] },
 
-  // Sub-Saharan Africa
+  // Africa
   'yoruba': { patterns: [/^yoruba/i] },
   'igbo': { patterns: [/igbo/i, /esan/i, /yoruba/i] },
   'nigerian': { patterns: [/yoruba/i, /esan/i, /igbo/i] },

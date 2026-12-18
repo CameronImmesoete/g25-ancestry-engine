@@ -93,6 +93,94 @@ const SAFE_PUBLIC_DOC_RULES = [
   },
 ];
 
+// M60 Balanced Terminology & Scientific-Truth rules (en/de/af/fr/es).
+const M60_FORBIDDEN_PROSE_RULES = [
+  {
+    id: 'm60-sub-saharan-prose',
+    description: 'Use Africa(n) or exact region instead of Sub-Saharan in user-facing text',
+    re: /\bsub[-\s]?sah(?:ar[a-z\u00c0-\u017f]*|\.)/gi,
+  },
+  {
+    id: 'm60-racial-archaic',
+    description: 'Dated 19th-century or colonial anthropological term in user-facing text',
+    re: /\b(?:caucasoid|mongoloid|negroid|australoid|capoid|congoloid|hamito[-\s]?semitic|nilo[-\s]?hamitic|pygm(?:y|ies|\u00e4e[a-z]*|\u00e9e?s?)|pigme[oa]s?|bushm[ae]n|buschm[\u00e4a]nn[a-z]*|boesman[a-z]*|bosquiman[oa]s?|bochiman[a-z]*|hottentot[a-z]*|kaffir[a-z]*|gyps(?:y|ies)|zigeuner[a-z]*|tsigan[a-z]*|gitan[oa]?s?|sigeuner[a-z]*|eskimo[a-z]*|esquimau[a-z]*|esquimal[a-z]*|lapps?|lappish|lapons?|lappen?|lap[o\u00f3]n[a-z]*|negrit[oa]s?|veddoid|redskin[a-z]*|squaw|half[-\s]?breed|half[-\s]?caste|pure[-\s]?blood(?:ed)?|racial\s+purity|master\s+race|subhuman)\b/gi,
+  },
+  {
+    id: 'm60-conflated-subgroup-ui',
+    description: 'Retired conflated subgroup label must not appear in user-facing presets or copy',
+    re: /\b(?:Anatolian\s+Turkish\s*&\s*Cypriot|Levantine\s*&\s*Jewish\s+Diaspora)\b/g,
+  },
+  {
+    id: 'm60-ssa-mixed-display',
+    description: 'Use African-Mixed rather than SSA-Mixed in user-facing labels',
+    re: /\bSSA-Mixed\b/g,
+  },
+];
+
+// Files exempt from plaintext user-facing prose scan (verbatim bibliographies, inbound parsers, upstream AADR raw-key ETL mappers, and rule definitions).
+const M60_EXEMPT_FILES = new Set([
+  'src/citations.ts',
+  'src/traitCitations.ts',
+  'src/gedmatch.ts',
+  'scripts/check-repo-policy.mjs',
+  'scripts/build-rsid-explorer-shard.mjs',
+  'scripts/build-aadr-v17-corpus.mjs',
+  'scripts/build-extended-corpus.mjs',
+  'scripts/audit-corpus-anomalies.mjs',
+]);
+
+function prepareM60ScanLine(relPath, rawLine) {
+  if (rawLine.includes('m60-allow:')) return null;
+  // Structured bibliography title/citation fields remain verbatim.
+  if (/^\s*title:\s*['"]/.test(rawLine) && (/citations?/i.test(relPath) || relPath === 'src/mtdna.ts')) {
+    return null;
+  }
+  if (relPath === 'src/ancestryEstimator.ts' && rawLine.includes("'sub saharan african'")) return null;
+  if (rawLine.includes('legacy fallback alias') || rawLine.includes('legacy compat key')) return null;
+
+  // Strip ONLY exact backward-compatible internal machine identifiers (never bypass the whole line).
+  let scan = rawLine
+    .replace(/\bsub_saharan_africa\w*/g, ' ')
+    .replace(/\bshardSubSaharanAfrica\b/g, ' ');
+
+  // In Markdown docs, inline code spans (`...`) documenting policy rules or internal IDs are not prose.
+  if (relPath.endsWith('.md')) {
+    scan = scan.replace(/`[^`]*`/g, ' ');
+  }
+  return scan;
+}
+
+const LONG_BASE64_PAYLOAD_RE = /[A-Za-z0-9+/=]{2000,}/;
+
+export function auditTerminologyPolicy(absRoot, targetRelPaths) {
+  const findings = [];
+  for (const rel of targetRelPaths) {
+    if (M60_EXEMPT_FILES.has(rel)) continue;
+    const full = path.join(absRoot, rel);
+    if (!existsSync(full) || !statSync(full).isFile()) continue;
+    const rawLines = readFileSync(full, 'utf8').split(/\r?\n/);
+    for (let i = 0; i < rawLines.length; i++) {
+      const line = rawLines[i];
+      // Skip only Base64 binary payloads in .ts files (audited via decoded tests); never skip Markdown lines.
+      if (rel.endsWith('.ts') && line.length > 4000 && LONG_BASE64_PAYLOAD_RE.test(line)) continue;
+      const scan = prepareM60ScanLine(rel, line);
+      if (scan === null) continue;
+      for (const rule of M60_FORBIDDEN_PROSE_RULES) {
+        rule.re.lastIndex = 0;
+        let m;
+        while ((m = rule.re.exec(scan)) !== null) {
+          findings.push({
+            rule: rule.id,
+            file: rel,
+            detail: `Line ${i + 1}: ${rule.description}: "${m[0]}"`,
+          });
+        }
+      }
+    }
+  }
+  return findings;
+}
+
 function normalizeRelPath(relPath) {
   return relPath.replace(/\\/g, '/').replace(/^\.\//, '');
 }
@@ -400,6 +488,27 @@ export function auditRepoPolicy(rootDir) {
       }
     }
   }
+
+  // M60 balanced terminology policy scan across src/*.ts, scripts/*.mjs, and discovered Markdown docs.
+  const m60Targets = [...discoveredDocs];
+  const srcDir = path.join(absRoot, 'src');
+  if (existsSync(srcDir) && statSync(srcDir).isDirectory()) {
+    for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith('.ts')) {
+        m60Targets.push(`src/${entry.name}`);
+      }
+    }
+  }
+  const scriptsDir = path.join(absRoot, 'scripts');
+  if (existsSync(scriptsDir) && statSync(scriptsDir).isDirectory()) {
+    for (const entry of readdirSync(scriptsDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith('.mjs')) {
+        m60Targets.push(`scripts/${entry.name}`);
+      }
+    }
+  }
+  const m60Findings = auditTerminologyPolicy(absRoot, m60Targets);
+  findings.push(...m60Findings);
 
   return { ok: findings.length === 0, findings, docsChecked: discoveredDocs.length };
 }

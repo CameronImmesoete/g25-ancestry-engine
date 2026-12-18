@@ -527,7 +527,7 @@ export const HAPLOGROUP_MACRO_KEY: readonly ScopedHaplogroupKeyEntry[] = [
     color: '#92400e',
     ink: '#ffffff',
     explanation:
-      'Ancient Sub-Saharan African lineage prominent among Central African rainforest foragers (Mbuti, Biaka, Baka), Khoisan San, Hadza, and East/Southern African Bantu-contact groups.',
+      'Ancient African lineage prominent among Central African rainforest foragers (Mbuti, Biaka, Baka), Khoe-San, Hadza, and East/Southern African Bantu-contact groups.',
     citationIds: ['karmin2015', 'poznik2016', 'lipson2020afr'],
     worldScopes: ['sub_saharan_africa', 'global'],
   },
@@ -1123,7 +1123,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly ScopedHaplogroupKeyEntry[] = [
     synonyms: ['E1b1a1-M2', 'E-P252', 'E-U175', 'E-M191'],
     associatedLabel: 'West African Niger-Congo & Bantu Expansion',
     geographicPeak: 'Nigeria/Yoruba (~93%), Gambia/Mandinka (~82%), Kenya/Luhya (~82%), South Africa/Zulu (~78%)',
-    horizon: 'West African Holocene farming -> Sub-Saharan Bantu expansion',
+    horizon: 'West African Holocene farming -> Bantu expansion across Central, East & Southern Africa',
     color: '#166534',
     ink: '#ffffff',
     explanation:
@@ -1159,7 +1159,7 @@ export const HAPLOGROUP_SUBCLADE_KEY: readonly ScopedHaplogroupKeyEntry[] = [
     color: '#92400e',
     ink: '#ffffff',
     explanation:
-      'Ancient Sub-Saharan African paternal clade peaking in Central African rainforest foragers (Mbuti, Biaka, Baka) and Southern African San, with secondary representation in Bantu-speaking East and Southern Africa.',
+      'Ancient African paternal clade peaking in Central African rainforest foragers (Mbuti, Biaka, Baka) and Southern African San, with secondary representation in Bantu-speaking East and Southern Africa.',
     citationIds: ['karmin2015', 'poznik2016', 'lipson2020afr'],
     worldScopes: ['sub_saharan_africa', 'global'],
   },
@@ -1332,9 +1332,9 @@ export const HAPLOGROUP_ANCESTRAL_KEY: readonly ScopedHaplogroupKeyEntry[] = [
     worldScopes: ['europe', 'mena', 'south_asia', 'east_asia', 'global'],
   },
   {
-    id: 'Caucasian & Early Farmer',
-    label: 'Caucasian & Early Farmer (G2a)',
-    macroGroup: 'Caucasian & Early Farmer',
+    id: 'Caucasian & Early Farmer', // m60-allow: legacy compat key
+    label: 'Caucasus & Early Farmer (G2a)',
+    macroGroup: 'Caucasian & Early Farmer', // m60-allow: legacy compat key
     isMacro: false,
     synonyms: ['G2a'],
     associatedLabel: 'Caucasus Highland & Anatolian Neolithic Farmer Cluster',
@@ -1412,12 +1412,12 @@ export const HAPLOGROUP_ANCESTRAL_KEY: readonly ScopedHaplogroupKeyEntry[] = [
     worldScopes: ['southeast_asia', 'east_asia', 'global'],
   },
   {
-    id: 'Sub-Saharan African',
-    label: 'Sub-Saharan African (E-M2 + A + B)',
-    macroGroup: 'Sub-Saharan African',
+    id: 'Sub-Saharan African', // m60-allow: legacy compat key
+    label: 'African (E-M2 + A + B)',
+    macroGroup: 'Sub-Saharan African', // m60-allow: legacy compat key
     isMacro: false,
     synonyms: ['E-M2', 'A-M13', 'B-M60'],
-    associatedLabel: 'Niger-Congo/Bantu, Khoisan, Nilotic & Forager Cluster',
+    associatedLabel: 'Niger-Congo/Bantu, Khoe-San, Nilotic & Forager Cluster',
     geographicPeak: 'West, Central, East & Southern Africa',
     horizon: 'Deep African root lineages & Holocene Bantu expansion',
     color: '#166534',
@@ -1496,9 +1496,9 @@ const SUBCLADE_TO_ANCESTRAL: Readonly<Record<string, string>> = {
   'O1a-M119': 'Austronesian & Sahul',
   'C1-F3393': 'Austronesian & Sahul',
   'M-P256': 'Austronesian & Sahul',
-  'E-M2': 'Sub-Saharan African',
-  'A-M13': 'Sub-Saharan African',
-  'B-M60': 'Sub-Saharan African',
+  'E-M2': 'Sub-Saharan African', // m60-allow: legacy compat key
+  'A-M13': 'Sub-Saharan African', // m60-allow: legacy compat key
+  'B-M60': 'Sub-Saharan African', // m60-allow: legacy compat key
   'Q-M3': 'Indigenous American',
   Other: 'Other',
 };

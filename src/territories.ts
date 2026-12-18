@@ -212,8 +212,10 @@ export const CANONICAL_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>>
   // Global macro-groups (regional ancient presets & cosmopolitan diaspora fallback)
   'East & Central Asian': { color: '#0369a1', ink: '#ffffff' },
   'South Asian': { color: '#b45309', ink: '#ffffff' },
-  'North & Sub-Saharan African': { color: '#15803d', ink: '#ffffff' },
-  'Sub-Saharan African': { color: '#15803d', ink: '#ffffff' },
+  'North & Pan-African': { color: '#15803d', ink: '#ffffff' },
+  African: { color: '#15803d', ink: '#ffffff' },
+  'North & Sub-Saharan African': { color: '#15803d', ink: '#ffffff' }, // m60-allow: legacy fallback alias
+  'Sub-Saharan African': { color: '#15803d', ink: '#ffffff' }, // m60-allow: legacy fallback alias
   'Indigenous Americas': { color: '#9f1239', ink: '#ffffff' },
   'West Asian & Caucasus': { color: '#7e22ce', ink: '#ffffff' },
   'West Asian & North African': { color: '#7e22ce', ink: '#ffffff' },
@@ -410,7 +412,7 @@ export function computePeopleGroupTerritories(
       : scopedModernRaw;
   const isUrbanDiaspora = (m: ModernPopulation): boolean =>
     m.subgroup === 'Jewish Diaspora' ||
-    m.subgroup === 'Levantine & Jewish Diaspora' ||
+    m.subgroup === 'Levantine & Jewish Diaspora' || // m60-allow: legacy fallback alias
     m.subgroup === 'Romani (European Diaspora)';
   const nonDiasporaModern = modernWithAnatolia.filter(m => !isUrbanDiaspora(m));
   let modernUnscreened: readonly ModernPopulation[] = modernWithAnatolia;

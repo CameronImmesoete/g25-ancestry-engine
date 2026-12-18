@@ -175,7 +175,7 @@ const COUNTRY_TO_SCOPE = {
   'Samoa': 'southeast_asia', 'Singapore': 'southeast_asia', 'Solomon Islands': 'southeast_asia',
   'Thailand': 'southeast_asia', 'Timor-Leste': 'southeast_asia', 'Tonga': 'southeast_asia',
   'Vanuatu': 'southeast_asia', 'Vietnam': 'southeast_asia', 'Andaman Islands': 'southeast_asia',
-  // Sub-Saharan Africa
+  // Africa
   'Angola': 'sub_saharan_africa', 'Benin': 'sub_saharan_africa', 'Botswana': 'sub_saharan_africa',
   'Burkina Faso': 'sub_saharan_africa', 'Burundi': 'sub_saharan_africa', 'Cameroon': 'sub_saharan_africa',
   'Central African Republic': 'sub_saharan_africa', 'Chad': 'sub_saharan_africa',
@@ -484,7 +484,7 @@ const HORIZON_META = {
   north_africa_en: { label: 'North Africa Neolithic (Maghreb)', color: '#be185d' },
   east_asia_siberia_en: { label: 'East Asia & Siberia (Yangshao / Amur)', color: '#c2410c' },
   americas_mid_holocene_en: { label: 'Americas Mid-Holocene', color: '#0e7490' },
-  africa_holocene_en: { label: 'Sub-Saharan Africa Mid-Holocene', color: '#6d28d9' },
+  africa_holocene_en: { label: 'Africa Mid-Holocene', color: '#6d28d9' },
   southeast_asia_holocene_en: { label: 'Southeast Asia Early Holocene', color: '#047857' },
   south_asia_turan_en: { label: 'Turan & South Asia Early Neolithic', color: '#9a3412' },
 
@@ -502,7 +502,7 @@ const HORIZON_META = {
   east_asia_yangshao_s1b: { label: 'East Asia & Siberia (Middle Yangshao / Baikal)', color: '#c2410c' },
   south_asia_turan_s1b: { label: 'Turan & South Asia Chalcolithic', color: '#9a3412' },
   americas_archaic_s1b: { label: 'Americas Mid-Holocene Archaic', color: '#0e7490' },
-  africa_holocene_s1b: { label: 'Sub-Saharan Africa Mid-Holocene', color: '#6d28d9' },
+  africa_holocene_s1b: { label: 'Africa Mid-Holocene', color: '#6d28d9' },
   southeast_asia_neolithic_s1b: { label: 'Southeast Asia Neolithic', color: '#047857' },
 
   // S2 (3500 to 2800 BCE)
@@ -522,7 +522,7 @@ const HORIZON_META = {
   anatolia_levant_iran_s2: { label: 'Anatolia / Iran / Levant / Mesopotamia ChL', color: '#a21caf' },
   east_asia_longshan_s2: { label: 'East Asia & Siberia (Late Yangshao / Baikal)', color: '#c2410c' },
   americas_late_archaic_s2: { label: 'Americas Late Archaic', color: '#0e7490' },
-  africa_holocene_s2: { label: 'Sub-Saharan Africa Late Holocene', color: '#6d28d9' },
+  africa_holocene_s2: { label: 'Africa Late Holocene', color: '#6d28d9' },
   southeast_asia_neolithic_s2: { label: 'Southeast Asia Neolithic', color: '#047857' },
 
   // S3 (2800 to 2000 BCE)
@@ -543,7 +543,7 @@ const HORIZON_META = {
   anatolia_levant_iran_egypt_s3: { label: 'Anatolia / Levant / Iran / Old Kingdom Egypt', color: '#a21caf' },
   east_asia_longshan_qijia_s3: { label: 'East Asia & Siberia (Longshan / Qijia / Shimao)', color: '#c2410c' },
   americas_eba_s3: { label: 'Americas Formative & Archaic', color: '#4338ca' },
-  africa_eba_s3: { label: 'Sub-Saharan Africa EBA Window', color: '#6d28d9' },
+  africa_eba_s3: { label: 'Africa EBA Window', color: '#6d28d9' },
   southeast_asia_eba_s3: { label: 'Southeast Asia Neolithic & EBA', color: '#047857' },
 
   // S4 (2000 to 1500 BCE)
@@ -564,7 +564,7 @@ const HORIZON_META = {
   anatolia_levant_mitanni_s4: { label: 'Hittite Anatolia / Levant / Mitanni', color: '#a21caf' },
   erlitou_shang_east_asia_s4: { label: 'Erlitou / Early Shang China & Eastern Steppe', color: '#c2410c' },
   americas_mba_s4: { label: 'Americas Formative MBA Window', color: '#4338ca' },
-  africa_mba_s4: { label: 'Sub-Saharan Africa Pastoral Neolithic', color: '#6d28d9' },
+  africa_mba_s4: { label: 'Africa Pastoral Neolithic', color: '#6d28d9' },
   southeast_asia_mba_s4: { label: 'Southeast Asia Neolithic & MBA', color: '#047857' },
 
   // S5 (1500 to 1000 BCE)
@@ -585,7 +585,7 @@ const HORIZON_META = {
   deer_stone_khirigsuur_s5: { label: 'Deer Stone-Khirigsuur (Mongolia / Altai)', color: '#b45309' },
   americas_formative_s5: { label: 'Americas Formative LBA Window', color: '#4338ca' },
   southeast_asia_lapita_s5: { label: 'Southeast Asia & Early Lapita Oceania', color: '#047857' },
-  africa_lba_s5: { label: 'Sub-Saharan Africa LBA Window', color: '#6d28d9' },
+  africa_lba_s5: { label: 'Africa LBA Window', color: '#6d28d9' },
 };
 
 export function isAnachronisticForSlice(slice, groupId) {

@@ -97,7 +97,7 @@ const EXCLUDE_DIASPORA_RE =
 
 const DEDICATED_DIASPORA_SUBGROUPS = new Set<string>([
   'Jewish Diaspora',
-  'Levantine & Jewish Diaspora',
+  'Levantine & Jewish Diaspora', // m60-allow: legacy fallback alias
   'Romani (European Diaspora)',
   'Baltic-Finnic & Saami',
   'Volga-Uralic',
@@ -812,7 +812,7 @@ export function resolveKnownGroupPins(
             group: ctx.subgroup,
             minShare,
             rationale: isPaleoEskimoMedievalMismatch
-              ? 'Conservative symmetric Beringian lower bound between Paleo-Eskimo and Medieval Na-Dene/Aleut cohorts'
+              ? 'Conservative symmetric Beringian lower bound between Paleo-Inuit (Saqqaq/Dorset) and Medieval Na-Dene/Aleut cohorts'
               : 'Direct cross-epoch North American subgroup continuity preserving Arctic, Western, and SW/NE lineages',
           },
         ],

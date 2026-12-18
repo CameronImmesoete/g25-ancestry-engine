@@ -65,7 +65,7 @@ export const MODERN_PARENT_GROUP_ORDER: readonly ModernParentGroup[] = [
   'Mainland Southeast Asian',
   'Austronesian & Island SEA',
   'Oceanian & Papuan',
-  // Sub-Saharan Africa (5)
+  // Africa (5)
   'West African',
   'Central & Southern Bantu',
   'East African (Cushitic & Nilotic)',
@@ -104,13 +104,13 @@ export const MODERN_SUBGROUP_TO_PARENT: Readonly<Record<ModernSubgroup, ModernPa
   'Albanian': 'Hellenic & Paleo-Balkan',
   'Albanian & Eastern Romance': 'Hellenic & Paleo-Balkan',
   'Anatolian Turkish': 'Anatolian & Turkic',
-  'Anatolian Turkish & Cypriot': 'Anatolian & Turkic',
+  'Anatolian Turkish & Cypriot': 'Anatolian & Turkic', // m60-allow: legacy fallback alias
   'Azerbaijani & Caucasian Turkic': 'Anatolian & Turkic',
   'South Caucasian (Kartvelian & Armenian)': 'Caucasian',
   'North Caucasian': 'Caucasian',
   'Levantine': 'Levantine & Mesopotamian',
   'Jewish Diaspora': 'Levantine & Mesopotamian',
-  'Levantine & Jewish Diaspora': 'Levantine & Mesopotamian',
+  'Levantine & Jewish Diaspora': 'Levantine & Mesopotamian', // m60-allow: legacy fallback alias
   'Mesopotamian & Assyrian': 'Levantine & Mesopotamian',
   'Arabian Peninsula': 'Arabian',
   'Western Iranic & Kurdish': 'Iranic & Pamir',
@@ -261,7 +261,7 @@ export const WORLD_SCOPES: readonly WorldScopeMeta[] = [
     ],
     defaultTargetIds: ['mod_lebanese', 'mod_persian', 'mod_turkish', 'mod_egyptian', 'mod_moroccan', 'mod_saudi'],
     description:
-      'Anatolian, South and North Caucasian, Levantine, Mesopotamian, Arabian, Iranian Plateau, Egyptian, and Amazigh/Maghrebi cohorts across four ancient eras and Modern MENA.',
+      'Anatolian, South and North Caucasus, Levantine, Mesopotamian, Arabian, Iranian Plateau, Egyptian, and Amazigh/Maghrebi cohorts across four ancient eras and Modern MENA.',
   },
   {
     id: 'south_asia',
@@ -507,14 +507,14 @@ export function inferAncientWorldScope(cohort: AncientCohort): Exclude<WorldScop
   if (pg.includes('oceanian') || pg.includes('sea') || pg.includes('lapita')) {
     return 'southeast_asia';
   }
-  if (pg.includes('sub-saharan') || pg.includes('bantu') || pg.includes('forager') || pg.includes('pastoralist')) {
+  if (pg.includes('west asian') || pg.includes('levant') || pg.includes('iran') || pg.includes('caucas') || pg.includes('north african')) {
+    return 'mena';
+  }
+  if (pg.includes('african') || pg.includes('sub-saharan') || pg.includes('bantu') || pg.includes('forager') || pg.includes('pastoralist')) { // m60-allow: inbound legacy scope matcher
     return 'sub_saharan_africa';
   }
   if (pg.includes('america') || pg.includes('andean') || pg.includes('mesoamerican')) {
     return 'americas';
-  }
-  if (pg.includes('west asian') || pg.includes('levant') || pg.includes('iran') || pg.includes('caucas') || pg.includes('north african')) {
-    return 'mena';
   }
   return 'europe';
 }

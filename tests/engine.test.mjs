@@ -45,8 +45,8 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
     assert.equal(pkg.name, 'open-human-genetics-engine');
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '2.1.0');
-    assert.equal(pkg.version, '2.1.0');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '2.2.0');
+    assert.equal(pkg.version, '2.2.0');
     assert.equal(pkg.license, 'Apache-2.0');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.doi, '10.7910/DVN/FFIDCW');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.md5, '548b011b4adbcd46f0ff66b957c59c3f');
@@ -1324,7 +1324,7 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     const cliVer = await runCli(['--version', '--json']);
     assert.equal(cliVer.exitCode, 0);
     assert.equal(cliVer.data.name, 'open-human-genetics-engine');
-    assert.equal(cliVer.data.version, '2.1.0');
+    assert.equal(cliVer.data.version, '2.2.0');
 
     for (const v2Argv of [
       ['ydna', '--granularity', 'ancestral', '--region', 'europe', '--json'],
@@ -1378,7 +1378,7 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     // MCP JSON-RPC 2.0 protocol + all 21 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'open-human-genetics-engine');
-    assert.equal(initResp.result.serverInfo.version, '2.1.0');
+    assert.equal(initResp.result.serverInfo.version, '2.2.0');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
@@ -2504,7 +2504,7 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     assert.ok(totalGzipBytes <= 1_310_720, `Combined gzipped dist/shard*.js is ${totalGzipBytes} bytes (ceiling 1,310,720 / 1.25 MiB)`);
 
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '2.1.0');
+    assert.equal(manifest.version, '2.2.0');
     assert.equal(manifest.totalCoreCount, 701);
     assert.equal(manifest.totalShardCount, 11_280);
     assert.equal(manifest.totalCombinedCount, extCorpus.EXTENDED_CORPUS_STATS.totalCombinedCount);
@@ -2678,7 +2678,7 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     // Scope-targeted shard loading in CLI and MCP
     const cliStats = await runCli(['catalog', '--kind', 'stats', '--json']);
     assert.equal(cliStats.exitCode, 0);
-    assert.equal(cliStats.data.manifest.version, '2.1.0');
+    assert.equal(cliStats.data.manifest.version, '2.2.0');
     assert.equal(cliStats.data.stats.totalCombinedCount, 11_981);
 
     const cliScopesExt = await runCli(['catalog', '--kind', 'scopes', '--extended', '--json']);
@@ -3357,9 +3357,9 @@ describe('v1.8.0 180 Traits, 15 Trait Maps, Migration & Iron Age Refinements, Ne
     assert.equal(yJ1.points.find(p => p.id === 'mod_polish')?.isClusterWinner, false);
   });
 
-  it('verifies v2.1.0 Wave 5A+5B+5C & m35-2 folded corpus across all 35 cells with zero orphans and < 900 KiB combined RFC 1951 deflate ceiling', () => {
+  it('verifies v2.2.0 Wave 5A+5B+5C & m35-2 folded corpus across all 35 cells with zero orphans and < 900 KiB combined RFC 1951 deflate ceiling', () => {
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '2.1.0');
+    assert.equal(manifest.version, '2.2.0');
     assert.equal(manifest.totalCombinedCount, 11_981, `expected 11,981 combined folded cohorts, got ${manifest.totalCombinedCount}`);
     assert.equal(manifest.totalIndividuals, 70_396, `expected 70,396 individuals, got ${manifest.totalIndividuals}`);
     assert.ok(manifest.regions.europe.totalByEpoch.copper_bronze >= 1_600);
@@ -4280,7 +4280,7 @@ describe('v1.9.0 Holy Grail Cartography, Radiocarbon Chronology, Identifiability
 
     const mtOnly = g25.computeSexBiasedAdmixtureIndex({ AFR: 0.92, EUR_NFE: 0.08 }, null, 'L2');
     assert.equal(mtOnly.coverage, 'mt_only');
-    assert.equal(mtOnly.maternalHorizon, 'Sub-Saharan African');
+    assert.equal(mtOnly.maternalHorizon, 'African');
 
     const noneIdx = g25.computeSexBiasedAdmixtureIndex({ EUR_NFE: 1 }, null, null);
     assert.equal(noneIdx.coverage, 'none');
