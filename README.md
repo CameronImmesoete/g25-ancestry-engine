@@ -65,7 +65,7 @@ npm run check:all
 1. `npm run lint` (`scripts/check-code-hygiene.mjs` SAST, pure-TS isolation, ESM specifier, and acyclicity checks)
 2. `npm run typecheck` (`tsc --noEmit` in strict `NodeNext` mode)
 3. `npm run build` (clean ESM `.js` + `.d.ts` emit to `dist/` with zero source maps)
-4. `npm run test:coverage` (unit, integration, empirical benchmark, `tests/mapMatrixAudit.test.mjs` every-map matrix invariants across all `8` scopes x `4` ancient epochs x `2` granularities x `3` modern eras, contract/schema, property/fuzz, performance budgets with `< 50 ms` LRU cache bound, determinism, mutation, and `>= 85%` coverage thresholds)
+4. `npm run test:coverage` (unit, integration, empirical benchmark, `tests/mapMatrixAudit.test.mjs` every-map matrix invariants across all `8` scopes x `4` ancient epochs x `2` granularities x `3` modern eras, `tests/wave5AnomalyAudit.test.mjs`, `tests/corpusAnomalyAudit.test.mjs` `m35-2` zero-bullseye gate, contract/schema, property/fuzz, performance budgets with `< 50 ms` LRU cache bound, determinism, mutation, and `>= 85%` coverage thresholds)
 5. `npm run check:policy` (four-way governance files, YAML frontmatter, writing style, Apache-2.0/NOTICE/CITATION parity, zero runtime dependencies, and `check:all` ratchet)
 6. `npm run check:leaks` (secret, OS path, email, source-map, and `100%` `https://registry.npmjs.org/` lockfile provenance scan)
 

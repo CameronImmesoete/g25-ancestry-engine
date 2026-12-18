@@ -109,16 +109,18 @@ export function fitPcaModel(vectors: readonly G25Vector[]): PcaModel10 {
   }
 
   // Overflow-safe pre-subtraction scaling for extreme finite vectors (|v| > 1e100) with
-  // per-sample mean accumulation to prevent sum overflow on near-MAX_VALUE inputs.
+  // convex online mean accumulation so even n = 3 exact Number.MAX_VALUE inputs never overflow.
   const covScale = maxRawAbs > 1e100 ? 1 / maxRawAbs : 1;
   const mean = new Float64Array(d);
   const scaledMean = new Float64Array(d);
   for (let i = 0; i < n; i++) {
     const v = vectors[i];
+    const wNew = 1 / (i + 1);
+    const wKeep = 1 - wNew;
     for (let k = 0; k < d; k++) {
-      const mTerm = v[k] / n;
-      mean[k] += mTerm;
-      scaledMean[k] += (v[k] * covScale) / n;
+      mean[k] = i === 0 ? v[k] : mean[k] * wKeep + v[k] * wNew;
+      const sv = v[k] * covScale;
+      scaledMean[k] = i === 0 ? sv : scaledMean[k] * wKeep + sv * wNew;
     }
   }
 

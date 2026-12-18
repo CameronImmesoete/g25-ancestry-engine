@@ -391,13 +391,25 @@ function aggregateBucketValue(items: readonly WeightedBucketItem[]): number {
   if (m === 1) return items[0].value;
   if (m === 2) {
     const wSum = items[0].weight + items[1].weight;
-    return (items[0].weight * items[0].value + items[1].weight * items[1].value) / wSum;
+    const wRatio = items[1].weight / wSum;
+    return items[0].value * (1 - wRatio) + items[1].value * wRatio;
   }
 
-  const med = weightedMedian(items);
+  let maxAbs = 0;
+  for (let i = 0; i < m; i++) {
+    const a = Math.abs(items[i].value);
+    if (a > maxAbs) maxAbs = a;
+  }
+  const bucketScale = maxAbs > 1e100 ? maxAbs : 1;
+  const scaledItems =
+    bucketScale === 1
+      ? items
+      : items.map(it => ({ lon: it.lon, lat: it.lat, value: it.value / bucketScale, weight: it.weight }));
+
+  const med = weightedMedian(scaledItems);
   const absDevs: { readonly value: number; readonly weight: number }[] = new Array(m);
   for (let i = 0; i < m; i++) {
-    absDevs[i] = { value: Math.abs(items[i].value - med), weight: items[i].weight };
+    absDevs[i] = { value: Math.abs(scaledItems[i].value - med), weight: scaledItems[i].weight };
   }
   const wMad = weightedMedian(absDevs);
   const scale = Math.max(HUBER_MAD_SCALE * wMad, HUBER_MIN_SCALE);
@@ -408,15 +420,15 @@ function aggregateBucketValue(items: readonly WeightedBucketItem[]): number {
     let num = 0;
     let den = 0;
     for (let i = 0; i < m; i++) {
-      const absR = Math.abs(items[i].value - mu);
+      const absR = Math.abs(scaledItems[i].value - mu);
       const psiFactor = absR <= threshold ? 1 : threshold / absR;
-      const effW = items[i].weight * psiFactor;
-      num += effW * items[i].value;
+      const effW = scaledItems[i].weight * psiFactor;
+      num += effW * scaledItems[i].value;
       den += effW;
     }
     if (den > 0) mu = num / den;
   }
-  return mu;
+  return bucketScale === 1 ? mu : mu * bucketScale;
 }
 
 /**
@@ -1461,10 +1473,12 @@ function deduplicateMultiChannelAnchors(
       cCount[bi] += cCount[bj];
       const va = cVals[bi];
       const vb = cVals[bj];
+      const wRatio = wb * invW;
+      const keepRatio = 1 - wRatio;
       let domBi = 0;
       let maxBi = Number.NEGATIVE_INFINITY;
       for (let k = 0; k < channelCount; k++) {
-        const vk = (va[k] * wa + vb[k] * wb) * invW;
+        const vk = va[k] * keepRatio + vb[k] * wRatio;
         va[k] = vk;
         if (vk > maxBi) {
           maxBi = vk;

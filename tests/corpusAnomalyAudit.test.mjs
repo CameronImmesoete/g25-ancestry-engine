@@ -298,24 +298,30 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     const solHugeLb = g25.solveCentroidSimplex(prep3, targetNearB, 1e300, new Float64Array([0.1, 0, 0]));
     assert.ok(Number.isFinite(solHugeLb.objective) && Number.isFinite(solHugeLb.dualityGap) && solHugeLb.weights[1] > 0.89);
 
-    // PCA produces exact unscaled eigenvalues on 1e120, zero NaN on +/-1.5e308 extremes, and throws on non-finite input
+    // PCA produces exact unscaled eigenvalues on 1e120, zero NaN on +/-1.5e308 and n=3 Number.MAX_VALUE extremes, and throws on non-finite input
     const pca120 = g25.fitPcaModel([Array(25).fill(1e120), zeros, ones]);
     assert.ok(pca120.eigenvalues10[0] > 1e238 && Number.isFinite(pca120.eigenvalues10[0]));
     const pcaMax = g25.fitPcaModel([Array(25).fill(1.5e308), Array(25).fill(-1.5e308), Array(25).fill(-1.5e308)]);
     assert.equal(pcaMax.components10.flat().some(v => !Number.isFinite(v)), false);
     assert.equal(pcaMax.eigenvalues10.some(v => !Number.isFinite(v)), false);
+    const maxVec = Array(25).fill(Number.MAX_VALUE);
+    const pcaMax3 = g25.fitPcaModel([maxVec, maxVec, maxVec]);
+    assert.equal(pcaMax3.mean.every(Number.isFinite), true);
+    assert.equal(g25.projectG25ToPca10(maxVec, pcaMax3).every(Number.isFinite), true);
     assert.throws(() => g25.fitPcaModel([nanVec, zeros, ones]), RangeError);
 
-    // Scalar Kriging produces strictly finite Float32 values (zero NaN, zero Infinity) on land cells for 1e155 / -1e155 anchors
+    // Scalar Kriging produces strictly finite Float32 values (zero NaN, zero Infinity, no collapse on co-located weighted 1.5e308)
     const krRes = g25.solveScalarKrigingGrid(
       [
-        { lon: 10, lat: 50, value: 1e155 },
-        { lon: 20, lat: 50, value: -1e155 },
-        { lon: 15, lat: 55, value: 0 },
+        { lon: 10, lat: 50, value: 1.5e308, weight: 10 },
+        { lon: 10, lat: 50, value: 1.5e308, weight: 10 },
+        { lon: 20, lat: 50, value: -1.5e308, weight: 10 },
+        { lon: 15, lat: 55, value: 0, weight: 1 },
       ],
       'europe',
       { gridSize: { cols: 24, rows: 16 }, skipContours: true },
     );
+    assert.ok(krRes.minVal < 1e38, `Co-located extreme weighted scalar anchors must not collapse entire grid to Float32 max, got minVal=${krRes.minVal}`);
     let landChecked = 0;
     for (let i = 0; i < krRes.landMask.length; i++) {
       if (krRes.landMask[i]) {
@@ -387,6 +393,21 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
         assert.equal(Number.isFinite(mcHugeIdw3.channelGrids[1][i]), true);
       }
     }
+    // >180-anchor Ward merge on extreme weighted +/-1.5e308 anchors preserves finite signed Float32 extremes
+    const wardHuge = [];
+    for (let i = 0; i < 220; i++) {
+      const lon = -160 + ((i * 37) % 320);
+      const lat = -45 + ((i * 19) % 110);
+      const sign = lon >= 0 ? 1 : -1;
+      wardHuge.push({ lon, lat, values: [sign * 1.5e308, -sign * 1.5e308], weight: 10 });
+    }
+    const mcWardHuge = g25.solveMultiChannelKrigingGrids(wardHuge, 2, 'world', {
+      gridSize: { cols: 36, rows: 18 },
+      clampMin: Number.NEGATIVE_INFINITY,
+      clampMax: Number.POSITIVE_INFINITY,
+      farFieldIdw: true,
+    });
+    assert.ok(mcWardHuge.minVals[0] <= -3e38 && mcWardHuge.maxVals[0] >= 3e38);
 
     // H1-B-08 CSV formula injection neutralization in formatG25Line
     for (const prefix of ['=HYPERLINK("https://evil.example","Click")', '+SUM(A1:A2)', '-1+1', '@SUM(1,1)']) {
