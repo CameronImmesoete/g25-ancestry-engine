@@ -1246,6 +1246,30 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       assert.equal(fileRes.exitCode, 0);
       assert.equal(fileRes.data.ydna.deepestCladeId, 'I2a2a-M223');
 
+      // CLI rsid-explorer --file with --allowed-root succeeds inside jail and fails closed outside jail
+      const rsidFileOk = await runCli([
+        'rsid-explorer',
+        '--file',
+        demoPath,
+        '--allowed-root',
+        tmpDir,
+        '--matched-only',
+        '--json',
+      ]);
+      assert.equal(rsidFileOk.exitCode, 0, rsidFileOk.stderr);
+      assert.equal(rsidFileOk.data.totalCatalogCount, 194);
+      assert.ok(rsidFileOk.data.matchedCount > 0);
+      const rsidFileDenied = await runCli([
+        'rsid-explorer',
+        '--file',
+        demoPath,
+        '--allowed-root',
+        path.join(REPO_ROOT, 'src'),
+        '--json',
+      ]);
+      assert.equal(rsidFileDenied.exitCode, 1);
+      assert.equal(rsidFileDenied.data.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+
       delete process.env.OHGE_ALLOWED_ROOT;
       delete process.env.G25_ALLOWED_ROOT;
       const mcpDenied = await handleMcpMessage({
@@ -1333,11 +1357,15 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     const cliBadMt = await runCli(['mtdna', '--mode', 'haplogroups', '--clades', 'BOGUS_999', '--json']);
     assert.equal(cliBadMt.exitCode, 1);
 
-    // demographics --include-strata returns individual demographic strata alongside composites
+    // demographics --include-strata returns individual demographic strata alongside composites with uniform Array groupShares
     const cliDemoStrata = await runCli(['demographics', '--era', 'modern_2026', '--include-strata', '--limit', '300', '--json']);
     assert.equal(cliDemoStrata.exitCode, 0);
     assert.ok(cliDemoStrata.data.totalCompositesMatching > 121, 'Expected --include-strata to include individual strata');
     assert.ok(cliDemoStrata.data.composites.some(c => c.isConstituentStratum === true));
+    assert.ok(
+      cliDemoStrata.data.composites.every(c => Array.isArray(c.groupShares) && c.groupShares.length > 0),
+      'Every CLI demographics composite and stratum must emit Array groupShares',
+    );
 
     // atlas mtDNA subclade granularity inference and strict clade validation
     const cliAtlasMtSub = await runCli(['atlas', '--mode', 'migration_atlas', '--kind', 'mtdna', '--keys', 'H1,U5a', '--region', 'europe', '--json']);
@@ -1412,6 +1440,10 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     assert.equal(mcpDemoStrata.result.isError, false);
     const strataJson = JSON.parse(mcpDemoStrata.result.content[0].text);
     assert.ok(strataJson.totalCompositesMatching > 121 && strataJson.composites.some(c => c.isConstituentStratum === true));
+    assert.ok(
+      strataJson.composites.every(c => Array.isArray(c.groupShares) && c.groupShares.length > 0),
+      'Every MCP demographics composite and stratum must emit Array groupShares',
+    );
 
     const mcpAtlasMtSub = await handleMcpMessage({
       jsonrpc: '2.0',

@@ -3090,9 +3090,7 @@ async function executeTool(rawName, rawArgs) {
           isSimulated: p.isSimulated ?? true,
           isConstituentStratum: Boolean(p.isConstituentStratum),
           constituentCount: Array.isArray(p.constituents) ? p.constituents.length : 0,
-          groupShares: g25.isAlternativeModernComposite(p)
-            ? g25.aggregateCompositeGroupShares(p, 'parent')
-            : { [p.macroGroup]: 1 },
+          groupShares: g25.aggregateCompositeGroupShares(p, 'parent'),
         })),
       };
     }

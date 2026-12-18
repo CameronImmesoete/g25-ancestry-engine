@@ -2734,9 +2734,7 @@ function cmdDemographics(flags) {
     isSimulated: p.isSimulated ?? true,
     isConstituentStratum: Boolean(p.isConstituentStratum),
     constituentCount: Array.isArray(p.constituents) ? p.constituents.length : 0,
-    groupShares: g25.isAlternativeModernComposite(p)
-      ? g25.aggregateCompositeGroupShares(p, 'parent')
-      : { [p.macroGroup]: 1 },
+    groupShares: g25.aggregateCompositeGroupShares(p, 'parent'),
   }));
 
   const data = {
@@ -3158,7 +3156,7 @@ async function cmdRsidExplorer(flags) {
   let sourceKind = 'catalog_only';
   if (!catalogOnly) {
     if (flags.file) {
-      const loaded = readLocalTextFile(flags.file, MAX_GENOME_FILE_BYTES, 'rsID Explorer genome', flags);
+      const loaded = readLocalFileSafe(flags.file, MAX_GENOME_FILE_BYTES, 'rsID Explorer genome', flags);
       const parsed = g25.parseRawGenomeText(loaded.text, {
         extraRsids: explorer.getRsidExplorerRsids(),
         coordFallback: explorer.getRsidExplorerCoordFallback(),
