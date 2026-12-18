@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency CLI for g25-ancestry-engine.
+ * Zero-dependency CLI for open-human-genetics-engine (formerly g25-ancestry-engine;
+ * backwards-compatible g25-engine binary alias preserved).
  * Uses only Node built-ins (node:fs, node:path, node:url) and ../dist/index.js.
  */
 
@@ -12,19 +13,25 @@ import * as g25 from '../dist/index.js';
 import { CORPUS_SHARD_MANIFEST } from '../dist/corpusShards.js';
 import { PathJailError, readLocalFileJailed } from './path-jail.mjs';
 import {
+  ensureMtDnaBaselinesLoaded,
   loadExtendedCorpus,
   loadExtendedCorpusForRegion,
+  loadPrehistoricAtlasOnce,
+  loadRsidExplorerModule,
   loadShardsModule,
   resolvePeripheryAddedGroups,
 } from './shard-loader.mjs';
 
-export const CLI_VERSION = '1.15.1';
+export const PACKAGE_NAME = g25.G25_ENGINE_MANIFEST.packageName;
+export const CLI_VERSION = g25.G25_ENGINE_MANIFEST.version;
 const FMT_TOTAL_COHORTS = CORPUS_SHARD_MANIFEST.totalCombinedCount.toLocaleString('en-US');
 const FMT_TOTAL_INDIVS = CORPUS_SHARD_MANIFEST.totalIndividuals.toLocaleString('en-US');
 export const MAX_GENOME_FILE_BYTES = 40 * 1024 * 1024;
 export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
 
 const VALID_EPOCHS = new Set(['modern', 'medieval', 'migration', 'iron_age', 'copper_bronze']);
+const VALID_MODERN_ERAS = new Set(['indigenous', 'modern_1900', 'modern_2026']);
+const VALID_ALT_MODERN_ERAS = new Set(['modern_1900', 'modern_2026']);
 const VALID_ANCIENT_EPOCHS = new Set(['medieval', 'migration', 'iron_age', 'copper_bronze']);
 const VALID_SCOPES = new Set([
   'europe',
@@ -47,8 +54,24 @@ const VALID_REGIONS = new Set([
   'americas',
   'world',
 ]);
+const VALID_PREHISTORIC_REGIONS = new Set([...VALID_REGIONS, 'eurasia']);
+const VALID_PREHISTORIC_SLICES = new Set([
+  'S1_early_neolithic',
+  'S1b_middle_neolithic',
+  'S2_late_neolithic_copper',
+  'S3_early_bronze',
+  'S4_middle_bronze',
+  'S5_late_bronze',
+]);
+const VALID_TIMELINE_SLICES = new Set([
+  ...VALID_PREHISTORIC_SLICES,
+  'iron_age',
+  'migration',
+  'medieval',
+  'modern',
+]);
 const VALID_GRANULARITIES = new Set(['parent', 'subgroup']);
-const VALID_HAPLO_GRANULARITIES = new Set(['macro', 'subclade']);
+const VALID_HAPLO_GRANULARITIES = new Set(['macro', 'subclade', 'ancestral']);
 const VALID_PERIODS = new Set(['all', 'modern', 'ancient']);
 const VALID_ADC = new Set([0, 0.25, 0.5, 1, 2]);
 const VALID_DEMO_PROFILES = new Set([
@@ -69,9 +92,40 @@ const VALID_ATLAS_MODES = new Set([
   'hybrid_territory',
   'rgb_blend',
   'predominant_ydna',
+  'predominant_mtdna',
 ]);
-const VALID_ATLAS_KINDS = new Set(['autosomal', 'ydna']);
+const VALID_ATLAS_KINDS = new Set(['autosomal', 'ydna', 'mtdna']);
 const VALID_ATLAS_STEP_MODES = new Set(['full_chain', 'single_step']);
+const VALID_MTDNA_MODES = new Set([
+  'haplogroups',
+  'subclades',
+  'diversity',
+  'era_shift',
+  'dominance',
+  'sex_bias',
+]);
+const VALID_MTDNA_DIVERSITY_METRICS = new Set(['nei', 'shannon']);
+const VALID_PREHISTORIC_MODES = new Set([
+  'manifest',
+  'horizon_table',
+  'support_mask',
+  'contact_grid',
+  'lineage_vectors',
+  'full_timeline',
+]);
+const VALID_RSID_DOMAINS = new Set([
+  'all',
+  'pharmacogenomics',
+  'nutrigenomics_metabolism',
+  'pigmentation_morphology',
+  'sensory_taste_olfaction',
+  'ancient_selection',
+  'athletics_circadian_sleep',
+  'immune_hla_longevity',
+  'array_qc_diagnostics',
+]);
+const VALID_RSID_TIERS = new Set(['all', 'Tier A', 'Tier B', 'Tier C']);
+const VALID_RSID_SORTS = new Set(['notable_first', 'evidence_tier', 'chrom_pos', 'gene_alpha']);
 
 const BOOLEAN_FLAGS = new Set([
   'json',
@@ -82,6 +136,13 @@ const BOOLEAN_FLAGS = new Set([
   'include-grid',
   'include-prehistoric',
   'include-periphery',
+  'include-strata',
+  'catalog-only',
+  'unlock-sensitive',
+  'matched-only',
+  'notable-only',
+  'palindromic-only',
+  'ancient-map-only',
   'extended',
 ]);
 
@@ -95,13 +156,14 @@ const COMMAND_ALLOWED_FLAGS = Object.freeze({
   'list-haplogroups': new Set(['granularity', 'scope', 'include-periphery']),
   'list-traits': new Set(['category']),
   'list-historical': new Set([]),
-  'territories': new Set(['epoch', 'granularity', 'region', 'scope', 'extended', 'include-periphery']),
+  'territories': new Set(['epoch', 'era', 'granularity', 'region', 'scope', 'extended', 'include-periphery']),
   'admixture': new Set(['target', 'scope', 'preset', 'granularity', 'adc', 'exclude', 'add', 'include-periphery']),
   'ghost': new Set(['target', 'subtract', 'scope', 'preset', 'granularity', 'adc', 'exclude', 'add']),
   'closest': new Set(['target', 'period', 'limit', 'query', 'scope', 'extended']),
   'kriging': new Set([
     'target',
     'epoch',
+    'era',
     'region',
     'scope',
     'max-dist',
@@ -115,6 +177,7 @@ const COMMAND_ALLOWED_FLAGS = Object.freeze({
   'pies': new Set([
     'scope',
     'epoch',
+    'era',
     'map-epoch',
     'basis',
     'source-basis',
@@ -205,6 +268,7 @@ const COMMAND_ALLOWED_FLAGS = Object.freeze({
     'from',
     'to',
     'epoch',
+    'era',
     'basis',
     'keys',
     'granularity',
@@ -218,6 +282,50 @@ const COMMAND_ALLOWED_FLAGS = Object.freeze({
     'include-prehistoric',
     'include-grid',
     'extended',
+  ]),
+  'demographics': new Set(['era', 'scope', 'include-strata', 'query', 'limit']),
+  'mtdna': new Set([
+    'mode',
+    'epoch',
+    'from',
+    'to',
+    'clades',
+    'y-clades',
+    'granularity',
+    'metric',
+    'region',
+    'scope',
+    'include-periphery',
+    'include-prehistoric',
+    'include-grid',
+    'extended',
+  ]),
+  'prehistoric-atlas': new Set([
+    'mode',
+    'slice',
+    'from-slice',
+    'to-slice',
+    'region',
+    'scope',
+    'min-individuals',
+    'max-vectors',
+    'adc',
+  ]),
+  'rsid-explorer': new Set([
+    'file',
+    'demo',
+    'catalog-only',
+    'unlock-sensitive',
+    'unlocked',
+    'domain',
+    'tier',
+    'query',
+    'matched-only',
+    'notable-only',
+    'palindromic-only',
+    'ancient-map-only',
+    'sort',
+    'limit',
   ]),
 });
 
@@ -515,7 +623,11 @@ function inferHaploGranularity(cladeIds, explicitGranularity) {
   if (!cladeIds || cladeIds.length === 0) return 'subclade';
   const macroIds = new Set(g25.getHaplogroupKey('macro', 'global').map(k => k.id));
   const subIds = new Set(g25.getHaplogroupKey('subclade', 'global').map(k => k.id));
+  const ancIds = new Set(g25.getHaplogroupKey('ancestral', 'global').map(k => k.id));
   const resolveId = id => g25.getHaplogroupEntry(id)?.id ?? id;
+  if (cladeIds.every(raw => ancIds.has(resolveId(raw)) && !macroIds.has(resolveId(raw)) && !subIds.has(resolveId(raw)))) {
+    return 'ancestral';
+  }
   const hasSubOnly = cladeIds.some(raw => {
     const id = resolveId(raw);
     return subIds.has(id) && !macroIds.has(id);
@@ -523,6 +635,52 @@ function inferHaploGranularity(cladeIds, explicitGranularity) {
   if (hasSubOnly) return 'subclade';
   const allMacro = cladeIds.every(raw => macroIds.has(resolveId(raw)));
   return allMacro ? 'macro' : 'subclade';
+}
+
+function resolveModernPoolForEra(era, baseModern) {
+  if (!era || era === 'indigenous') return baseModern;
+  return g25.buildAlternativeModernPopulations(era, baseModern);
+}
+
+function inferMtDnaGranularity(cladeIds, explicitGranularity) {
+  if (explicitGranularity) {
+    return validateEnum(explicitGranularity, VALID_HAPLO_GRANULARITIES, '--granularity');
+  }
+  if (!cladeIds || cladeIds.length === 0) return 'macro';
+  const macroIds = new Set(g25.getMtDnaKey('macro', 'global').map(k => k.id));
+  const subIds = new Set(g25.getMtDnaKey('subclade', 'global').map(k => k.id));
+  const ancIds = new Set(g25.getMtDnaKey('ancestral', 'global').map(k => k.id));
+  const resolveId = id => g25.getMtDnaEntry(id)?.id ?? id;
+  if (cladeIds.every(raw => ancIds.has(resolveId(raw)) && !macroIds.has(resolveId(raw)) && !subIds.has(resolveId(raw)))) {
+    return 'ancestral';
+  }
+  const hasSubOnly = cladeIds.some(raw => {
+    const id = resolveId(raw);
+    return subIds.has(id) && !macroIds.has(id);
+  });
+  if (hasSubOnly) return 'subclade';
+  return cladeIds.every(raw => macroIds.has(resolveId(raw))) ? 'macro' : 'subclade';
+}
+
+function validateMtDnaCladeIds(cladeIds, granularity) {
+  const allowed = new Set(g25.getMtDnaKey(granularity, 'global').map(k => k.id));
+  const normalized = [];
+  const invalid = [];
+  for (const raw of cladeIds) {
+    const canonical = g25.getMtDnaEntry(raw)?.id ?? raw;
+    if (allowed.has(canonical)) {
+      normalized.push(canonical);
+    } else {
+      invalid.push(raw);
+    }
+  }
+  if (invalid.length > 0) {
+    throw new CliError(
+      `Unknown ${granularity} mtDNA clade(s): ${invalid.join(', ')}.`,
+      'INVALID_CLADE',
+    );
+  }
+  return [...new Set(normalized)];
 }
 
 function validateCladeIds(cladeIds, granularity, allowMacroExpansion = false) {
@@ -591,10 +749,11 @@ function summarizeGridField(values, landMask) {
 
 function buildUsageText() {
   return [
-    `g25-ancestry-engine CLI v${CLI_VERSION} (zero-dependency, 100% local)`,
+    `${PACKAGE_NAME} CLI v${CLI_VERSION} (zero-dependency, 100% local)`,
     '',
     'Usage:',
-    '  g25-engine <command> [options] [--json]',
+    '  open-human-genetics <command> [options] [--json]',
+    '  g25-engine <command> [options] [--json]   (backwards-compatible alias)',
     '  node bin/g25-cli.mjs <command> [options] [--json]',
     '',
     'Commands:',
@@ -602,16 +761,16 @@ function buildUsageText() {
     '  catalog                           Inspect reference catalogs ([--kind scopes|epochs|groups|trait_maps|modern_populations|ancient_cohorts|stats] [--scope ...] [--epoch ...] [--query ...] [--limit 50] [--extended])',
     '  list-epochs                       List all 5 map epochs with cohort/population counts ([--scope ...] [--extended])',
     '  list-groups                       List comparison groups [--epoch iron_age|all] [--granularity parent|subgroup] [--scope ...] [--include-periphery] [--extended]',
-    '  list-haplogroups                  List Y-DNA key entries [--granularity macro|subclade] [--scope europe|mena|south_asia|east_asia|southeast_asia|sub_saharan_africa|americas|global] [--include-periphery]',
+    '  list-haplogroups                  List Y-DNA key entries [--granularity macro|subclade|ancestral] [--scope europe|mena|south_asia|east_asia|southeast_asia|sub_saharan_africa|americas|global] [--include-periphery]',
     '  list-traits                       List 180 verified trait markers [--category physical|nutrition_fitness|sleep_neuro|pharmacogenomics|health_awareness]',
     '  list-historical                   List all 14 verified peer-reviewed sequenced historical figures',
-    '  territories                       Compute People Groups territorial horizons ([--epoch iron_age] [--granularity parent|subgroup] [--region europe] [--scope ...] [--include-periphery] [--extended])',
+    '  territories                       Compute People Groups territorial horizons ([--epoch iron_age] [--era indigenous|modern_1900|modern_2026] [--granularity parent|subgroup] [--region europe] [--scope ...] [--include-periphery] [--extended])',
     '  admixture                         Run 16-run simplex admixture fit (--target <id|g25> [--scope ...] [--preset ...] [--granularity ...] [--adc 0] [--exclude ...] [--add ...] [--include-periphery])',
     '  ghost                             Subtract one component group (--target <id|g25> --subtract <group> [--scope ...] [--preset ...] [--granularity ...] [--adc 0])',
     '  closest                           Rank closest populations (--target <id|g25> [--period all|modern|ancient] [--scope ...] [--limit 10] [--query ...] [--extended])',
-    '  kriging                           Run Net Greater Ordinary Kriging heatmap summary (--target <id|g25> [--epoch modern] [--region europe] [--scope ...] [--max-dist 0.1] [--include-periphery] [--include-grid] [--extended])',
-    '  pies                              Compute geographic ancestry pies ([--epoch modern] [--basis iron_age] [--region europe] [--scope ...] [--granularity parent|subgroup] [--adc 0] [--include-periphery] [--limit 25])',
-    '  ydna                              Compute single/multi-clade Net Greater Y-DNA heatmap ([--clades I1-M253,R1b-U106] [--epoch modern] [--granularity macro|subclade] [--region europe] [--scope ...] [--include-periphery] [--extended])',
+    '  kriging                           Run Net Greater Ordinary Kriging heatmap summary (--target <id|g25> [--epoch modern] [--era indigenous|modern_1900|modern_2026] [--region europe] [--scope ...] [--max-dist 0.1] [--include-periphery] [--include-grid] [--extended])',
+    '  pies                              Compute geographic ancestry pies ([--epoch modern] [--era indigenous|modern_1900|modern_2026] [--basis iron_age] [--region europe] [--scope ...] [--granularity parent|subgroup] [--adc 0] [--include-periphery] [--limit 25])',
+    '  ydna                              Compute single/multi-clade Net Greater Y-DNA heatmap ([--clades I1-M253,R1b-U106] [--epoch modern] [--granularity macro|subclade|ancestral] [--region europe] [--scope ...] [--include-periphery] [--extended])',
     '  migration                         Compute temporal migration flow (--from <epoch> --to <epoch> (--group <name> [--basis <epoch>] [--adc 0] | --clades <csv>) [--region europe] [--scope ...] [--include-periphery])',
     '  trait-map                         Compute geographic & temporal Trait Map Kriging surface and group breakdown ([--trait slc24a5_light_skin] [--epoch modern] [--region europe] [--scope ...] [--granularity parent|subgroup] [--include-periphery] [--include-grid] [--extended] [--limit 15])',
     '  gedmatch                          Convert GEDmatch Eurogenes K13/K15/K36 to simulated G25 ((--input <text> | --file <path>) [--kit A123456])',
@@ -620,14 +779,18 @@ function buildUsageText() {
     '  identifiability                   Compute Gram kappa(A), collinear pairs, 5-pt ADC sparkline, Frank-Wolfe missing ghosts, and qpAdm R script (--target <id|g25> [--preset ...] [--granularity ...] [--adc 0] [--max-ghosts 5])',
     '  chronology                        Compute IntCal20 radiocarbon window + 61-bin histogram + optional 12-bin closest ancient burial timeline ([--center-year -500] [--half-window 250] [--target <id|g25>] [--scope global])',
     '  duo-phase                         Run local 2-file KING kinship, shared IBS segments, Mendelian duo phasing + parental G25 ghosts, mtDNA macro scan, admixture clock, and sex-bias index ((--primary <path>|--primary-demo <p>) (--relative <path>|--relative-demo <p>))',
-    '  atlas                             Compute multi-epoch autosomal/Y-DNA migration arrow atlas or hybrid territory / RGB blend / predominant Y-DNA summary ([--mode migration_atlas|hybrid_territory|rgb_blend|predominant_ydna] [--kind autosomal|ydna] [--region europe])',
+    '  atlas                             Compute multi-epoch autosomal/Y-DNA/mtDNA migration arrow atlas or hybrid territory / RGB blend / predominant Y-DNA & mtDNA summary ([--mode migration_atlas|hybrid_territory|rgb_blend|predominant_ydna|predominant_mtdna] [--kind autosomal|ydna|mtdna] [--era ...] [--region europe])',
+    '  demographics                      Inspect simulated modern_1900 (47) or modern_2026 (121 regional / 52 cosmopolitan) demographic composites ([--era modern_2026|modern_1900] [--scope ...] [--include-strata] [--query ...] [--limit 40])',
+    '  mtdna                             Run lazy 5-mode maternal mtDNA + Sex-Biased Contrast engine ([--mode haplogroups|subclades|diversity|era_shift|dominance|sex_bias] [--epoch modern] [--granularity macro|subclade|ancestral] [--region europe])',
+    '  prehistoric-atlas                 Query lazy M26-2 6-slice S1..S5 prehistoric atlas & T-1 -> T lineage vectors ([--mode manifest|horizon_table|support_mask|contact_grid|lineage_vectors|full_timeline] [--slice S3_early_bronze] [--region eurasia])',
+    '  rsid-explorer                     Run lazy clean-room local 194-SNP rsID Explorer + 18 PHARMWATCH panels ((--file <path> | --demo <p> | --catalog-only) [--domain ...] [--query ...] [--unlock-sensitive])',
     '',
     'Global flags:',
     '  --json                            Emit structured JSON output',
-    '  --allowed-root <dir>              Restrict local file reads to canonical directory via native realpath (overrides G25_ALLOWED_ROOT)',
+    '  --allowed-root <dir>              Restrict local file reads to canonical directory via native realpath (overrides OHGE_ALLOWED_ROOT / G25_ALLOWED_ROOT)',
     '  --scope <worldScope>              Filter or default region/preset to a WorldScopeId (europe|mena|south_asia|east_asia|southeast_asia|sub_saharan_africa|americas|global)',
     '  --include-periphery               Include adjacent regional periphery groups/clades/anchors where supported',
-    `  --extended                        Load optional regional shard or full extended corpus (${FMT_TOTAL_COHORTS} cohorts / ${FMT_TOTAL_INDIVS} individuals) for catalog/closest/kriging/territories/ydna/trait-map`,
+    `  --extended                        Load optional regional shard or full extended corpus (${FMT_TOTAL_COHORTS} cohorts / ${FMT_TOTAL_INDIVS} individuals) for catalog/closest/kriging/territories/ydna/mtdna/trait-map`,
     '  --help, -h                        Show usage help',
     '  --version, -v                     Show CLI version',
   ].join('\n');
@@ -1128,6 +1291,7 @@ async function cmdKriging(flags) {
   const extended = Boolean(flags.extended);
   const scope = validateScope(flags.scope);
   const epoch = validateEnum(flags.epoch ?? 'modern', VALID_EPOCHS, '--epoch');
+  const era = validateEnum(flags.era ?? 'indigenous', VALID_MODERN_ERAS, '--era');
   const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
   const region = validateEnum(flags.region ?? defaultRegion, VALID_REGIONS, '--region');
   const maxDist = parseMaxDist(flags['max-dist']);
@@ -1138,13 +1302,20 @@ async function cmdKriging(flags) {
   const includePeriphery = Boolean(flags['include-periphery']);
   const ext = extended ? await loadExtendedCorpusForRegion(region, scope, includePeriphery) : null;
   const target = resolveTarget(flags.target, ext);
+  const eraPopulations =
+    epoch === 'modern' && era !== 'indigenous'
+      ? resolveModernPoolForEra(era, g25.MODERN_POPULATIONS)
+      : ext
+        ? ext.ALL_MODERN_POPULATIONS
+        : undefined;
 
   const grid = g25.computeEpochKrigingHeatmap(target.coords, epoch, region, maxDist, {
     granularity,
     excludedGroups,
     includePrehistoric,
     ...(scope ? { worldScope: includePeriphery ? 'global' : scope } : {}),
-    ...(ext ? { populations: ext.ALL_MODERN_POPULATIONS, cohorts: ext.ALL_ANCIENT_COHORTS } : {}),
+    ...(eraPopulations ? { populations: eraPopulations } : {}),
+    ...(ext ? { cohorts: ext.ALL_ANCIENT_COHORTS } : {}),
   });
 
   const stats = summarizeGridField(grid.values, grid.landMask);
@@ -1168,6 +1339,7 @@ async function cmdKriging(flags) {
     extended,
     includePeriphery,
     epoch,
+    era,
     region: grid.region,
     maxDist,
     granularity,
@@ -1206,6 +1378,7 @@ async function cmdKriging(flags) {
 function cmdPies(flags) {
   const scope = validateScope(flags.scope);
   const epoch = validateEnum(flags.epoch ?? flags['map-epoch'] ?? 'modern', VALID_EPOCHS, '--epoch');
+  const era = validateEnum(flags.era ?? 'indigenous', VALID_MODERN_ERAS, '--era');
   const basis = validateEnum(flags.basis ?? flags['source-basis'] ?? 'iron_age', VALID_EPOCHS, '--basis');
   const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
   const region = validateEnum(flags.region ?? defaultRegion, VALID_REGIONS, '--region');
@@ -1215,15 +1388,26 @@ function cmdPies(flags) {
   const excludedGroups = parseCsvList(flags.exclude);
   const addedGroups = parseCsvList(flags.add);
   const includePeriphery = Boolean(flags['include-periphery']);
+  const eraPopulations =
+    epoch === 'modern' && era !== 'indigenous'
+      ? resolveModernPoolForEra(era, g25.MODERN_POPULATIONS)
+      : undefined;
 
-  const allPoints = g25.computeMapAncestryPies(epoch, basis, region, {
-    granularity,
-    worldScope: scope ?? undefined,
-    includePeriphery,
-    excludedGroups,
-    addedGroups,
-    adcPenalty,
-  });
+  const allPoints = g25.computeMapAncestryPies(
+    epoch,
+    basis,
+    region,
+    {
+      granularity,
+      worldScope: scope ?? undefined,
+      includePeriphery,
+      excludedGroups,
+      addedGroups,
+      adcPenalty,
+    },
+    g25.ANCIENT_COHORTS,
+    eraPopulations ?? g25.MODERN_POPULATIONS,
+  );
 
   const points = allPoints.slice(0, limit).map(p => ({
     id: p.id,
@@ -1244,6 +1428,7 @@ function cmdPies(flags) {
 
   const data = {
     mapEpoch: epoch,
+    era,
     sourceBasis: basis,
     region,
     granularity,
@@ -1254,7 +1439,7 @@ function cmdPies(flags) {
   };
 
   const lines = [
-    `Ancestry pies (epoch=${epoch}, basis=${basis}, region=${region}, granularity=${granularity}, showing ${points.length}/${allPoints.length}):`,
+    `Ancestry pies (epoch=${epoch}, era=${era}, basis=${basis}, region=${region}, granularity=${granularity}, showing ${points.length}/${allPoints.length}):`,
     ...points.map(p => {
       const top = p.slices
         .slice(0, 3)
@@ -1279,7 +1464,9 @@ async function cmdYdna(flags) {
     ? g25.getHaplogroupKey(granularity, scope, includePeriphery).slice(0, 4).map(k => k.id)
     : granularity === 'macro'
       ? ['R1b']
-      : ['I1-M253', 'R1b-U106', 'I2a2a-M223', 'R1a-Z284'];
+      : granularity === 'ancestral'
+        ? g25.getHaplogroupKey('ancestral', 'europe').slice(0, 3).map(k => k.id)
+        : ['I1-M253', 'R1b-U106', 'I2a2a-M223', 'R1a-Z284'];
   const cladeIds = validateCladeIds(rawClades.length > 0 ? rawClades : defaultClades, granularity);
   const includeGrid = Boolean(flags['include-grid']);
   const includePrehistoric = Boolean(flags['include-prehistoric']);
@@ -1383,20 +1570,29 @@ async function cmdTerritories(flags) {
   const includePeriphery = Boolean(flags['include-periphery']);
   const scope = validateScope(flags.scope);
   const epoch = validateEnum(flags.epoch ?? 'iron_age', VALID_EPOCHS, '--epoch');
+  const era = validateEnum(flags.era ?? 'indigenous', VALID_MODERN_ERAS, '--era');
   const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
   const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
   const region = validateEnum(flags.region ?? defaultRegion, VALID_REGIONS, '--region');
   const ext = extended ? await loadExtendedCorpusForRegion(region, scope, includePeriphery) : null;
+  const effectivePopulations =
+    epoch === 'modern' && era !== 'indigenous'
+      ? resolveModernPoolForEra(era, g25.MODERN_POPULATIONS)
+      : ext
+        ? ext.ALL_MODERN_POPULATIONS
+        : undefined;
   const grid = computePeopleGroupTerritories(epoch, granularity, region, {
     gridSize: { cols: 84, rows: 54 },
     ...(scope ? { worldScope: scope } : {}),
     includePeriphery,
-    ...(ext ? { cohorts: ext.ALL_ANCIENT_COHORTS, populations: ext.ALL_MODERN_POPULATIONS } : {}),
+    ...(ext ? { cohorts: ext.ALL_ANCIENT_COHORTS } : {}),
+    ...(effectivePopulations ? { populations: effectivePopulations } : {}),
   });
   const data = {
     extended,
     includePeriphery,
     epoch: grid.epoch,
+    era,
     granularity: grid.granularity,
     region: grid.region,
     groupCount: grid.groups.length,
@@ -2140,6 +2336,7 @@ async function cmdAtlas(flags) {
 
   const mode = validateEnum(flags.mode ?? 'migration_atlas', VALID_ATLAS_MODES, '--mode');
   const scope = validateScope(flags.scope);
+  const era = validateEnum(flags.era ?? 'indigenous', VALID_MODERN_ERAS, '--era');
   const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
   const region = validateEnum(flags.region ?? defaultRegion, VALID_REGIONS, '--region');
   const includePeriphery = Boolean(flags['include-periphery']);
@@ -2147,15 +2344,25 @@ async function cmdAtlas(flags) {
   const includeGrid = Boolean(flags['include-grid']);
   const extended = Boolean(flags.extended);
   const ext = extended ? await loadExtendedCorpusForRegion(region, scope, includePeriphery) : null;
+  const eraPopulations =
+    era !== 'indigenous' ? resolveModernPoolForEra(era, g25.MODERN_POPULATIONS) : undefined;
   const extraCorpus = ext
-    ? { extraModern: ext.EXTENDED_MODERN_POPULATIONS, extraAncient: ext.EXTENDED_ANCIENT_COHORTS }
-    : {};
+    ? {
+        ...(eraPopulations ? { populations: eraPopulations } : { extraModern: ext.EXTENDED_MODERN_POPULATIONS }),
+        extraAncient: ext.EXTENDED_ANCIENT_COHORTS,
+      }
+    : eraPopulations
+      ? { populations: eraPopulations }
+      : {};
   const ancientPool = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
-  const modernPool = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
+  const modernPool = eraPopulations ?? (ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS);
   const gridSize = includeGrid ? { cols: 96, rows: 60 } : { cols: 72, rows: 46 };
 
   if (mode === 'migration_atlas') {
     const kind = validateEnum(flags.kind ?? 'autosomal', VALID_ATLAS_KINDS, '--kind');
+    if (kind === 'mtdna') {
+      await ensureMtDnaBaselinesLoaded();
+    }
     const stepMode = validateEnum(flags['step-mode'] ?? 'full_chain', VALID_ATLAS_STEP_MODES, '--step-mode');
     const fromEpoch = flags.from ? validateEnum(flags.from, VALID_EPOCHS, '--from') : undefined;
     const toEpoch = flags.to ? validateEnum(flags.to, VALID_EPOCHS, '--to') : undefined;
@@ -2186,6 +2393,15 @@ async function cmdAtlas(flags) {
           : 'subclade';
       if (rawKeys.length > 0) {
         selectedKeys = validateCladeIds(rawKeys, granularity);
+      }
+    } else if (kind === 'mtdna') {
+      granularity = flags.granularity
+        ? validateEnum(flags.granularity, VALID_HAPLO_GRANULARITIES, '--granularity')
+    : rawKeys.length > 0
+      ? inferMtDnaGranularity(rawKeys, undefined)
+      : 'macro';
+      if (rawKeys.length > 0) {
+    selectedKeys = validateMtDnaCladeIds(rawKeys, granularity);
       }
     } else {
       granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
@@ -2399,22 +2615,38 @@ async function cmdAtlas(flags) {
     return { data, text: lines.join('\n') };
   }
 
-  // mode === 'predominant_ydna'
+  // mode === 'predominant_ydna' or 'predominant_mtdna'
   const epoch = validateEnum(flags.epoch ?? 'modern', VALID_EPOCHS, '--epoch');
   const granularity = validateEnum(flags.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, '--granularity');
   const rawExcludedClades = parseCsvList(flags.exclude);
-  const excludedClades =
-    rawExcludedClades.length > 0 ? validateCladeIds(rawExcludedClades, granularity, true) : [];
-
-  const res = computePredominantYdnaMap(epoch, region, {
-    granularity,
-    ...(scope ? { worldScope: scope } : {}),
-    includePeriphery,
-    includePrehistoric,
-    excludedClades,
-    gridSize,
-    ...extraCorpus,
-  });
+  let res;
+  if (mode === 'predominant_mtdna') {
+    await ensureMtDnaBaselinesLoaded();
+    const computePredominantMtdnaMap = requireEngineExport('computePredominantMtdnaMap');
+    const excludedMtClades =
+      rawExcludedClades.length > 0 ? validateMtDnaCladeIds(rawExcludedClades, granularity) : [];
+    res = computePredominantMtdnaMap(epoch, region, {
+      granularity,
+      ...(scope ? { worldScope: scope } : {}),
+      includePeriphery,
+      includePrehistoric,
+      excludedClades: excludedMtClades,
+      gridSize,
+      ...extraCorpus,
+    });
+  } else {
+    const excludedClades =
+      rawExcludedClades.length > 0 ? validateCladeIds(rawExcludedClades, granularity, true) : [];
+    res = computePredominantYdnaMap(epoch, region, {
+      granularity,
+      ...(scope ? { worldScope: scope } : {}),
+      includePeriphery,
+      includePrehistoric,
+      excludedClades,
+      gridSize,
+      ...extraCorpus,
+    });
+  }
 
   let transitionCells = 0;
   let solidCells = 0;
@@ -2455,11 +2687,546 @@ async function cmdAtlas(flags) {
     elapsedMs: res.elapsedMs,
   };
 
+  const titleLabel = mode === 'predominant_mtdna' ? 'Predominant mtDNA Map' : 'Predominant Y-DNA Map';
   const lines = [
-    `Predominant Y-DNA Map: epoch=${res.epoch}, granularity=${res.granularity}, region=${res.region} (${res.elapsedMs} ms)`,
+    `${titleLabel}: epoch=${res.epoch}, granularity=${res.granularity}, region=${res.region} (${res.elapsedMs} ms)`,
     `Cells: solid=${solidCells}, transition=${transitionCells}, clades=${res.clades.length}, labels=${res.labels.length}`,
   ];
   return { data, text: lines.join('\n') };
+}
+
+function cmdDemographics(flags) {
+  const era = validateEnum(flags.era ?? 'modern_2026', VALID_ALT_MODERN_ERAS, '--era');
+  const scope = validateScope(flags.scope);
+  const includeIndividualStrata = Boolean(flags['include-strata']);
+  const query = typeof flags.query === 'string' ? flags.query.trim().toLowerCase() : '';
+  const limit = parsePositiveInt(flags.limit, 40, 1, 300, '--limit');
+
+  const all = g25.buildAlternativeModernPopulations(era, g25.MODERN_POPULATIONS, {
+    includeIndividualStrata,
+  });
+  let filtered = all.filter(p =>
+    includeIndividualStrata
+      ? g25.isAlternativeModernComposite(p) || Boolean(p.isConstituentStratum)
+      : g25.isAlternativeModernComposite(p),
+  );
+  if (scope && scope !== 'global') {
+    filtered = filtered.filter(p => g25.inferModernWorldScope(p) === scope);
+  }
+  if (query) {
+    filtered = filtered.filter(
+      p =>
+        p.display.toLowerCase().includes(query) ||
+        p.country.toLowerCase().includes(query) ||
+        p.id.toLowerCase().includes(query),
+    );
+  }
+
+  const composites = filtered.slice(0, limit).map(p => ({
+    id: p.id,
+    display: p.display,
+    country: p.country,
+    macroGroup: p.macroGroup,
+    subgroup: p.subgroup,
+    lat: p.lat,
+    lon: p.lon,
+    regionTier: p.regionTier ?? null,
+    isSimulated: p.isSimulated ?? true,
+    isConstituentStratum: Boolean(p.isConstituentStratum),
+    constituentCount: Array.isArray(p.constituents) ? p.constituents.length : 0,
+    groupShares: g25.aggregateCompositeGroupShares(p, 'parent'),
+  }));
+
+  const data = {
+    era,
+    scope: scope ?? 'global',
+    includeIndividualStrata,
+    disclaimer: era === 'modern_1900' ? g25.MODERN_1900_DISCLAIMER : g25.MODERN_2026_DISCLAIMER,
+    counts: g25.ALTERNATIVE_MODERN_ERA_COUNTS,
+    primarySourceCount: Object.keys(g25.PRIMARY_STATISTICAL_SOURCES).length,
+    totalPopulationsInEra: all.length,
+    totalCompositesMatching: filtered.length,
+    returned: composites.length,
+    composites,
+  };
+  const lines = [
+    `Modern Demographic Composites (${era}, scope=${scope ?? 'global'}, showing ${composites.length}/${filtered.length}):`,
+    ...composites.slice(0, 15).map(c => `  ${c.id}: ${c.display} (${c.country}, ${c.constituentCount} constituents)`),
+  ];
+  return { data, text: lines.join('\n') };
+}
+
+async function cmdMtDna(flags) {
+  await ensureMtDnaBaselinesLoaded();
+  const mode = validateEnum(flags.mode ?? 'haplogroups', VALID_MTDNA_MODES, '--mode');
+  const scope = validateScope(flags.scope);
+  const defaultRegion = scope ? g25.getWorldScope(scope).defaultRegion : 'europe';
+  const region = validateEnum(flags.region ?? defaultRegion, VALID_REGIONS, '--region');
+  const includePeriphery = Boolean(flags['include-periphery']);
+  const includePrehistoric = Boolean(flags['include-prehistoric']);
+  const includeGrid = Boolean(flags['include-grid']);
+  const extended = Boolean(flags.extended);
+  const ext = extended ? await loadExtendedCorpusForRegion(region, scope, includePeriphery) : null;
+  const extraCorpus = ext
+    ? { extraModern: ext.EXTENDED_MODERN_POPULATIONS, extraAncient: ext.EXTENDED_ANCIENT_COHORTS }
+    : {};
+
+  if (mode === 'haplogroups' || mode === 'subclades') {
+    const epoch = validateEnum(flags.epoch ?? 'modern', VALID_EPOCHS, '--epoch');
+    const defaultGran = mode === 'subclades' ? 'subclade' : 'macro';
+    const granularity = validateEnum(flags.granularity ?? defaultGran, VALID_HAPLO_GRANULARITIES, '--granularity');
+    const rawClades = parseCsvList(flags.clades);
+    const defaults = g25.getMtDnaKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 3).map(k => k.id);
+    const cladeIds = validateMtDnaCladeIds(rawClades.length > 0 ? rawClades : defaults, granularity);
+    const res = g25.computeMultiMtDnaKriging(cladeIds, epoch, granularity, region, {
+      ...(scope ? { worldScope: scope } : {}),
+      includePeriphery,
+      includePrehistoric,
+      ...extraCorpus,
+    });
+    const stats = summarizeGridField(res.values, res.landMask);
+    const data = {
+      mode,
+      cladeId: res.cladeId,
+      cladeIds: res.cladeIds,
+      epoch: res.epoch,
+      granularity: res.granularity,
+      region: res.region,
+      landCells: stats.landCells,
+      minFreq: Number(res.minFreq.toFixed(4)),
+      maxFreq: Number(res.maxFreq.toFixed(4)),
+      meanLandFreq: stats.meanLandValue,
+      contourCount: res.contours.length,
+      totalPoints: res.points.length,
+      caveat: g25.MTDNA_INTERPRETIVE_CAVEAT,
+      elapsedMs: res.elapsedMs,
+      ...(includeGrid
+        ? {
+            values: Array.from(res.values, v => (Number.isFinite(v) ? Number(v.toFixed(5)) : null)),
+            landMask: Array.from(res.landMask),
+          }
+        : {}),
+    };
+    return {
+      data,
+      text: `mtDNA ${mode}: ${res.cladeId} (epoch=${res.epoch}, region=${res.region}, min=${(res.minFreq * 100).toFixed(1)}%, max=${(res.maxFreq * 100).toFixed(1)}%, ${res.elapsedMs} ms)`,
+    };
+  }
+
+  if (mode === 'diversity') {
+    const epoch = validateEnum(flags.epoch ?? 'modern', VALID_EPOCHS, '--epoch');
+    const granularity = validateEnum(flags.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, '--granularity');
+    const metric = validateEnum(flags.metric ?? 'nei', VALID_MTDNA_DIVERSITY_METRICS, '--metric');
+    const res = g25.computeMtDnaDiversityMap(epoch, region, {
+      granularity,
+      metric,
+      ...(scope ? { worldScope: scope } : {}),
+      includePeriphery,
+      includePrehistoric,
+      ...extraCorpus,
+    });
+    const stats = summarizeGridField(res.values, res.landMask);
+    const data = {
+      mode,
+      epoch: res.epoch,
+      granularity,
+      metric: res.metric,
+      region: res.region,
+      landCells: stats.landCells,
+      minH: Number(res.minValue.toFixed(4)),
+      maxH: Number(res.maxValue.toFixed(4)),
+      meanLandH: Number(res.meanDiversityH.toFixed(4)),
+      siteCount: res.points.length,
+      caveat: g25.MTDNA_INTERPRETIVE_CAVEAT,
+      elapsedMs: res.elapsedMs,
+    };
+    return {
+      data,
+      text: `mtDNA diversity H (${metric}, epoch=${epoch}, region=${region}): H=[${data.minH}, ${data.maxH}], sites=${data.siteCount}`,
+    };
+  }
+
+  if (mode === 'dominance') {
+    const epoch = validateEnum(flags.epoch ?? 'modern', VALID_EPOCHS, '--epoch');
+    const granularity = validateEnum(flags.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, '--granularity');
+    const res = g25.computePredominantMtdnaMap(epoch, region, {
+      granularity,
+      ...(scope ? { worldScope: scope } : {}),
+      includePeriphery,
+      includePrehistoric,
+      gridSize: { cols: 64, rows: 44 },
+      ...extraCorpus,
+    });
+    const data = {
+      mode,
+      epoch: res.epoch,
+      granularity: res.granularity,
+      region: res.region,
+      cladeKeys: res.cladeKeys,
+      clades: res.clades.map(c => ({ ...c, meanShare: Number(c.meanShare.toFixed(4)) })),
+      transitionZoneCount: res.transitionZones.length,
+      pointCount: res.points.length,
+      caveatNote: res.caveatNote,
+      elapsedMs: res.elapsedMs,
+    };
+    return {
+      data,
+      text: `mtDNA dominance (epoch=${epoch}, granularity=${granularity}, region=${region}): ${res.clades.length} clades, ${res.transitionZones.length} transition zones`,
+    };
+  }
+
+  if (mode === 'era_shift') {
+    const fromEpoch = validateEnum(flags.from ?? 'copper_bronze', VALID_EPOCHS, '--from');
+    const toEpoch = validateEnum(flags.to ?? 'modern', VALID_EPOCHS, '--to');
+    const granularity = validateEnum(flags.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, '--granularity');
+    const rawClades = parseCsvList(flags.clades);
+    const defaults = g25.getMtDnaKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 2).map(k => k.id);
+    const cladeIds = validateMtDnaCladeIds(rawClades.length > 0 ? rawClades : defaults, granularity);
+    const res = g25.computeMigrationFlow(
+      fromEpoch,
+      toEpoch,
+      { kind: 'mtdna', cladeIds, granularity },
+      region,
+      {
+        ...(scope ? { worldScope: scope } : {}),
+        includePeriphery,
+        ...extraCorpus,
+      },
+    );
+    const data = {
+      mode,
+      fromEpoch: res.fromEpoch,
+      toEpoch: res.toEpoch,
+      targetLabel: res.targetLabel,
+      region: res.region,
+      minDelta: Number(res.minDelta.toFixed(4)),
+      maxDelta: Number(res.maxDelta.toFixed(4)),
+      maxAbsDelta: Number(res.maxAbsDelta.toFixed(4)),
+      vectorCount: res.vectors.length,
+      vectors: res.vectors.slice(0, 12),
+      caveat: g25.MTDNA_INTERPRETIVE_CAVEAT,
+      elapsedMs: res.elapsedMs,
+    };
+    return {
+      data,
+      text: `mtDNA era shift (${fromEpoch} -> ${toEpoch}, ${res.targetLabel}, region=${region}): delta=[${data.minDelta}, ${data.maxDelta}], vectors=${data.vectorCount}`,
+    };
+  }
+
+  // mode === 'sex_bias'
+  const fromEpoch = validateEnum(flags.from ?? 'copper_bronze', VALID_EPOCHS, '--from');
+  const toEpoch = validateEnum(flags.to ?? 'modern', VALID_EPOCHS, '--to');
+  const granularity = validateEnum(flags.granularity ?? 'macro', VALID_HAPLO_GRANULARITIES, '--granularity');
+  const rawY = parseCsvList(flags['y-clades']);
+  const rawMt = parseCsvList(flags.clades);
+  const defaultY = g25.getHaplogroupKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 1).map(k => k.id);
+  const defaultMt = g25.getMtDnaKey(granularity, scope ?? 'europe', includePeriphery).slice(0, 1).map(k => k.id);
+  const yCladeIds = validateCladeIds(rawY.length > 0 ? rawY : defaultY, granularity);
+  const mtCladeIds = validateMtDnaCladeIds(rawMt.length > 0 ? rawMt : defaultMt, granularity);
+  const res = g25.computeSexBiasedContrastMap(
+    fromEpoch,
+    toEpoch,
+    { yCladeIds, mtCladeIds, granularity },
+    region,
+    {
+      ...(scope ? { worldScope: scope } : {}),
+      includePeriphery,
+      includePrehistoric,
+      ...extraCorpus,
+    },
+  );
+  const stats = summarizeGridField(res.sexBiasDelta, res.landMask);
+  const data = {
+    mode,
+    fromEpoch: res.fromEpoch,
+    toEpoch: res.toEpoch,
+    region: res.region,
+    yCladeLabel: res.yCladeLabel,
+    mtCladeLabel: res.mtCladeLabel,
+    landCells: stats.landCells,
+    meanSexBiasDelta: Number(res.meanSexBiasDelta.toFixed(4)),
+    maxMaleBias: Number(res.maxMaleBias.toFixed(4)),
+    maxFemaleBias: Number(res.maxFemaleBias.toFixed(4)),
+    caveat: res.caveat,
+    elapsedMs: res.elapsedMs,
+  };
+  return {
+    data,
+    text: `Sex-Biased Contrast (${fromEpoch} -> ${toEpoch}, Y=${res.yCladeLabel} vs mt=${res.mtCladeLabel}, region=${region}): mean=${data.meanSexBiasDelta}`,
+  };
+}
+
+async function cmdPrehistoricAtlas(flags) {
+  const mode = validateEnum(flags.mode ?? 'horizon_table', VALID_PREHISTORIC_MODES, '--mode');
+  const region = validateEnum(flags.region ?? 'eurasia', VALID_PREHISTORIC_REGIONS, '--region');
+  const scope = validateScope(flags.scope);
+
+  if (mode === 'manifest') {
+    const data = {
+      mode,
+      manifest: g25.PREHISTORIC_ATLAS_MANIFEST,
+      slices: Object.values(g25.PREHISTORIC_SLICE_META),
+      timelineSliceIds: g25.ATLAS_TIMELINE_SLICE_IDS,
+    };
+    return {
+      data,
+      text: `Prehistoric Atlas Manifest: ${data.slices.length} slices (${data.timelineSliceIds.join(' -> ')})`,
+    };
+  }
+
+  const shard = await loadPrehistoricAtlasOnce();
+
+  if (mode === 'horizon_table') {
+    const slice = validateEnum(flags.slice ?? 'S3_early_bronze', VALID_PREHISTORIC_SLICES, '--slice');
+    const minIndividuals = parsePositiveInt(flags['min-individuals'], 3, 1, 50, '--min-individuals');
+    const table = g25.computePrehistoricHorizonTable(shard.cohorts, slice, {
+      region,
+      ...(scope && scope !== 'global' ? { worldScope: scope } : {}),
+      minIndividuals,
+    });
+    const data = {
+      mode,
+      slice: table.slice,
+      region,
+      totalCohorts: table.sliceTotalCohorts,
+      totalIndividuals: table.sliceTotalIndividuals,
+      totalYCalled: table.sliceTotalY,
+      totalMtCalled: table.sliceTotalMt,
+      horizonCount: table.rows.length,
+      citationCount: table.uniqueDois.length,
+      rows: table.rows.map(r => ({
+        horizonId: r.horizonId,
+        label: r.horizonLabel,
+        cohortCount: r.cohortCount,
+        totalN: r.totalIndividuals,
+        yearMean: r.dateMeanYearCe,
+        yearP25: r.dateIqrYearCe[0],
+        yearP75: r.dateIqrYearCe[1],
+        dateSpanLabel: r.dateSpanLabel,
+        centroidLat: Number(r.centroidLat.toFixed(2)),
+        centroidLon: Number(r.centroidLon.toFixed(2)),
+        topYMacro: r.yMacroStats.slice(0, 4),
+        topMtMacro: r.mtMacroStats.slice(0, 4),
+      })),
+    };
+    return {
+      data,
+      text: `Prehistoric Horizon Table (${slice}, region=${region}): ${table.rows.length} horizons, ${table.sliceTotalIndividuals} individuals`,
+    };
+  }
+
+  if (mode === 'support_mask') {
+    const slice = validateEnum(flags.slice ?? 'S3_early_bronze', VALID_PREHISTORIC_SLICES, '--slice');
+    const filtered = g25.filterPrehistoricCohorts(shard.cohorts, { slice, region });
+    const mask = g25.computeEmpiricalSupportMask(filtered, region, slice, { cols: 84, rows: 54 });
+    const data = {
+      mode,
+      slice,
+      region: mask.region,
+      bounds: mask.bounds,
+      cols: mask.cols,
+      rows: mask.rows,
+      siteCount: mask.siteCount,
+      supportedLandCells: mask.supportedLandCells,
+      unsampledVoidCells: mask.unsampledVoidCells,
+      uninhabitedIslandCells: mask.uninhabitedIslandCells,
+      cremationDipCells: mask.cremationDipCells,
+      supportedLandFraction: Number(mask.supportedLandFraction.toFixed(4)),
+      elapsedMs: mask.computeMs,
+    };
+    return {
+      data,
+      text: `Empirical Support Mask (${slice}, region=${region}): supported=${mask.supportedLandCells}, unsampled=${mask.unsampledVoidCells}, cremationDip=${mask.cremationDipCells}`,
+    };
+  }
+
+  if (mode === 'contact_grid') {
+    const slice = validateEnum(flags.slice ?? 'S3_early_bronze', VALID_PREHISTORIC_SLICES, '--slice');
+    const minIndividuals = parsePositiveInt(flags['min-individuals'], 3, 1, 50, '--min-individuals');
+    const grid = g25.computePrehistoricContactGrid(shard.cohorts, slice, region, {
+      cols: 84,
+      rows: 54,
+      minHorizonIndividuals: minIndividuals,
+    });
+    const data = {
+      mode,
+      slice: grid.slice,
+      region: grid.region,
+      bounds: grid.bounds,
+      cols: grid.cols,
+      rows: grid.rows,
+      horizonCount: grid.horizons.length,
+      pureCoreCellCount: grid.pureCoreCellCount,
+      contactCellCount: grid.contactCellCount,
+      supportedLandCells: grid.supportMask.supportedLandCells,
+      elapsedMs: grid.computeMs,
+    };
+    return {
+      data,
+      text: `Prehistoric Contact Grid (${slice}, region=${region}): ${grid.horizons.length} horizons, pureCore=${grid.pureCoreCellCount}, contact=${grid.contactCellCount}`,
+    };
+  }
+
+  if (mode === 'lineage_vectors') {
+    const fromSlice = validateEnum(flags['from-slice'] ?? 'S2_late_neolithic_copper', VALID_TIMELINE_SLICES, '--from-slice');
+    const toSlice = validateEnum(flags['to-slice'] ?? 'S3_early_bronze', VALID_TIMELINE_SLICES, '--to-slice');
+    const maxVectors = parsePositiveInt(flags['max-vectors'], 16, 1, 40, '--max-vectors');
+    const adcPenalty = parseAdc(flags.adc ?? '0.25');
+    const res = g25.computeLineageVectors({
+      fromSlice,
+      toSlice,
+      prehistoricCohorts: shard.cohorts,
+      region,
+      maxVectors,
+      adcPenalty,
+    });
+    const data = {
+      mode,
+      fromSlice: res.fromSlice,
+      toSlice: res.toSlice,
+      region,
+      sourceClusterCount: res.sourceClusterCount,
+      pulseCount: res.pulseCount,
+      continuityCount: res.continuityCount,
+      vectorCount: res.vectors.length,
+      vectors: res.vectors.map(v => ({
+        sourceId: v.sourceHorizonId,
+        sourceLabel: v.sourceHorizonLabel,
+        targetId: v.targetHorizonId,
+        targetLabel: v.targetHorizonLabel,
+        kind: v.kind,
+        admixtureShare: Number(v.admixtureShare.toFixed(4)),
+        sexBiasDirection: v.sexBiasDirection,
+        sexBiasRatio: v.sexBiasRatio !== null ? Number(v.sexBiasRatio.toFixed(3)) : null,
+        yShiftPValue: v.yShiftPValue !== null ? Number(v.yShiftPValue.toExponential(2)) : null,
+        distanceKm: Math.round(v.distanceKm),
+      })),
+      elapsedMs: res.computeMs,
+    };
+    return {
+      data,
+      text: `Lineage Vectors (${fromSlice} -> ${toSlice}, region=${region}): ${res.vectors.length} vectors`,
+    };
+  }
+
+  // full_timeline
+  const maxVectorsPerStep = parsePositiveInt(flags['max-vectors'], 12, 1, 40, '--max-vectors');
+  const adcPenalty = parseAdc(flags.adc ?? '0.25');
+  const transitions = g25.computeFullTimelineLineageVectors({
+    prehistoricCohorts: shard.cohorts,
+    region,
+    maxVectorsPerStep,
+    adcPenalty,
+  });
+  const data = {
+    mode,
+    region,
+    transitionCount: transitions.length,
+    transitions: transitions.map(t => ({
+      fromSlice: t.fromSlice,
+      toSlice: t.toSlice,
+      vectorCount: t.vectors.length,
+      pulseCount: t.pulseCount,
+      continuityCount: t.continuityCount,
+      elapsedMs: t.computeMs,
+    })),
+  };
+  return {
+    data,
+    text: `Full Timeline Lineage Vectors (region=${region}): ${transitions.length} consecutive transitions`,
+  };
+}
+
+async function cmdRsidExplorer(flags) {
+  const explorer = await loadRsidExplorerModule();
+  const catalogOnly = Boolean(flags['catalog-only']);
+  const unlockSensitive = Boolean(flags['unlock-sensitive']);
+  const unlockedRsids = parseCsvList(flags.unlocked);
+  const domain = validateEnum(flags.domain ?? 'all', VALID_RSID_DOMAINS, '--domain');
+  const evidenceTier = validateEnum(flags.tier ?? 'all', VALID_RSID_TIERS, '--tier');
+  const query = typeof flags.query === 'string' ? flags.query : '';
+  const matchedOnly = Boolean(flags['matched-only']);
+  const rareOrNotableOnly = Boolean(flags['notable-only']);
+  const palindromicOnly = Boolean(flags['palindromic-only']);
+  const ancientMapOnly = Boolean(flags['ancient-map-only']);
+  const sortBy = validateEnum(flags.sort ?? 'notable_first', VALID_RSID_SORTS, '--sort');
+  const limit = parsePositiveInt(flags.limit, 40, 1, 200, '--limit');
+
+  let genotypeInput = new Map();
+  let sourceKind = 'catalog_only';
+  if (!catalogOnly) {
+    if (flags.file) {
+      const loaded = readLocalFileSafe(flags.file, MAX_GENOME_FILE_BYTES, 'rsID Explorer genome', flags);
+      const parsed = g25.parseRawGenomeText(loaded.text, {
+        extraRsids: explorer.getRsidExplorerRsids(),
+        coordFallback: explorer.getRsidExplorerCoordFallback(),
+      });
+      genotypeInput = g25.toGenotypeMap(parsed);
+      sourceKind = `file:${loaded.fileName}`;
+    } else if (flags.demo) {
+      const profile = validateEnum(flags.demo, VALID_DEMO_PROFILES, '--demo');
+      const parsed = g25.parseRawGenomeText(g25.generateSyntheticDemoGenome(profile), {
+        extraRsids: explorer.getRsidExplorerRsids(),
+      });
+      genotypeInput = g25.toGenotypeMap(parsed);
+      sourceKind = `demo:${profile}`;
+    }
+  }
+
+  const res = explorer.analyzeRsidExplorer(genotypeInput, {
+    unlockSensitive,
+    unlockedRsids,
+    filter: {
+      query,
+      domain,
+      evidenceTier,
+      matchedOnly,
+      rareOrNotableOnly,
+      palindromicOnly,
+      ancientMapOnly,
+      sortBy,
+    },
+  });
+
+  const data = {
+    sourceKind,
+    schemaVersion: res.schemaVersion,
+    genomeBuild: res.genomeBuild,
+    totalCatalogCount: res.totalCatalogCount,
+    matchedCount: res.matchedCount,
+    notableCount: res.notableCount,
+    palindromicMatchedCount: res.palindromicMatchedCount,
+    consentGatedTotalCount: res.consentGatedTotalCount,
+    consentGatedMatchedCount: res.consentGatedMatchedCount,
+    consentGatedHiddenCount: res.consentGatedHiddenCount,
+    ancientMapLinkedCount: res.ancientMapLinkedCount,
+    domainSummaries: res.domainSummaries,
+    strandQc: res.strandQc,
+    haplotypes: res.haplotypes,
+    pharmwatchCoverage: res.pharmwatchCoverage,
+    totalFilteredCalls: res.filteredCalls.length,
+    returnedCalls: Math.min(res.filteredCalls.length, limit),
+    calls: res.filteredCalls.slice(0, limit).map(c => ({
+      rsid: c.marker.rsid,
+      gene: c.marker.gene,
+      chrom: c.marker.chrom,
+      posHg19: c.marker.posHg19,
+      domain: c.marker.domain,
+      evidenceTier: c.marker.evidenceTier,
+      title: c.marker.title,
+      isMatched: c.isMatched,
+      isGatedHidden: c.isGatedHidden,
+      genotype: c.genotype,
+      impact: c.annotation?.impact ?? null,
+      palindromicCaution: c.palindromicCaution,
+      ancientMapId: c.ancientMapId,
+    })),
+    bioethicsNotice: res.bioethicsNotice,
+  };
+  return {
+    data,
+    text: `rsID Explorer (${sourceKind}): matched=${res.matchedCount}/${res.totalCatalogCount}, notable=${res.notableCount}, gatedHidden=${res.consentGatedHiddenCount}, filtered=${res.filteredCalls.length}`,
+  };
 }
 
 /**
@@ -2473,10 +3240,10 @@ export async function runCli(argv = []) {
     wantsJson = Boolean(flags.json);
 
     if (flags.version && !command) {
-      const data = { name: 'g25-ancestry-engine', version: CLI_VERSION };
+      const data = { name: PACKAGE_NAME, version: CLI_VERSION };
       return {
         exitCode: 0,
-        stdout: wantsJson ? JSON.stringify(data, null, 2) : `g25-ancestry-engine v${CLI_VERSION}`,
+        stdout: wantsJson ? JSON.stringify(data, null, 2) : `${PACKAGE_NAME} v${CLI_VERSION}`,
         stderr: '',
         data,
       };
@@ -2485,7 +3252,7 @@ export async function runCli(argv = []) {
     if (!command || command === 'help' || flags.help) {
       const text = buildUsageText();
       const data = {
-        name: 'g25-ancestry-engine',
+        name: PACKAGE_NAME,
         version: CLI_VERSION,
         commands: [
           'help',
@@ -2511,6 +3278,10 @@ export async function runCli(argv = []) {
           'chronology',
           'duo-phase',
           'atlas',
+          'demographics',
+          'mtdna',
+          'prehistoric-atlas',
+          'rsid-explorer',
         ],
       };
       return {
@@ -2590,6 +3361,18 @@ export async function runCli(argv = []) {
         break;
       case 'atlas':
         result = await cmdAtlas(flags);
+        break;
+      case 'demographics':
+        result = cmdDemographics(flags);
+        break;
+      case 'mtdna':
+        result = await cmdMtDna(flags);
+        break;
+      case 'prehistoric-atlas':
+        result = await cmdPrehistoricAtlas(flags);
+        break;
+      case 'rsid-explorer':
+        result = await cmdRsidExplorer(flags);
         break;
       default:
         throw new CliError(

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Deterministic audited ETL generator for g25-ancestry-engine v1.7.0 regional shards.
+ * Deterministic audited ETL generator for open-human-genetics-engine regional shards.
  *
  * Reads Harvard Reich Lab AADR v66.p1 (CC0-1.0), Ajeje/ilabv G25-Ancients, and Davidski
  * Official G25 coordinate tables strictly at build time from --input-dir (or G25_AADR_V66_DIR).
@@ -5555,7 +5555,7 @@ async function fetchCrossrefMetadata(doi) {
     try {
       const res = await fetch(url, {
         signal: ctrl.signal,
-        headers: { 'User-Agent': 'g25-ancestry-engine-etl/1.7.0 (https://immesoete.cam/tools/g25/)' },
+        headers: { 'User-Agent': 'open-human-genetics-engine-etl/2.0.0 (https://immesoete.cam/tools/g25/)' },
       });
       if (res.status === 429 || res.status >= 500) {
         if (attempt === 0) {
@@ -7049,7 +7049,7 @@ import { SHARD_MODERN_POPULATIONS as EU_MOD } from './shardEuropeModern.js';
 
 /**
  * Thin backwards-compatible Europe regional shard aggregator combining all 5 Europe epoch sub-shards.
- * Prefer loadRegionShard('europe', epoch) from g25-ancestry-engine/corpusShards for single-epoch lazy loading.
+ * Prefer loadRegionShard('europe', epoch) from open-human-genetics-engine/corpusShards for single-epoch lazy loading.
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = "europe";
@@ -7090,7 +7090,7 @@ import { SHARD_MODERN_POPULATIONS as SLICE_MOD } from ${JSON.stringify(spec.mode
 
 /**
  * Thin backwards-compatible "${label}" regional shard aggregator combining its Ancient and Modern sub-shards.
- * Prefer loadRegionShard('${scope}', epoch) from g25-ancestry-engine/corpusShards for single-slice lazy loading.
+ * Prefer loadRegionShard('${scope}', epoch) from open-human-genetics-engine/corpusShards for single-slice lazy loading.
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = ${JSON.stringify(scope)};
@@ -7172,7 +7172,7 @@ function renderCorpusShardsSource(shardStatsByScope, overallStats) {
   }
 
   const manifest = {
-    version: '1.13.0',
+    version: '2.0.0',
     aadrRelease: 'v66.p1 (10.7910/DVN/FFIDCW) + Poseidon 2023-2026 + Audited Wave 5 Studies (RFC 1951 Deflate Shards)',
     regions: regionManifest,
     totalCoreCount: overallStats.coreModernCount + overallStats.coreAncientCount,
@@ -7197,7 +7197,7 @@ function renderCorpusShardsSource(shardStatsByScope, overallStats) {
 } from './types.js';
 
 /**
- * Lightweight static shard manifest and dynamic regional/epoch shard loader (g25-ancestry-engine/corpusShards).
+ * Lightweight static shard manifest and dynamic regional/epoch shard loader (open-human-genetics-engine/corpusShards).
  * Contains zero coordinate vectors so UIs and CLIs can inspect per-region counts before loading a shard.
  * Europe is sub-sharded into 5 lean epoch shards, and MENA, South Asia, and East Asia are sub-sharded
  * into lean Ancient and Modern slices so loadRegionShard(scope, epoch) fetches only the needed chunk.
@@ -7604,9 +7604,9 @@ import { SHARD_ANCIENT_COHORTS as SSA_ANC, SHARD_MODERN_POPULATIONS as SSA_MOD }
 import { SHARD_ANCIENT_COHORTS as AMR_ANC, SHARD_MODERN_POPULATIONS as AMR_MOD } from './shardAmericas.js';
 
 /**
- * Backwards-compatible full extended Global25 corpus aggregator (g25-ancestry-engine/extendedCorpus).
+ * Backwards-compatible full extended Global25 corpus aggregator (open-human-genetics-engine/extendedCorpus).
  * Aggregates all 7 regional Int16 Base64 shards for callers that need the full worldwide corpus.
- * Prefer g25-ancestry-engine/corpusShards (loadRegionShard) when loading a single region lazily.
+ * Prefer open-human-genetics-engine/corpusShards (loadRegionShard) when loading a single region lazily.
  *
  * Intentionally NOT re-exported from src/index.ts so the core package stays lightweight.
  */
@@ -7651,7 +7651,7 @@ function renderCitationsSource(citationsMap) {
     '',
     '/**',
     ' * Crossref-verified primary-literature bibliography for every ancient DNA cohort',
-    ' * and extended reference sample bundled in g25-ancestry-engine (including AADR v66.p1).',
+    ' * and extended reference sample bundled in open-human-genetics-engine (including AADR v66.p1).',
     ' */',
     'export const G25_CITATIONS: Readonly<Record<string, CitationRecord>> = {',
   ];

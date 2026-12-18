@@ -1,6 +1,6 @@
-# Contributing to g25-ancestry-engine
+# Contributing to open-human-genetics-engine
 
-Rules of entry for humans and autonomous agents working in this repository. Licensed under **Apache-2.0** (`LICENSE`) with mandatory attribution preserved in `NOTICE` and `CITATION.cff`.
+Rules of entry for humans and autonomous agents working in this repository (formerly `g25-ancestry-engine`). Licensed under **Apache-2.0** (`LICENSE`) with mandatory attribution preserved in `NOTICE` and `CITATION.cff`.
 
 ## Prerequisites
 

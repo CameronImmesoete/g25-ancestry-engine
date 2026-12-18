@@ -35,6 +35,7 @@ const FORBIDDEN_PATTERNS = [
 ];
 
 const REL_SPECIFIER_RE = /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"](\.[^'"]+)['"]/g;
+const DYNAMIC_REL_SPECIFIER_RE = /\bimport\s*\(\s*['"](\.[^'"]+)['"]\s*\)/g;
 
 function stripComments(source) {
   let out = '';
@@ -150,6 +151,28 @@ export function auditCodeHygiene(rootDir) {
         continue;
       }
       deps.push(path.basename(targetTs));
+    }
+
+    DYNAMIC_REL_SPECIFIER_RE.lastIndex = 0;
+    let dm;
+    while ((dm = DYNAMIC_REL_SPECIFIER_RE.exec(code)) !== null) {
+      const spec = dm[1];
+      if (!spec.endsWith('.js')) {
+        findings.push({
+          rule: 'missing-esm-js-extension',
+          file: rel,
+          detail: `Dynamic relative import "${spec}" must end with ".js" for NodeNext ESM compatibility`,
+        });
+        continue;
+      }
+      const targetTs = path.resolve(srcDir, `${spec.slice(0, -3)}.ts`);
+      if (!existsSync(targetTs)) {
+        findings.push({
+          rule: 'broken-relative-import',
+          file: rel,
+          detail: `Dynamic relative import "${spec}" does not resolve to an existing .ts module`,
+        });
+      }
     }
 
     graph.set(name, deps);

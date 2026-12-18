@@ -123,7 +123,7 @@ async function queryEnsemblBatch(endpoint, rsids) {
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
-          'User-Agent': 'g25-ancestry-engine-snapshot-audit/1.3',
+          'User-Agent': 'open-human-genetics-engine-snapshot-audit/2.0',
         },
         body: JSON.stringify({ ids: rsids }),
       });
@@ -141,7 +141,7 @@ async function queryMyVariantBatch(rsids) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'User-Agent': 'g25-ancestry-engine-snapshot-audit/1.3',
+      'User-Agent': 'open-human-genetics-engine-snapshot-audit/2.0',
     },
     body: JSON.stringify({
       q: rsids,

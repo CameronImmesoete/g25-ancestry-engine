@@ -1,5 +1,6 @@
 /**
- * Standalone public barrel for `g25-ancestry-engine` (100% client-side pure TypeScript, zero runtime dependencies).
+ * Standalone public barrel for `open-human-genetics-engine` (formerly `g25-ancestry-engine`;
+ * 100% client-side pure TypeScript, zero runtime dependencies).
  */
 export * from './types.js';
 export * from './manifest.js';

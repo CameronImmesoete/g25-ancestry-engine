@@ -368,12 +368,134 @@ function extractPanelGenotype(
   return '';
 }
 
+export interface ParseRawGenomeOptions {
+  /** Additional panel rsIDs retained in RAM during the single linear scan (e.g. rsID Explorer catalog). */
+  readonly extraRsids?: ReadonlySet<string>;
+  /** Optional GRCh37 `${chrom}:${posHg19}` -> `rsid` fallback map for `.vcf` rows whose ID column is `.`. */
+  readonly coordFallback?: ReadonlyMap<string, string>;
+}
+
+interface CompiledPanelLookup {
+  readonly byNum: ReadonlyMap<number, string>;
+  readonly filter: Uint8Array;
+}
+
+const DEFAULT_PANEL_LOOKUP: CompiledPanelLookup = {
+  byNum: PANEL_RSID_BY_NUM,
+  filter: PANEL_RSID_FILTER,
+};
+
+const EXTRA_PANEL_LOOKUP_CACHE = new WeakMap<ReadonlySet<string>, CompiledPanelLookup>();
+
+function resolvePanelLookup(extraRsids?: ReadonlySet<string>): CompiledPanelLookup {
+  if (!extraRsids || extraRsids.size === 0) return DEFAULT_PANEL_LOOKUP;
+  const cached = EXTRA_PANEL_LOOKUP_CACHE.get(extraRsids);
+  if (cached) return cached;
+  const byNum = new Map<number, string>(PANEL_RSID_BY_NUM);
+  const filter = new Uint8Array(PANEL_RSID_FILTER);
+  for (const rsid of extraRsids) {
+    if (rsid.length > 2 && (rsid.startsWith('rs') || rsid.startsWith('RS'))) {
+      const n = Number(rsid.slice(2));
+      if (Number.isSafeInteger(n) && n > 0) {
+        const canonical = `rs${n}`;
+        byNum.set(n, canonical);
+        filter[n & 4095] = 1;
+      }
+    }
+  }
+  const compiled: CompiledPanelLookup = { byNum, filter };
+  EXTRA_PANEL_LOOKUP_CACHE.set(extraRsids, compiled);
+  return compiled;
+}
+
+function normalizeChromToken(raw: string): string {
+  const upper = raw.trim().toUpperCase();
+  const stripped = upper.startsWith('CHR') ? upper.slice(3) : upper;
+  if (stripped === '23') return 'X';
+  if (stripped === '24') return 'Y';
+  if (stripped === '26' || stripped === 'M') return 'MT';
+  return stripped;
+}
+
+function parseVcfGenotypeFromSample(
+  ref: string,
+  altField: string,
+  formatField: string,
+  sampleField: string,
+): string {
+  let gtCol = 0;
+  if (formatField !== 'GT' && !formatField.startsWith('GT:')) {
+    const parts = formatField.split(':');
+    gtCol = parts.indexOf('GT');
+    if (gtCol < 0) return '';
+  }
+  let gtRaw = '';
+  if (gtCol === 0) {
+    const colon = sampleField.indexOf(':');
+    gtRaw = colon === -1 ? sampleField : sampleField.slice(0, colon);
+  } else {
+    const sampleParts = sampleField.split(':');
+    gtRaw = sampleParts[gtCol] ?? '';
+  }
+  if (!gtRaw || gtRaw === '.' || gtRaw === './.' || gtRaw === '.|.') return '';
+
+  const alleles = [ref.toUpperCase(), ...altField.toUpperCase().split(',')];
+  const sepIdx = gtRaw.indexOf('/') !== -1 ? gtRaw.indexOf('/') : gtRaw.indexOf('|');
+  if (sepIdx === -1) {
+    if (!isAsciiDigitsRange(gtRaw, 0, gtRaw.length)) return '';
+    const idx = Number(gtRaw);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= alleles.length) return '';
+    const base = alleles[idx];
+    return base.length === 1 && isDnaBaseCode(base.charCodeAt(0)) ? base : '';
+  }
+  const p0 = gtRaw.slice(0, sepIdx);
+  const p1 = gtRaw.slice(sepIdx + 1);
+  if (!isAsciiDigitsRange(p0, 0, p0.length) || !isAsciiDigitsRange(p1, 0, p1.length)) return '';
+  const idx0 = Number(p0);
+  const idx1 = Number(p1);
+  if (
+    !Number.isInteger(idx0) ||
+    !Number.isInteger(idx1) ||
+    idx0 < 0 ||
+    idx1 < 0 ||
+    idx0 >= alleles.length ||
+    idx1 >= alleles.length
+  ) {
+    return '';
+  }
+  const b0 = alleles[idx0];
+  const b1 = alleles[idx1];
+  if (
+    b0.length !== 1 ||
+    b1.length !== 1 ||
+    !isDnaBaseCode(b0.charCodeAt(0)) ||
+    !isDnaBaseCode(b1.charCodeAt(0))
+  ) {
+    return '';
+  }
+  return `${b0}${b1}`;
+}
+
+/**
+ * Convert a parsed raw genome's panel genotypes into an O(1) `Map<rsid, genotype>` view.
+ */
+export function toGenotypeMap(parsed: ParsedRawGenome): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [rsid, gt] of Object.entries(parsed.panelGenotypes)) {
+    if (gt) out.set(rsid, gt);
+  }
+  return out;
+}
+
 /**
  * Linear-time, zero-per-line-allocation parser for direct-to-consumer raw DNA text exports
- * (23andMe, AncestryDNA, MyHeritage / FTDNA CSV, and generic TSV).
+ * (23andMe, AncestryDNA, MyHeritage / FTDNA CSV, `.vcf`, and generic TSV).
  * Retains only panel rsIDs in RAM so 800,000-line microarrays parse rapidly under 1 MB.
  */
-export function parseRawGenomeText(text: string): ParsedRawGenome {
+export function parseRawGenomeText(
+  text: string,
+  options: ParseRawGenomeOptions = {},
+): ParsedRawGenome {
   if (typeof text !== 'string' || text.length === 0) {
     return {
       vendor: 'unknown',
@@ -388,7 +510,10 @@ export function parseRawGenomeText(text: string): ParsedRawGenome {
     };
   }
 
+  const lookup = resolvePanelLookup(options.extraRsids);
+  const coordFallback = options.coordFallback;
   let vendorHint: RawGenomeVendor = 'unknown';
+  let isVcfMode = false;
   let sawFiveCol = false;
   let sawCsv = false;
   let sawFourColTsv = false;
@@ -424,14 +549,62 @@ export function parseRawGenomeText(text: string): ParsedRawGenome {
     if (cur < lineEnd) {
       const firstCode = text.charCodeAt(cur);
       if (firstCode === 35) {
-        if (vendorHint === 'unknown') {
-          const lower = text.slice(cur, Math.min(lineEnd, cur + 200)).toLowerCase();
+        const lower = text.slice(cur, Math.min(lineEnd, cur + 200)).toLowerCase();
+        if (lower.startsWith('##fileformat=vcf') || lower.startsWith('#chrom\tpos\tid\tref\talt')) {
+          isVcfMode = true;
+          vendorHint = 'wgs_vcf';
+        } else if (vendorHint === 'unknown') {
           if (lower.includes('23andme')) vendorHint = '23andme';
           else if (lower.includes('ancestrydna')) vendorHint = 'ancestrydna';
           else if (lower.includes('myheritage') || lower.includes('family tree dna') || lower.includes('ftdna')) {
             vendorHint = 'myheritage_ftdna';
           } else if (lower.includes('rsid') && lower.includes('chromosome') && lower.includes('genotype')) {
             vendorHint = '23andme';
+          }
+        }
+      } else if (isVcfMode) {
+        const line = text.slice(cur, lineEnd);
+        const cols = line.split('\t');
+        if (cols.length >= 10 && isAsciiDigitsRange(cols[1], 0, cols[1].length)) {
+          parsedSnps++;
+          const normChrom = normalizeChromToken(cols[0]);
+          const isY = normChrom === 'Y';
+          const isMt = normChrom === 'MT';
+          const gtVal = parseVcfGenotypeFromSample(cols[3], cols[4], cols[8], cols[9]);
+          if (gtVal.length > 0) {
+            calledSnps++;
+            if (isY) hasYChromosome = true;
+            if (isMt) hasMtDna = true;
+            const idTok = cols[2].trim();
+            let canonicalRsid: string | undefined;
+            let sawExplicitRsid = false;
+            if (idTok.length > 2 && idTok !== '.') {
+              const idParts = idTok.includes(';') ? idTok.split(';') : [idTok];
+              for (const part of idParts) {
+                const trimmed = part.trim();
+                const rsNum = parseRsidNumber(trimmed, 0, trimmed.length);
+                if (rsNum > 0) {
+                  sawExplicitRsid = true;
+                  if (lookup.filter[rsNum & 4095] === 1) {
+                    canonicalRsid = lookup.byNum.get(rsNum);
+                    if (canonicalRsid !== undefined) break;
+                  }
+                }
+              }
+            }
+            if (
+              canonicalRsid === undefined &&
+              !sawExplicitRsid &&
+              coordFallback &&
+              coordFallback.size > 0
+            ) {
+              canonicalRsid = coordFallback.get(`${normChrom}:${cols[1]}`);
+            }
+            if (canonicalRsid !== undefined) {
+              panelMap.set(canonicalRsid, gtVal);
+            }
+          } else {
+            noCallSnps++;
           }
         }
       } else {
@@ -549,8 +722,8 @@ export function parseRawGenomeText(text: string): ParsedRawGenome {
               if (isMt) hasMtDna = true;
               if (gtClass === 2) {
                 const rsNum = parseRsidNumber(text, s0, e0);
-                if (rsNum > 0 && PANEL_RSID_FILTER[rsNum & 4095] === 1) {
-                  const canonicalRsid = PANEL_RSID_BY_NUM.get(rsNum);
+                if (rsNum > 0 && lookup.filter[rsNum & 4095] === 1) {
+                  const canonicalRsid = lookup.byNum.get(rsNum);
                   if (canonicalRsid !== undefined) {
                     const gtVal = extractPanelGenotype(text, s3, e3, s4, e4, isFiveCol);
                     if (gtVal.length > 0) panelMap.set(canonicalRsid, gtVal);

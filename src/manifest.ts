@@ -1,5 +1,6 @@
 /**
- * Package manifest and upstream provenance record for `g25-ancestry-engine`.
+ * Package manifest and upstream provenance record for `open-human-genetics-engine`
+ * (formerly `g25-ancestry-engine`; legacy `G25_ENGINE_MANIFEST` export preserved).
  */
 
 export interface G25EngineManifest {
@@ -29,12 +30,14 @@ export interface G25EngineManifest {
   };
 }
 
+export type OhgeEngineManifest = G25EngineManifest;
+
 export const G25_ENGINE_MANIFEST: G25EngineManifest = {
-  packageName: 'g25-ancestry-engine',
-  version: '1.15.1',
+  packageName: 'open-human-genetics-engine',
+  version: '2.0.0',
   mode: 'external-package',
-  targetRepositorySlug: 'CameronImmesoete/g25-ancestry-engine',
-  targetRepositoryUrl: 'https://github.com/CameronImmesoete/g25-ancestry-engine',
+  targetRepositorySlug: 'CameronImmesoete/open-human-genetics-engine',
+  targetRepositoryUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
   liveWorkbenchUrl: 'https://immesoete.cam/tools/g25/',
   executionModel: '100-percent-client-side-pure-typescript',
   upstreamReference: {
@@ -64,3 +67,6 @@ export const G25_ENGINE_MANIFEST: G25EngineManifest = {
       '7 regional scopes across 14 RFC 1951 raw-DEFLATE Base64 binary leaf sub-shards (5 Europe epoch sub-shards + 6 MENA/SouthAsia/EastAsia Ancient/Modern sub-shards + 3 unsplit regional shards, synchronous pure-TS inflateRaw, compact TSV + ZigZag-delta byte-plane Int16 fixed-point), scale 40,000, max quantization error 1.25e-5, integer-scaled 1e-3 deg coordinates',
   },
 } as const;
+
+/** Canonical `v2.0.0+` alias for `G25_ENGINE_MANIFEST` (`open-human-genetics-engine`). */
+export const OHGE_ENGINE_MANIFEST: OhgeEngineManifest = G25_ENGINE_MANIFEST;

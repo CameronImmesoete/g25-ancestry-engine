@@ -741,7 +741,7 @@ export interface GedmatchG25SimulationResult {
   readonly disclaimer: string;
 }
 
-export type RawGenomeVendor = '23andme' | 'ancestrydna' | 'myheritage_ftdna' | 'generic_tsv' | 'unknown';
+export type RawGenomeVendor = '23andme' | 'ancestrydna' | 'myheritage_ftdna' | 'wgs_vcf' | 'generic_tsv' | 'unknown';
 
 export interface ParsedRawGenome {
   readonly vendor: RawGenomeVendor;

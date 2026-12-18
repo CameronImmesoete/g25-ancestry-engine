@@ -912,13 +912,25 @@ describe('H2-B-15 / H2-B-10: Delta-ZigZag Varint Polygon Codec, SHA-256 Bit-Exac
     }
 
     // Enforce >= 400 KB net raw dist/*.js reduction below v1.15.0 baseline (3,275,391 B)
+    // across all 59 core/existing modules (excluding the strictly-lazy v2.0.0 m30-1 rsidExplorer* subpath),
+    // and enforce strict <= 65 KB Base64 / <= 65,536 B raw compiled shard budget on dist/rsidExplorerShard.js.
     const distDir = new URL('../dist/', import.meta.url);
     const jsFiles = readdirSync(distDir).filter(f => f.endsWith('.js'));
-    let totalJsBytes = 0;
-    for (const f of jsFiles) totalJsBytes += statSync(new URL(f, distDir)).size;
+    const lazyRsidFiles = new Set(['rsidExplorer.js', 'rsidExplorerShard.js', 'rsidExplorerTypes.js']);
+    let coreAndPriorJsBytes = 0;
+    for (const f of jsFiles) {
+      if (!lazyRsidFiles.has(f)) {
+        coreAndPriorJsBytes += statSync(new URL(f, distDir)).size;
+      }
+    }
     assert.ok(
-      totalJsBytes <= 3_275_391 - 400_000,
-      `Expected total dist/*.js <= 2,875,391 B (>= 400 KB reduction vs v1.15.0), got ${totalJsBytes} B`,
+      coreAndPriorJsBytes <= 3_275_391 - 400_000,
+      `Expected prior 59 dist/*.js <= 2,875,391 B (>= 400 KB reduction vs v1.15.0), got ${coreAndPriorJsBytes} B`,
+    );
+    const rsidShardBytes = statSync(new URL('rsidExplorerShard.js', distDir)).size;
+    assert.ok(
+      rsidShardBytes <= 65_536,
+      `Expected lazy dist/rsidExplorerShard.js <= 65,536 B, got ${rsidShardBytes} B`,
     );
   });
 });

@@ -11,14 +11,14 @@ import type {
 } from './types.js';
 
 /**
- * Lightweight static shard manifest and dynamic regional/epoch shard loader (g25-ancestry-engine/corpusShards).
+ * Lightweight static shard manifest and dynamic regional/epoch shard loader (open-human-genetics-engine/corpusShards).
  * Contains zero coordinate vectors so UIs and CLIs can inspect per-region counts before loading a shard.
  * Europe is sub-sharded into 5 lean epoch shards, and MENA, South Asia, and East Asia are sub-sharded
  * into lean Ancient and Modern slices so loadRegionShard(scope, epoch) fetches only the needed chunk.
  */
 
 export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
-  "version": "1.15.1",
+  "version": "2.0.0",
   "aadrRelease": "v66.p1 (10.7910/DVN/FFIDCW) + Poseidon 2023-2026 + Audited Wave 5A+5B+5C Studies (RFC 1951 Deflate Shards)",
   "regions": {
     "europe": {

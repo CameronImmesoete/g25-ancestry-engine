@@ -30,20 +30,28 @@ function withTempDir(fn) {
 
 describe('Contract & schema invariants (manifest, corpus, citations, exports)', () => {
   it('validates manifest metadata and subpath exports', async () => {
-    assert.equal(g25.G25_ENGINE_MANIFEST.packageName, 'g25-ancestry-engine');
+    assert.equal(g25.G25_ENGINE_MANIFEST.packageName, 'open-human-genetics-engine');
+    assert.strictEqual(g25.OHGE_ENGINE_MANIFEST, g25.G25_ENGINE_MANIFEST);
     assert.equal(g25.G25_ENGINE_MANIFEST.mode, 'external-package');
-    assert.equal(g25.G25_ENGINE_MANIFEST.targetRepositorySlug, 'CameronImmesoete/g25-ancestry-engine');
+    assert.equal(g25.G25_ENGINE_MANIFEST.targetRepositorySlug, 'CameronImmesoete/open-human-genetics-engine');
+    assert.equal(
+      g25.G25_ENGINE_MANIFEST.targetRepositoryUrl,
+      'https://github.com/CameronImmesoete/open-human-genetics-engine',
+    );
     assert.equal(
       g25.G25_ENGINE_MANIFEST.upstreamReference.commitSha,
       '4ff94ca6953b30257429405c1f1313372b09ad43',
     );
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '1.15.1');
-    assert.equal(pkg.version, '1.15.1');
+    assert.equal(pkg.name, 'open-human-genetics-engine');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '2.0.0');
+    assert.equal(pkg.version, '2.0.0');
     assert.equal(pkg.license, 'Apache-2.0');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.doi, '10.7910/DVN/FFIDCW');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.md5, '548b011b4adbcd46f0ff66b957c59c3f');
+    assert.equal(pkg.bin['open-human-genetics'], './bin/g25-cli.mjs');
+    assert.equal(pkg.bin['ohge-mcp'], './bin/g25-mcp.mjs');
     assert.equal(pkg.bin['g25-engine'], './bin/g25-cli.mjs');
     assert.equal(pkg.bin['g25-mcp'], './bin/g25-mcp.mjs');
     assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
@@ -54,6 +62,8 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     assert.equal('SHARD_MODERN_POPULATIONS' in g25, false, 'core index.ts must not re-export shard data');
     assert.equal('getExtendedHistoricalFigures' in g25, false, 'core index.ts must not eagerly bundle historicalFiguresExtended');
     assert.equal('PREHISTORIC_ATLAS_PAYLOAD_Z64' in g25, false, 'core index.ts must not eagerly bundle prehistoricAtlasShard');
+    assert.equal('loadRsidExplorerCatalog' in g25, false, 'core index.ts must not eagerly bundle rsidExplorer');
+    assert.equal('RSID_EXPLORER_DELTA_B64' in g25, false, 'core index.ts must not eagerly bundle rsidExplorerShard');
     for (const reqSubpath of [
       './worldScopes',
       './extendedCorpus',
@@ -93,6 +103,10 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
       './prehistoric-atlas',
       './prehistoric-atlas-decode',
       './prehistoric-atlas-shard',
+      './rsid-explorer',
+      './rsidExplorer',
+      './rsid-explorer-shard',
+      './rsid-explorer-types',
     ]) {
       assert.ok(pkg.exports[reqSubpath], `package.json must export ${reqSubpath} subpath`);
     }
@@ -1150,10 +1164,14 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     assert.ok(emptyRes.painting.genomeWideShares.every(s => Number.isFinite(s.share)));
   });
 
-  it('verifies all 23 CLI commands (runCli) and all 17 STDIO MCP tools (handleMcpMessage)', async () => {
+  it('verifies all 27 CLI commands (runCli) and all 21 STDIO MCP tools (handleMcpMessage)', async () => {
     const helpJson = await runCli(['help', '--json']);
     assert.equal(helpJson.exitCode, 0);
-    assert.equal(helpJson.data.commands.length, 23);
+    assert.equal(helpJson.data.commands.length, 27);
+    assert.ok(helpJson.data.commands.includes('demographics'));
+    assert.ok(helpJson.data.commands.includes('mtdna'));
+    assert.ok(helpJson.data.commands.includes('prehistoric-atlas'));
+    assert.ok(helpJson.data.commands.includes('rsid-explorer'));
     assert.ok(helpJson.data.commands.includes('catalog'));
     assert.ok(helpJson.data.commands.includes('list-historical'));
     assert.ok(helpJson.data.commands.includes('territories'));
@@ -1217,8 +1235,9 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       }
     }
 
-    // CLI error handling + local file read (MCP fails closed unless G25_ALLOWED_ROOT is explicitly set)
+    // CLI error handling + local file read (MCP fails closed unless OHGE_ALLOWED_ROOT or G25_ALLOWED_ROOT is explicitly set)
     const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'g25-engine-cli-mcp-'));
+    const prevOhgeRoot = process.env.OHGE_ALLOWED_ROOT;
     const prevAllowedRoot = process.env.G25_ALLOWED_ROOT;
     try {
       const demoPath = path.join(tmpDir, 'demo.txt');
@@ -1227,6 +1246,31 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       assert.equal(fileRes.exitCode, 0);
       assert.equal(fileRes.data.ydna.deepestCladeId, 'I2a2a-M223');
 
+      // CLI rsid-explorer --file with --allowed-root succeeds inside jail and fails closed outside jail
+      const rsidFileOk = await runCli([
+        'rsid-explorer',
+        '--file',
+        demoPath,
+        '--allowed-root',
+        tmpDir,
+        '--matched-only',
+        '--json',
+      ]);
+      assert.equal(rsidFileOk.exitCode, 0, rsidFileOk.stderr);
+      assert.equal(rsidFileOk.data.totalCatalogCount, 194);
+      assert.ok(rsidFileOk.data.matchedCount > 0);
+      const rsidFileDenied = await runCli([
+        'rsid-explorer',
+        '--file',
+        demoPath,
+        '--allowed-root',
+        path.join(REPO_ROOT, 'src'),
+        '--json',
+      ]);
+      assert.equal(rsidFileDenied.exitCode, 1);
+      assert.equal(rsidFileDenied.data.code, 'PATH_OUTSIDE_ALLOWED_ROOT');
+
+      delete process.env.OHGE_ALLOWED_ROOT;
       delete process.env.G25_ALLOWED_ROOT;
       const mcpDenied = await handleMcpMessage({
         jsonrpc: '2.0',
@@ -1237,6 +1281,7 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
       assert.equal(mcpDenied.result.isError, true);
       assert.equal(JSON.parse(mcpDenied.result.content[0].text).code, 'PATH_OUTSIDE_ALLOWED_ROOT');
 
+      // Legacy G25_ALLOWED_ROOT fallback works seamlessly
       process.env.G25_ALLOWED_ROOT = tmpDir;
       const mcpFileCall = await handleMcpMessage({
         jsonrpc: '2.0',
@@ -1245,7 +1290,23 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
         params: { name: 'g25_analyze_raw_genome', arguments: { filePath: demoPath } },
       });
       assert.equal(mcpFileCall.result.isError, false, mcpFileCall.result.content[0]?.text);
+
+      // Primary OHGE_ALLOWED_ROOT works cleanly when legacy G25_ALLOWED_ROOT is unset
+      delete process.env.G25_ALLOWED_ROOT;
+      process.env.OHGE_ALLOWED_ROOT = tmpDir;
+      const mcpOhgeFileCall = await handleMcpMessage({
+        jsonrpc: '2.0',
+        id: 100,
+        method: 'tools/call',
+        params: { name: 'ohge_rsid_explorer', arguments: { filePath: demoPath, matchedOnly: true } },
+      });
+      assert.equal(mcpOhgeFileCall.result.isError, false, mcpOhgeFileCall.result.content[0]?.text);
+      const rsidData = JSON.parse(mcpOhgeFileCall.result.content[0].text);
+      assert.equal(rsidData.totalCatalogCount, 194);
+      assert.ok(rsidData.matchedCount > 0);
     } finally {
+      if (prevOhgeRoot === undefined) delete process.env.OHGE_ALLOWED_ROOT;
+      else process.env.OHGE_ALLOWED_ROOT = prevOhgeRoot;
       if (prevAllowedRoot === undefined) delete process.env.G25_ALLOWED_ROOT;
       else process.env.G25_ALLOWED_ROOT = prevAllowedRoot;
       rmSync(tmpDir, { recursive: true, force: true });
@@ -1254,15 +1315,152 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     const badCli = await runCli(['unknown-subcommand', '--json']);
     assert.equal(badCli.exitCode, 1);
 
-    // MCP JSON-RPC 2.0 protocol + all 17 tools
+    // H3-B-16 & m45-1: dynamic version/name parity across qpAdm, CLI, and MCP + ancestral Y-DNA + v2.0.0 commands & tools
+    const qpScript = g25.buildQpAdmRScript('Sample_Test', ['Germanic', 'Celtic']);
+    assert.ok(
+      qpScript.includes(`# Generated by ${g25.G25_ENGINE_MANIFEST.packageName} (v${g25.G25_ENGINE_MANIFEST.version})`),
+      'buildQpAdmRScript must dynamically reflect G25_ENGINE_MANIFEST packageName and version',
+    );
+    const cliVer = await runCli(['--version', '--json']);
+    assert.equal(cliVer.exitCode, 0);
+    assert.equal(cliVer.data.name, 'open-human-genetics-engine');
+    assert.equal(cliVer.data.version, '2.0.0');
+
+    for (const v2Argv of [
+      ['ydna', '--granularity', 'ancestral', '--region', 'europe', '--json'],
+      ['territories', '--epoch', 'modern', '--era', 'modern_2026', '--region', 'europe', '--json'],
+      ['pies', '--epoch', 'modern', '--era', 'modern_1900', '--basis', 'iron_age', '--limit', '5', '--json'],
+      ['demographics', '--era', 'modern_2026', '--scope', 'europe', '--limit', '10', '--json'],
+      ['mtdna', '--mode', 'haplogroups', '--epoch', 'modern', '--region', 'europe', '--json'],
+      ['mtdna', '--mode', 'diversity', '--epoch', 'iron_age', '--region', 'europe', '--json'],
+      ['mtdna', '--mode', 'dominance', '--epoch', 'modern', '--region', 'europe', '--json'],
+      ['mtdna', '--mode', 'era_shift', '--from', 'copper_bronze', '--to', 'modern', '--region', 'europe', '--json'],
+      ['mtdna', '--mode', 'sex_bias', '--from', 'copper_bronze', '--to', 'modern', '--region', 'europe', '--json'],
+      ['prehistoric-atlas', '--mode', 'manifest', '--json'],
+      ['prehistoric-atlas', '--mode', 'horizon_table', '--slice', 'S3_early_bronze', '--region', 'eurasia', '--json'],
+      ['prehistoric-atlas', '--mode', 'support_mask', '--slice', 'S5_late_bronze', '--region', 'europe', '--json'],
+      ['prehistoric-atlas', '--mode', 'contact_grid', '--slice', 'S2_late_neolithic_copper', '--region', 'europe', '--json'],
+      ['prehistoric-atlas', '--mode', 'lineage_vectors', '--from-slice', 'S2_late_neolithic_copper', '--to-slice', 'S3_early_bronze', '--region', 'eurasia', '--json'],
+      ['rsid-explorer', '--demo', 'nw_european_m223', '--matched-only', '--limit', '10', '--json'],
+    ]) {
+      const r = await runCli(v2Argv);
+      assert.equal(r.exitCode, 0, `CLI v2.0.0 command failed (${v2Argv.join(' ')}): ${r.stderr}`);
+    }
+
+    // Value-level checks: pies --era modern_2026 / modern_1900 actually return era composites, and invalid mtDNA clades fail closed
+    const cliPies2026 = await runCli(['pies', '--epoch', 'modern', '--era', 'modern_2026', '--basis', 'iron_age', '--limit', '100', '--json']);
+    assert.equal(cliPies2026.exitCode, 0);
+    assert.ok(
+      cliPies2026.data.points.some(p => p.id.startsWith('m2026_')),
+      'CLI pies --era modern_2026 must include m2026_* composites',
+    );
+    const cliBadMt = await runCli(['mtdna', '--mode', 'haplogroups', '--clades', 'BOGUS_999', '--json']);
+    assert.equal(cliBadMt.exitCode, 1);
+
+    // demographics --include-strata returns individual demographic strata alongside composites with uniform Array groupShares
+    const cliDemoStrata = await runCli(['demographics', '--era', 'modern_2026', '--include-strata', '--limit', '300', '--json']);
+    assert.equal(cliDemoStrata.exitCode, 0);
+    assert.ok(cliDemoStrata.data.totalCompositesMatching > 121, 'Expected --include-strata to include individual strata');
+    assert.ok(cliDemoStrata.data.composites.some(c => c.isConstituentStratum === true));
+    assert.ok(
+      cliDemoStrata.data.composites.every(c => Array.isArray(c.groupShares) && c.groupShares.length > 0),
+      'Every CLI demographics composite and stratum must emit Array groupShares',
+    );
+
+    // atlas mtDNA subclade granularity inference and strict clade validation
+    const cliAtlasMtSub = await runCli(['atlas', '--mode', 'migration_atlas', '--kind', 'mtdna', '--keys', 'H1,U5a', '--region', 'europe', '--json']);
+    assert.equal(cliAtlasMtSub.exitCode, 0, cliAtlasMtSub.stderr);
+    assert.equal(cliAtlasMtSub.data.granularity, 'subclade');
+    assert.ok(cliAtlasMtSub.data.homelandCount >= 1);
+    assert.equal((await runCli(['atlas', '--mode', 'migration_atlas', '--kind', 'mtdna', '--keys', 'BOGUS_999', '--json'])).exitCode, 1);
+    assert.equal((await runCli(['atlas', '--mode', 'predominant_mtdna', '--exclude', 'BOGUS_999', '--json'])).exitCode, 1);
+
+    // MCP JSON-RPC 2.0 protocol + all 21 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
-    assert.equal(initResp.result.serverInfo.name, 'g25-ancestry-engine');
-    assert.equal(initResp.result.serverInfo.version, '1.15.1');
+    assert.equal(initResp.result.serverInfo.name, 'open-human-genetics-engine');
+    assert.equal(initResp.result.serverInfo.version, '2.0.0');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
     const listResp = await handleMcpMessage({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
-    assert.equal(listResp.result.tools.length, 17);
+    assert.equal(listResp.result.tools.length, 21);
+
+    // Verify new v2.0.0 MCP tools + backwards-compatible g25_* / ohge_* aliases + ancestral Y-DNA
+    for (const call of [
+      { name: 'g25_ydna_heatmap', arguments: { granularity: 'ancestral', region: 'europe' } },
+      { name: 'ohge_modern_demographics', arguments: { era: 'modern_2026', scope: 'europe', limit: 5 } },
+      { name: 'g25_modern_demographics', arguments: { era: 'modern_1900', limit: 5 } },
+      { name: 'ohge_mtdna', arguments: { mode: 'haplogroups', epoch: 'modern', region: 'europe' } },
+      { name: 'ohge_mtdna', arguments: { mode: 'diversity', epoch: 'iron_age', region: 'europe' } },
+      { name: 'ohge_mtdna', arguments: { mode: 'dominance', epoch: 'modern', region: 'europe' } },
+      { name: 'ohge_mtdna', arguments: { mode: 'era_shift', fromEpoch: 'copper_bronze', toEpoch: 'modern', region: 'europe' } },
+      { name: 'g25_mtdna', arguments: { mode: 'sex_bias', fromEpoch: 'copper_bronze', toEpoch: 'modern', region: 'europe' } },
+      { name: 'ohge_mtdna', arguments: { mode: 'sex_bias', granularity: 'subclade', fromEpoch: 'copper_bronze', toEpoch: 'modern', region: 'europe' } },
+      { name: 'ohge_mtdna', arguments: { mode: 'sex_bias', granularity: 'ancestral', fromEpoch: 'copper_bronze', toEpoch: 'modern', region: 'europe' } },
+      { name: 'ohge_prehistoric_atlas', arguments: { mode: 'manifest' } },
+      { name: 'ohge_prehistoric_atlas', arguments: { mode: 'horizon_table', slice: 'S3_early_bronze', region: 'eurasia' } },
+      { name: 'g25_prehistoric_atlas', arguments: { mode: 'lineage_vectors', fromSlice: 'S2_late_neolithic_copper', toSlice: 'S3_early_bronze', region: 'eurasia' } },
+      { name: 'ohge_rsid_explorer', arguments: { demoProfile: 'nw_european_m223', matchedOnly: true, limit: 10 } },
+      { name: 'g25_rsid_explorer', arguments: { catalogOnly: true, domain: 'pharmacogenomics', limit: 10 } },
+      { name: 'g25_territories', arguments: { epoch: 'modern', era: 'modern_2026', region: 'europe' } },
+    ]) {
+      const resp = await handleMcpMessage({ jsonrpc: '2.0', id: 777, method: 'tools/call', params: call });
+      assert.equal(resp.result.isError, false, `MCP tool ${call.name} failed: ${resp.result.content[0]?.text}`);
+      if (call.name === 'ohge_mtdna' && call.arguments.mode === 'sex_bias') {
+        const parsed = JSON.parse(resp.result.content[0].text);
+        assert.ok(parsed.yCladeLabel.length > 0 && parsed.mtCladeLabel.length > 0 && parsed.landCells > 0);
+      }
+    }
+
+    // Value-level MCP checks: g25_map_pies era='modern_2026' returns m2026_* composites, and bogus mtDNA clade fails closed
+    const mcpPies2026 = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 778,
+      method: 'tools/call',
+      params: { name: 'g25_map_pies', arguments: { mapEpoch: 'modern', era: 'modern_2026', sourceBasis: 'iron_age', region: 'europe', limit: 100 } },
+    });
+    assert.equal(mcpPies2026.result.isError, false);
+    assert.ok(JSON.parse(mcpPies2026.result.content[0].text).points.some(p => p.id.startsWith('m2026_')));
+
+    const mcpBadMt = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 779,
+      method: 'tools/call',
+      params: { name: 'ohge_mtdna', arguments: { mode: 'haplogroups', cladeIds: ['BOGUS_999'] } },
+    });
+    assert.equal(mcpBadMt.result.isError, true);
+
+    // MCP demographics includeIndividualStrata + atlas mtDNA inference & fail-closed validation
+    const mcpDemoStrata = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 780,
+      method: 'tools/call',
+      params: { name: 'ohge_modern_demographics', arguments: { era: 'modern_2026', includeIndividualStrata: true, limit: 300 } },
+    });
+    assert.equal(mcpDemoStrata.result.isError, false);
+    const strataJson = JSON.parse(mcpDemoStrata.result.content[0].text);
+    assert.ok(strataJson.totalCompositesMatching > 121 && strataJson.composites.some(c => c.isConstituentStratum === true));
+    assert.ok(
+      strataJson.composites.every(c => Array.isArray(c.groupShares) && c.groupShares.length > 0),
+      'Every MCP demographics composite and stratum must emit Array groupShares',
+    );
+
+    const mcpAtlasMtSub = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 781,
+      method: 'tools/call',
+      params: { name: 'g25_migration_atlas', arguments: { mode: 'migration_atlas', kind: 'mtdna', keys: ['H1', 'U5a'], region: 'europe' } },
+    });
+    assert.equal(mcpAtlasMtSub.result.isError, false);
+    assert.equal(JSON.parse(mcpAtlasMtSub.result.content[0].text).granularity, 'subclade');
+
+    const mcpAtlasMtBad = await handleMcpMessage({
+      jsonrpc: '2.0',
+      id: 782,
+      method: 'tools/call',
+      params: { name: 'g25_migration_atlas', arguments: { mode: 'predominant_mtdna', excludedGroups: ['BOGUS_999'], region: 'europe' } },
+    });
+    assert.equal(mcpAtlasMtBad.result.isError, true);
 
     const mcpToolCalls = [
       { name: 'g25_catalog', arguments: { kind: 'epochs' } },
@@ -2306,7 +2504,7 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     assert.ok(totalGzipBytes <= 1_310_720, `Combined gzipped dist/shard*.js is ${totalGzipBytes} bytes (ceiling 1,310,720 / 1.25 MiB)`);
 
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '1.15.1');
+    assert.equal(manifest.version, '2.0.0');
     assert.equal(manifest.totalCoreCount, 701);
     assert.equal(manifest.totalShardCount, 11_280);
     assert.equal(manifest.totalCombinedCount, extCorpus.EXTENDED_CORPUS_STATS.totalCombinedCount);
@@ -2480,7 +2678,7 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     // Scope-targeted shard loading in CLI and MCP
     const cliStats = await runCli(['catalog', '--kind', 'stats', '--json']);
     assert.equal(cliStats.exitCode, 0);
-    assert.equal(cliStats.data.manifest.version, '1.15.1');
+    assert.equal(cliStats.data.manifest.version, '2.0.0');
     assert.equal(cliStats.data.stats.totalCombinedCount, 11_981);
 
     const cliScopesExt = await runCli(['catalog', '--kind', 'scopes', '--extended', '--json']);
@@ -3159,9 +3357,9 @@ describe('v1.8.0 180 Traits, 15 Trait Maps, Migration & Iron Age Refinements, Ne
     assert.equal(yJ1.points.find(p => p.id === 'mod_polish')?.isClusterWinner, false);
   });
 
-  it('verifies v1.15.1 Wave 5A+5B+5C & m35-2 folded corpus across all 35 cells with zero orphans and < 900 KiB combined RFC 1951 deflate ceiling', () => {
+  it('verifies v2.0.0 Wave 5A+5B+5C & m35-2 folded corpus across all 35 cells with zero orphans and < 900 KiB combined RFC 1951 deflate ceiling', () => {
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '1.15.1');
+    assert.equal(manifest.version, '2.0.0');
     assert.equal(manifest.totalCombinedCount, 11_981, `expected 11,981 combined folded cohorts, got ${manifest.totalCombinedCount}`);
     assert.equal(manifest.totalIndividuals, 70_396, `expected 70,396 individuals, got ${manifest.totalIndividuals}`);
     assert.ok(manifest.regions.europe.totalByEpoch.copper_bronze >= 1_600);
@@ -4230,9 +4428,12 @@ describe('v1.9.0 Holy Grail Cartography, Radiocarbon Chronology, Identifiability
     const allowedDir = path.join(sandboxBase, 'jail');
     const siblingPrefixDir = path.join(sandboxBase, 'jail-evil');
     const outsideDir = path.join(sandboxBase, 'outside');
+    const prevOhgeRoot = process.env.OHGE_ALLOWED_ROOT;
     const prevEnvRoot = process.env.G25_ALLOWED_ROOT;
 
     try {
+      delete process.env.OHGE_ALLOWED_ROOT;
+      delete process.env.G25_ALLOWED_ROOT;
       mkdirSync(allowedDir, { recursive: true });
       mkdirSync(siblingPrefixDir, { recursive: true });
       mkdirSync(outsideDir, { recursive: true });
@@ -4387,6 +4588,8 @@ describe('v1.9.0 Holy Grail Cartography, Radiocarbon Chronology, Identifiability
       assert.equal(mcpDuoEsc.result.isError, true);
       assert.equal(JSON.parse(mcpDuoEsc.result.content[0].text).code, 'PATH_OUTSIDE_ALLOWED_ROOT');
     } finally {
+      if (prevOhgeRoot === undefined) delete process.env.OHGE_ALLOWED_ROOT;
+      else process.env.OHGE_ALLOWED_ROOT = prevOhgeRoot;
       if (prevEnvRoot === undefined) delete process.env.G25_ALLOWED_ROOT;
       else process.env.G25_ALLOWED_ROOT = prevEnvRoot;
       rmSync(sandboxBase, { recursive: true, force: true });

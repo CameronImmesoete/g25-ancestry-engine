@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Deterministic audited ETL generator for g25-ancestry-engine v1.15.0 (m26-2):
+ * Deterministic audited ETL generator for open-human-genetics-engine (m26-2):
  * Six Fine-Grained Prehistoric & Bronze-Age Empirical Atlas Slices (5500 to 1000 BCE).
  *
  * Reads Harvard Reich Lab AADR v66.p1 (CC0-1.0), Ajeje/Davidski/Akbari published G25

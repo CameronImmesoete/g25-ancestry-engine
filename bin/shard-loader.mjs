@@ -1,6 +1,7 @@
 /**
- * Shared regional shard lazy-loader and periphery-group helper for g25-cli and g25-mcp.
- * Zero external dependencies; reuses dist/corpusShards.js and dist/index.js cleanly.
+ * Shared lazy-loaders and periphery-group helpers for open-human-genetics-engine CLI and MCP.
+ * Zero external dependencies; reuses dist/corpusShards.js, dist/mtdnaBaselines.js,
+ * dist/prehistoricAtlasShard.js, dist/rsidExplorer.js, and dist/index.js cleanly.
  */
 
 import * as g25 from '../dist/index.js';
@@ -16,6 +17,9 @@ export const REGIONAL_SCOPE_SET = new Set([
 ]);
 
 let cachedShardsModule = null;
+let cachedRsidExplorerModule = null;
+let cachedPrehistoricShard = null;
+let cachedMtDnaLoaded = false;
 const cachedExtendedByKey = new Map();
 
 export async function loadShardsModule() {
@@ -23,6 +27,27 @@ export async function loadShardsModule() {
     cachedShardsModule = await import('../dist/corpusShards.js');
   }
   return cachedShardsModule;
+}
+
+export async function ensureMtDnaBaselinesLoaded() {
+  if (!cachedMtDnaLoaded) {
+    await g25.loadMtDnaBaselines();
+    cachedMtDnaLoaded = true;
+  }
+}
+
+export async function loadPrehistoricAtlasOnce() {
+  if (!cachedPrehistoricShard) {
+    cachedPrehistoricShard = await g25.loadPrehistoricAtlasShard();
+  }
+  return cachedPrehistoricShard;
+}
+
+export async function loadRsidExplorerModule() {
+  if (!cachedRsidExplorerModule) {
+    cachedRsidExplorerModule = await import('../dist/rsidExplorer.js');
+  }
+  return cachedRsidExplorerModule;
 }
 
 async function mergeScopes(scopes) {

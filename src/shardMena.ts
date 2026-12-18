@@ -9,7 +9,7 @@ import { SHARD_MODERN_POPULATIONS as SLICE_MOD } from "./shardMenaModern.js";
 
 /**
  * Thin backwards-compatible "mena" regional shard aggregator combining its Ancient and Modern sub-shards.
- * Prefer loadRegionShard('mena', epoch) from g25-ancestry-engine/corpusShards for single-slice lazy loading.
+ * Prefer loadRegionShard('mena', epoch) from open-human-genetics-engine/corpusShards for single-slice lazy loading.
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = "mena";
