@@ -538,8 +538,9 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     assert.ok(ms < 1000, `Expected 60k-SNP analyzeDuoGenomes < 1000 ms under coverage, got ${ms.toFixed(1)} ms`);
   });
 
-  it('H2-B-08, H2-B-09, & H2-B-13: verifies MCP fail-closed G25_ALLOWED_ROOT, bounded fd reads, O(N) multi-header STDIO transport + backpressure, dynamic MCP counts, and leak denylist rules', async () => {
-    // H2-B-08: MCP file reads fail closed when G25_ALLOWED_ROOT is unset while demoProfile continues working
+  it('H2-B-08, H2-B-09, H2-B-13, H3-B-07, & H3-B-08: verifies MCP fail-closed OHGE_ALLOWED_ROOT/G25_ALLOWED_ROOT, bounded fd reads, O(N) NDJSON & multi-header STDIO transport, duplicate Content-Length rejection, MAX_RPC_FRAME_BYTES header tolerance, dynamic MCP counts, dynamic-import hygiene, and leak denylist rules', async () => {
+    // H2-B-08 / m45-1: MCP file reads fail closed when both OHGE_ALLOWED_ROOT and G25_ALLOWED_ROOT are unset
+    const prevOhgeRoot = process.env.OHGE_ALLOWED_ROOT;
     const prevRoot = process.env.G25_ALLOWED_ROOT;
     const tmpDir = path.join(REPO_ROOT, `.test-h2b08-${process.pid}`);
     try {
@@ -547,6 +548,7 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
       const sampleFile = path.join(tmpDir, 'sample.txt');
       writeFileSync(sampleFile, g25.generateSyntheticDemoGenome('nw_european_m223'));
 
+      delete process.env.OHGE_ALLOWED_ROOT;
       delete process.env.G25_ALLOWED_ROOT;
       const deniedRaw = await handleMcpMessage({
         jsonrpc: '2.0',
@@ -581,6 +583,8 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
         err => err.code === 'FILE_TOO_LARGE',
       );
     } finally {
+      if (prevOhgeRoot === undefined) delete process.env.OHGE_ALLOWED_ROOT;
+      else process.env.OHGE_ALLOWED_ROOT = prevOhgeRoot;
       if (prevRoot === undefined) delete process.env.G25_ALLOWED_ROOT;
       else process.env.G25_ALLOWED_ROOT = prevRoot;
       rmSync(tmpDir, { recursive: true, force: true });
@@ -643,9 +647,87 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     const badOutText = Buffer.concat(badChunks).toString('utf8');
     assert.ok(badOutText.includes('-32700'), `Expected -32700 for malformed Content-Length: 10abc, got: ${badOutText}`);
 
-    // H2-B-13: dynamic exact modern population count in MCP tool descriptions & 1.15.1 version parity
-    assert.equal(CLI_VERSION, '1.15.1');
-    assert.equal(SERVER_INFO.version, '1.15.1');
+    // H3-B-07: O(N) chunked NDJSON framing (4 MiB in 64 x 64 KiB chunks => <= 1 Buffer.concat and < 250 ms)
+    {
+      const ndIn = new PassThrough();
+      const ndOut = new PassThrough();
+      const ndChunks = [];
+      ndOut.on('data', c => ndChunks.push(c));
+      const ndCtrl = attachStdioLoop(ndIn, ndOut);
+      const pad = 'a'.repeat(4 * 1024 * 1024 - 80);
+      const bigLine = `${JSON.stringify({ jsonrpc: '2.0', id: 707, method: 'ping', params: { pad } })}\n`;
+      const bigBuf = Buffer.from(bigLine, 'utf8');
+      const tNd = performance.now();
+      for (let off = 0; off < bigBuf.length; off += 65_536) {
+        ndIn.write(bigBuf.subarray(off, Math.min(bigBuf.length, off + 65_536)));
+      }
+      ndIn.end();
+      await ndCtrl.whenIdle();
+      const ndMs = performance.now() - tNd;
+      const ndText = Buffer.concat(ndChunks).toString('utf8');
+      assert.ok(ndText.includes('"id":707'), `Expected response id=707 for 4 MiB chunked NDJSON, got: ${ndText.slice(0, 200)}`);
+      assert.ok(ndCtrl.getConcatCount() <= 1, `Expected <= 1 Buffer.concat for chunked NDJSON, got ${ndCtrl.getConcatCount()}`);
+      assert.ok(ndMs < 500, `Expected 4 MiB chunked NDJSON < 500 ms, got ${ndMs.toFixed(1)} ms`);
+    }
+
+    // H3-B-07: Reject conflicting or duplicate Content-Length headers fail-closed with -32600
+    for (const dupHeader of [
+      'Content-Length: 20\r\nContent-Length: 500\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"ping"}',
+      'Content-Length: 40\r\nContent-Length: 40\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"ping"}',
+    ]) {
+      const dIn = new PassThrough();
+      const dOut = new PassThrough();
+      const dChunks = [];
+      dOut.on('data', c => dChunks.push(c));
+      const dCtrl = attachStdioLoop(dIn, dOut);
+      dIn.end(Buffer.from(dupHeader, 'utf8'));
+      await dCtrl.whenIdle();
+      const dText = Buffer.concat(dChunks).toString('utf8');
+      assert.ok(dText.includes('-32600'), `Expected -32600 on duplicate Content-Length, got: ${dText}`);
+    }
+
+    // H3-B-07: Exact maxFrameBytes Content-Length JSON-RPC body must NOT be falsely rejected by header-length overhead
+    {
+      const cap = 4096;
+      const basePrefix = '{"jsonrpc":"2.0","id":708,"method":"ping","params":{"p":"';
+      const baseSuffix = '"}}';
+      const body = `${basePrefix}${'x'.repeat(cap - basePrefix.length - baseSuffix.length)}${baseSuffix}`;
+      assert.equal(Buffer.byteLength(body, 'utf8'), cap);
+      const frame = `X-Trace: exact-cap\r\nContent-Length: ${cap}\r\n\r\n${body}`;
+      assert.ok(Buffer.byteLength(frame, 'utf8') > cap);
+      const cIn = new PassThrough();
+      const cOut = new PassThrough();
+      const cChunks = [];
+      cOut.on('data', c => cChunks.push(c));
+      const cCtrl = attachStdioLoop(cIn, cOut, { maxFrameBytes: cap });
+      cIn.end(Buffer.from(frame, 'utf8'));
+      await cCtrl.whenIdle();
+      const cText = Buffer.concat(cChunks).toString('utf8');
+      assert.ok(cText.includes('"id":708'), `Expected legal maxFrameBytes body to succeed, got: ${cText}`);
+      assert.equal(cText.includes('-32600'), false, 'Legal maxFrameBytes body must not emit -32600');
+    }
+
+    // H3-B-08: auditCodeHygiene catches dynamic import('./...') missing .js extension
+    {
+      const { auditCodeHygiene } = await import(pathToFileURL(path.join(REPO_ROOT, 'scripts', 'check-code-hygiene.mjs')).href);
+      const hyDir = path.join(REPO_ROOT, `.test-h3b08-hygiene-${process.pid}`);
+      try {
+        mkdirSync(path.join(hyDir, 'src'), { recursive: true });
+        writeFileSync(path.join(hyDir, 'src', 'bad.ts'), "export const load = () => import('./missingNoExt');\n");
+        const hyRes = auditCodeHygiene(hyDir);
+        assert.equal(hyRes.ok, false);
+        assert.ok(hyRes.findings.some(f => f.rule === 'missing-esm-js-extension'));
+      } finally {
+        rmSync(hyDir, { recursive: true, force: true });
+      }
+    }
+
+    // H2-B-13 & H3-B-16: dynamic exact modern population count in MCP tool descriptions & v2.0.0 manifest parity
+    assert.equal(CLI_VERSION, g25.G25_ENGINE_MANIFEST.version);
+    assert.equal(SERVER_INFO.version, g25.G25_ENGINE_MANIFEST.version);
+    assert.equal(SERVER_INFO.name, g25.G25_ENGINE_MANIFEST.packageName);
+    assert.equal(CLI_VERSION, '2.0.0');
+    assert.equal(SERVER_INFO.name, 'open-human-genetics-engine');
     const estTool = MCP_TOOLS.find(t => t.name === 'g25_estimate_ancestry');
     assert.ok(estTool);
     const estDesc = estTool.inputSchema.properties.extended.description;

@@ -12,7 +12,7 @@ import { SHARD_MODERN_POPULATIONS as EU_MOD } from './shardEuropeModern.js';
 
 /**
  * Thin backwards-compatible Europe regional shard aggregator combining all 5 Europe epoch sub-shards.
- * Prefer loadRegionShard('europe', epoch) from g25-ancestry-engine/corpusShards for single-epoch lazy loading.
+ * Prefer loadRegionShard('europe', epoch) from open-human-genetics-engine/corpusShards for single-epoch lazy loading.
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = "europe";

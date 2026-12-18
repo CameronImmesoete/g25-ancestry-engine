@@ -64,7 +64,7 @@ export function decodeCitationsPayload(
 
 /**
  * Crossref-verified primary-literature bibliography for every ancient DNA cohort
- * and extended reference sample bundled in g25-ancestry-engine (including AADR v66.p1).
+ * and extended reference sample bundled in open-human-genetics-engine (including AADR v66.p1).
  */
 export const G25_CITATIONS: Readonly<Record<string, CitationRecord>> =
   decodeCitationsPayload(G25_CITATIONS_Z64);

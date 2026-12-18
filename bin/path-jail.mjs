@@ -1,7 +1,8 @@
 /**
  * Windows-safe native realpath path jail for local genome and text file reads in CLI and MCP.
- * Enforces optional G25_ALLOWED_ROOT (env) or explicit --allowed-root (CLI) with fail-closed
- * PATH_OUTSIDE_ALLOWED_ROOT errors and normalized messages that do not leak filesystem existence.
+ * Enforces OHGE_ALLOWED_ROOT (with backwards-compatible G25_ALLOWED_ROOT fallback) or explicit
+ * --allowed-root (CLI) with fail-closed PATH_OUTSIDE_ALLOWED_ROOT errors and normalized messages
+ * that do not leak filesystem existence.
  */
 
 import { closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
@@ -99,7 +100,8 @@ function resolveWithNearestNativeAncestor(absPath) {
 }
 
 /**
- * Determine the active allowed-root setting (explicit CLI override > G25_ALLOWED_ROOT env var).
+ * Determine the active allowed-root setting:
+ * explicit CLI override > OHGE_ALLOWED_ROOT env var > legacy G25_ALLOWED_ROOT env var.
  */
 export function getEffectiveAllowedRoot(options = {}) {
   if (options.explicitAllowedRoot) {
@@ -108,9 +110,13 @@ export function getEffectiveAllowedRoot(options = {}) {
   if (typeof options.allowedRoot === 'string' && options.allowedRoot.length > 0) {
     return { active: true, rawRoot: options.allowedRoot };
   }
-  const envRoot = process.env.G25_ALLOWED_ROOT;
-  if (typeof envRoot === 'string' && envRoot.length > 0) {
-    return { active: true, rawRoot: envRoot };
+  const ohgeRoot = process.env.OHGE_ALLOWED_ROOT;
+  if (typeof ohgeRoot === 'string' && ohgeRoot.length > 0) {
+    return { active: true, rawRoot: ohgeRoot };
+  }
+  const legacyRoot = process.env.G25_ALLOWED_ROOT;
+  if (typeof legacyRoot === 'string' && legacyRoot.length > 0) {
+    return { active: true, rawRoot: legacyRoot };
   }
   return { active: false, rawRoot: null };
 }
@@ -130,7 +136,7 @@ export function readLocalFileJailed(filePath, maxBytes, label, options = {}) {
   const rootCfg = getEffectiveAllowedRoot(options);
   if (!rootCfg.active && options.requireAllowedRoot === true) {
     throw new PathJailError(
-      'Access denied [PATH_OUTSIDE_ALLOWED_ROOT]: G25_ALLOWED_ROOT must be set to read local files.',
+      'Access denied [PATH_OUTSIDE_ALLOWED_ROOT]: OHGE_ALLOWED_ROOT (or legacy G25_ALLOWED_ROOT) must be set to read local files.',
       PATH_OUTSIDE_ALLOWED_ROOT,
     );
   }

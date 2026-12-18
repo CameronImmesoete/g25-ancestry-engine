@@ -1,6 +1,21 @@
 # Changelog
 
-All notable changes to `g25-ancestry-engine` are documented in this file.
+All notable changes to `open-human-genetics-engine` (formerly `g25-ancestry-engine`) are documented in this file.
+
+## [2.0.0] - 2026-12-18
+
+### Added
+
+- **Clean-Room Local Zero-Upload rsID Explorer (`m30-1`, `src/rsidExplorerTypes.ts`, `src/rsidExplorerShard.ts`, `src/rsidExplorer.ts`, `scripts/build-rsid-explorer-shard.mjs`, `tests/rsidExplorer.test.mjs`, `./rsid-explorer`):** Added a strictly lazy-loaded RFC 1951 raw-DEFLATE subpath (`64,268` Base64 chars / `<= 65 KB` raw, `0 B` eager root First-Load JS, `180,224 B` 4 KiB-aligned ceiling, SHA-256 bit-exact parity, null-prototype `__proto__` hardening, `1,015x` DEFLATE-bomb rejection) compiling `194` live-verified `GRCh37/hg19` SNPs across `8` biological domains (`116` `TRAITS_CATALOG` delta, `4` `aim_panel_only`, `74` `net_new`; `258` unified unique SNPs with zero coordinate discrepancies) and `171` Crossref HTTP `200` primary-literature DOIs (`0` orphans, zero SNPedia text copied). Exports pure client-side `loadRsidExplorerCatalog`, `decodeRsidExplorerPayload`, `analyzeRsidExplorer`, `searchRsidExplorerCalls`, `matchExplorerGenotype`, `getRsidExplorerRsids`, and `getRsidExplorerCoordFallback`, returning matched markers across all `8` domains, explicit palindromic `A/T` and `C/G` no-auto-flip strand warnings and canary flip checks, `chrX` ploidy detection, AncestryDNA Mar 2026 reduced-export detection, opt-in `50`-locus clinical-awareness consent gating with zero search side-channel leakage, `22` Ancient DNA Map deep links, `7` educational multi-SNP haplotype interpreters (`APOE`, `LCT`/`MCM6`, `MTHFR`, `TAS2R38`, `HFE`, `HLA-DQ`, `ABO`), and `18` `OD-N5-01` Option A `PHARMWATCH` unassayed loss-of-function coverage panels with zero clinical star-allele diplotype calling. Extended `parseRawGenomeText` (`src/genome.ts`) with optional `extraRsids`, streaming `.vcf` + coordinate-fallback support for `ID='.'`, and `toGenotypeMap`.
+- **CLI and MCP `v2.0.0` Feature Parity (`H3-B-16`, `src/identifiability.ts`, `bin/g25-cli.mjs`, `bin/g25-mcp.mjs`, `bin/shard-loader.mjs`):** Wired dynamic `G25_ENGINE_MANIFEST` package name and version into `buildQpAdmRScript` (removing the frozen `v1.9.0` header), `CLI_VERSION`, and `SERVER_INFO`. Enabled `'ancestral'` Y-DNA granularity across CLI and MCP, added `--era` / `era` (`indigenous`, `modern_1900`, `modern_2026`) on modern map interfaces, and added `4` new CLI subcommands (`demographics`, `mtdna`, `prehistoric-atlas`, `rsid-explorer`, `27` total) and `4` new MCP tools (`ohge_modern_demographics`, `ohge_mtdna`, `ohge_prehistoric_atlas`, `ohge_rsid_explorer` with transparent `g25_*` / `ohge_*` alias resolution, `21` total).
+
+### Changed
+
+- **Zero-Breakage Package, CLI, MCP, and Docs Rename (`m45-1`, `H3-B-13`):** Renamed package from `g25-ancestry-engine` to `open-human-genetics-engine` (`v2.0.0`, repository/homepage/bugs updated to `https://github.com/CameronImmesoete/open-human-genetics-engine`), adding primary binaries `open-human-genetics` and `ohge-mcp` alongside backwards-compatible `g25-engine` and `g25-mcp` aliases, exporting `OHGE_ENGINE_MANIFEST` alongside `G25_ENGINE_MANIFEST` (preserving every `G25_*` export), adding dual fail-closed env root containment (`OHGE_ALLOWED_ROOT` with fallback to `G25_ALLOWED_ROOT`) in `bin/path-jail.mjs`, and updating all ETL scripts, docs, attribution (`NOTICE`, `CITATION.cff`), and tests.
+
+### Fixed
+
+- **MCP STDIO Transport Hardening (`H3-B-07`, `bin/g25-mcp.mjs`) and Static Gate Tightening (`H3-B-08`, `scripts/check-code-hygiene.mjs`, `scripts/check-public-leaks.mjs`):** Eliminated residual `O(N^2)` `Buffer.concat` amplification in NDJSON mode via chunk-level newline scanning (`<= 1` concat on 4 MiB chunked NDJSON), rejected duplicate or conflicting `Content-Length` headers fail-closed (`-32600`), preserved exact `MAX_RPC_FRAME_BYTES` `Content-Length` bodies without false rejection from header-length overhead, added dynamic relative `import('./...')` validation in `check-code-hygiene.mjs`, and enforced fail-closed symlink rejection via `lstatSync` in `check-public-leaks.mjs`.
 
 ## [1.15.1] - 2026-12-18
 

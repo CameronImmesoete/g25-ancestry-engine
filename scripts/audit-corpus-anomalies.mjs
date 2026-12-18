@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Deterministic systemic corpus anomaly auditor for g25-ancestry-engine (m35-2).
+ * Deterministic systemic corpus anomaly auditor for open-human-genetics-engine (m35-2).
  *
  * Evaluates every cohort across all 5 epochs (copper_bronze, iron_age, migration,
  * medieval, modern) x 7 world regions on:

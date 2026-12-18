@@ -3344,7 +3344,7 @@ function main() {
     `import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';`,
     ``,
     `/**`,
-    ` * Optional tree-shakable extended Global25 corpus (\`g25-ancestry-engine/extendedCorpus\`).`,
+    ` * Optional tree-shakable extended Global25 corpus (\`open-human-genetics-engine/extendedCorpus\`).`,
     ` * Generated deterministically by \`scripts/build-extended-corpus.mjs\` from upstream`,
     ` * MAKEDONAS-G25 (\`4ff94ca6\`) with strict quality, core-dedup, single-epoch, Natural Earth`,
     ` * land-mask geocoding, statistical G25 centroid outlier, closed-union taxonomy, regional`,

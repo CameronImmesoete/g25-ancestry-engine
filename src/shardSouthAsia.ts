@@ -9,7 +9,7 @@ import { SHARD_MODERN_POPULATIONS as SLICE_MOD } from "./shardSouthAsiaModern.js
 
 /**
  * Thin backwards-compatible "south asia" regional shard aggregator combining its Ancient and Modern sub-shards.
- * Prefer loadRegionShard('south_asia', epoch) from g25-ancestry-engine/corpusShards for single-slice lazy loading.
+ * Prefer loadRegionShard('south_asia', epoch) from open-human-genetics-engine/corpusShards for single-slice lazy loading.
  */
 
 export const SHARD_SCOPE: RegionalWorldScopeId = "south_asia";

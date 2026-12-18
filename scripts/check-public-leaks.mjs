@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Zero-dependency public-leak and lockfile provenance scanner for g25-ancestry-engine.
+// Zero-dependency public-leak and lockfile provenance scanner for open-human-genetics-engine.
 // Usage: node scripts/check-public-leaks.mjs --repo [rootDir]
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -241,10 +241,23 @@ export function scanRepo(rootDir) {
 
   for (const entry of entries) {
     const full = path.join(absRoot, entry);
-    if (!existsSync(full)) continue;
-    const st = statSync(full);
-    if (!st.isFile()) continue;
+    let lst;
+    try {
+      lst = lstatSync(full);
+    } catch {
+      continue;
+    }
     const rel = normalizeRelPath(entry);
+    if (lst.isSymbolicLink()) {
+      findings.push({
+        rule: 'symlink-not-allowed',
+        file: rel,
+        line: 0,
+        detail: 'Repository symlinks are rejected fail-closed by the public leak scanner',
+      });
+      continue;
+    }
+    if (!lst.isFile()) continue;
     if (path.posix.basename(rel) === '.leak-denylist.local') continue;
     scannedFiles++;
 

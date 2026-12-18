@@ -10,9 +10,9 @@ import { SHARD_ANCIENT_COHORTS as SSA_ANC, SHARD_MODERN_POPULATIONS as SSA_MOD }
 import { SHARD_ANCIENT_COHORTS as AMR_ANC, SHARD_MODERN_POPULATIONS as AMR_MOD } from './shardAmericas.js';
 
 /**
- * Backwards-compatible full extended Global25 corpus aggregator (g25-ancestry-engine/extendedCorpus).
+ * Backwards-compatible full extended Global25 corpus aggregator (open-human-genetics-engine/extendedCorpus).
  * Aggregates all 7 regional Int16 Base64 shards for callers that need the full worldwide corpus.
- * Prefer g25-ancestry-engine/corpusShards (loadRegionShard) when loading a single region lazily.
+ * Prefer open-human-genetics-engine/corpusShards (loadRegionShard) when loading a single region lazily.
  *
  * Intentionally NOT re-exported from src/index.ts so the core package stays lightweight.
  */

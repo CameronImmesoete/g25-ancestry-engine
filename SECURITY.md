@@ -2,7 +2,7 @@
 
 ## Scope
 
-`g25-ancestry-engine` is a zero-runtime-dependency, 100% client-side computational library designed to execute entirely inside a browser or local Node runtime without network requests, DOM manipulation, dynamic code evaluation, or server transmission of user-supplied genetic coordinate strings.
+`open-human-genetics-engine` (formerly `g25-ancestry-engine`) is a zero-runtime-dependency, 100% client-side computational library designed to execute entirely inside a browser or local Node runtime without network requests, DOM manipulation, dynamic code evaluation, or server transmission of user-supplied genetic coordinate strings or raw DNA files.
 
 ## Built-In Defensive Controls
 
@@ -13,4 +13,4 @@
 
 ## Reporting a Vulnerability
 
-Please report suspected security defects privately via GitHub Security Advisories on `CameronImmesoete/g25-ancestry-engine` rather than opening a public issue with exploit details. Include reproduction inputs, affected module paths, and observed vs. expected behavior.
+Please report suspected security defects privately via GitHub Security Advisories on `CameronImmesoete/open-human-genetics-engine` rather than opening a public issue with exploit details. Include reproduction inputs, affected module paths, and observed vs. expected behavior.

@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a numerical, parsing, citation, or performance defect in g25-ancestry-engine
+about: Report a numerical, parsing, citation, or performance defect in open-human-genetics-engine
 title: "[bug]: "
 labels: bug
 ---

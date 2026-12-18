@@ -16,7 +16,7 @@ import {
 } from './worldGeo.js';
 
 /**
- * Alternative modern demographic era models for g25-ancestry-engine:
+ * Alternative modern demographic era models for open-human-genetics-engine:
  *   1. `modern_1900`: Post-European Migration (~1900 CE census benchmark)
  *   2. `modern_2026`: Simulated 2026 Total-Resident Demographics (121 regions)
  *
