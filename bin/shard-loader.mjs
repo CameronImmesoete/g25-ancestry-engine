@@ -18,6 +18,10 @@ export const REGIONAL_SCOPE_SET = new Set([
 
 let cachedShardsModule = null;
 let cachedRsidExplorerModule = null;
+let cachedOpenBasisPaneModule = null;
+let cachedFrameMigrationModule = null;
+let cachedSexBiasedMobilityModule = null;
+let cachedPhylotreeAuditorModule = null;
 let cachedPrehistoricShard = null;
 let cachedMtDnaLoaded = false;
 const cachedExtendedByKey = new Map();
@@ -48,6 +52,34 @@ export async function loadRsidExplorerModule() {
     cachedRsidExplorerModule = await import('../dist/rsidExplorer.js');
   }
   return cachedRsidExplorerModule;
+}
+
+export async function loadOpenBasisPaneModule() {
+  if (!cachedOpenBasisPaneModule) {
+    cachedOpenBasisPaneModule = await import('../dist/openBasisPane.js');
+  }
+  return cachedOpenBasisPaneModule;
+}
+
+export async function loadFrameMigrationModule() {
+  if (!cachedFrameMigrationModule) {
+    cachedFrameMigrationModule = await import('../dist/frameMigration.js');
+  }
+  return cachedFrameMigrationModule;
+}
+
+export async function loadSexBiasedMobilityModule() {
+  if (!cachedSexBiasedMobilityModule) {
+    cachedSexBiasedMobilityModule = await import('../dist/sexBiasedMobility.js');
+  }
+  return cachedSexBiasedMobilityModule;
+}
+
+export async function loadPhylotreeAuditorModule() {
+  if (!cachedPhylotreeAuditorModule) {
+    cachedPhylotreeAuditorModule = await import('../dist/phylotreeAuditor.js');
+  }
+  return cachedPhylotreeAuditorModule;
 }
 
 async function mergeScopes(scopes) {
