@@ -912,14 +912,23 @@ describe('H2-B-15 / H2-B-10: Delta-ZigZag Varint Polygon Codec, SHA-256 Bit-Exac
     }
 
     // Enforce >= 400 KB net raw dist/*.js reduction below v1.15.0 baseline (3,275,391 B)
-    // across all 59 core/existing modules (excluding the strictly-lazy v2.0.0 m30-1 rsidExplorer* subpath),
-    // and enforce strict <= 65 KB Base64 / <= 65,536 B raw compiled shard budget on dist/rsidExplorerShard.js.
+    // across all 59 core/existing modules (excluding strictly-lazy v2.0.0 m30-1 rsidExplorer*
+    // and v2.1.0 Studio 11 frontier subpaths), and enforce strict raw byte ceilings on lazy shards.
     const distDir = new URL('../dist/', import.meta.url);
     const jsFiles = readdirSync(distDir).filter(f => f.endsWith('.js'));
-    const lazyRsidFiles = new Set(['rsidExplorer.js', 'rsidExplorerShard.js', 'rsidExplorerTypes.js']);
+    const lazySubpathFiles = new Set([
+      'rsidExplorer.js',
+      'rsidExplorerShard.js',
+      'rsidExplorerTypes.js',
+      'openBasisPane.js',
+      'frameMigration.js',
+      'sexBiasedMobility.js',
+      'phylotreeAuditor.js',
+      'phylotreeAuditorShard.js',
+    ]);
     let coreAndPriorJsBytes = 0;
     for (const f of jsFiles) {
-      if (!lazyRsidFiles.has(f)) {
+      if (!lazySubpathFiles.has(f)) {
         coreAndPriorJsBytes += statSync(new URL(f, distDir)).size;
       }
     }
@@ -931,6 +940,18 @@ describe('H2-B-15 / H2-B-10: Delta-ZigZag Varint Polygon Codec, SHA-256 Bit-Exac
     assert.ok(
       rsidShardBytes <= 65_536,
       `Expected lazy dist/rsidExplorerShard.js <= 65,536 B, got ${rsidShardBytes} B`,
+    );
+    const studio11Files = ['openBasisPane.js', 'frameMigration.js', 'sexBiasedMobility.js', 'phylotreeAuditor.js', 'phylotreeAuditorShard.js'];
+    let studio11Bytes = 0;
+    for (const f of studio11Files) studio11Bytes += statSync(new URL(f, distDir)).size;
+    assert.ok(
+      studio11Bytes <= 122_880,
+      `Expected combined v2.1.0 Studio 11 lazy dist/*.js <= 122,880 B (120 KiB), got ${studio11Bytes} B`,
+    );
+    const phyloShardBytes = statSync(new URL('phylotreeAuditorShard.js', distDir)).size;
+    assert.ok(
+      phyloShardBytes <= 38_912,
+      `Expected lazy dist/phylotreeAuditorShard.js <= 38,912 B (38 KiB), got ${phyloShardBytes} B`,
     );
   });
 });

@@ -16,8 +16,12 @@ import {
   ensureMtDnaBaselinesLoaded,
   loadExtendedCorpus,
   loadExtendedCorpusForRegion,
+  loadFrameMigrationModule,
+  loadOpenBasisPaneModule,
+  loadPhylotreeAuditorModule,
   loadPrehistoricAtlasOnce,
   loadRsidExplorerModule,
+  loadSexBiasedMobilityModule,
   loadShardsModule,
   resolvePeripheryAddedGroups,
 } from './shard-loader.mjs';
@@ -126,6 +130,13 @@ const VALID_RSID_DOMAINS = new Set([
 ]);
 const VALID_RSID_TIERS = new Set(['all', 'Tier A', 'Tier B', 'Tier C']);
 const VALID_RSID_SORTS = new Set(['notable_first', 'evidence_tier', 'chrom_pos', 'gene_alpha']);
+const VALID_SCALE_MODES = new Set(['none', 'unit_sum', 'sqrt_eval']);
+const VALID_FRAME_SOURCES = new Set(['prehistoric', 'ancient', 'modern']);
+const VALID_FRAME_GROUP_BY = new Set(['horizon', 'parentGroup', 'subgroup', 'country']);
+const VALID_MOBILITY_SOURCES = new Set(['prehistoric', 'corpus']);
+const VALID_MOBILITY_GROUP_BY = new Set(['slice', 'horizon']);
+const VALID_FST_ESTIMATORS = new Set(['weir_cockerham', 'hudson']);
+const VALID_PHYLOTREE_RANGES = new Set(['full', 'hvr1', 'hvr1_hvr2']);
 
 const BOOLEAN_FLAGS = new Set([
   'json',
@@ -144,6 +155,7 @@ const BOOLEAN_FLAGS = new Set([
   'palindromic-only',
   'ancient-map-only',
   'extended',
+  'enforce-chronology',
 ]);
 
 const GLOBAL_FLAGS = new Set(['json', 'help', 'h', 'version', 'v', 'allowed-root']);
@@ -326,6 +338,50 @@ const COMMAND_ALLOWED_FLAGS = Object.freeze({
     'ancient-map-only',
     'sort',
     'limit',
+  ]),
+  'open-basis-pane': new Set([
+    'target',
+    'preset',
+    'granularity',
+    'scope',
+    'evec-file',
+    'eval-file',
+    'scale-mode',
+    'snp-count',
+    'min-rank',
+    'max-rank',
+    'adc',
+  ]),
+  'frame-migration': new Set([
+    'source',
+    'slice',
+    'epoch',
+    'scope',
+    'group-by',
+    'max-demes',
+    'bootstraps',
+    'smoothness',
+    'enforce-chronology',
+    'extended',
+  ]),
+  'sex-biased-mobility': new Set([
+    'source',
+    'slice',
+    'epoch',
+    'scope',
+    'group-by',
+    'estimator',
+    'min-site-n',
+    'permutations',
+    'extended',
+  ]),
+  'phylotree-audit': new Set([
+    'variants',
+    'file',
+    'demo',
+    'sample-id',
+    'range',
+    'max-candidates',
   ]),
 });
 
@@ -784,6 +840,10 @@ function buildUsageText() {
     '  mtdna                             Run lazy 5-mode maternal mtDNA + Sex-Biased Contrast engine ([--mode haplogroups|subclades|diversity|era_shift|dominance|sex_bias] [--epoch modern] [--granularity macro|subclade|ancestral] [--region europe])',
     '  prehistoric-atlas                 Query lazy M26-2 6-slice S1..S5 prehistoric atlas & T-1 -> T lineage vectors ([--mode manifest|horizon_table|support_mask|contact_grid|lineage_vectors|full_timeline] [--slice S3_early_bronze] [--region eurasia])',
     '  rsid-explorer                     Run lazy clean-room local 194-SNP rsID Explorer + 18 PHARMWATCH panels ((--file <path> | --demo <p> | --catalog-only) [--domain ...] [--query ...] [--unlock-sensitive])',
+    '  open-basis-pane                   Run lazy PANE split-time bounds, K=2..25 NNLS stability sweep, M-SNP floor, & smartpca .evec/.eval bridge ([--target <id|line>] [--evec-file <p>] [--eval-file <p>] [--snp-count <n>])',
+    '  frame-migration                   Run lazy FRAME-Lite (d<=12) directed structured-coalescent asymmetric migration estimator ([--source prehistoric|ancient|modern] [--slice ...] [--epoch ...] [--max-demes 8])',
+    '  sex-biased-mobility               Run lazy macro F_ST^Y vs F_ST^mt patrilocality/matrilocality & m_f/m_m lab ([--source prehistoric|corpus] [--slice ...] [--epoch ...] [--estimator weir_cockerham|hudson])',
+    '  phylotree-audit                   Run lazy MIT PhyloTree 17.3 rCRS Kulczynski & back-mutation/aDNA-damage auditor (--variants "<list>" | --file <genome> | --demo <p> [--range full|hvr1|hvr1_hvr2])',
     '',
     'Global flags:',
     '  --json                            Emit structured JSON output',
@@ -3229,6 +3289,204 @@ async function cmdRsidExplorer(flags) {
   };
 }
 
+async function cmdOpenBasisPane(flags) {
+  const pane = await loadOpenBasisPaneModule();
+  const minRank = parsePositiveInt(flags['min-rank'], 2, 2, 64, '--min-rank');
+  const adcPenalty = parseAdc(flags.adc);
+  const snpCount = flags['snp-count'] ? parsePositiveInt(flags['snp-count'], 140_000, 100, 50_000_000, '--snp-count') : undefined;
+
+  let targetCoords;
+  let targetLabel;
+  let sources;
+  let basisKind = 'official_g25';
+
+  if (flags['evec-file']) {
+    const scaleMode = validateEnum(flags['scale-mode'] ?? 'none', VALID_SCALE_MODES, '--scale-mode');
+    const evecLoaded = readLocalFileSafe(flags['evec-file'], MAX_TEXT_FILE_BYTES, 'smartpca .evec', flags);
+    const evalText = flags['eval-file']
+      ? readLocalFileSafe(flags['eval-file'], MAX_TEXT_FILE_BYTES, 'smartpca .eval', flags).text
+      : undefined;
+    const bundle = pane.parseSmartpcaEvec(evecLoaded.text, { evalText, scaleMode });
+    if (bundle.samples.length < 2) {
+      throw new CliError('smartpca .evec must contain at least 1 target and 1 source sample.', 'INVALID_EVEC');
+    }
+    const explicitTarget = typeof flags.target === 'string' && flags.target.trim() ? flags.target.trim() : null;
+    const targetSample = explicitTarget
+      ? bundle.samples.find(s => s.id === explicitTarget || s.group === explicitTarget)
+      : bundle.samples[0];
+    if (!targetSample) {
+      throw new CliError(`Target "${explicitTarget}" not found in smartpca .evec samples.`, 'UNKNOWN_TARGET');
+    }
+    targetCoords = targetSample.coords;
+    targetLabel = targetSample.id;
+    sources = bundle.samples.filter(s => s !== targetSample);
+    basisKind = 'open_smartpca';
+  } else {
+    const scope = validateScope(flags.scope);
+    const target = resolveTarget(flags.target ?? 'mod_english');
+    const preset = validatePreset(flags.preset, scope);
+    const granularity = validateEnum(flags.granularity ?? 'parent', VALID_GRANULARITIES, '--granularity');
+    const bundle = g25.buildCustomPresetSources(preset, granularity);
+    targetCoords = target.coords;
+    targetLabel = target.label;
+    sources = bundle.sources.map(s => ({ id: s.id, label: s.label, group: s.group, coords: s.coords }));
+  }
+
+  const maxRank = flags['max-rank']
+    ? parsePositiveInt(flags['max-rank'], Math.min(25, targetCoords.length), minRank, Math.min(64, targetCoords.length), '--max-rank')
+    : Math.min(25, targetCoords.length);
+
+  const res = pane.analyzeOpenBasisPane({
+    target: targetCoords,
+    targetLabel,
+    sources,
+    basisKind,
+    snpCount,
+    minRank,
+    maxRank,
+    adcPenalty,
+  });
+  return {
+    data: res,
+    text: `Open-Basis PANE (${res.targetLabel}, ${res.basisKind}, K=${res.sweep.minRank}..${res.sweep.maxRank}): stability=${res.sweep.stabilityClass}, reliability=${res.overallReliability}, SE(M)=${res.snpFloor.analyticalSeFloor.toFixed(5)}`,
+  };
+}
+
+async function cmdFrameMigration(flags) {
+  const frame = await loadFrameMigrationModule();
+  const sourceKind = validateEnum(flags.source ?? 'prehistoric', VALID_FRAME_SOURCES, '--source');
+  const scope = validateScope(flags.scope);
+  const maxDemes = parsePositiveInt(flags['max-demes'], 6, 2, 12, '--max-demes');
+  const bootstrapReplicates = parsePositiveInt(flags.bootstraps, 12, 0, 200, '--bootstraps');
+  let smoothnessPenalty = 1e-4;
+  if (flags.smoothness !== undefined) {
+    const rawSm = String(flags.smoothness).trim();
+    smoothnessPenalty = rawSm.length > 0 ? Number(rawSm) : Number.NaN;
+  }
+  if (!Number.isFinite(smoothnessPenalty) || smoothnessPenalty < 0 || smoothnessPenalty > 10) {
+    throw new CliError('Invalid --smoothness penalty (expected finite number in [0, 10]).', 'INVALID_SMOOTHNESS');
+  }
+  const extended = Boolean(flags.extended);
+
+  let cohorts;
+  let defaultGroupBy = 'horizon';
+  if (sourceKind === 'prehistoric') {
+    const shard = await loadPrehistoricAtlasOnce();
+    const slice = flags.slice ? validateEnum(flags.slice, VALID_PREHISTORIC_SLICES, '--slice') : undefined;
+    cohorts = shard.cohorts.filter(c => (!slice || c.slice === slice) && (!scope || scope === 'global' || c.worldScope === scope));
+    defaultGroupBy = 'horizon';
+  } else if (sourceKind === 'ancient') {
+    const epoch = flags.epoch ? validateEnum(flags.epoch, VALID_ANCIENT_EPOCHS, '--epoch') : 'iron_age';
+    const ext = extended ? await loadExtendedCorpus(scope) : null;
+    const pool = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
+    cohorts = (scope ? g25.filterAncientByScope(pool, scope) : pool).filter(c => g25.cohortMatchesEpoch(c, epoch));
+    defaultGroupBy = 'parentGroup';
+  } else {
+    const ext = extended ? await loadExtendedCorpus(scope) : null;
+    const pool = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
+    cohorts = scope ? g25.filterModernByScope(pool, scope) : pool;
+    defaultGroupBy = 'parentGroup';
+  }
+
+  const groupBy = validateEnum(flags['group-by'] ?? defaultGroupBy, VALID_FRAME_GROUP_BY, '--group-by');
+  const demes = frame.buildFrameDemesFromCohorts(cohorts, { groupBy, maxDemes });
+  if (demes.length < 2) {
+    throw new CliError(`Insufficient demes (${demes.length}) for FRAME-Lite.`, 'INSUFFICIENT_DEMES');
+  }
+  const res = frame.estimateFrameMigration(demes, {
+    smoothnessPenalty,
+    bootstrapReplicates,
+    ...(flags['enforce-chronology'] ? { enforceChronology: true } : {}),
+  });
+  return {
+    data: res,
+    text: `FRAME-Lite (${res.demeCount} demes, ${sourceKind}): R2_dir=${res.rSquaredDirected.toFixed(4)} vs R2_sym=${res.rSquaredSymmetric.toFixed(4)}, ident=${res.identifiabilityStatus}, ${res.elapsedMs} ms`,
+  };
+}
+
+async function cmdSexBiasedMobility(flags) {
+  const mob = await loadSexBiasedMobilityModule();
+  const sourceKind = validateEnum(flags.source ?? 'prehistoric', VALID_MOBILITY_SOURCES, '--source');
+  const scope = validateScope(flags.scope);
+  const estimator = validateEnum(flags.estimator ?? 'weir_cockerham', VALID_FST_ESTIMATORS, '--estimator');
+  const minSiteN = parsePositiveInt(flags['min-site-n'], 5, 2, 100, '--min-site-n');
+  const permutations = parsePositiveInt(flags.permutations, 200, 0, 2000, '--permutations');
+  const regionalScope = scope && scope !== 'global' ? scope : undefined;
+
+  let horizons;
+  if (sourceKind === 'prehistoric') {
+    const shard = await loadPrehistoricAtlasOnce();
+    const slice = flags.slice ? validateEnum(flags.slice, VALID_PREHISTORIC_SLICES, '--slice') : undefined;
+    const groupBy = validateEnum(flags['group-by'] ?? 'slice', VALID_MOBILITY_GROUP_BY, '--group-by');
+    horizons = mob.analyzePrehistoricAtlasResidence(shard.cohorts, {
+      groupBy,
+      worldScope: regionalScope,
+      slice,
+      estimator,
+      minSiteN,
+      permutations,
+    });
+  } else {
+    await ensureMtDnaBaselinesLoaded();
+    const epoch = flags.epoch ? validateEnum(flags.epoch, VALID_ANCIENT_EPOCHS, '--epoch') : undefined;
+    const ext = Boolean(flags.extended) ? await loadExtendedCorpus(scope) : null;
+    const ancPool = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
+    horizons = mob.analyzeCorpusEpochResidence(ancPool, g25.getAadrAncientMtDnaSites(), {
+      epoch,
+      worldScope: regionalScope,
+      estimator,
+      minSiteN,
+      permutations,
+    });
+  }
+  const data = { sourceKind, scope: scope ?? 'global', estimator, horizonCount: horizons.length, horizons };
+  return {
+    data,
+    text: `Sex-Biased Mobility (${sourceKind}, ${estimator}): ${horizons.map(h => `${h.horizonId}=${h.classification}`).join(', ')}`,
+  };
+}
+
+async function cmdPhylotreeAudit(flags) {
+  const phylo = await loadPhylotreeAuditorModule();
+  const rangePreset = validateEnum(flags.range ?? 'full', VALID_PHYLOTREE_RANGES, '--range');
+  const maxCandidates = parsePositiveInt(flags['max-candidates'], 5, 1, 20, '--max-candidates');
+  const sampleId = typeof flags['sample-id'] === 'string' && flags['sample-id'].trim() ? flags['sample-id'].trim() : undefined;
+
+  if (flags.file) {
+    const loaded = readLocalFileSafe(flags.file, MAX_GENOME_FILE_BYTES, 'mtDNA raw genome', flags);
+    const res = phylo.auditPhylotreeFromRawGenome(loaded.text, { sampleId: sampleId ?? loaded.fileName, rangePreset, maxCandidates });
+    return {
+      data: res,
+      text: res.audit
+        ? `PhyloTree 17.3 Audit (${res.audit.sampleId}): ${res.audit.topHit.haplogroup} (Q=${res.audit.topHit.kulczynskiQuality.toFixed(4)}, aDNA=${res.audit.adnaDamageAudit.riskLevel})`
+        : `PhyloTree 17.3 Audit: ${res.extraction.note}`,
+    };
+  }
+  if (flags.demo) {
+    const profile = validateEnum(flags.demo, VALID_DEMO_PROFILES, '--demo');
+    const raw = g25.generateSyntheticDemoGenome(profile);
+    const res = phylo.auditPhylotreeFromRawGenome(raw, { sampleId: sampleId ?? `demo_${profile}`, rangePreset, maxCandidates });
+    return {
+      data: res,
+      text: res.audit
+        ? `PhyloTree 17.3 Audit (${res.audit.sampleId}): ${res.audit.topHit.haplogroup} (Q=${res.audit.topHit.kulczynskiQuality.toFixed(4)})`
+        : `PhyloTree 17.3 Audit: ${res.extraction.note}`,
+    };
+  }
+  const variants = typeof flags.variants === 'string' ? flags.variants : '';
+  if (!variants.trim()) {
+    throw new CliError('Provide --variants "<rCRS list>", --file <genome>, or --demo <profile>.', 'MISSING_VARIANTS');
+  }
+  if (Buffer.byteLength(variants, 'utf8') > 2 * 1024 * 1024) {
+    throw new CliError('--variants exceeds 2 MB cap.', 'INVALID_ARG');
+  }
+  const audit = phylo.auditPhylotreeVariants(variants, { sampleId, rangePreset, maxCandidates });
+  return {
+    data: audit,
+    text: `PhyloTree 17.3 Audit (${audit.sampleId}): ${audit.topHit.haplogroup} (macro=${audit.topHit.macroClade}, Q=${audit.topHit.kulczynskiQuality.toFixed(4)}, found=${audit.topHit.foundCount}/${audit.topHit.expectedCount}, aDNA=${audit.adnaDamageAudit.riskLevel})`,
+  };
+}
+
 /**
  * Pure reusable CLI runner. Never calls process.exit or writes directly to process.stdout/stderr,
  * returning { exitCode, stdout, stderr, data } so tests can invoke it directly.
@@ -3282,6 +3540,10 @@ export async function runCli(argv = []) {
           'mtdna',
           'prehistoric-atlas',
           'rsid-explorer',
+          'open-basis-pane',
+          'frame-migration',
+          'sex-biased-mobility',
+          'phylotree-audit',
         ],
       };
       return {
@@ -3373,6 +3635,18 @@ export async function runCli(argv = []) {
         break;
       case 'rsid-explorer':
         result = await cmdRsidExplorer(flags);
+        break;
+      case 'open-basis-pane':
+        result = await cmdOpenBasisPane(flags);
+        break;
+      case 'frame-migration':
+        result = await cmdFrameMigration(flags);
+        break;
+      case 'sex-biased-mobility':
+        result = await cmdSexBiasedMobility(flags);
+        break;
+      case 'phylotree-audit':
+        result = await cmdPhylotreeAudit(flags);
         break;
       default:
         throw new CliError(

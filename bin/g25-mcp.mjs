@@ -17,8 +17,12 @@ import {
   ensureMtDnaBaselinesLoaded,
   loadExtendedCorpus,
   loadExtendedCorpusForRegion,
+  loadFrameMigrationModule,
+  loadOpenBasisPaneModule,
+  loadPhylotreeAuditorModule,
   loadPrehistoricAtlasOnce,
   loadRsidExplorerModule,
+  loadSexBiasedMobilityModule,
   loadShardsModule,
   resolvePeripheryAddedGroups,
 } from './shard-loader.mjs';
@@ -121,8 +125,24 @@ const RSID_DOMAIN_LIST = [
 ];
 const RSID_TIER_LIST = ['all', 'Tier A', 'Tier B', 'Tier C'];
 const RSID_SORT_LIST = ['notable_first', 'evidence_tier', 'chrom_pos', 'gene_alpha'];
+const SCALE_MODE_LIST = ['none', 'unit_sum', 'sqrt_eval'];
+const FRAME_SOURCE_LIST = ['prehistoric', 'ancient', 'modern'];
+const FRAME_GROUP_BY_LIST = ['horizon', 'parentGroup', 'subgroup', 'country'];
+const MOBILITY_SOURCE_LIST = ['prehistoric', 'corpus'];
+const MOBILITY_GROUP_BY_LIST = ['slice', 'horizon'];
+const FST_ESTIMATOR_LIST = ['weir_cockerham', 'hudson'];
+const PHYLOTREE_RANGE_LIST = ['full', 'hvr1', 'hvr1_hvr2'];
+const ANCIENT_EPOCH_LIST = ['medieval', 'migration', 'iron_age', 'copper_bronze'];
 
 const VALID_EPOCHS = new Set(EPOCH_LIST);
+const VALID_ANCIENT_EPOCHS = new Set(ANCIENT_EPOCH_LIST);
+const VALID_SCALE_MODES = new Set(SCALE_MODE_LIST);
+const VALID_FRAME_SOURCES = new Set(FRAME_SOURCE_LIST);
+const VALID_FRAME_GROUP_BY = new Set(FRAME_GROUP_BY_LIST);
+const VALID_MOBILITY_SOURCES = new Set(MOBILITY_SOURCE_LIST);
+const VALID_MOBILITY_GROUP_BY = new Set(MOBILITY_GROUP_BY_LIST);
+const VALID_FST_ESTIMATORS = new Set(FST_ESTIMATOR_LIST);
+const VALID_PHYLOTREE_RANGES = new Set(PHYLOTREE_RANGE_LIST);
 const VALID_MODERN_ERAS = new Set(MODERN_ERA_LIST);
 const VALID_ALT_MODERN_ERAS = new Set(ALT_MODERN_ERA_LIST);
 const VALID_SCOPES = new Set(SCOPE_LIST);
@@ -1240,6 +1260,88 @@ export const MCP_TOOLS = Object.freeze([
       },
     },
   },
+  {
+    name: 'ohge_open_basis_pane',
+    description:
+      'Run the lazy Post-Wave-6A Open-Basis PANE analyzer: EIGENSOFT smartpca .evec/.eval parser, exact K=2..25 NNLS weight-trajectory stability and Gram condition-number sweep, PANE split-time/drift reliability bounds, and analytical M-SNP sampling-error floor contrasting Global25 vs open smartpca bases.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        target: { type: 'string', description: 'G25 population ID/CSV line, or sample ID when evecText/evecFilePath is supplied.' },
+        preset: { type: 'string', description: 'G25 preset ID when analyzing in Global25 space.' },
+        granularity: { type: 'string', enum: GRANULARITY_LIST, description: 'Group granularity (parent|subgroup).' },
+        scope: { type: 'string', enum: SCOPE_LIST, description: 'Optional WorldScopeId.' },
+        evecText: { type: 'string', description: 'Optional inline EIGENSOFT smartpca .evec text.' },
+        evalText: { type: 'string', description: 'Optional inline companion smartpca .eval text.' },
+        evecFilePath: { type: 'string', description: 'Optional local .evec path (subject to OHGE_ALLOWED_ROOT / G25_ALLOWED_ROOT).' },
+        evalFilePath: { type: 'string', description: 'Optional local .eval path (subject to OHGE_ALLOWED_ROOT / G25_ALLOWED_ROOT).' },
+        scaleMode: { type: 'string', enum: SCALE_MODE_LIST, description: 'Eigenvalue scaling mode (none|unit_sum|sqrt_eval).' },
+        snpCount: { type: 'integer', minimum: 100, maximum: 50000000, description: 'SNP count M for analytical SE(M) floor.' },
+        minRank: { type: 'integer', minimum: 2, maximum: 64, description: 'Minimum PC rank K (default: 2).' },
+        maxRank: { type: 'integer', minimum: 2, maximum: 64, description: 'Maximum PC rank K (default: min(25, dim)).' },
+        adc: { type: 'number', enum: ADC_LIST, description: 'Optional ADC distance penalty (default: 0).' },
+      },
+    },
+  },
+  {
+    name: 'ohge_frame_migration',
+    description:
+      'Run the lazy FRAME-Lite (2 <= d <= 12) directed structured-coalescent asymmetric migration estimator inferring M[source -> sink] != M[sink -> source], asymmetry indices, identifiability status, and bootstrap 95% CIs over prehistoric, ancient, modern, or custom demes.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        source: { type: 'string', enum: FRAME_SOURCE_LIST, description: 'Built-in corpus source (prehistoric|ancient|modern, default: prehistoric).' },
+        slice: { type: 'string', enum: PREHISTORIC_SLICE_LIST, description: 'Optional prehistoric slice filter.' },
+        epoch: { type: 'string', enum: ANCIENT_EPOCH_LIST, description: 'Ancient epoch when source is "ancient" (default: iron_age).' },
+        scope: { type: 'string', enum: SCOPE_LIST, description: 'Optional WorldScopeId filter.' },
+        groupBy: { type: 'string', enum: FRAME_GROUP_BY_LIST, description: 'Deme grouping key (horizon|parentGroup|subgroup|country).' },
+        maxDemes: { type: 'integer', minimum: 2, maximum: 12, description: 'Maximum demes d in [2, 12] (default: 6).' },
+        bootstrapReplicates: { type: 'integer', minimum: 0, maximum: 200, description: 'Seeded bootstrap replicates (default: 12).' },
+        smoothnessPenalty: { type: 'number', minimum: 0, maximum: 10, description: 'Log-rate smoothness penalty (default: 1e-4).' },
+        enforceChronology: { type: 'boolean', description: 'Penalize reverse-chronology flow from younger to older demes.' },
+        extended: { type: 'boolean', description: 'When true, include regional shard extended cohorts.' },
+      },
+    },
+  },
+  {
+    name: 'ohge_sex_biased_mobility',
+    description:
+      'Run the lazy Ancient Patrilocality, Matrilocality, & Effective Sex-Specific Mobility Lab computing matched-resolution macro F_ST^Y vs F_ST^mt (Weir-Cockerham & Hudson), Nei H_mt/H_Y, island-model m_f/m_m, permutation p-values, and bootstrap 95% CIs across prehistoric S1..S5 or historical AADR corpora.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        source: { type: 'string', enum: MOBILITY_SOURCE_LIST, description: 'Dataset source: prehistoric (M26-2 S1..S5) or corpus (AADR Y + mtDNA).' },
+        slice: { type: 'string', enum: PREHISTORIC_SLICE_LIST, description: 'Optional prehistoric slice filter.' },
+        epoch: { type: 'string', enum: ANCIENT_EPOCH_LIST, description: 'Optional ancient epoch filter for corpus mode.' },
+        scope: { type: 'string', enum: SCOPE_LIST, description: 'Optional regional WorldScopeId filter.' },
+        groupBy: { type: 'string', enum: MOBILITY_GROUP_BY_LIST, description: 'Prehistoric grouping (slice|horizon, default: slice).' },
+        estimator: { type: 'string', enum: FST_ESTIMATOR_LIST, description: 'Unbiased F_ST estimator (weir_cockerham|hudson).' },
+        minSiteN: { type: 'integer', minimum: 2, maximum: 100, description: 'Minimum Y and mt burials per site (default: 5).' },
+        permutations: { type: 'integer', minimum: 0, maximum: 2000, description: 'Permutation/bootstrap replicates (default: 200).' },
+        extended: { type: 'boolean', description: 'When true, include regional shard Y-DNA cohorts in corpus mode.' },
+      },
+    },
+  },
+  {
+    name: 'ohge_phylotree_audit',
+    description:
+      'Run the lazy browser-local MIT PhyloTree 17.3 rCRS mitochondrial Kulczynski haplogroup, recurrent hotspot/back-mutation, and ancient-DNA C->T / G->A cytosine deamination auditor on rCRS variant lists, raw genome files (path-jailed), or demo profiles. Strictly non-clinical.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        variants: { type: 'string', description: 'Space/comma-separated rCRS difference list (e.g. "263G 750G 1438G 3010A") or HaploGrep HSD row.' },
+        filePath: { type: 'string', description: 'Local raw genome or .vcf path (requires OHGE_ALLOWED_ROOT / G25_ALLOWED_ROOT).' },
+        demoProfile: { type: 'string', enum: DEMO_PROFILE_LIST, description: 'Built-in synthetic demo genome profile.' },
+        sampleId: { type: 'string', description: 'Optional sample display identifier.' },
+        rangePreset: { type: 'string', enum: PHYLOTREE_RANGE_LIST, description: 'MtDNA range preset (full|hvr1|hvr1_hvr2, default: full).' },
+        maxCandidates: { type: 'integer', minimum: 1, maximum: 20, description: 'Maximum ranked haplogroup candidates (default: 5).' },
+      },
+    },
+  },
 ]);
 
 const TOOL_BY_NAME = new Map(MCP_TOOLS.map(t => [t.name, t]));
@@ -1248,6 +1350,10 @@ const TOOL_ALIASES = new Map([
   ['g25_mtdna', 'ohge_mtdna'],
   ['g25_prehistoric_atlas', 'ohge_prehistoric_atlas'],
   ['g25_rsid_explorer', 'ohge_rsid_explorer'],
+  ['g25_open_basis_pane', 'ohge_open_basis_pane'],
+  ['g25_frame_migration', 'ohge_frame_migration'],
+  ['g25_sex_biased_mobility', 'ohge_sex_biased_mobility'],
+  ['g25_phylotree_audit', 'ohge_phylotree_audit'],
   ...MCP_TOOLS.filter(t => t.name.startsWith('g25_')).map(t => [`ohge_${t.name.slice(4)}`, t.name]),
 ]);
 
@@ -3519,6 +3625,152 @@ async function executeTool(rawName, rawArgs) {
         })),
         bioethicsNotice: res.bioethicsNotice,
       };
+    }
+
+    case 'ohge_open_basis_pane': {
+      const pane = await loadOpenBasisPaneModule();
+      const minRank = validateIntRange(args.minRank, 2, 2, 64, 'minRank');
+      const adcPenalty = validateAdc(args.adc);
+      const snpCount = args.snpCount !== undefined && args.snpCount !== null
+        ? validateIntRange(args.snpCount, 140_000, 100, 50_000_000, 'snpCount')
+        : undefined;
+      const evecTextArg = validateOptionalString(args.evecText, 'evecText');
+      const evecFilePath = validateOptionalString(args.evecFilePath, 'evecFilePath');
+
+      let targetCoords;
+      let targetLabel;
+      let sources;
+      let basisKind = 'official_g25';
+
+      if (evecTextArg || evecFilePath) {
+        const scaleMode = validateEnum(args.scaleMode ?? 'none', VALID_SCALE_MODES, 'scaleMode');
+        if (evecTextArg && Buffer.byteLength(evecTextArg, 'utf8') > 2 * 1024 * 1024) {
+          throw new Error('Inline evecText exceeds 2 MB cap.');
+        }
+        const evalTextInline = validateOptionalString(args.evalText, 'evalText');
+        if (evalTextInline && Buffer.byteLength(evalTextInline, 'utf8') > 2 * 1024 * 1024) {
+          throw new Error('Inline evalText exceeds 2 MB cap.');
+        }
+        const evecText = evecFilePath
+          ? readLocalFileJailed(evecFilePath, 2 * 1024 * 1024, 'smartpca .evec', { requireAllowedRoot: true }).text
+          : evecTextArg;
+        const evalFilePath = validateOptionalString(args.evalFilePath, 'evalFilePath');
+        const evalText = evalFilePath
+          ? readLocalFileJailed(evalFilePath, 2 * 1024 * 1024, 'smartpca .eval', { requireAllowedRoot: true }).text
+          : evalTextInline;
+        const bundle = pane.parseSmartpcaEvec(evecText, { evalText, scaleMode });
+        if (bundle.samples.length < 2) throw new Error('smartpca .evec requires >= 2 samples.');
+        const explicitTarget = validateOptionalString(args.target, 'target')?.trim() || null;
+        const tSamp = explicitTarget
+          ? bundle.samples.find(s => s.id === explicitTarget || s.group === explicitTarget)
+          : bundle.samples[0];
+        if (!tSamp) throw new Error(`Target "${explicitTarget}" not found in smartpca .evec samples.`);
+        targetCoords = tSamp.coords;
+        targetLabel = tSamp.id;
+        sources = bundle.samples.filter(s => s !== tSamp);
+        basisKind = 'open_smartpca';
+      } else {
+        const scope = validateOptionalScope(args.scope);
+        const target = resolveTarget(args.target ?? 'mod_english');
+        const preset = validatePreset(args.preset, scope);
+        const granularity = validateEnum(args.granularity ?? 'parent', VALID_GRANULARITIES, 'granularity');
+        const bundle = g25.buildCustomPresetSources(preset, granularity);
+        targetCoords = target.coords;
+        targetLabel = target.label;
+        sources = bundle.sources.map(s => ({ id: s.id, label: s.label, group: s.group, coords: s.coords }));
+      }
+      const maxRank = args.maxRank !== undefined && args.maxRank !== null
+        ? validateIntRange(args.maxRank, Math.min(25, targetCoords.length), minRank, Math.min(64, targetCoords.length), 'maxRank')
+        : Math.min(25, targetCoords.length);
+      return pane.analyzeOpenBasisPane({ target: targetCoords, targetLabel, sources, basisKind, snpCount, minRank, maxRank, adcPenalty });
+    }
+
+    case 'ohge_frame_migration': {
+      const frame = await loadFrameMigrationModule();
+      const source = validateEnum(args.source ?? 'prehistoric', VALID_FRAME_SOURCES, 'source');
+      const scope = validateOptionalScope(args.scope);
+      const maxDemes = validateIntRange(args.maxDemes, 6, 2, 12, 'maxDemes');
+      const bootstrapReplicates = validateIntRange(args.bootstrapReplicates, 12, 0, 200, 'bootstrapReplicates');
+      const smoothnessPenalty = args.smoothnessPenalty ?? 1e-4;
+      if (typeof smoothnessPenalty !== 'number' || !Number.isFinite(smoothnessPenalty) || smoothnessPenalty < 0 || smoothnessPenalty > 10) {
+        throw new Error('Invalid smoothnessPenalty (expected finite number in [0, 10]).');
+      }
+      const enforceChronology = validateOptionalBoolean(args.enforceChronology, 'enforceChronology');
+      const extended = validateOptionalBoolean(args.extended, 'extended');
+
+      let cohorts;
+      let defaultGroupBy = 'horizon';
+      if (source === 'prehistoric') {
+        const shard = await loadPrehistoricAtlasOnce();
+        const slice = args.slice ? validateEnum(args.slice, VALID_PREHISTORIC_SLICES, 'slice') : undefined;
+        cohorts = shard.cohorts.filter(c => (!slice || c.slice === slice) && (!scope || scope === 'global' || c.worldScope === scope));
+      } else if (source === 'ancient') {
+        const epoch = validateEnum(args.epoch ?? 'iron_age', VALID_ANCIENT_EPOCHS, 'epoch');
+        const ext = extended ? await loadExtendedCorpus(scope) : null;
+        const pool = ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS;
+        cohorts = (scope ? g25.filterAncientByScope(pool, scope) : pool).filter(c => g25.cohortMatchesEpoch(c, epoch));
+        defaultGroupBy = 'parentGroup';
+      } else {
+        const ext = extended ? await loadExtendedCorpus(scope) : null;
+        const pool = ext ? ext.ALL_MODERN_POPULATIONS : g25.MODERN_POPULATIONS;
+        cohorts = scope ? g25.filterModernByScope(pool, scope) : pool;
+        defaultGroupBy = 'parentGroup';
+      }
+      const groupBy = validateEnum(args.groupBy ?? defaultGroupBy, VALID_FRAME_GROUP_BY, 'groupBy');
+      const demes = frame.buildFrameDemesFromCohorts(cohorts, { groupBy, maxDemes });
+      if (demes.length < 2) throw new Error(`Insufficient demes (${demes.length}) for FRAME-Lite.`);
+      return frame.estimateFrameMigration(demes, { smoothnessPenalty, bootstrapReplicates, ...(args.enforceChronology !== undefined ? { enforceChronology } : {}) });
+    }
+
+    case 'ohge_sex_biased_mobility': {
+      const mob = await loadSexBiasedMobilityModule();
+      const source = validateEnum(args.source ?? 'prehistoric', VALID_MOBILITY_SOURCES, 'source');
+      const scope = validateOptionalScope(args.scope);
+      const estimator = validateEnum(args.estimator ?? 'weir_cockerham', VALID_FST_ESTIMATORS, 'estimator');
+      const minSiteN = validateIntRange(args.minSiteN, 5, 2, 100, 'minSiteN');
+      const permutations = validateIntRange(args.permutations, 200, 0, 2000, 'permutations');
+      const regionalScope = scope && scope !== 'global' ? scope : undefined;
+
+      let horizons;
+      if (source === 'prehistoric') {
+        const shard = await loadPrehistoricAtlasOnce();
+        const slice = args.slice ? validateEnum(args.slice, VALID_PREHISTORIC_SLICES, 'slice') : undefined;
+        const groupBy = validateEnum(args.groupBy ?? 'slice', VALID_MOBILITY_GROUP_BY, 'groupBy');
+        horizons = mob.analyzePrehistoricAtlasResidence(shard.cohorts, { groupBy, worldScope: regionalScope, slice, estimator, minSiteN, permutations });
+      } else {
+        await ensureMtDnaBaselinesLoaded();
+        const epoch = args.epoch ? validateEnum(args.epoch, VALID_ANCIENT_EPOCHS, 'epoch') : undefined;
+        const extended = validateOptionalBoolean(args.extended, 'extended');
+        const ext = extended ? await loadExtendedCorpus(scope) : null;
+        horizons = mob.analyzeCorpusEpochResidence(ext ? ext.ALL_ANCIENT_COHORTS : g25.ANCIENT_COHORTS, g25.getAadrAncientMtDnaSites(), { epoch, worldScope: regionalScope, estimator, minSiteN, permutations });
+      }
+      return { source, scope: scope ?? 'global', estimator, horizonCount: horizons.length, horizons };
+    }
+
+    case 'ohge_phylotree_audit': {
+      const phylo = await loadPhylotreeAuditorModule();
+      const rangePreset = validateEnum(args.rangePreset ?? 'full', VALID_PHYLOTREE_RANGES, 'rangePreset');
+      const maxCandidates = validateIntRange(args.maxCandidates, 5, 1, 20, 'maxCandidates');
+      const sampleId = validateOptionalString(args.sampleId, 'sampleId')?.trim() || undefined;
+      const filePath = validateOptionalString(args.filePath, 'filePath');
+      const demoProfile = validateOptionalString(args.demoProfile, 'demoProfile');
+      const variants = validateOptionalString(args.variants, 'variants');
+
+      if (filePath) {
+        const loaded = readLocalGenomeFile(filePath, 'mtDNA raw genome');
+        return phylo.auditPhylotreeFromRawGenome(loaded.text, { sampleId: sampleId ?? loaded.fileName, rangePreset, maxCandidates });
+      }
+      if (demoProfile) {
+        const profile = validateEnum(demoProfile, VALID_DEMO_PROFILES, 'demoProfile');
+        return phylo.auditPhylotreeFromRawGenome(g25.generateSyntheticDemoGenome(profile), { sampleId: sampleId ?? `demo_${profile}`, rangePreset, maxCandidates });
+      }
+      if (!variants || !variants.trim()) {
+        throw new Error('Provide "variants", "filePath", or "demoProfile".');
+      }
+      if (Buffer.byteLength(variants, 'utf8') > 2 * 1024 * 1024) {
+        throw new Error('Inline variants exceeds 2 MB cap.');
+      }
+      return phylo.auditPhylotreeVariants(variants, { sampleId, rangePreset, maxCandidates });
     }
 
     default:
