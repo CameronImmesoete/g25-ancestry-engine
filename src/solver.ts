@@ -24,6 +24,10 @@ import {
   type SourceSample,
   type WorldScopeId,
 } from './types.js';
+import {
+  aggregateCompositeGroupShares,
+  isAlternativeModernComposite,
+} from './alternativeModernEras.js';
 import { ANCIENT_COHORTS, G25_MODEL_PRESETS, MODERN_POPULATIONS } from './datasets.js';
 import {
   DEFAULT_SOURCE_BASIS,
@@ -2726,8 +2730,7 @@ const PIES_HASH_U32 = new Uint32Array(PIES_HASH_F64.buffer);
 /** Clear the bounded runtime LRU cache used by `computeMapAncestryPies`. */
 export function clearMapPiesCache(): void {
   PIES_LRU_CACHE.clear();
-  PIE_STR_H1.clear();
-  PIE_STR_H2.clear();
+  PIE_STR_HASH.clear();
 }
 
 interface MapPieHashItem {
@@ -2751,118 +2754,157 @@ interface MapPieHashItem {
 }
 
 const MAX_PIE_STR_HASH_ENTRIES = 32768;
-const PIE_STR_H1 = new Map<string, number>();
-const PIE_STR_H2 = new Map<string, number>();
+const PIE_STR_HASH = new Map<string, readonly [number, number]>();
 
-function hashStringField(
-  s: string,
-  tag: number,
-  state: Uint32Array,
-): void {
-  let sh1 = PIE_STR_H1.get(s);
-  let sh2: number;
-  if (sh1 !== undefined) {
-    sh2 = PIE_STR_H2.get(s) ?? 0;
-  } else {
-    const slen = s.length;
-    sh1 = (0x811c9dc5 ^ slen) | 0;
-    sh2 = (0x050c5d1f ^ slen) | 0;
-    for (let j = 0; j < slen; j++) {
-      const ch = s.charCodeAt(j);
-      sh1 = Math.imul(sh1 ^ ch, 0x01000193);
-      sh2 = Math.imul(sh2 ^ (ch + j + 1), 0x85ebca6b);
-    }
-    if (PIE_STR_H1.size >= MAX_PIE_STR_HASH_ENTRIES) {
-      PIE_STR_H1.clear();
-      PIE_STR_H2.clear();
-    }
-    PIE_STR_H1.set(s, sh1);
-    PIE_STR_H2.set(s, sh2);
+function getStringHashPair(s: string): readonly [number, number] {
+  let pair = PIE_STR_HASH.get(s);
+  if (pair !== undefined) return pair;
+  const slen = s.length;
+  let sh1 = (0x811c9dc5 ^ slen) | 0;
+  let sh2 = (0x050c5d1f ^ slen) | 0;
+  for (let j = 0; j < slen; j++) {
+    const ch = s.charCodeAt(j);
+    sh1 = Math.imul(sh1 ^ ch, 0x01000193);
+    sh2 = Math.imul(sh2 ^ (ch + j + 1), 0x85ebca6b);
   }
-  state[0] = Math.imul((state[0] ^ tag ^ sh1), 0x01000193);
-  state[1] = Math.imul((state[1] ^ (tag * 31) ^ sh2), 0x85ebca6b);
+  pair = [sh1, sh2] as const;
+  if (PIE_STR_HASH.size >= MAX_PIE_STR_HASH_ENTRIES) {
+    PIE_STR_HASH.clear();
+  }
+  PIE_STR_HASH.set(s, pair);
+  return pair;
 }
 
-const PIES_HASH_STATE = new Uint32Array(2);
-
-function getArrayCacheSignature(arr: readonly MapPieHashItem[] | undefined): string {
+function getArrayCacheSignature(
+  arr: readonly MapPieHashItem[] | undefined,
+  epochA?: string,
+  epochB?: string,
+  presetId?: string,
+): string {
   if (!arr || arr.length === 0) return '0';
   const len = arr.length;
+  const filterByEpoch = epochA !== undefined || epochB !== undefined;
+  let matched = 0;
   let h1 = (0x811c9dc5 ^ len) | 0;
   let h2 = (0x050c5d1f ^ Math.imul(len, 0x9e3779b1)) | 0;
   const f64 = PIES_HASH_F64;
   const u32 = PIES_HASH_U32;
-  const state = PIES_HASH_STATE;
+  const strMap = PIE_STR_HASH;
 
   for (let i = 0; i < len; i++) {
     const item = arr[i];
-    state[0] = h1;
-    state[1] = h2;
-    hashStringField(item.id, 1, state);
-    if (item.parentGroup !== undefined) hashStringField(item.parentGroup, 2, state);
-    if (item.subgroup !== undefined) hashStringField(item.subgroup, 3, state);
-    if (item.macroGroup !== undefined) hashStringField(item.macroGroup, 4, state);
-    if (item.epoch !== undefined) hashStringField(item.epoch, 5, state);
-    if (item.worldScope !== undefined) hashStringField(item.worldScope, 6, state);
-    if (item.display !== undefined) hashStringField(item.display, 8, state);
-    if (item.rawKey !== undefined) hashStringField(item.rawKey, 9, state);
-    if (item.country !== undefined) hashStringField(item.country, 10, state);
-    if (item.alternativeEra !== undefined) hashStringField(item.alternativeEra, 11, state);
+    if (filterByEpoch) {
+      const ep = item.epoch;
+      if (
+        ep !== undefined &&
+        ep !== epochA &&
+        ep !== epochB &&
+        !(presetId !== undefined && item.models !== undefined && item.models.includes(presetId))
+      ) {
+        continue;
+      }
+    }
+    matched++;
+
+    let p = strMap.get(item.id) ?? getStringHashPair(item.id);
+    h1 = Math.imul(h1 ^ 1 ^ p[0], 0x01000193);
+    h2 = Math.imul(h2 ^ 31 ^ p[1], 0x85ebca6b);
+    if (item.parentGroup !== undefined) {
+      p = strMap.get(item.parentGroup) ?? getStringHashPair(item.parentGroup);
+      h1 = Math.imul(h1 ^ 2 ^ p[0], 0x01000193);
+      h2 = Math.imul(h2 ^ 62 ^ p[1], 0x85ebca6b);
+    }
+    if (item.subgroup !== undefined) {
+      p = strMap.get(item.subgroup) ?? getStringHashPair(item.subgroup);
+      h1 = Math.imul(h1 ^ 3 ^ p[0], 0x01000193);
+      h2 = Math.imul(h2 ^ 93 ^ p[1], 0x85ebca6b);
+    }
+    if (item.macroGroup !== undefined) {
+      p = strMap.get(item.macroGroup) ?? getStringHashPair(item.macroGroup);
+      h1 = Math.imul(h1 ^ 4 ^ p[0], 0x01000193);
+      h2 = Math.imul(h2 ^ 124 ^ p[1], 0x85ebca6b);
+    }
+    if (item.epoch !== undefined) {
+      p = strMap.get(item.epoch) ?? getStringHashPair(item.epoch);
+      h1 = Math.imul(h1 ^ 5 ^ p[0], 0x01000193);
+      h2 = Math.imul(h2 ^ 155 ^ p[1], 0x85ebca6b);
+    }
+    if (item.worldScope !== undefined) {
+      p = strMap.get(item.worldScope) ?? getStringHashPair(item.worldScope);
+      h1 = Math.imul(h1 ^ 6 ^ p[0], 0x01000193);
+      h2 = Math.imul(h2 ^ 186 ^ p[1], 0x85ebca6b);
+    }
+    if (item.display !== undefined) {
+      p = strMap.get(item.display) ?? getStringHashPair(item.display);
+      h1 = Math.imul(h1 ^ 8 ^ p[0], 0x01000193);
+      h2 = Math.imul(h2 ^ 248 ^ p[1], 0x85ebca6b);
+    }
+    if (item.rawKey !== undefined) {
+      p = strMap.get(item.rawKey) ?? getStringHashPair(item.rawKey);
+      h1 = Math.imul(h1 ^ 9 ^ p[0], 0x01000193);
+      h2 = Math.imul(h2 ^ 279 ^ p[1], 0x85ebca6b);
+    }
+    if (item.country !== undefined) {
+      p = strMap.get(item.country) ?? getStringHashPair(item.country);
+      h1 = Math.imul(h1 ^ 10 ^ p[0], 0x01000193);
+      h2 = Math.imul(h2 ^ 310 ^ p[1], 0x85ebca6b);
+    }
+    if (item.alternativeEra !== undefined) {
+      p = strMap.get(item.alternativeEra) ?? getStringHashPair(item.alternativeEra);
+      h1 = Math.imul(h1 ^ 11 ^ p[0], 0x01000193);
+      h2 = Math.imul(h2 ^ 341 ^ p[1], 0x85ebca6b);
+    }
     const eraFlags =
       (item.isDemographicComposite ? 1 : 0) | (item.isConstituentStratum ? 2 : 0);
-    state[0] = Math.imul(state[0] ^ (eraFlags + 0x55), 0x01000193);
-    state[1] = Math.imul(state[1] ^ (eraFlags * 17 + 0x33), 0x85ebca6b);
+    h1 = Math.imul(h1 ^ (eraFlags + 0x55), 0x01000193);
+    h2 = Math.imul(h2 ^ (eraFlags * 17 + 0x33), 0x85ebca6b);
     const constituents = item.constituents;
     if (constituents !== undefined) {
       const cLen = constituents.length;
-      state[0] = Math.imul(state[0] ^ cLen, 0x01000193);
-      state[1] = Math.imul(state[1] ^ cLen, 0x85ebca6b);
+      h1 = Math.imul(h1 ^ cLen, 0x01000193);
+      h2 = Math.imul(h2 ^ cLen, 0x85ebca6b);
       for (let ci = 0; ci < cLen; ci++) {
-        hashStringField(constituents[ci].sourceId, 12, state);
+        const sid = constituents[ci].sourceId;
+        p = strMap.get(sid) ?? getStringHashPair(sid);
+        h1 = Math.imul(h1 ^ 12 ^ p[0], 0x01000193);
+        h2 = Math.imul(h2 ^ 372 ^ p[1], 0x85ebca6b);
         f64[0] = constituents[ci].weight + 0;
-        state[0] = Math.imul(state[0] ^ u32[0], 0x01000193);
-        state[0] = Math.imul(state[0] ^ u32[1], 0x01000193);
-        state[1] = Math.imul(state[1] ^ u32[1], 0x85ebca6b);
-        state[1] = Math.imul(state[1] ^ u32[0], 0x85ebca6b);
+        h1 = Math.imul(h1 ^ u32[0], 0x01000193);
+        h2 = Math.imul(h2 ^ u32[1], 0x85ebca6b);
       }
     }
     const models = item.models;
     if (models !== undefined) {
       const mLen = models.length;
-      state[0] = Math.imul(state[0] ^ mLen, 0x01000193);
-      state[1] = Math.imul(state[1] ^ mLen, 0x85ebca6b);
-      for (let m = 0; m < mLen; m++) hashStringField(models[m], 7, state);
+      h1 = Math.imul(h1 ^ mLen, 0x01000193);
+      h2 = Math.imul(h2 ^ mLen, 0x85ebca6b);
+      for (let m = 0; m < mLen; m++) {
+        const mv = models[m];
+        p = strMap.get(mv) ?? getStringHashPair(mv);
+        h1 = Math.imul(h1 ^ 7 ^ p[0], 0x01000193);
+        h2 = Math.imul(h2 ^ 217 ^ p[1], 0x85ebca6b);
+      }
     } else {
-      state[0] = Math.imul(state[0] ^ 0x1e, 0x01000193);
-      state[1] = Math.imul(state[1] ^ 0x1e, 0x85ebca6b);
+      h1 = Math.imul(h1 ^ 0x1e, 0x01000193);
+      h2 = Math.imul(h2 ^ 0x1e, 0x85ebca6b);
     }
-    h1 = state[0];
-    h2 = state[1];
 
     f64[0] = item.lat + 0;
     h1 = Math.imul(h1 ^ u32[0], 0x01000193);
-    h1 = Math.imul(h1 ^ u32[1], 0x01000193);
     h2 = Math.imul(h2 ^ u32[1], 0x85ebca6b);
-    h2 = Math.imul(h2 ^ u32[0], 0x85ebca6b);
 
     f64[0] = item.lon + 0;
     h1 = Math.imul(h1 ^ u32[0], 0x01000193);
-    h1 = Math.imul(h1 ^ u32[1], 0x01000193);
     h2 = Math.imul(h2 ^ u32[1], 0x85ebca6b);
-    h2 = Math.imul(h2 ^ u32[0], 0x85ebca6b);
 
     const c = item.coords;
     for (let d = 0; d < G25_DIMENSIONS; d++) {
       f64[0] = c[d] + 0;
-      const lo = u32[0];
-      const hi = u32[1];
-      h1 = Math.imul(h1 ^ lo, 0x01000193);
-      h1 = Math.imul(h1 ^ hi, 0x01000193);
-      h2 = Math.imul(h2 ^ hi, 0x85ebca6b);
-      h2 = Math.imul(h2 ^ lo, 0x85ebca6b);
+      h1 = Math.imul(h1 ^ u32[0], 0x01000193);
+      h2 = Math.imul(h2 ^ u32[1], 0x85ebca6b);
     }
   }
-  return `${len}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
+  return `${len}:${matched}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
 }
 
 function cloneMapAncestryPiePoints(
@@ -2942,9 +2984,9 @@ export function computeMapAncestryPies(
     knownGroupPinning ? 'pin1' : 'pin0',
     canonicalStringListKey(options.excludedGroups),
     canonicalStringListKey(options.addedGroups),
-    getArrayCacheSignature(cohorts),
+    getArrayCacheSignature(cohorts, mapEpoch, sourceBasis, options.presetId),
     getArrayCacheSignature(modern),
-    getArrayCacheSignature(options.extraAncient),
+    getArrayCacheSignature(options.extraAncient, mapEpoch, sourceBasis, options.presetId),
     getArrayCacheSignature(options.extraModern),
   ].join('|');
 
@@ -3135,9 +3177,136 @@ export function computeMapAncestryPies(
   const out: MapAncestryPiePoint[] = [];
   const restrictSouthAmericaNorthOfPanama = knownGroupPinning && sourceBasis !== 'modern';
   if (mapEpoch === 'modern') {
+    const ensureModernLookup = (): Map<string, ModernPopulation> => {
+      if (!modernById) {
+        modernById = new Map<string, ModernPopulation>();
+        for (let k = 0; k < MODERN_POPULATIONS.length; k++) {
+          modernById.set(MODERN_POPULATIONS[k].id, MODERN_POPULATIONS[k]);
+        }
+        for (let k = 0; k < effectiveModern.length; k++) {
+          modernById.set(effectiveModern[k].id, effectiveModern[k]);
+        }
+      }
+      return modernById;
+    };
+
+    const constituentFitCache = new Map<
+      string,
+      { readonly distance: number; readonly slices: readonly { readonly key: string; readonly share: number }[] }
+    >();
+
     for (let i = 0; i < effectiveModern.length; i++) {
       const m = effectiveModern[i];
       if (!inBounds(m.lon, m.lat)) continue;
+
+      if (isAlternativeModernComposite(m) && Array.isArray(m.constituents) && m.constituents.length > 0) {
+        const lookup = ensureModernLookup();
+        if (sourceBasis === 'modern') {
+          // Case A: Exact constituent-weighted shares across all represented global groups (bypasses 25D NNLS collinearity).
+          const aggregated = aggregateCompositeGroupShares(m, granularity, excludedSetForAdded, lookup);
+          const slices = aggregated.filter(s => s.share >= 0.005);
+          const topShare = slices.length > 0 ? slices[0].share : 0;
+          const isMultiOrigin = Boolean(m.isCosmopolitanMultiOrigin || topShare < 0.5);
+          const groupLabel =
+            topShare < 0.5 && slices.length >= 2
+              ? `${slices[0].key} / ${slices[1].key} (Multi-Origin)`
+              : (slices[0]?.key ?? (granularity === 'subgroup' ? (m.subgroup ?? m.macroGroup) : m.macroGroup));
+          out.push({
+            id: m.id,
+            display: m.display,
+            country: m.country,
+            lat: m.lat,
+            lon: m.lon,
+            rawKey: m.rawKey,
+            coords: m.coords,
+            n: m.n,
+            groupLabel,
+            distance: 0,
+            slices,
+            isMultiOrigin,
+            pluralityShare: Math.round(topShare * 10_000) / 10_000,
+          });
+          continue;
+        }
+
+        // Case B: Memoized constituent-level linear decomposition strictly onto active ancient sourceBasis groups.
+        const totalShares = new Map<string, number>();
+        let weightedDist = 0;
+        let coveredWeight = 0;
+        const northOfPanamaTarget = restrictSouthAmericaNorthOfPanama && isTransIsthmusNorthOfPanama(m.lon, m.lat);
+
+        for (let ci = 0; ci < m.constituents.length; ci++) {
+          const item = m.constituents[ci];
+          if (!Number.isFinite(item.weight) || item.weight <= 0) continue;
+          const ref = lookup.get(item.sourceId);
+          if (!ref) continue;
+          const refIsSa =
+            TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(ref.macroGroup) ||
+            (ref.subgroup !== undefined && TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(ref.subgroup));
+          const inActiveScope =
+            !resolvedScope ||
+            resolvedScope === 'global' ||
+            filterModernByScope([ref], resolvedScope, includePeriphery).length > 0 ||
+            (safeRegion === 'europe' && ref.macroGroup === 'Anatolian & Turkic');
+
+          const useNopPanel = northOfPanamaTarget && !refIsSa;
+          const cKey = `${ref.id}|${useNopPanel ? 'nop' : 'std'}|${inActiveScope ? 'pin' : 'nopin'}`;
+          let cachedFit = constituentFitCache.get(cKey);
+          if (!cachedFit) {
+            const refFit = fastFit(
+              ref.coords,
+              inActiveScope
+                ? {
+                    id: ref.id,
+                    display: ref.display,
+                    country: ref.country,
+                    macroGroup: ref.macroGroup,
+                    subgroup: ref.subgroup,
+                    isDemographicComposite: false,
+                  }
+                : undefined,
+              useNopPanel ? getNorthOfPanamaPanel() : null,
+            );
+            cachedFit = { distance: refFit.distance, slices: refFit.slices };
+            constituentFitCache.set(cKey, cachedFit);
+          }
+          coveredWeight += item.weight;
+          weightedDist += item.weight * cachedFit.distance;
+          for (let si = 0; si < cachedFit.slices.length; si++) {
+            const sl = cachedFit.slices[si];
+            totalShares.set(sl.key, (totalShares.get(sl.key) ?? 0) + item.weight * sl.share);
+          }
+        }
+
+        if (coveredWeight > 0) {
+          const invCov = 1 / coveredWeight;
+          const slices: { key: string; share: number }[] = [];
+          for (const [key, val] of totalShares.entries()) {
+            const share = val * invCov;
+            if (share >= 0.005) slices.push({ key, share });
+          }
+          slices.sort((a, b) => b.share - a.share || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+          const topShare = slices.length > 0 ? slices[0].share : 0;
+          const isMultiOrigin = Boolean(m.isCosmopolitanMultiOrigin || topShare < 0.5);
+          out.push({
+            id: m.id,
+            display: m.display,
+            country: m.country,
+            lat: m.lat,
+            lon: m.lon,
+            rawKey: m.rawKey,
+            coords: m.coords,
+            n: m.n,
+            groupLabel: granularity === 'subgroup' ? (m.subgroup ?? m.macroGroup) : m.macroGroup,
+            distance: weightedDist * invCov,
+            slices,
+            isMultiOrigin,
+            pluralityShare: Math.round(topShare * 10_000) / 10_000,
+          });
+          continue;
+        }
+      }
+
       const isComposite = Boolean(
         (m as { readonly isDemographicComposite?: boolean }).isDemographicComposite,
       );

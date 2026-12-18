@@ -13,6 +13,7 @@ import type {
   ModernPopulation,
   WorldScopeId,
 } from './types.js';
+import { isAlternativeModernComposite } from './alternativeModernEras.js';
 import { parseDateRangeMidpointCe } from './chronology.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import {
@@ -21,6 +22,12 @@ import {
   getHaplogroupKey,
   YDNA_INTERPRETIVE_CAVEAT,
 } from './haplogroups.js';
+import {
+  computeMtDnaMapPoints,
+  getMtDnaEntry,
+  getMtDnaKey,
+  MTDNA_INTERPRETIVE_CAVEAT,
+} from './mtdna.js';
 import {
   collapseCoLocatedAnchors,
   effectiveAnchorN,
@@ -85,11 +92,17 @@ export const HYBRID_TERRITORY_METHODOLOGY_NOTE =
 export const PREDOMINANT_YDNA_METHODOLOGY_NOTE =
   'Active Y-DNA clades are collapsed across co-located sites via sample-size-weighted empirical frequency (mean) pooling and interpolated by declustered Ordinary Kriging across Natural Earth 1:50m land cells. Cells render as two-color hatched transition zones where the secondary clade reaches at least 20% with a lead margin below 15 percentage points.';
 
+export const PREDOMINANT_MTDNA_METHODOLOGY_NOTE =
+  'Active maternal mtDNA clades are collapsed across co-located sites via sample-size-weighted empirical frequency (mean) pooling and interpolated by declustered Ordinary Kriging across Natural Earth 1:50m land cells. Cells render as two-color hatched transition zones where the secondary clade reaches at least 20% with a lead margin below 15 percentage points.';
+
 export const AUTOSOMAL_ATLAS_CAVEAT =
   'Autosomal migration arrows connect share-weighted regional peaks across dated archaeological horizons using cited ancient and modern cohorts. Arrows summarize population-level demographic shifts and sampling centers rather than literal individual travel routes or strict linguistic conquests.';
 
 export const YDNA_ATLAS_CAVEAT =
   `${YDNA_INTERPRETIVE_CAVEAT} Chronological arrows connect frequency-weighted regional sampling centroids across dated epochs rather than literal individual travel corridors.`;
+
+export const MTDNA_ATLAS_CAVEAT =
+  `${MTDNA_INTERPRETIVE_CAVEAT} Chronological arrows connect frequency-weighted maternal sampling centroids across dated epochs rather than literal individual travel corridors.`;
 
 interface SwatchPair {
   readonly color: string;
@@ -210,11 +223,17 @@ const NAMED_ADVANCED_SWATCHES: Readonly<Record<string, SwatchPair>> = {
   'East African (Cushitic & Nilotic)': { color: '#b45309', ink: '#ffffff' },
   'East African Pastoralist & Cushitic': { color: '#b45309', ink: '#ffffff' },
   'Southern African Forager': { color: '#713f12', ink: '#ffffff' },
+  'Central & East African Forager': { color: '#14532d', ink: '#ffffff' },
   'West & Central African Forager': { color: '#166534', ink: '#ffffff' },
   'North American & Arctic': { color: '#4338ca', ink: '#ffffff' },
   Mesoamerican: { color: '#15803d', ink: '#ffffff' },
   'Andean & South American': { color: '#9f1239', ink: '#ffffff' },
   'Andean Ancient': { color: '#9f1239', ink: '#ffffff' },
+  'Americas Post-1492 Admixed': { color: '#7c2d12', ink: '#ffffff' },
+  Vasconic: { color: '#854d0e', ink: '#ffffff' },
+  'Sub-Saharan African': { color: '#15803d', ink: '#ffffff' },
+  'West Asian & North African': { color: '#7e22ce', ink: '#ffffff' },
+  European: { color: '#1d4ed8', ink: '#ffffff' },
 };
 
 const FALLBACK_SWATCHES: readonly SwatchPair[] = [
@@ -239,9 +258,18 @@ const RGB_CANONICAL_QUAD: readonly string[] = ['#2563eb', '#16a34a', '#dc2626', 
 const RGB_CANONICAL_TRIAD: readonly string[] = ['#2563eb', '#16a34a', '#dc2626'];
 const RGB_CANONICAL_PAIR: readonly string[] = ['#2563eb', '#dc2626'];
 
-function swatchForGroup(key: string, idx: number): SwatchPair {
-  const yEntry = getHaplogroupEntry(key);
-  if (yEntry) return { color: yEntry.color, ink: yEntry.ink };
+function swatchForGroup(
+  key: string,
+  idx: number,
+  lineage?: 'ydna' | 'mtdna',
+): SwatchPair {
+  if (lineage === 'mtdna') {
+    const mtEntry = getMtDnaEntry(key);
+    if (mtEntry) return { color: mtEntry.color, ink: mtEntry.ink };
+  } else {
+    const yEntry = getHaplogroupEntry(key);
+    if (yEntry) return { color: yEntry.color, ink: yEntry.ink };
+  }
   if (Object.hasOwn(NAMED_ADVANCED_SWATCHES, key)) {
     return NAMED_ADVANCED_SWATCHES[key];
   }
@@ -373,6 +401,8 @@ export interface HybridTerritoryMapOptions {
   readonly clusterRadiusDeg?: number;
   readonly hybridMinSecondaryShare?: number;
   readonly hybridMaxLeadGap?: number;
+  readonly pluralityMaxPrimaryShare?: number;
+  readonly pluralityMinSecondaryShare?: number;
   readonly cohorts?: readonly AncientCohort[];
   readonly populations?: readonly ModernPopulation[];
   readonly extraModern?: readonly ModernPopulation[];
@@ -427,7 +457,12 @@ export interface HybridTerritoryMapResult {
   readonly hybridZones: readonly HybridZoneSummary[];
   readonly labels: readonly TerritoryLabelAnchor[];
   readonly points: readonly (MapAncestryPiePoint & CoLocatedAnchorAnnotation)[];
-  readonly hybridThresholds: { readonly minSecondaryShare: number; readonly maxLeadGap: number };
+  readonly hybridThresholds: {
+    readonly minSecondaryShare: number;
+    readonly maxLeadGap: number;
+    readonly pluralityMaxPrimaryShare: number;
+    readonly pluralityMinSecondaryShare: number;
+  };
   readonly methodologyNote: string;
   readonly elapsedMs: number;
 }
@@ -489,7 +524,7 @@ export interface PredominantYdnaMapResult {
   readonly elapsedMs: number;
 }
 
-export type MigrationAtlasKind = 'autosomal' | 'ydna';
+export type MigrationAtlasKind = 'autosomal' | 'ydna' | 'mtdna';
 export type MigrationAtlasStepMode = 'full_chain' | 'single_step';
 
 export interface MultiEpochMigrationAtlasOptions {
@@ -1920,14 +1955,24 @@ export function computeHybridTerritoryMap(
   const gridSize =
     options.gridSize ??
     (safeRegion === 'world' || resolvedScope === 'global' ? DEFAULT_GLOBAL_MAP_GRID : DEFAULT_MAP_GRID);
-  const clusterRadiusDeg = Math.max(0, finiteOr(options.clusterRadiusDeg, DEFAULT_CLUSTER_RADIUS_DEG));
-  const minSecondaryShare = clamp01(finiteOr(options.hybridMinSecondaryShare, 0.22));
-  const maxLeadGap = clamp01(finiteOr(options.hybridMaxLeadGap, 0.16));
-
   const baseCohorts = options.cohorts ?? ANCIENT_COHORTS;
   const baseModern = options.populations ?? MODERN_POPULATIONS;
   const allCohorts = combineUniqueById(baseCohorts, options.extraAncient);
   const rawAllModern = combineUniqueById(baseModern, options.extraModern);
+  const hasDemographicComposites =
+    epoch === 'modern' && rawAllModern.some(isAlternativeModernComposite);
+  const defaultClusterRadius =
+    hasDemographicComposites && safeRegion !== 'world' ? 0.25 : DEFAULT_CLUSTER_RADIUS_DEG;
+  const clusterRadiusDeg = Math.max(0, finiteOr(options.clusterRadiusDeg, defaultClusterRadius));
+  const minSecondaryShare = clamp01(finiteOr(options.hybridMinSecondaryShare, 0.22));
+  const maxLeadGap = clamp01(finiteOr(options.hybridMaxLeadGap, 0.16));
+  const pluralityMaxPrimaryShare = clamp01(
+    finiteOr(options.pluralityMaxPrimaryShare, hasDemographicComposites ? 0.5 : 0),
+  );
+  const pluralityMinSecondaryShare = clamp01(
+    finiteOr(options.pluralityMinSecondaryShare, hasDemographicComposites ? 0.11 : 0),
+  );
+  const activeChannelMinShare = hasDemographicComposites ? 0.04 : 0.05;
   const settlementEpoch = resolveSettlementEpoch(epoch, rawAllModern);
   const allModern = filterIndigenousModernPopulations(rawAllModern);
   const parentMap = buildParentGroupMap(
@@ -2025,13 +2070,13 @@ export function computeHybridTerritoryMap(
   const seenKeys = new Set<string>();
   for (let i = 0; i < catalogOrder.length; i++) {
     const g = catalogOrder[i];
-    if ((maxShareByGroup.get(g) ?? 0) >= 0.05 && !seenKeys.has(g)) {
+    if ((maxShareByGroup.get(g) ?? 0) >= activeChannelMinShare && !seenKeys.has(g)) {
       seenKeys.add(g);
       activeKeys.push(g);
     }
   }
   for (const [g, mx] of maxShareByGroup.entries()) {
-    if (mx >= 0.05 && !seenKeys.has(g)) {
+    if (mx >= activeChannelMinShare && !seenKeys.has(g)) {
       seenKeys.add(g);
       activeKeys.push(g);
     }
@@ -2095,7 +2140,12 @@ export function computeHybridTerritoryMap(
       hybridZones: [],
       labels: [],
       points: [],
-      hybridThresholds: { minSecondaryShare, maxLeadGap },
+      hybridThresholds: {
+        minSecondaryShare,
+        maxLeadGap,
+        pluralityMaxPrimaryShare,
+        pluralityMinSecondaryShare,
+      },
       methodologyNote: HYBRID_TERRITORY_METHODOLOGY_NOTE,
       elapsedMs: Math.max(1, Math.round(nowMs() - t0)),
     };
@@ -2238,8 +2288,12 @@ export function computeHybridTerritoryMap(
 
     if (top1Idx < 0) continue;
     const s2 = top2Idx >= 0 ? Math.max(0, top2Val) : 0;
-    const isHybrid =
-      top2Idx >= 0 && s2 >= minSecondaryShare && top1Val - s2 < maxLeadGap;
+    const classicHybrid = s2 >= minSecondaryShare && top1Val - s2 < maxLeadGap;
+    const pluralityHybrid =
+      pluralityMaxPrimaryShare > 0 &&
+      top1Val < pluralityMaxPrimaryShare &&
+      s2 >= pluralityMinSecondaryShare;
+    const isHybrid = top2Idx >= 0 && (classicHybrid || pluralityHybrid);
 
     primaryIdx[i] = top1Idx;
     secondaryIdx[i] = isHybrid ? top2Idx : -1;
@@ -2365,7 +2419,12 @@ export function computeHybridTerritoryMap(
     hybridZones,
     labels,
     points: visiblePoints.length > 0 ? visiblePoints : annotatedAnchors,
-    hybridThresholds: { minSecondaryShare, maxLeadGap },
+    hybridThresholds: {
+      minSecondaryShare,
+      maxLeadGap,
+      pluralityMaxPrimaryShare,
+      pluralityMinSecondaryShare,
+    },
     methodologyNote: HYBRID_TERRITORY_METHODOLOGY_NOTE,
     elapsedMs: Math.max(1, Math.round(nowMs() - t0)),
   };
@@ -2376,11 +2435,20 @@ export function computeHybridTerritoryMap(
  * or deep subclade (25+ clades) granularity, all 5 epochs, and all 7 regions plus Global,
  * using per-clade Net Greater (max frequency) Ordinary Kriging over Natural Earth 1:50m land.
  */
-export function computePredominantYdnaMap(
+function computePredominantUniparentalMap(
+  lineage: 'ydna' | 'mtdna',
   epoch: MapEpoch,
   region: MapRegionId,
   options: PredominantYdnaMapOptions = {},
 ): PredominantYdnaMapResult {
+  const isMt = lineage === 'mtdna';
+  const getEntry = isMt ? getMtDnaEntry : getHaplogroupEntry;
+  const getKey = isMt ? getMtDnaKey : getHaplogroupKey;
+  const caveatNote = isMt ? MTDNA_INTERPRETIVE_CAVEAT : YDNA_INTERPRETIVE_CAVEAT;
+  const methodologyNote = isMt
+    ? PREDOMINANT_MTDNA_METHODOLOGY_NOTE
+    : PREDOMINANT_YDNA_METHODOLOGY_NOTE;
+
   const t0 = nowMs();
   const safeRegion = resolveSafeRegion(region);
   const resolvedScope = inferScopeFromRegion(safeRegion, options.worldScope);
@@ -2400,11 +2468,11 @@ export function computePredominantYdnaMap(
   const rawExcluded: readonly string[] = options.excludedClades
     ? Array.from(options.excludedClades)
     : [];
-  const allSubclades = granularity === 'subclade' ? getHaplogroupKey('subclade', 'global') : null;
+  const allSubclades = granularity === 'subclade' ? getKey('subclade', 'global') : null;
   for (let i = 0; i < rawExcluded.length; i++) {
     const raw = typeof rawExcluded[i] === 'string' ? rawExcluded[i].trim() : '';
     if (!raw) continue;
-    const entry = getHaplogroupEntry(raw);
+    const entry = getEntry(raw);
     const canonical = entry?.id ?? raw;
     excludedSet.add(canonical);
     if (allSubclades && entry?.isMacro) {
@@ -2430,8 +2498,8 @@ export function computePredominantYdnaMap(
     options.extraAncient,
   );
   // Always retain adjacent-periphery anchors that fall inside the geographic viewport + padding
-  // (e.g. Anatolian Turkish and Maghrebi Y-DNA cohorts visible inside Europe's map bounds)
-  // so regional borderlands never inherit extrapolated neighbor clades like Greece E-V13 or Spain DF27.
+  // (e.g. Anatolian Turkish and Maghrebi cohorts visible inside Europe's map bounds)
+  // so regional borderlands never inherit extrapolated neighbor clades.
   const scopedModern =
     resolvedScope === 'global'
       ? combinedModern
@@ -2449,19 +2517,31 @@ export function computePredominantYdnaMap(
           )
         : filterAncientByScope(combinedCohorts, resolvedScope, includeViewportPeriphery);
 
-  const scopedPoints = computeHaplogroupMapPoints(epoch, granularity, 'world', {
-    includePrehistoric: options.includePrehistoric,
-    populations: scopedModern,
-    cohorts: scopedCohorts,
-  });
+  const scopedPoints = isMt
+    ? computeMtDnaMapPoints(epoch, granularity, 'world', {
+        worldScope: resolvedScope,
+        includePeriphery: includeViewportPeriphery,
+        populations: scopedModern,
+        cohorts: scopedCohorts,
+      })
+    : computeHaplogroupMapPoints(epoch, granularity, 'world', {
+        includePrehistoric: options.includePrehistoric,
+        populations: scopedModern,
+        cohorts: scopedCohorts,
+      });
   const allPoints =
     scopedPoints.length >= 2 || maskEuropeanOutsideMena
       ? scopedPoints
-      : computeHaplogroupMapPoints(epoch, granularity, 'world', {
-          includePrehistoric: options.includePrehistoric,
-          populations: combinedModern,
-          cohorts: combinedCohorts,
-        });
+      : isMt
+        ? computeMtDnaMapPoints(epoch, granularity, 'world', {
+            populations: combinedModern,
+            cohorts: combinedCohorts,
+          })
+        : computeHaplogroupMapPoints(epoch, granularity, 'world', {
+            includePrehistoric: options.includePrehistoric,
+            populations: combinedModern,
+            cohorts: combinedCohorts,
+          });
 
   const bounds = MAP_REGION_BOUNDS[safeRegion];
   const padLon = (bounds.maxLon - bounds.minLon) * 0.18;
@@ -2512,8 +2592,8 @@ export function computePredominantYdnaMap(
         })()
       : activePoints;
 
-  const scopedKeyEntries = getHaplogroupKey(granularity, resolvedScope, includeViewportPeriphery);
-  const globalKeyEntries = getHaplogroupKey(granularity, 'global');
+  const scopedKeyEntries = getKey(granularity, resolvedScope, includeViewportPeriphery);
+  const globalKeyEntries = getKey(granularity, 'global');
   const allowedByScope = new Set(scopedKeyEntries.map(k => k.id));
 
   const maxFreqByClade = new Map<string, number>();
@@ -2591,8 +2671,8 @@ export function computePredominantYdnaMap(
       labels: [],
       points: [],
       transitionThresholds: { minSecondaryShare, maxLeadGap },
-      caveatNote: YDNA_INTERPRETIVE_CAVEAT,
-      methodologyNote: PREDOMINANT_YDNA_METHODOLOGY_NOTE,
+      caveatNote,
+      methodologyNote,
       elapsedMs: Math.max(1, Math.round(nowMs() - t0)),
     };
   }
@@ -2715,8 +2795,8 @@ export function computePredominantYdnaMap(
   }
 
   const clades: PredominantYdnaCladeEntry[] = cladeKeys.map((key, idx) => {
-    const entry = getHaplogroupEntry(key);
-    const sw = swatchForGroup(key, idx);
+    const entry = getEntry(key);
+    const sw = swatchForGroup(key, idx, lineage);
     return {
       index: idx,
       key,
@@ -2745,8 +2825,8 @@ export function computePredominantYdnaMap(
         hybridLabel,
         primaryKey: pKey,
         secondaryKey: sKey,
-        primaryColor: swatchForGroup(pKey, leadIdx).color,
-        secondaryColor: swatchForGroup(sKey, followIdx).color,
+        primaryColor: swatchForGroup(pKey, leadIdx, lineage).color,
+        secondaryColor: swatchForGroup(sKey, followIdx, lineage).color,
         cellCount: rec.cellCount,
         meanPrimaryShare: (leadIdx === rec.aIdx ? rec.sumA : rec.sumB) / rec.cellCount,
         meanSecondaryShare: (leadIdx === rec.aIdx ? rec.sumB : rec.sumA) / rec.cellCount,
@@ -2763,8 +2843,8 @@ export function computePredominantYdnaMap(
     rows,
     bounds,
     keys: cladeKeys,
-    parentGroupByKey: key => getHaplogroupEntry(key)?.macroGroup ?? key,
-    colorByKey: (key, idx) => swatchForGroup(key, idx).color,
+    parentGroupByKey: key => getEntry(key)?.macroGroup ?? key,
+    colorByKey: (key, idx) => swatchForGroup(key, idx, lineage).color,
   });
 
   const { annotatedAnchors } = collapseCoLocatedAnchors(
@@ -2802,10 +2882,34 @@ export function computePredominantYdnaMap(
     labels,
     points: visiblePoints.length > 0 ? visiblePoints : annotatedAnchors,
     transitionThresholds: { minSecondaryShare, maxLeadGap },
-    caveatNote: YDNA_INTERPRETIVE_CAVEAT,
-    methodologyNote: PREDOMINANT_YDNA_METHODOLOGY_NOTE,
+    caveatNote,
+    methodologyNote,
     elapsedMs: Math.max(1, Math.round(nowMs() - t0)),
   };
+}
+
+/**
+ * Compute a Predominant Y-DNA Haplogroup and Striped Transition Map across macro, subclade,
+ * or ancestral granularity, all 5 epochs, and all 7 regions plus Global.
+ */
+export function computePredominantYdnaMap(
+  epoch: MapEpoch,
+  region: MapRegionId,
+  options: PredominantYdnaMapOptions = {},
+): PredominantYdnaMapResult {
+  return computePredominantUniparentalMap('ydna', epoch, region, options);
+}
+
+/**
+ * Mode 5 (Dominance): Compute a Predominant Maternal mtDNA Haplogroup and Hatched Transition
+ * Map across macro, deep subclade, or ancestral granularity, all 5 epochs, and all 7 regions plus Global.
+ */
+export function computePredominantMtdnaMap(
+  epoch: MapEpoch,
+  region: MapRegionId,
+  options: PredominantYdnaMapOptions = {},
+): PredominantYdnaMapResult {
+  return computePredominantUniparentalMap('mtdna', epoch, region, options);
 }
 
 interface AtlasSiteSample {
@@ -3108,7 +3212,11 @@ export function computeMultiEpochMigrationAtlas(
   const parentByKey = new Map<string, string>();
   const fallbackCitByKey = new Map<string, string>();
 
-  if (kind === 'ydna') {
+  if (kind === 'ydna' || kind === 'mtdna') {
+    const isMtAtlas = kind === 'mtdna';
+    const atlasGetEntry = isMtAtlas ? getMtDnaEntry : getHaplogroupEntry;
+    const atlasGetKey = isMtAtlas ? getMtDnaKey : getHaplogroupKey;
+    const atlasFallbackCit = isMtAtlas ? 'mallick2024aadr' : 'karmin2015';
     let yGran: HaplogroupGranularity;
     if (
       options.granularity === 'macro' ||
@@ -3117,13 +3225,13 @@ export function computeMultiEpochMigrationAtlas(
     ) {
       yGran = options.granularity;
     } else {
-      const ancestralIds = new Set(getHaplogroupKey('ancestral', 'global').map(k => k.id));
+      const ancestralIds = new Set(atlasGetKey('ancestral', 'global').map(k => k.id));
       const hasAncestral = selectedKeys.some(k => ancestralIds.has(k));
       if (hasAncestral) {
         yGran = 'ancestral';
       } else {
         const hasSubclade = selectedKeys.some(k => {
-          const e = getHaplogroupEntry(k);
+          const e = atlasGetEntry(k);
           return e !== undefined && !e.isMacro;
         });
         yGran = hasSubclade ? 'subclade' : 'macro';
@@ -3154,19 +3262,31 @@ export function computeMultiEpochMigrationAtlas(
     const yPointsByEpoch = new Map<MapEpoch, readonly HaplogroupMapPoint[]>();
     for (let ei = 0; ei < activeEpochs.length; ei++) {
       const ep = activeEpochs[ei];
-      const scopedPts = computeHaplogroupMapPoints(ep, yGran, 'world', {
-        includePrehistoric: options.includePrehistoric,
-        populations: scopedYModern,
-        cohorts: scopedYCohorts,
-      });
+      const scopedPts = isMtAtlas
+        ? computeMtDnaMapPoints(ep, yGran, 'world', {
+            worldScope: resolvedScope,
+            includePeriphery,
+            populations: scopedYModern,
+            cohorts: scopedYCohorts,
+          })
+        : computeHaplogroupMapPoints(ep, yGran, 'world', {
+            includePrehistoric: options.includePrehistoric,
+            populations: scopedYModern,
+            cohorts: scopedYCohorts,
+          });
       const allPts =
         scopedPts.length >= 2 || maskEuropeanOutsideMena
           ? scopedPts
-          : computeHaplogroupMapPoints(ep, yGran, 'world', {
-              includePrehistoric: options.includePrehistoric,
-              populations: allModern,
-              cohorts: allCohorts,
-            });
+          : isMtAtlas
+            ? computeMtDnaMapPoints(ep, yGran, 'world', {
+                populations: allModern,
+                cohorts: allCohorts,
+              })
+            : computeHaplogroupMapPoints(ep, yGran, 'world', {
+                includePrehistoric: options.includePrehistoric,
+                populations: allModern,
+                cohorts: allCohorts,
+              });
       const padded =
         safeRegion === 'world'
           ? allPts
@@ -3184,7 +3304,7 @@ export function computeMultiEpochMigrationAtlas(
     for (let i = 0; i < selectedKeys.length; i++) {
       const raw = typeof selectedKeys[i] === 'string' ? selectedKeys[i].trim() : '';
       if (!raw) continue;
-      const canonical = getHaplogroupEntry(raw)?.id ?? raw;
+      const canonical = atlasGetEntry(raw)?.id ?? raw;
       if (!reqClean.includes(canonical)) {
         reqClean.push(canonical);
         if (reqClean.length === 6) break;
@@ -3194,7 +3314,7 @@ export function computeMultiEpochMigrationAtlas(
     if (reqClean.length > 0) {
       activeKeys = reqClean;
     } else {
-      const nativeClades = getHaplogroupKey(yGran, resolvedScope, includePeriphery).filter(
+      const nativeClades = atlasGetKey(yGran, resolvedScope, includePeriphery).filter(
         e => e.id !== 'Other',
       );
       const scoreByClade = new Map<string, number>();
@@ -3219,11 +3339,11 @@ export function computeMultiEpochMigrationAtlas(
 
     for (let ki = 0; ki < activeKeys.length; ki++) {
       const key = activeKeys[ki];
-      const entry = getHaplogroupEntry(key);
-      keyColors[key] = swatchForGroup(key, ki).color;
+      const entry = atlasGetEntry(key);
+      keyColors[key] = swatchForGroup(key, ki, kind).color;
       labelByKey.set(key, entry?.label ?? key);
       parentByKey.set(key, entry?.macroGroup ?? key);
-      fallbackCitByKey.set(key, entry?.citationIds[0] ?? 'karmin2015');
+      fallbackCitByKey.set(key, entry?.citationIds[0] ?? atlasFallbackCit);
 
       const epMap = new Map<MapEpoch, AtlasSiteSample[]>();
       for (let ei = 0; ei < activeEpochs.length; ei++) {
@@ -3242,7 +3362,7 @@ export function computeMultiEpochMigrationAtlas(
             share: match ? clamp01(match.share) : 0,
             dateRange: dateStr || formatApproxYearCallout(null, ep),
             midCe: parsed ? parsed.midCe : EPOCH_FALLBACK_MID_CE[ep],
-            citationId: p.citationId ?? entry?.citationIds[0] ?? 'karmin2015',
+            citationId: p.citationId ?? entry?.citationIds[0] ?? atlasFallbackCit,
           };
         });
         epMap.set(ep, samples);
@@ -3738,7 +3858,12 @@ export function computeMultiEpochMigrationAtlas(
       minValue: minBg,
       maxValue: maxBg,
     },
-    caveatNote: kind === 'ydna' ? YDNA_ATLAS_CAVEAT : AUTOSOMAL_ATLAS_CAVEAT,
+    caveatNote:
+      kind === 'ydna'
+        ? YDNA_ATLAS_CAVEAT
+        : kind === 'mtdna'
+          ? MTDNA_ATLAS_CAVEAT
+          : AUTOSOMAL_ATLAS_CAVEAT,
     elapsedMs: Math.max(1, Math.round(nowMs() - t0)),
   };
 }

@@ -257,6 +257,8 @@ export interface AncientCohort {
   readonly worldScope?: WorldScopeId;
   readonly yHaplogroups: readonly string[];
   readonly ySubcladeShares?: Readonly<Record<string, number>>;
+  readonly mtHaplogroups?: readonly string[];
+  readonly mtSubcladeShares?: Readonly<Record<string, number>>;
   readonly models: readonly string[];
   readonly coords: G25Vector;
 }
@@ -274,6 +276,8 @@ export interface ModernPopulation {
   readonly n?: number;
   readonly citationId?: string;
   readonly ySubcladeShares?: Readonly<Record<string, number>>;
+  readonly mtHaplogroups?: readonly string[];
+  readonly mtSubcladeShares?: Readonly<Record<string, number>>;
   readonly coords: G25Vector;
 }
 
@@ -316,6 +320,8 @@ export interface RegionShardStats {
   readonly totalIndividuals: number;
   readonly yDnaEnrichedAncientCount: number;
   readonly yDnaEnrichedModernCount?: number;
+  readonly mtDnaEnrichedAncientCount?: number;
+  readonly mtDnaEnrichedModernCount?: number;
   readonly uniqueCitationCount: number;
   readonly byEpoch: RegionShardEpochCounts;
 }
@@ -601,6 +607,8 @@ export interface MapAncestryPiePoint {
   readonly yHaplogroups?: readonly string[];
   readonly distance: number;
   readonly slices: readonly MapPieSlice[];
+  readonly isMultiOrigin?: boolean;
+  readonly pluralityShare?: number;
 }
 
 export interface HaplogroupMapPoint {
@@ -640,6 +648,9 @@ export interface HaplogroupKrigingResult {
   readonly elapsedMs: number;
 }
 
+/** Uniparental lineage domain selector for 1-for-1 Y-DNA / mtDNA mirror modes. */
+export type UniparentalLineageDomain = 'ydna' | 'mtdna';
+
 /** Target specification for first-derivative temporal migration flow analysis (t1 -> t2). */
 export type MigrationFlowTarget =
   | {
@@ -651,6 +662,11 @@ export type MigrationFlowTarget =
     }
   | {
       readonly kind: 'ydna';
+      readonly cladeIds: readonly string[];
+      readonly granularity: HaplogroupGranularity;
+    }
+  | {
+      readonly kind: 'mtdna';
       readonly cladeIds: readonly string[];
       readonly granularity: HaplogroupGranularity;
     };

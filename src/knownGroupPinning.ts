@@ -1763,21 +1763,6 @@ export function resolveKnownGroupPins(
           return { lowerBounds, appliedPins, ruleId: `modern_composite:${ctx.id || 'composite'}` };
         }
       }
-      const selfGroup = granularity === 'subgroup' ? (ctx.subgroup || ctx.macroGroup) : ctx.macroGroup;
-      if (selfGroup && availSet.has(selfGroup)) {
-        const minShare = 0.55;
-        return {
-          lowerBounds: { [selfGroup]: minShare },
-          appliedPins: [
-            {
-              group: selfGroup,
-              minShare,
-              rationale: 'Canonical modern composite self-group continuity preventing coarse centroid drift',
-            },
-          ],
-          ruleId: `modern_composite_self:${selfGroup}`,
-        };
-      }
       return { lowerBounds: {}, appliedPins: [], ruleId: null };
     }
 

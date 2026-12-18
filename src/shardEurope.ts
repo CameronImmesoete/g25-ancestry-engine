@@ -32,18 +32,18 @@ export const SHARD_ANCIENT_COHORTS: readonly AncientCohort[] = SHARD_EUROPE_ANCI
 
 export const SHARD_STATS: RegionShardStats = {
   "scope": "europe",
-  "modernCount": 830,
-  "ancientCount": 4555,
-  "totalCount": 5385,
-  "totalIndividuals": 19475,
-  "yDnaEnrichedAncientCount": 1497,
+  "modernCount": 843,
+  "ancientCount": 4618,
+  "totalCount": 5461,
+  "totalIndividuals": 19854,
+  "yDnaEnrichedAncientCount": 1511,
   "yDnaEnrichedModernCount": 172,
-  "uniqueCitationCount": 180,
+  "uniqueCitationCount": 188,
   "byEpoch": {
-    "copper_bronze": 1590,
-    "iron_age": 1078,
-    "migration": 986,
-    "medieval": 901,
-    "modern": 830
+    "copper_bronze": 1613,
+    "iron_age": 1086,
+    "migration": 998,
+    "medieval": 921,
+    "modern": 843
   }
 } as const;

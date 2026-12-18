@@ -1,8 +1,8 @@
 {
   "name": "g25-ancestry-engine",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "license": "Apache-2.0",
-  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions, Wave 5A+5B 11,829 cited AADR v66.p1 + Poseidon + Moriopoulos No-Sims cohorts (69,562 core-epoch individuals across 5 epochs + 1,840 M26 prehistoric staged separately, 341 G25_CITATIONS / 452 unique 5-table DOIs, zero unvetted n<=2 spatial/modeled bullseyes via m35-2 Gate 3D) across 14 RFC 1951 raw-DEFLATE binary sub-shards (836.8 KB raw / 629.3 KB gz) + raw-DEFLATE core datasets.js (127.2 KB), deterministic Simplex QP with Known Group Pinning and Migration Period default, Shared-LU Dual Ordinary Kriging with cached barrier signatures, antimeridian +/-180 continuity, extreme-float guards, shared land-mask caching, typed-array duo phasing, fail-closed G25_ALLOWED_ROOT STDIO MCP server, and 23-command CLI.",
+  "description": "Zero-dependency, 100% client-side pure TypeScript Global25 (G25) population genetics and local microarray analysis engine: 7 world regions, Wave 5A+5B+5C 11,981 cited AADR v66.p1 + Poseidon + Moriopoulos No-Sims cohorts (70,396 core-epoch individuals + 1,840 M26 prehistoric = 72,236 combined, 352 G25_CITATIONS / 506 unique 6-table DOIs, zero unvetted n<=2 spatial/modeled bullseyes), m38-2 121-region total-resident 2026 CE demographics (45 cosmopolitan hubs, 47 sources, fractional KDE & plurality striping), m21-1 maternal mtDNA corpus (10,758 AADR v66.p1 PASS burials + 190 modern profiles, 5 mirror map modes), H2-B-15 net byte-negative Delta-ZigZag Varint + RFC 1951 raw-DEFLATE compilation, deterministic Simplex QP with Known Group Pinning, Shared-LU Dual Ordinary Kriging, typed-array duo phasing, fail-closed STDIO MCP server, and 23-command CLI.",
   "type": "module",
   "repository": {
     "type": "git",
@@ -159,6 +159,14 @@
       "types": "./dist/haplogroups.d.ts",
       "import": "./dist/haplogroups.js"
     },
+    "./mtdna": {
+      "types": "./dist/mtdna.d.ts",
+      "import": "./dist/mtdna.js"
+    },
+    "./mtdnaBaselines": {
+      "types": "./dist/mtdnaBaselines.d.ts",
+      "import": "./dist/mtdnaBaselines.js"
+    },
     "./migration": {
       "types": "./dist/migration.d.ts",
       "import": "./dist/migration.js"
@@ -246,8 +254,8 @@
     "lint": "node scripts/check-code-hygiene.mjs",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "build": "node scripts/clean-dist.mjs && node node_modules/typescript/bin/tsc",
-    "test": "node --test tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs",
-    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=85 --test-coverage-functions=85 tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs",
+    "test": "node --test tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mtdna.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs",
+    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=85 --test-coverage-functions=85 tests/vectorCodec.test.mjs tests/engine.test.mjs tests/ancestryEstimator.test.mjs tests/overlays-eras.test.mjs tests/mtdna.test.mjs tests/mapMatrixAudit.test.mjs tests/wave5AnomalyAudit.test.mjs tests/corpusAnomalyAudit.test.mjs",
     "check:policy": "node scripts/check-repo-policy.mjs",
     "check:leaks": "node scripts/check-public-leaks.mjs --repo",
     "check:all": "npm run lint && npm run typecheck && npm run build && npm run test:coverage && npm run check:policy && npm run check:leaks"

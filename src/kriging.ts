@@ -275,6 +275,12 @@ function extractContours(
   for (let lv = step; lv < safeScale - 1e-9 && levels.length < 100; lv += step) {
     levels.push(Number(lv.toFixed(4)));
   }
+  const levelsLen = levels.length;
+  if (levelsLen === 0) return { segments: [], step };
+  const firstLevel = levels[0];
+  const lastLevel = levels[levelsLen - 1];
+  const invColsM1 = 1 / (cols - 1);
+  const invRowsM1 = 1 / (rows - 1);
 
   const segments: ContourSegment[] = [];
   const interp = (a: number, b: number, level: number): number => {
@@ -284,23 +290,32 @@ function extractContours(
   };
 
   for (let r = 0; r < rows - 1; r++) {
+    const rowOff = r * cols;
+    const nextRowOff = rowOff + cols;
     for (let c = 0; c < cols - 1; c++) {
-      const i00 = r * cols + c;
+      const i00 = rowOff + c;
       const i10 = i00 + 1;
-      const i11 = (r + 1) * cols + c + 1;
-      const i01 = (r + 1) * cols + c;
+      const i01 = nextRowOff + c;
+      const i11 = i01 + 1;
       if (!landMask[i00] || !landMask[i10] || !landMask[i11] || !landMask[i01]) continue;
 
       const v00 = values[i00];
       const v10 = values[i10];
       const v11 = values[i11];
       const v01 = values[i01];
-      const cellMin = Math.min(v00, v10, v11, v01);
-      const cellMax = Math.max(v00, v10, v11, v01);
+      if (v00 !== v00 || v10 !== v10 || v11 !== v11 || v01 !== v01) continue;
+      let cellMin = v00 < v10 ? v00 : v10;
+      let cellMax = v00 > v10 ? v00 : v10;
+      if (v11 < cellMin) cellMin = v11;
+      else if (v11 > cellMax) cellMax = v11;
+      if (v01 < cellMin) cellMin = v01;
+      else if (v01 > cellMax) cellMax = v01;
+      if (cellMax < firstLevel || cellMin > lastLevel) continue;
 
-      for (let li = 0; li < levels.length; li++) {
+      for (let li = 0; li < levelsLen; li++) {
         const level = levels[li];
-        if (level < cellMin || level > cellMax) continue;
+        if (level < cellMin) continue;
+        if (level > cellMax) break;
 
         const pts: [number, number][] = [];
         // Top edge (00 -> 10)
@@ -315,26 +330,26 @@ function extractContours(
         if (pts.length === 2) {
           segments.push({
             level,
-            x1: pts[0][0] / (cols - 1),
-            y1: pts[0][1] / (rows - 1),
-            x2: pts[1][0] / (cols - 1),
-            y2: pts[1][1] / (rows - 1),
+            x1: pts[0][0] * invColsM1,
+            y1: pts[0][1] * invRowsM1,
+            x2: pts[1][0] * invColsM1,
+            y2: pts[1][1] * invRowsM1,
           });
         } else if (pts.length === 4) {
           segments.push(
             {
               level,
-              x1: pts[0][0] / (cols - 1),
-              y1: pts[0][1] / (rows - 1),
-              x2: pts[1][0] / (cols - 1),
-              y2: pts[1][1] / (rows - 1),
+              x1: pts[0][0] * invColsM1,
+              y1: pts[0][1] * invRowsM1,
+              x2: pts[1][0] * invColsM1,
+              y2: pts[1][1] * invRowsM1,
             },
             {
               level,
-              x1: pts[2][0] / (cols - 1),
-              y1: pts[2][1] / (rows - 1),
-              x2: pts[3][0] / (cols - 1),
-              y2: pts[3][1] / (rows - 1),
+              x1: pts[2][0] * invColsM1,
+              y1: pts[2][1] * invRowsM1,
+              x2: pts[3][0] * invColsM1,
+              y2: pts[3][1] * invRowsM1,
             },
           );
         }
@@ -884,6 +899,9 @@ export function solveScalarKrigingGrid(
     readonly lons: Float64Array;
     readonly lats: Float64Array;
     readonly dySqRow: Float64Array;
+    readonly rowLons: Float64Array;
+    readonly rowDualSill: Float64Array;
+    readonly rowDualTotal: Float64Array;
     readonly dual: Float64Array;
     readonly mu: number;
     readonly lo: number;
@@ -934,6 +952,9 @@ export function solveScalarKrigingGrid(
       lons: subLons,
       lats: subLats,
       dySqRow: new Float64Array(sn),
+      rowLons: new Float64Array(sn),
+      rowDualSill: new Float64Array(sn),
+      rowDualTotal: new Float64Array(sn),
       dual: sdual,
       mu: smu,
       lo,
@@ -1027,6 +1048,8 @@ export function solveScalarKrigingGrid(
   for (let r = 0; r < rows; r++) {
     const lat = bounds.maxLat - r * invRowsM1 * latSpan;
     let rowCount = 0;
+    let posRowCount = 0;
+    let negRowCount = 0;
     if (singleSub && rowLons && rowDySq && rowDual && rowDualTotal) {
       const sCount = singleSub.count;
       if (!singleNeedsWrap && sortedLonsScaled && sortedLats && sortedDualSill && sortedDualTotal) {
@@ -1056,15 +1079,41 @@ export function solveScalarKrigingGrid(
       }
     } else {
       if (posSub) {
+        const sLats = posSub.lats;
+        const sLons = posSub.lons;
+        const sDual = posSub.dual;
+        const rLons = posSub.rowLons;
+        const rDySq = posSub.dySqRow;
+        const rDualSill = posSub.rowDualSill;
+        const rDualTot = posSub.rowDualTotal;
         for (let i = 0; i < posSub.count; i++) {
-          const dy = lat - posSub.lats[i];
-          posSub.dySqRow[i] = dy * dy;
+          const dy = lat - sLats[i];
+          const dySq = dy * dy;
+          if (dySq >= rangeSq) continue;
+          rLons[posRowCount] = sLons[i];
+          rDySq[posRowCount] = dySq;
+          rDualSill[posRowCount] = sDual[i] * sill;
+          rDualTot[posRowCount] = sDual[i] * totalSill;
+          posRowCount++;
         }
       }
       if (negSub) {
+        const sLats = negSub.lats;
+        const sLons = negSub.lons;
+        const sDual = negSub.dual;
+        const rLons = negSub.rowLons;
+        const rDySq = negSub.dySqRow;
+        const rDualSill = negSub.rowDualSill;
+        const rDualTot = negSub.rowDualTotal;
         for (let i = 0; i < negSub.count; i++) {
-          const dy = lat - negSub.lats[i];
-          negSub.dySqRow[i] = dy * dy;
+          const dy = lat - sLats[i];
+          const dySq = dy * dy;
+          if (dySq >= rangeSq) continue;
+          rLons[negRowCount] = sLons[i];
+          rDySq[negRowCount] = dySq;
+          rDualSill[negRowCount] = sDual[i] * sill;
+          rDualTot[negRowCount] = sDual[i] * totalSill;
+          negRowCount++;
         }
       }
     }
@@ -1118,14 +1167,16 @@ export function solveScalarKrigingGrid(
           }
         }
       } else {
-        const sub = atlanticAmericasBarrierSide(lon, lat) === 1 ? posSub! : negSub!;
+        const isPos = atlanticAmericasBarrierSide(lon, lat) === 1;
+        const sub = isPos ? posSub! : negSub!;
         est = sub.mu;
         subLo = sub.lo;
         subHi = sub.hi;
-        const sn = sub.count;
-        const sLons = sub.lons;
+        const sn = isPos ? posRowCount : negRowCount;
+        const sLons = sub.rowLons;
         const sDySq = sub.dySqRow;
-        const sDual = sub.dual;
+        const sDualSill = sub.rowDualSill;
+        const sDualTot = sub.rowDualTotal;
         for (let i = 0; i < sn; i++) {
           let dLon = lon - sLons[i];
           if (dLon > 180 || dLon < -180) dLon = wrapLonDelta(dLon);
@@ -1133,10 +1184,10 @@ export function solveScalarKrigingGrid(
           const distSq = dx * dx + sDySq[i];
           if (distSq >= rangeSq) continue;
           if (distSq <= 1e-18) {
-            est += sDual[i] * totalSill;
+            est += sDualTot[i];
           } else {
             const u = Math.sqrt(distSq) * invRange;
-            est += sDual[i] * (sill * (1 - 1.5 * u + 0.5 * u * u * u));
+            est += sDualSill[i] * (1 - 1.5 * u + 0.5 * u * u * u);
           }
         }
       }
@@ -2919,11 +2970,13 @@ export interface ModernSurfaceFilterAnchor {
   readonly lon: number;
   readonly n?: number;
   readonly macroGroup?: string;
+  readonly parentGroup?: string;
   readonly group?: string;
   readonly groupLabel?: string;
   readonly country?: string;
   readonly coords?: readonly number[];
   readonly value?: number;
+  readonly distance?: number;
 }
 
 function isCuratedMultiSampleId(a: { readonly id?: string; readonly n?: number }): boolean {
@@ -3014,9 +3067,10 @@ export function filterModernSurfaceAnchors<T extends ModernSurfaceFilterAnchor>(
     (a.id.startsWith('xmod_') && (typeof a.n !== 'number' || !Number.isFinite(a.n) || a.n >= 3)) ||
     (typeof a.n === 'number' && Number.isFinite(a.n) && a.n >= 3);
 
-  const multiAnchors: T[] = [];
-  const multiCountries: string[] = [];
-  const multiGroups: string[] = [];
+  const multiByCountry = new Map<string, number[]>();
+  const multiByGroup = new Map<string, number[]>();
+  const multiLats: number[] = [];
+  const multiLons: number[] = [];
   const nonSoloAnchors: T[] = [];
 
   for (let i = 0; i < count; i++) {
@@ -3024,14 +3078,44 @@ export function filterModernSurfaceAnchors<T extends ModernSurfaceFilterAnchor>(
     if (!Number.isFinite(a.lat) || !Number.isFinite(a.lon)) continue;
     if (!isSolo(a)) nonSoloAnchors.push(a);
     if (isMultiAvg(a)) {
-      multiAnchors.push(a);
-      multiCountries.push(normalizeBaseCountry(a.country));
-      multiGroups.push((a.macroGroup ?? a.group ?? a.groupLabel ?? '').toLowerCase());
+      const mIdx = multiLats.length;
+      multiLats.push(a.lat);
+      multiLons.push(a.lon);
+      const ctry = normalizeBaseCountry(a.country);
+      if (ctry.length > 0) {
+        const list = multiByCountry.get(ctry);
+        if (list) list.push(mIdx);
+        else multiByCountry.set(ctry, [mIdx]);
+      }
+      const grp = (a.macroGroup ?? a.parentGroup ?? a.group ?? a.groupLabel ?? '').toLowerCase();
+      if (grp.length > 0) {
+        const list = multiByGroup.get(grp);
+        if (list) list.push(mIdx);
+        else multiByGroup.set(grp, [mIdx]);
+      }
     }
   }
 
-  const neighborPool: readonly T[] =
+  const neighborPoolRaw: readonly T[] =
     nonSoloAnchors.length >= neighborK ? nonSoloAnchors : anchors;
+  const nbValidItems: T[] = [];
+  for (let i = 0; i < neighborPoolRaw.length; i++) {
+    const nb = neighborPoolRaw[i];
+    if (Number.isFinite(nb.lat) && Number.isFinite(nb.lon)) nbValidItems.push(nb);
+  }
+  const nbLen = nbValidItems.length;
+  const nbOrder = new Int32Array(nbLen);
+  for (let i = 0; i < nbLen; i++) nbOrder[i] = i;
+  nbOrder.sort((ia, ib) => nbValidItems[ia].lat - nbValidItems[ib].lat || ia - ib);
+  const nbSortedItems: T[] = new Array(nbLen);
+  const nbSortedLats = new Float64Array(nbLen);
+  const nbSortedLons = new Float64Array(nbLen);
+  for (let i = 0; i < nbLen; i++) {
+    const item = nbValidItems[nbOrder[i]];
+    nbSortedItems[i] = item;
+    nbSortedLats[i] = item.lat;
+    nbSortedLons[i] = item.lon;
+  }
 
   const kept: T[] = [];
   for (let i = 0; i < count; i++) {
@@ -3041,40 +3125,91 @@ export function filterModernSurfaceAnchors<T extends ModernSurfaceFilterAnchor>(
       continue;
     }
     if (!Number.isFinite(a.lat) || !Number.isFinite(a.lon)) continue;
+    const aLat = a.lat;
+    const aLon = a.lon;
 
     // Rule 1: Proximity suppression within 1.0 deg of any multi-sample average in same macroGroup/country
     const aCountry = normalizeBaseCountry(a.country);
-    const aGroup = (a.macroGroup ?? a.group ?? a.groupLabel ?? '').toLowerCase();
+    const aGroup = (a.macroGroup ?? a.parentGroup ?? a.group ?? a.groupLabel ?? '').toLowerCase();
     let suppressed = false;
-    for (let j = 0; j < multiAnchors.length; j++) {
-      const m = multiAnchors[j];
-      const sameGrp = aGroup.length > 0 && multiGroups[j].length > 0 && aGroup === multiGroups[j];
-      const sameCtry = aCountry.length > 0 && multiCountries[j].length > 0 && aCountry === multiCountries[j];
-      if (!sameGrp && !sameCtry) continue;
-      if (coLocatedDistanceDeg(a.lon, a.lat, m.lon, m.lat) <= proximityDeg) {
-        suppressed = true;
-        break;
+    const grpList = aGroup.length > 0 ? multiByGroup.get(aGroup) : undefined;
+    if (grpList) {
+      for (let j = 0; j < grpList.length; j++) {
+        const mIdx = grpList[j];
+        if (Math.abs(aLat - multiLats[mIdx]) > proximityDeg) continue;
+        if (coLocatedDistanceDeg(aLon, aLat, multiLons[mIdx], multiLats[mIdx]) <= proximityDeg) {
+          suppressed = true;
+          break;
+        }
+      }
+    }
+    if (!suppressed && aCountry.length > 0) {
+      const ctryList = multiByCountry.get(aCountry);
+      if (ctryList) {
+        for (let j = 0; j < ctryList.length; j++) {
+          const mIdx = ctryList[j];
+          if (Math.abs(aLat - multiLats[mIdx]) > proximityDeg) continue;
+          if (coLocatedDistanceDeg(aLon, aLat, multiLons[mIdx], multiLats[mIdx]) <= proximityDeg) {
+            suppressed = true;
+            break;
+          }
+        }
       }
     }
     if (suppressed) continue;
 
-    // Rule 2: Geographic-neighbor K=6 robust MAD screen (25D G25 coords when available, else scalar value)
-    if (neighborPool.length >= neighborK) {
+    // Rule 2: Geographic-neighbor K=6 robust MAD screen via exact latitude-sorted outward scan
+    if (nbLen >= neighborK) {
+      let loIdx = 0;
+      let hiIdx = nbLen;
+      while (loIdx < hiIdx) {
+        const mid = (loIdx + hiIdx) >>> 1;
+        if (nbSortedLats[mid] < aLat) loIdx = mid + 1;
+        else hiIdx = mid;
+      }
+      let left = loIdx - 1;
+      let right = loIdx;
       const nearest: { readonly item: T; readonly d: number }[] = [];
-      for (let j = 0; j < neighborPool.length; j++) {
-        const nb = neighborPool[j];
-        if (nb === a || !Number.isFinite(nb.lat) || !Number.isFinite(nb.lon)) continue;
-        const gd = coLocatedDistanceDeg(a.lon, a.lat, nb.lon, nb.lat);
+      let cutoff = Number.POSITIVE_INFINITY;
+
+      const considerCandidate = (idx: number): void => {
+        const nb = nbSortedItems[idx];
+        if (nb === a) return;
+        const gd = coLocatedDistanceDeg(aLon, aLat, nbSortedLons[idx], nbSortedLats[idx]);
         if (nearest.length < neighborK) {
           nearest.push({ item: nb, d: gd });
-          if (nearest.length === neighborK) nearest.sort((x, y) => x.d - y.d);
-        } else if (gd < nearest[neighborK - 1].d) {
+          if (nearest.length === neighborK) {
+            nearest.sort((x, y) => x.d - y.d);
+            cutoff = nearest[neighborK - 1].d;
+          }
+        } else if (gd < cutoff) {
           nearest[neighborK - 1] = { item: nb, d: gd };
           for (let pos = neighborK - 1; pos > 0 && nearest[pos].d < nearest[pos - 1].d; pos--) {
             const tmp = nearest[pos - 1];
             nearest[pos - 1] = nearest[pos];
             nearest[pos] = tmp;
           }
+          cutoff = nearest[neighborK - 1].d;
+        }
+      };
+
+      while (left >= 0 || right < nbLen) {
+        const dLeft = left >= 0 ? aLat - nbSortedLats[left] : Number.POSITIVE_INFINITY;
+        const dRight = right < nbLen ? nbSortedLats[right] - aLat : Number.POSITIVE_INFINITY;
+        if (dLeft <= dRight) {
+          if (dLeft >= cutoff) {
+            left = -1;
+            if (dRight >= cutoff) break;
+            continue;
+          }
+          considerCandidate(left--);
+        } else {
+          if (dRight >= cutoff) {
+            right = nbLen;
+            if (dLeft >= cutoff) break;
+            continue;
+          }
+          considerCandidate(right++);
         }
       }
 
@@ -3102,17 +3237,23 @@ export function filterModernSurfaceAnchors<T extends ModernSurfaceFilterAnchor>(
           if (dSelf > minDelta && dSelf > medD + madZ * scale) {
             continue;
           }
-        } else if (
-          typeof a.value === 'number' &&
-          Number.isFinite(a.value) &&
-          nearest.every(nb => typeof nb.item.value === 'number' && Number.isFinite(nb.item.value))
-        ) {
-          const nbVals = nearest.map(nb => nb.item.value!);
-          const medV = medianOfNumbers(nbVals);
-          const madV = medianOfNumbers(nbVals.map(v => Math.abs(v - medV)));
-          const scaleV = Math.max(HUBER_MAD_SCALE * madV, 0.005);
-          if (Math.abs(a.value - medV) > Math.max(minDelta, madZ * scaleV)) {
-            continue;
+        } else {
+          const selfScalar = a.value ?? a.distance;
+          if (
+            typeof selfScalar === 'number' &&
+            Number.isFinite(selfScalar) &&
+            nearest.every(nb => {
+              const nv = nb.item.value ?? nb.item.distance;
+              return typeof nv === 'number' && Number.isFinite(nv);
+            })
+          ) {
+            const nbVals = nearest.map(nb => (nb.item.value ?? nb.item.distance)!);
+            const medV = medianOfNumbers(nbVals);
+            const madV = medianOfNumbers(nbVals.map(v => Math.abs(v - medV)));
+            const scaleV = Math.max(HUBER_MAD_SCALE * madV, 0.005);
+            if (Math.abs(selfScalar - medV) > Math.max(minDelta, madZ * scaleV)) {
+              continue;
+            }
           }
         }
       }
@@ -3121,6 +3262,7 @@ export function filterModernSurfaceAnchors<T extends ModernSurfaceFilterAnchor>(
     kept.push(a);
   }
 
+  if (kept.length === count) return anchors;
   return kept.length > 0 && (nonSoloAnchors.length > 0 || kept.length >= Math.min(4, count))
     ? kept
     : anchors;
@@ -3271,22 +3413,35 @@ export function collapseCoLocatedAnchors<
   }
 
   const useGrid = count > 256;
-  const grid = useGrid ? new Map<number, number[]>() : null;
-  const GRID_OFFSET = 100_000;
-  const GRID_STRIDE = 200_003;
-  const gridKey = (latCell: number, lonCell: number): number =>
-    (latCell + GRID_OFFSET) * GRID_STRIDE + (lonCell + GRID_OFFSET);
+  interface LatRowLonBucket {
+    readonly lonCell: number;
+    readonly indices: number[];
+  }
+  const latRows = useGrid ? new Map<number, LatRowLonBucket[]>() : null;
 
-  if (grid) {
+  if (latRows) {
+    const tmp = new Map<number, Map<number, number[]>>();
     for (let i = 0; i < count; i++) {
       const it = items[i];
       if (!it.validGeo) continue;
       const latCell = Math.floor(it.anchor.lat / safeRadius);
       const lonCell = Math.floor(it.anchor.lon / safeRadius);
-      const key = gridKey(latCell, lonCell);
-      const bucket = grid.get(key);
+      let rowMap = tmp.get(latCell);
+      if (!rowMap) {
+        rowMap = new Map<number, number[]>();
+        tmp.set(latCell, rowMap);
+      }
+      const bucket = rowMap.get(lonCell);
       if (bucket) bucket.push(i);
-      else grid.set(key, [i]);
+      else rowMap.set(lonCell, [i]);
+    }
+    for (const [latCell, rowMap] of tmp.entries()) {
+      const sortedRow: LatRowLonBucket[] = [];
+      for (const [lonCell, indices] of rowMap.entries()) {
+        sortedRow.push({ lonCell, indices });
+      }
+      sortedRow.sort((a, b) => a.lonCell - b.lonCell);
+      latRows.set(latCell, sortedRow);
     }
   }
 
@@ -3302,44 +3457,74 @@ export function collapseCoLocatedAnchors<
     const memberIndices: number[] = [i];
 
     if (seed.validGeo) {
-      if (grid) {
+      if (latRows) {
         const sLat = seed.anchor.lat;
         const sLon = seed.anchor.lon;
         const latCellCenter = Math.floor(sLat / safeRadius);
         const maxAbsLat = Math.min(90, Math.abs(sLat) + safeRadius);
         const maxDeltaLon = Math.min(180, safeRadius / Math.max(0.05, Math.cos((maxAbsLat * Math.PI) / 180)));
-        const lonRanges: [number, number][] = [];
         const loLon = sLon - maxDeltaLon;
         const hiLon = sLon + maxDeltaLon;
+        let r0Min: number;
+        let r0Max: number;
+        let hasSecondRange = false;
+        let r1Min = 0;
+        let r1Max = -1;
         if (loLon < -180) {
-          lonRanges.push([Math.floor(-180 / safeRadius), Math.floor(hiLon / safeRadius)]);
-          lonRanges.push([Math.floor((loLon + 360) / safeRadius), Math.floor(180 / safeRadius)]);
+          r0Min = Math.floor(-180 / safeRadius);
+          r0Max = Math.floor(hiLon / safeRadius);
+          r1Min = Math.floor((loLon + 360) / safeRadius);
+          r1Max = Math.floor(180 / safeRadius);
+          hasSecondRange = true;
         } else if (hiLon > 180) {
-          lonRanges.push([Math.floor(loLon / safeRadius), Math.floor(180 / safeRadius)]);
-          lonRanges.push([Math.floor(-180 / safeRadius), Math.floor((hiLon - 360) / safeRadius)]);
+          r0Min = Math.floor(loLon / safeRadius);
+          r0Max = Math.floor(180 / safeRadius);
+          r1Min = Math.floor(-180 / safeRadius);
+          r1Max = Math.floor((hiLon - 360) / safeRadius);
+          hasSecondRange = true;
         } else {
-          lonRanges.push([Math.floor(loLon / safeRadius), Math.floor(hiLon / safeRadius)]);
+          r0Min = Math.floor(loLon / safeRadius);
+          r0Max = Math.floor(hiLon / safeRadius);
         }
 
-        const seenCand = new Set<number>();
-        for (let lc = latCellCenter - 1; lc <= latCellCenter + 1; lc++) {
-          for (let ri = 0; ri < lonRanges.length; ri++) {
-            const [cMin, cMax] = lonRanges[ri];
-            for (let xc = cMin; xc <= cMax; xc++) {
-              const bucket = grid.get(gridKey(lc, xc));
-              if (!bucket) continue;
-              for (let bi = 0; bi < bucket.length; bi++) {
-                const j = bucket[bi];
-                if (j <= i || assigned[j] || seenCand.has(j)) continue;
-                seenCand.add(j);
-                const cand = items[j];
-                if (coLocatedDistanceDeg(sLon, sLat, cand.anchor.lon, cand.anchor.lat) <= radiusEps) {
-                  assigned[j] = 1;
-                  memberIndices.push(j);
-                }
+        const scanRowRange = (
+          row: readonly LatRowLonBucket[],
+          cMin: number,
+          cMax: number,
+          seenWrap: Set<number> | null,
+        ): void => {
+          let lo = 0;
+          let hi = row.length;
+          while (lo < hi) {
+            const mid = (lo + hi) >>> 1;
+            if (row[mid].lonCell < cMin) lo = mid + 1;
+            else hi = mid;
+          }
+          for (let ri = lo; ri < row.length && row[ri].lonCell <= cMax; ri++) {
+            const bucket = row[ri].indices;
+            for (let bi = 0; bi < bucket.length; bi++) {
+              const j = bucket[bi];
+              if (j <= i || assigned[j]) continue;
+              if (seenWrap) {
+                if (seenWrap.has(j)) continue;
+                seenWrap.add(j);
+              }
+              const cand = items[j];
+              if (Math.abs(sLat - cand.anchor.lat) > radiusEps) continue;
+              if (coLocatedDistanceDeg(sLon, sLat, cand.anchor.lon, cand.anchor.lat) <= radiusEps) {
+                assigned[j] = 1;
+                memberIndices.push(j);
               }
             }
           }
+        };
+
+        const seenWrap = hasSecondRange ? new Set<number>() : null;
+        for (let lc = latCellCenter - 1; lc <= latCellCenter + 1; lc++) {
+          const row = latRows.get(lc);
+          if (!row) continue;
+          scanRowRange(row, r0Min, r0Max, seenWrap);
+          if (hasSecondRange) scanRowRange(row, r1Min, r1Max, seenWrap);
         }
         if (memberIndices.length > 2) {
           memberIndices.sort((a, b) => a - b);
@@ -3425,12 +3610,7 @@ function runDistanceKrigingFromAnchors(
     .slice()
     .sort((a, b) => a.distance - b.distance);
 
-  const surfacePool =
-    epoch === 'modern'
-      ? filterModernSurfaceAnchors(
-          active.map(a => ({ ...a, macroGroup: a.parentGroup ?? a.group, value: a.distance })),
-        )
-      : active;
+  const surfacePool = epoch === 'modern' ? filterModernSurfaceAnchors(active) : active;
 
   const { surfaceAnchors, annotatedAnchors: surfaceAnnotated } = collapseCoLocatedAnchors(
     surfacePool,
