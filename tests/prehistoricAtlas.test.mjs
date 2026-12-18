@@ -809,7 +809,43 @@ describe('M26-2 (v1.15.0): m35-2 Prehistoric Anomaly Audit and Source Writing Hy
     assert.equal(yamCont.kind, 'continuity');
     assert.ok(yamCont.yTurnover < 0.35);
 
-    // H3-A-11: Permanent anachronism gate, 0 out-of-IQR yearMean, forward-only chronology guard
+    // H3-A-11: Permanent anachronism gate, 0 out-of-IQR yearMean, ETL parity, and forward-only chronology guard
+    const { execFileSync } = await import('node:child_process');
+    const etlParityOut = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        [
+          "import { isAnachronisticForSlice } from './scripts/build-prehistoric-atlas.mjs';",
+          "import { getPrehistoricAtlasCohorts } from './dist/prehistoricAtlasShard.js';",
+          "const cohorts = getPrehistoricAtlasCohorts();",
+          "const bad = cohorts.filter(c => isAnachronisticForSlice(c.slice, c.rawKey)).map(c => c.id);",
+          "console.log(JSON.stringify({",
+          "  badCount: bad.length,",
+          "  romaniaOk: !isAnachronisticForSlice('S1_early_neolithic', 'Romania_N_Boian_I1234'),",
+          "  romanBlocked: isAnachronisticForSlice('S1_early_neolithic', 'Italy_Roman_Imperial_R123'),",
+          "  lateneBlocked: isAnachronisticForSlice('S1_early_neolithic', 'Croatia_MN_LaTene_I26738'),",
+          "  gumelnitaBlocked: isAnachronisticForSlice('S1_early_neolithic', 'Romania_C_Gumelnita_I4089'),",
+          "  yamnayaS1bBlocked: isAnachronisticForSlice('S1b_middle_neolithic', 'Russia_Kalmykia_EBA_Yamnaya_I33307'),",
+          "  cwS2Blocked: isAnachronisticForSlice('S2_late_neolithic_copper', 'Czechia_EBA_CordedWare_I7282'),",
+          "  sintashtaS3Blocked: isAnachronisticForSlice('S3_early_bronze', 'Russia_MLBA_Sintashta_RISE386'),",
+          "}));",
+        ].join(' '),
+      ],
+      { cwd: REPO_ROOT, encoding: 'utf8' },
+    );
+    const etlParity = JSON.parse(etlParityOut.trim());
+    assert.deepEqual(etlParity, {
+      badCount: 0,
+      romaniaOk: true,
+      romanBlocked: true,
+      lateneBlocked: true,
+      gumelnitaBlocked: true,
+      yamnayaS1bBlocked: true,
+      cwS2Blocked: true,
+      sintashtaS3Blocked: true,
+    });
     for (const c of cohorts) {
       assert.ok(
         c.yearMean >= c.yearP25 && c.yearMean <= c.yearP75,

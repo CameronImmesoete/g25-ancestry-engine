@@ -4,7 +4,7 @@ import { decodeDeltaZigZagG25Vectors } from './shardDecode.js';
 import { G25_BYTES_PER_VECTOR } from './vectorCodec.js';
 
 /** Tight fail-closed output ceiling guarding extended historical figures raw-DEFLATE decoding against bombs. */
-export const EXTENDED_HISTORICAL_FIGURES_MAX_INFLATED_BYTES = 353280 as const;
+export const EXTENDED_HISTORICAL_FIGURES_MAX_INFLATED_BYTES = 356352 as const;
 
 export const EXTENDED_HISTORICAL_FIGURES_NOTICE =
   'Extended Famous Historical Figures catalog separates three provenance tiers strictly: (1) Direct Sequenced aDNA (DOI-verified individual genome), (2) Verified Dynastic / Close-Kin aDNA (peer-reviewed biological relative or royal burial cohort), and (3) SIMULATED BASED ON KNOWN ANCESTRY (documented convex combinations of cited regional reference cohorts for unsequenced icons; never direct DNA).';

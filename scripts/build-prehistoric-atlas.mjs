@@ -588,13 +588,13 @@ const HORIZON_META = {
   africa_lba_s5: { label: 'Sub-Saharan Africa LBA Window', color: '#6d28d9' },
 };
 
-function isAnachronisticForSlice(slice, groupId) {
+export function isAnachronisticForSlice(slice, groupId) {
   const g = String(groupId ?? '');
-  if (/LaTene|Hallstatt|Roman|Medieval|Viking/i.test(g)) return true;
-  if (slice === 'S1_early_neolithic' && /Gumelnita|Varna|Yamnaya|Corded_?Ware|Bell_?Beaker|Sintashta/i.test(g)) return true;
-  if (slice === 'S1b_middle_neolithic' && /Yamnaya|Corded_?Ware|Bell_?Beaker|Sintashta/i.test(g)) return true;
-  if (slice === 'S2_late_neolithic_copper' && /Corded_?Ware|Bell_?Beaker|Sintashta/i.test(g)) return true;
-  if (slice === 'S3_early_bronze' && /Sintashta/i.test(g)) return true;
+  if (/(?:^|[^a-z])(?:La_?Tene|Hallstatt|Roman|Romano|Medieval|Viking)(?:[^a-z]|$)/i.test(g)) return true;
+  if (slice === 'S1_early_neolithic' && /(?:^|[^a-z])(?:Gumelnita|Yamnaya|Corded_?Ware|Bell_?Beaker|Sintashta)(?:[^a-z]|$)/i.test(g)) return true;
+  if (slice === 'S1b_middle_neolithic' && /(?:^|[^a-z])(?:Yamnaya|Corded_?Ware|Bell_?Beaker|Sintashta)(?:[^a-z]|$)/i.test(g)) return true;
+  if (slice === 'S2_late_neolithic_copper' && /(?:^|[^a-z])(?:Corded_?Ware|Bell_?Beaker|Sintashta)(?:[^a-z]|$)/i.test(g)) return true;
+  if (slice === 'S3_early_bronze' && /(?:^|[^a-z])Sintashta(?:[^a-z]|$)/i.test(g)) return true;
   return false;
 }
 
@@ -1859,7 +1859,7 @@ export interface PrehistoricAtlasShardStats {
 
 export const PREHISTORIC_ATLAS_SHARD_STATS: PrehistoricAtlasShardStats = ${JSON.stringify(
     {
-      version: '1.15.0',
+      version: '1.15.1',
       cohortCount: finalCohorts.length,
       totalIndividuals: totalIndivs,
       yCalledIndividuals: totalY,
@@ -1942,7 +1942,9 @@ export function getPrehistoricAtlasCohorts(
   }
 }
 
-main().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(err => {
+    console.error(err);
+    process.exit(1);
+  });
+}

@@ -901,6 +901,15 @@ describe('H2-B-15 / H2-B-10: Delta-ZigZag Varint Polygon Codec, SHA-256 Bit-Exac
     assert.throws(() => histExt.decodeExtendedHistoricalFiguresPayload(encHist({ citations: [['__proto__', 'A', 2020, 'T', 'J', '10.1/x']], rows: [] })), RangeError);
     assert.equal(Object.getPrototypeOf(g25.G25_CITATIONS), null);
     assert.equal(Object.getPrototypeOf(g25.PRIMARY_STATISTICAL_SOURCES), null);
+    for (const cap of [
+      g25.G25_CITATIONS_MAX_INFLATED_BYTES,
+      histExt.EXTENDED_HISTORICAL_FIGURES_MAX_INFLATED_BYTES,
+      g25.KNOWN_GROUP_PINNING_MAX_INFLATED_BYTES,
+      g25.ALTERNATIVE_MODERN_ERAS_MAX_INFLATED_BYTES,
+      g25.TRAIT_CITATIONS_MAX_INFLATED_BYTES,
+    ]) {
+      assert.equal(cap % 4096, 0, `Expected 4 KiB-aligned ceiling, got ${cap}`);
+    }
 
     // Enforce >= 400 KB net raw dist/*.js reduction below v1.15.0 baseline (3,275,391 B)
     const distDir = new URL('../dist/', import.meta.url);

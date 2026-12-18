@@ -4,7 +4,7 @@ import type { MapEpoch, RegionalWorldScopeId } from './types.js';
  * Lightweight zero-payload registry and dynamic loader for `src/mtdnaBaselines.ts` (`H3-A-09`).
  *
  * Isolates the compiled AADR v66.p1 ancient mtDNA site corpus and modern mtDNA baseline payload
- * (`~90.6 KB` raw / `~67.7 KB` gz) behind dynamic `import('./mtdnaBaselines.js')` so importing
+ * (`~90.8 KB` raw / `~67.7 KB` gz) behind dynamic `import('./mtdnaBaselines.js')` so importing
  * `src/index.ts`, `src/mtdna.ts`, or `src/prehistoricAtlas.ts` adds `0 B` of eager mtDNA payload
  * to First-Load JS bundles while preserving full synchronous compatibility once loaded.
  */
