@@ -12,6 +12,7 @@ export * from './pca.js';
 export * from './worldGeo.js';
 export * from './kriging.js';
 export * from './haplogroups.js';
+export * from './mtdna.js';
 export * from './migration.js';
 export * from './gedmatch.js';
 export * from './traitCitations.js';

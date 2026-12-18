@@ -472,7 +472,7 @@ describe('m20-9: Permanent Every-Map Matrix Audit (8 scopes x 4 ancient epochs x
     const trieste = pop1900.find(p => p.id === 'm1900_eu_istria_trieste');
     assert.ok(trieste && trieste.primarySourceName.includes('Austro-Hungarian'));
     assert.equal(Object.hasOwn(altEras.PRIMARY_STATISTICAL_SOURCES, 'it_1901'), false);
-    assert.equal(altEras.ALTERNATIVE_MODERN_ERA_COUNTS.primarySources, 38);
+    assert.equal(altEras.ALTERNATIVE_MODERN_ERA_COUNTS.primarySources, 62);
   });
 
   it('audits Hybrid Territories across all 8 scopes x 4 ancient epochs x 2 granularities x 3 modern eras (192 cells) with zero cross-epoch leakage, zero NaN, and zero empty land cells', () => {
@@ -738,11 +738,11 @@ describe('v1.12.1 Blind Visual Scientific & Cartographic Regression Audit (All 1
       }));
     const euModGroups = ['Germanic', 'Celtic & Insular', 'Romance', 'Vasconic', 'Slavic', 'Baltic', 'Finno-Ugric & Uralic', 'Hellenic & Paleo-Balkan', 'Anatolian & Turkic'];
     const pom = pop1900.find(p => p.id === 'm1900_eu_pomerania');
-    const de26 = pop2026.find(p => p.id === 'm2026_de_avg');
+    const de26 = pop2026.find(p => p.id === 'm2026_de_nw_rural');
     const pomPin = pinning.resolveKnownGroupPins({ ...pom, targetEpoch: 'modern', constituents: resolveConst(pom) }, 'modern', 'parent', euModGroups);
     const de26Pin = pinning.resolveKnownGroupPins({ ...de26, targetEpoch: 'modern', constituents: resolveConst(de26) }, 'modern', 'parent', euModGroups);
     assert.ok((pomPin.lowerBounds.Germanic ?? 0) >= 0.65, `m1900_eu_pomerania Germanic floor must be >= 0.65, got ${pomPin.lowerBounds.Germanic}`);
-    assert.ok((de26Pin.lowerBounds.Germanic ?? 0) >= 0.55, `m2026_de_avg Germanic floor must be >= 0.55, got ${de26Pin.lowerBounds.Germanic}`);
+    assert.ok((de26Pin.lowerBounds.Germanic ?? 0) >= 0.55, `m2026_de_nw_rural Germanic floor must be >= 0.55, got ${de26Pin.lowerBounds.Germanic}`);
 
     for (const [label, pops, extraMod] of [
       ['Modern', datasets.MODERN_POPULATIONS, extendedCorpus.EXTENDED_MODERN_POPULATIONS],
@@ -2948,19 +2948,19 @@ describe('v1.12.3 Pass-3 Blind Visual Cartographic & Scientific Fixes (MENA Euro
       worldScope: 'global',
       extraAncient: allAnc,
     }, datasets.ANCIENT_COHORTS, pop2026);
-    const usWest2026 = gl2026Mig.find(p => p.id === 'm2026_us_west');
-    assert.ok(usWest2026, 'global 2026/migration must include m2026_us_west');
+    const usSocal2026 = gl2026Mig.find(p => p.id === 'm2026_us_socal');
+    assert.ok(usSocal2026, 'global 2026/migration must include m2026_us_socal');
     assert.equal(
-      usWest2026.slices.some(s => pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(s.key)),
+      usSocal2026.slices.some(s => pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(s.key)),
       false,
-      'm2026_us_west (0% SA constituents) must not borrow South American ancient sources',
+      'm2026_us_socal (0% SA constituents) must not borrow South American ancient sources',
     );
-    const usTexas2026 = gl2026Mig.find(p => p.id === 'm2026_us_texas');
-    assert.ok(usTexas2026, 'global 2026/migration must include m2026_us_texas');
+    const usTexas2026 = gl2026Mig.find(p => p.id === 'm2026_us_texas_triangle');
+    assert.ok(usTexas2026, 'global 2026/migration must include m2026_us_texas_triangle');
     assert.equal(
       usTexas2026.slices.some(s => pinning.TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(s.key)),
       false,
-      'm2026_us_texas (0% SA constituents) must not borrow South American ancient sources',
+      'm2026_us_texas_triangle (0% SA constituents) must not borrow South American ancient sources',
     );
     // Composites with documented South American constituents (m1900_caribbean: 5% mod_karitiana) retain SA slices
     const carib1900 = gl1900Mig.find(p => p.id === 'm1900_caribbean');
@@ -3205,10 +3205,13 @@ describe('v1.12.4 Pass-4 Blind Visual Cartographic Fixes (Caspian Cutout, MENA T
     ]) {
       uniqueSitesById.set(s.id, s);
     }
+    const expectedEraComposites =
+      altEras.ALTERNATIVE_MODERN_ERA_COUNTS.modern_1900 +
+      altEras.ALTERNATIVE_MODERN_ERA_COUNTS.modern_2026;
     assert.equal(
       uniqueSitesById.size,
-      extendedCorpus.EXTENDED_CORPUS_STATS.totalCombinedCount + 88,
-      'expected all unique empirical cohorts plus 88 era composites',
+      extendedCorpus.EXTENDED_CORPUS_STATS.totalCombinedCount + expectedEraComposites,
+      `expected all unique empirical cohorts plus ${expectedEraComposites} era composites`,
     );
     const droppedSites = [...uniqueSitesById.values()].filter(s => worldGeo.isPointInCaspianSea(s.lon, s.lat));
     assert.deepEqual(

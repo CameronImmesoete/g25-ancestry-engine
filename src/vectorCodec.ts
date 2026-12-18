@@ -270,3 +270,153 @@ export function createLazyG25VectorDecoder(
     return cached;
   };
 }
+
+/** Binary magic header `"G25P"` (LE) for lossless Delta-ZigZag Varint polygon streams. */
+export const DELTA_ZIGZAG_POLY_MAGIC = 0x50353247 as const;
+
+const MAX_VARINT_COORD_INT = 0x3fffffff;
+
+function writeUnsignedVarint(out: number[], value: number): void {
+  let v = value >>> 0;
+  while (v >= 0x80) {
+    out.push((v & 0x7f) | 0x80);
+    v >>>= 7;
+  }
+  out.push(v);
+}
+
+function readUnsignedVarint(bytes: Uint8Array, state: { pos: number }): number {
+  let result = 0;
+  let shift = 0;
+  for (let i = 0; i < 5; i++) {
+    if (state.pos >= bytes.length) {
+      throw new RangeError('Truncated varint in Delta-ZigZag polygon stream');
+    }
+    const b = bytes[state.pos++];
+    if (i === 4 && b > 0x0f) {
+      throw new RangeError('Varint overflow in Delta-ZigZag polygon stream');
+    }
+    if (i > 0 && b === 0) {
+      throw new RangeError('Non-canonical varint in Delta-ZigZag polygon stream');
+    }
+    result |= (b & 0x7f) << shift;
+    if ((b & 0x80) === 0) {
+      return result >>> 0;
+    }
+    shift += 7;
+  }
+  throw new RangeError('Unterminated varint in Delta-ZigZag polygon stream');
+}
+
+/**
+ * Losslessly encode flat `[lon0, lat0, lon1, lat1, ...]` polygon/polyline arrays using
+ * fixed-point quantization (`scale`, default `100` for `0.01 deg`), per-ring delta coding,
+ * signed-to-unsigned ZigZag mapping, and unsigned LEB128 varints.
+ */
+export function encodeDeltaZigZagVarintPolygons(
+  polygons: readonly (readonly number[])[],
+  scale = 100,
+): Uint8Array {
+  if (!Number.isFinite(scale) || scale <= 0) {
+    throw new RangeError(`Invalid polygon fixed-point scale: ${scale}`);
+  }
+  const out: number[] = [
+    DELTA_ZIGZAG_POLY_MAGIC & 0xff,
+    (DELTA_ZIGZAG_POLY_MAGIC >>> 8) & 0xff,
+    (DELTA_ZIGZAG_POLY_MAGIC >>> 16) & 0xff,
+    (DELTA_ZIGZAG_POLY_MAGIC >>> 24) & 0xff,
+  ];
+  writeUnsignedVarint(out, polygons.length);
+
+  for (let p = 0; p < polygons.length; p++) {
+    const poly = polygons[p];
+    if (poly.length % 2 !== 0) {
+      throw new RangeError(`Polygon ${p} has odd coordinate length ${poly.length}`);
+    }
+    const numPts = poly.length / 2;
+    writeUnsignedVarint(out, numPts);
+    let prevLon = 0;
+    let prevLat = 0;
+    for (let i = 0; i < poly.length; i += 2) {
+      const lon = poly[i];
+      const lat = poly[i + 1];
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+        throw new RangeError(`Non-finite coordinate in polygon ${p} at vertex ${i / 2}`);
+      }
+      const qLon = Math.round(lon * scale);
+      const qLat = Math.round(lat * scale);
+      if (Math.abs(qLon) > MAX_VARINT_COORD_INT || Math.abs(qLat) > MAX_VARINT_COORD_INT) {
+        throw new RangeError(`Quantized coordinate overflow in polygon ${p} at vertex ${i / 2}`);
+      }
+      const dLon = qLon - prevLon;
+      const dLat = qLat - prevLat;
+      prevLon = qLon;
+      prevLat = qLat;
+      writeUnsignedVarint(out, ((dLon << 1) ^ (dLon >> 31)) >>> 0);
+      writeUnsignedVarint(out, ((dLat << 1) ^ (dLat >> 31)) >>> 0);
+    }
+  }
+
+  return new Uint8Array(out);
+}
+
+/**
+ * Decode a lossless Delta-ZigZag Varint polygon/polyline binary stream back into flat
+ * `[lon0, lat0, ...]` arrays with strict fail-closed bounds and magic verification.
+ */
+export function decodeDeltaZigZagVarintPolygons(
+  bytes: Uint8Array,
+  scale = 100,
+): number[][] {
+  if (!Number.isFinite(scale) || scale <= 0) {
+    throw new RangeError(`Invalid polygon fixed-point scale: ${scale}`);
+  }
+  if (bytes.length < 5) {
+    throw new RangeError(`Truncated Delta-ZigZag polygon header (${bytes.length} bytes)`);
+  }
+  const magic =
+    (bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (bytes[3] << 24)) >>> 0;
+  if (magic !== DELTA_ZIGZAG_POLY_MAGIC) {
+    throw new RangeError(`Invalid Delta-ZigZag polygon magic 0x${magic.toString(16)}`);
+  }
+
+  const state = { pos: 4 };
+  const polyCount = readUnsignedVarint(bytes, state);
+  if (polyCount > bytes.length - state.pos) {
+    throw new RangeError(
+      `Declared polygon count ${polyCount} exceeds remaining payload bytes (${bytes.length - state.pos})`,
+    );
+  }
+
+  const polygons: number[][] = new Array(polyCount);
+  for (let p = 0; p < polyCount; p++) {
+    const numPts = readUnsignedVarint(bytes, state);
+    if (numPts * 2 > bytes.length - state.pos) {
+      throw new RangeError(
+        `Polygon ${p} vertex count ${numPts} exceeds remaining payload bytes (${bytes.length - state.pos})`,
+      );
+    }
+    const coords = new Array<number>(numPts * 2);
+    let prevLon = 0;
+    let prevLat = 0;
+    for (let i = 0; i < numPts; i++) {
+      const zzLon = readUnsignedVarint(bytes, state);
+      const zzLat = readUnsignedVarint(bytes, state);
+      const dLon = (zzLon >>> 1) ^ -(zzLon & 1);
+      const dLat = (zzLat >>> 1) ^ -(zzLat & 1);
+      prevLon += dLon;
+      prevLat += dLat;
+      coords[i * 2] = prevLon / scale;
+      coords[i * 2 + 1] = prevLat / scale;
+    }
+    polygons[p] = coords;
+  }
+
+  if (state.pos !== bytes.length) {
+    throw new RangeError(
+      `Trailing unconsumed bytes in Delta-ZigZag polygon stream (${bytes.length - state.pos} trailing)`,
+    );
+  }
+
+  return polygons;
+}

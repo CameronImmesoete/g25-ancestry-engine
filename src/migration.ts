@@ -10,6 +10,11 @@ import type {
 } from './types.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { computeHaplogroupMapPoints, getHaplogroupEntry } from './haplogroups.js';
+import {
+  computeMtDnaMapPoints,
+  getMtDnaEntry,
+  resolveMtDnaCladeIdsForGranularity,
+} from './mtdna.js';
 import { filterModernSurfaceAnchors, solveScalarKrigingGrid } from './kriging.js';
 import { computeMapAncestryPies } from './solver.js';
 import {
@@ -65,7 +70,7 @@ function collectEpochScalarPoints(
   knownGroupPinning?: boolean,
 ): readonly ScalarPoint[] {
   const strictMenaOnly = worldScope === 'mena' && !includePeriphery;
-  if (target.kind === 'ydna') {
+  if (target.kind === 'ydna' || target.kind === 'mtdna') {
     const combinedCohorts =
       extraAncient && extraAncient.length > 0 ? [...cohorts, ...extraAncient] : cohorts;
     const combinedModern =
@@ -80,11 +85,23 @@ function collectEpochScalarPoints(
           m => !isExcludedNonMenaCohort(m) && !isEuropeanLandOutsideMena(m.lon, m.lat),
         )
       : combinedModern;
-    const cladeSet = new Set(target.cladeIds.map(id => getHaplogroupEntry(id)?.id ?? id));
-    const pts = computeHaplogroupMapPoints(epoch, target.granularity, region, {
-      cohorts: scopedCohorts,
-      populations: scopedModern,
-    });
+    const isMt = target.kind === 'mtdna';
+    const cladeSet = new Set(
+      isMt
+        ? resolveMtDnaCladeIdsForGranularity(target.cladeIds, target.granularity)
+        : target.cladeIds.map(id => getHaplogroupEntry(id)?.id ?? id),
+    );
+    const pts = isMt
+      ? computeMtDnaMapPoints(epoch, target.granularity, region, {
+          worldScope,
+          includePeriphery,
+          cohorts: scopedCohorts,
+          populations: scopedModern,
+        })
+      : computeHaplogroupMapPoints(epoch, target.granularity, region, {
+          cohorts: scopedCohorts,
+          populations: scopedModern,
+        });
     return pts.map(p => {
       let sum = 0;
       for (const s of p.slices) {
@@ -521,6 +538,9 @@ export function computeMigrationFlow(
   if (target.kind === 'ydna') {
     targetLabel = target.cladeIds.map(id => getHaplogroupEntry(id)?.label ?? id).join(' + ');
     targetColor = getHaplogroupEntry(target.cladeIds[0] ?? '')?.color ?? '#dc2626';
+  } else if (target.kind === 'mtdna') {
+    targetLabel = target.cladeIds.map(id => getMtDnaEntry(id)?.label ?? id).join(' + ');
+    targetColor = getMtDnaEntry(target.cladeIds[0] ?? '')?.color ?? '#0f766e';
   } else {
     targetLabel = target.group;
     targetColor = '#fdb515';
@@ -547,4 +567,38 @@ export function computeMigrationFlow(
     sourceCores,
     elapsedMs: Math.max(1, Math.round(t1 - t0)),
   };
+}
+
+/**
+ * Mode 4 (Era Shift): Compute first-derivative maternal mtDNA temporal frequency shift
+ * `deltaZ(x, y) = Z_mt(toEpoch) - Z_mt(fromEpoch)` and Bezier expansion vectors.
+ */
+export function computeMtDnaEraShiftMap(
+  fromEpoch: MapEpoch,
+  toEpoch: MapEpoch,
+  cladeIds: readonly string[],
+  region: MapRegionId = 'europe',
+  options: {
+    readonly granularity?: 'macro' | 'subclade' | 'ancestral';
+    readonly maxVectors?: number;
+    readonly worldScope?: WorldScopeId;
+    readonly includePeriphery?: boolean;
+    readonly gridSize?: { readonly cols: number; readonly rows: number };
+    readonly cohorts?: readonly AncientCohort[];
+    readonly populations?: readonly ModernPopulation[];
+    readonly extraAncient?: readonly AncientCohort[];
+    readonly extraModern?: readonly ModernPopulation[];
+  } = {},
+): MigrationFlowResult {
+  return computeMigrationFlow(
+    fromEpoch,
+    toEpoch,
+    {
+      kind: 'mtdna',
+      cladeIds,
+      granularity: options.granularity ?? 'macro',
+    },
+    region,
+    options,
+  );
 }

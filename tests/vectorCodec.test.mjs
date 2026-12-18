@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { constants as zlibConstants, deflateRawSync } from 'node:zlib';
+import { constants as zlibConstants, deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import * as g25 from '../dist/index.js';
 import {
   createLazyG25VectorDecoder,
+  decodeDeltaZigZagVarintPolygons,
   decodeG25VectorsFromBase64,
   decodeSingleG25Vector,
+  DELTA_ZIGZAG_POLY_MAGIC,
+  encodeDeltaZigZagVarintPolygons,
   encodeG25VectorsToBase64,
   G25_BYTES_PER_VECTOR,
   G25_INT16_SCALE,
@@ -713,5 +717,104 @@ describe('Pure-TS RFC 1951 raw-DEFLATE decoder (src/inflateRaw.ts) & compressed 
     assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, y: [['bad']] })), RangeError);
     assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv({ ...validEmptyTbl, y: [{ 'I1': 'bad' }] })), RangeError);
     assert.throws(() => decodeCompressedShardPayload('europe', makeBadTblEnv([])), RangeError);
+  });
+});
+
+describe('H2-B-15 / H2-B-10: Delta-ZigZag Varint Polygon Codec, SHA-256 Bit-Exact Static Payloads & Bounded DEFLATE', () => {
+  it('round-trips arbitrary and Natural Earth 1:50m polygons bit-exactly via Delta-ZigZag Varint and fails closed on corrupt streams', () => {
+    assert.equal(DELTA_ZIGZAG_POLY_MAGIC, 0x50353247);
+
+    const samplePolys = [
+      [],
+      [-180, -56, 0, 0, 179.99, 73.12, -179.45, -18.01],
+      [12.34, 56.78, 12.34, 56.78, -0.01, 0.01],
+    ];
+    const encoded = encodeDeltaZigZagVarintPolygons(samplePolys, 100);
+    assert.deepEqual(decodeDeltaZigZagVarintPolygons(encoded, 100), samplePolys);
+
+    // Full 1,112-polygon Natural Earth 1:50m lossless round-trip
+    const neBin = encodeDeltaZigZagVarintPolygons(g25.WORLD_LAND_POLYGONS, 100);
+    assert.ok(neBin.length < 36_000, `Expected compact varint buffer < 36 KB, got ${neBin.length}`);
+    const neDec = decodeDeltaZigZagVarintPolygons(neBin, 100);
+    assert.deepEqual(neDec, g25.WORLD_LAND_POLYGONS);
+
+    // Fail-closed validation on invalid inputs and malformed binary streams
+    assert.throws(() => encodeDeltaZigZagVarintPolygons([[1, 2, 3]], 100), RangeError);
+    assert.throws(() => encodeDeltaZigZagVarintPolygons([[Number.NaN, 1]], 100), RangeError);
+    assert.throws(() => encodeDeltaZigZagVarintPolygons([[1, 2]], 0), RangeError);
+    assert.throws(() => encodeDeltaZigZagVarintPolygons([[2e7, 0]], 100), RangeError);
+    assert.throws(() => decodeDeltaZigZagVarintPolygons(new Uint8Array(4), 100), RangeError);
+    assert.throws(() => decodeDeltaZigZagVarintPolygons(new Uint8Array(10), 0), RangeError);
+    const badMagic = new Uint8Array(encoded);
+    badMagic[0] = 0xff;
+    assert.throws(() => decodeDeltaZigZagVarintPolygons(badMagic, 100), RangeError);
+    // Trailing garbage rejected
+    const withTrail = new Uint8Array(encoded.length + 1);
+    withTrail.set(encoded);
+    withTrail[encoded.length] = 0x00;
+    assert.throws(() => decodeDeltaZigZagVarintPolygons(withTrail, 100), RangeError);
+    // Truncated stream rejected
+    assert.throws(() => decodeDeltaZigZagVarintPolygons(encoded.subarray(0, encoded.length - 1), 100), RangeError);
+    // Non-canonical varint ([0x80, 0x00]) rejected
+    const nonCanon = new Uint8Array([0x47, 0x32, 0x35, 0x50, 0x80, 0x00]);
+    assert.throws(() => decodeDeltaZigZagVarintPolygons(nonCanon, 100), RangeError);
+    // Varint overflow (5th byte > 0x0f) rejected
+    const overflow = new Uint8Array([0x47, 0x32, 0x35, 0x50, 0xff, 0xff, 0xff, 0xff, 0x10]);
+    assert.throws(() => decodeDeltaZigZagVarintPolygons(overflow, 100), RangeError);
+    // Declared polygon count exceeding remaining bytes rejected
+    const badPolyCount = new Uint8Array([0x47, 0x32, 0x35, 0x50, 0x7f, 0x00]);
+    assert.throws(() => decodeDeltaZigZagVarintPolygons(badPolyCount, 100), RangeError);
+    // Declared vertex count exceeding remaining bytes rejected
+    const badVertCount = new Uint8Array([0x47, 0x32, 0x35, 0x50, 0x01, 0x7f, 0x00]);
+    assert.throws(() => decodeDeltaZigZagVarintPolygons(badVertCount, 100), RangeError);
+  });
+
+  it('verifies deterministic SHA-256 bit-exact parity for compiled worldGeo, traitsCatalog, naturalOverlays, and epochDensity', () => {
+    const sha256 = obj => createHash('sha256').update(JSON.stringify(obj)).digest('hex');
+
+    assert.equal(g25.WORLD_LAND_POLYGONS.length, 1112);
+    assert.equal(
+      sha256(g25.WORLD_LAND_POLYGONS),
+      '0a753e6197f294424c2a1501db2c02d399d0127ba8173b256f93e5d2c31c0c7d',
+    );
+    assert.equal(
+      sha256(g25.AIM_PANEL),
+      '38ac435fdb53b25d08407c0e4967a234c019eb6801e5bb7bd34f5af95e132fbb',
+    );
+    assert.equal(
+      sha256(g25.YDNA_SNP_PANEL),
+      '2108492d61f03201743aa3433e6d0f9ee3337df1b57ea22695656c38cd05afdc',
+    );
+    assert.equal(
+      sha256(g25.TRAIT_SCIENTIFIC_LIMITATION_NOTES),
+      '5d3bfa2e11b20902916f0b3bc278b74c6a3c709dd0fa24e627eb623f4924f2f0',
+    );
+    assert.equal(
+      sha256(g25.TRAITS_CATALOG),
+      '9ead28e7325d9043b9d8b8e5c64523a853db8f0e48758e472b452e28d51faef9',
+    );
+    assert.equal(
+      sha256(g25.getNaturalMapOverlays('world')),
+      '140bbb79c231773c2ca9478c270b8d459a2238953e2e07f3000e6f12ab88d0e9',
+    );
+    assert.equal(
+      sha256(Array.from(g25.computeEpochPopulationDensityOverlay('copper_bronze', 'world', 48, 32).estimatedPeoplePerKm2)),
+      'f20ef74587e2afbeb8adad5dabc7b1122b8f71236a1dc810f88210915e5dddc7',
+    );
+    assert.equal(
+      sha256(Array.from(g25.computeEpochPopulationDensityOverlay('modern_2026', 'world', 48, 32).estimatedPeoplePerKm2)),
+      'c07e37bb006ae3be3ff9dc095016571fc881e7a9ad2eeb64c257102781254a1c',
+    );
+  });
+
+  it('H2-B-10: rejects a 1,015x raw-DEFLATE bomb fail-closed under bounded maxOutputBytes and Node maxOutputLength', () => {
+    const oneMiB = Buffer.alloc(1024 * 1024, 0);
+    const bomb = deflateRawSync(oneMiB, { level: 9 });
+    assert.ok(bomb.length < 2048, `Expected compact DEFLATE bomb, got ${bomb.length} bytes`);
+    const bombB64 = bomb.toString('base64');
+
+    assert.throws(() => inflateRaw(bomb, 65_536), RangeError);
+    assert.throws(() => inflateRawBase64(bombB64, 65_536), RangeError);
+    assert.throws(() => inflateRawSync(bomb, { maxOutputLength: 65_536 }), RangeError);
   });
 });

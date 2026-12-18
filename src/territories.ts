@@ -10,6 +10,10 @@ import type {
   PeopleGroupTerritoryGrid,
   WorldScopeId,
 } from './types.js';
+import {
+  aggregateCompositeGroupShares,
+  isAlternativeModernComposite,
+} from './alternativeModernEras.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
 import { filterModernSurfaceAnchors } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
@@ -168,16 +172,22 @@ const NAMED_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
   'Central & Southern Bantu': { color: '#15803d', ink: '#ffffff' },
   'East African (Cushitic & Nilotic)': { color: '#b45309', ink: '#ffffff' },
   'Southern African Forager': { color: '#713f12', ink: '#ffffff' },
+  'Central & East African Forager': { color: '#14532d', ink: '#ffffff' },
   'North American & Arctic': { color: '#4338ca', ink: '#ffffff' },
   Mesoamerican: { color: '#15803d', ink: '#ffffff' },
   'Andean & South American': { color: '#9f1239', ink: '#ffffff' },
-  // Global macro-groups (regional ancient presets)
+  'Americas Post-1492 Admixed': { color: '#7c2d12', ink: '#ffffff' },
+  Vasconic: { color: '#854d0e', ink: '#ffffff' },
+  // Global macro-groups (regional ancient presets & cosmopolitan diaspora fallback)
   'East & Central Asian': { color: '#0369a1', ink: '#ffffff' },
   'South Asian': { color: '#b45309', ink: '#ffffff' },
   'North & Sub-Saharan African': { color: '#15803d', ink: '#ffffff' },
+  'Sub-Saharan African': { color: '#15803d', ink: '#ffffff' },
   'Indigenous Americas': { color: '#9f1239', ink: '#ffffff' },
   'West Asian & Caucasus': { color: '#7e22ce', ink: '#ffffff' },
+  'West Asian & North African': { color: '#7e22ce', ink: '#ffffff' },
   'Oceanian & Southeast Asian': { color: '#0f766e', ink: '#ffffff' },
+  European: { color: '#1d4ed8', ink: '#ffffff' },
 };
 
 // All fallback swatches pass WCAG AA (>= 4.5:1) against `#ffffff` text
@@ -206,14 +216,16 @@ function swatchForTerritory(label: string, idx: number): TerritorySwatch {
   return FALLBACK_PALETTE[idx % FALLBACK_PALETTE.length];
 }
 
-interface RawTerritoryPoint {
+interface RawWeightedTerritoryPoint {
   readonly id: string;
   readonly display: string;
-  readonly groupKey: string;
+  readonly groupWeights: readonly { readonly groupKey: string; readonly weight: number }[];
   readonly lon: number;
   readonly lat: number;
   readonly n: number;
   readonly dateRange: string;
+  readonly isMetro: boolean;
+  readonly isModern2026: boolean;
 }
 
 function collectTerritoryPoints(
@@ -221,28 +233,62 @@ function collectTerritoryPoints(
   granularity: GranularityMode,
   cohorts: readonly AncientCohort[],
   modern: readonly ModernPopulation[],
-): readonly RawTerritoryPoint[] {
+): readonly RawWeightedTerritoryPoint[] {
   if (epoch === 'modern') {
-    return modern.map(p => ({
-      id: p.id,
-      display: p.display,
-      groupKey: granularity === 'subgroup' ? (p.subgroup ?? p.macroGroup) : p.macroGroup,
-      lon: p.lon,
-      lat: p.lat,
-      n: p.n ?? 25,
-      dateRange: '~2000 CE',
-    }));
+    const out: RawWeightedTerritoryPoint[] = new Array(modern.length);
+    for (let i = 0; i < modern.length; i++) {
+      const p = modern[i];
+      if (isAlternativeModernComposite(p) && p.alternativeEra === 'modern_2026') {
+        const agg = aggregateCompositeGroupShares(p, granularity);
+        const fallbackKey = granularity === 'subgroup' ? (p.subgroup ?? p.macroGroup) : p.macroGroup;
+        const groupWeights =
+          agg.length > 0
+            ? agg.map(g => ({ groupKey: g.key, weight: g.share }))
+            : [{ groupKey: fallbackKey, weight: 1 }];
+        out[i] = {
+          id: p.id,
+          display: p.display,
+          groupWeights,
+          lon: p.lon,
+          lat: p.lat,
+          n: p.n ?? 25,
+          dateRange: '2026 CE (Total Resident)',
+          isMetro: p.regionTier === 'metro',
+          isModern2026: true,
+        };
+      } else {
+        out[i] = {
+          id: p.id,
+          display: p.display,
+          groupWeights: [
+            {
+              groupKey: granularity === 'subgroup' ? (p.subgroup ?? p.macroGroup) : p.macroGroup,
+              weight: 1,
+            },
+          ],
+          lon: p.lon,
+          lat: p.lat,
+          n: p.n ?? 25,
+          dateRange: isAlternativeModernComposite(p) ? '~1900 CE' : '~2000 CE',
+          isMetro: false,
+          isModern2026: false,
+        };
+      }
+    }
+    return out;
   }
 
   const filtered = cohorts.filter(c => c.models.length > 0 && cohortMatchesEpoch(c, epoch));
   return filtered.map(c => ({
     id: c.id,
     display: c.display,
-    groupKey: granularity === 'subgroup' ? c.subgroup : c.parentGroup,
+    groupWeights: [{ groupKey: granularity === 'subgroup' ? c.subgroup : c.parentGroup, weight: 1 }],
     lon: c.lon,
     lat: c.lat,
     n: c.n,
     dateRange: c.dateRange,
+    isMetro: false,
+    isModern2026: false,
   }));
 }
 
@@ -397,26 +443,34 @@ export function computePeopleGroupTerritories(
       ? boundedPts.filter(p => !isEuropeanLandOutsideMena(p.lon, p.lat))
       : boundedPts;
 
-  // Build ordered group map
+  // Build ordered group map across all primary and fractional demographic constituent channels
   const groupKeys: string[] = [];
   const groupIndexByKey = new Map<string, number>();
   const sitesByGroup: PeopleGroupSiteRef[][] = [];
+  let hasModern2026 = false;
   for (const pt of activePts) {
-    let idx = groupIndexByKey.get(pt.groupKey);
-    if (idx === undefined) {
-      idx = groupKeys.length;
-      groupKeys.push(pt.groupKey);
-      groupIndexByKey.set(pt.groupKey, idx);
-      sitesByGroup.push([]);
+    if (pt.isModern2026) hasModern2026 = true;
+    for (let wi = 0; wi < pt.groupWeights.length; wi++) {
+      const gw = pt.groupWeights[wi];
+      if (gw.weight <= 0) continue;
+      let idx = groupIndexByKey.get(gw.groupKey);
+      if (idx === undefined) {
+        idx = groupKeys.length;
+        groupKeys.push(gw.groupKey);
+        groupIndexByKey.set(gw.groupKey, idx);
+        sitesByGroup.push([]);
+      }
+      if (wi === 0 || gw.weight >= 0.08) {
+        sitesByGroup[idx].push({
+          id: pt.id,
+          display: pt.display,
+          lon: pt.lon,
+          lat: pt.lat,
+          n: pt.n,
+          dateRange: pt.dateRange,
+        });
+      }
     }
-    sitesByGroup[idx].push({
-      id: pt.id,
-      display: pt.display,
-      lon: pt.lon,
-      lat: pt.lat,
-      n: pt.n,
-      dateRange: pt.dateRange,
-    });
   }
 
   const gCount = groupKeys.length;
@@ -466,29 +520,52 @@ export function computePeopleGroupTerritories(
   const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
   const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
 
-  // Spatially decluster co-located sites per (groupKey, grid cell) BEFORE KDE so dense urban/regional
-  // sampling (e.g. 150 French or Italian burials at one locality) never swamps adjacent groups.
-  const declusterDeg = safeRegion === 'world' ? 1.2 : 0.5;
+  // Spatially decluster co-located sites per (groupKey, grid cell, metro tier) BEFORE KDE so dense urban/regional
+  // sampling never swamps adjacent groups and 2026 metro hubs remain separate from rural hinterlands.
+  const declusterDeg = hasModern2026
+    ? safeRegion === 'world'
+      ? 1.0
+      : 0.28
+    : safeRegion === 'world'
+      ? 1.2
+      : 0.5;
   const bucketMap = new Map<
     string,
-    { gIdx: number; lonSum: number; latSum: number; nSum: number; count: number }
+    {
+      gIdx: number;
+      cellKey: string;
+      lonSum: number;
+      latSum: number;
+      nSum: number;
+      shareWeightedSum: number;
+      count: number;
+    }
   >();
+  const cellNSums = new Map<string, number>();
   for (let i = 0; i < activePts.length; i++) {
     const pt = activePts[i];
-    const gIdx = groupIndexByKey.get(pt.groupKey)!;
     const bx = Math.round(pt.lon / declusterDeg);
     const by = Math.round(pt.lat / declusterDeg);
-    const bKey = `${gIdx}|${bx}|${by}`;
-    let b = bucketMap.get(bKey);
-    if (!b) {
-      b = { gIdx, lonSum: 0, latSum: 0, nSum: 0, count: 0 };
-      bucketMap.set(bKey, b);
-    }
+    const metroTag = hasModern2026 && pt.isMetro ? 1 : 0;
     const nVal = Math.max(1, pt.n);
-    b.lonSum += pt.lon * nVal;
-    b.latSum += pt.lat * nVal;
-    b.nSum += nVal;
-    b.count += 1;
+    const cellKey = hasModern2026 ? `${bx}|${by}|${metroTag}` : `${bx}|${by}`;
+    cellNSums.set(cellKey, (cellNSums.get(cellKey) ?? 0) + nVal);
+    for (let wi = 0; wi < pt.groupWeights.length; wi++) {
+      const gw = pt.groupWeights[wi];
+      if (gw.weight <= 0) continue;
+      const gIdx = groupIndexByKey.get(gw.groupKey)!;
+      const bKey = `${gIdx}|${cellKey}`;
+      let b = bucketMap.get(bKey);
+      if (!b) {
+        b = { gIdx, cellKey, lonSum: 0, latSum: 0, nSum: 0, shareWeightedSum: 0, count: 0 };
+        bucketMap.set(bKey, b);
+      }
+      b.lonSum += pt.lon * nVal;
+      b.latSum += pt.lat * nVal;
+      b.nSum += nVal;
+      b.shareWeightedSum += nVal * gw.weight;
+      b.count += 1;
+    }
   }
 
   const declustered = Array.from(bucketMap.values());
@@ -530,8 +607,16 @@ export function computePeopleGroupTerritories(
     ptLon[i] = b.lonSum / b.nSum;
     ptLat[i] = b.latSum / b.nSum;
     ptGroupIdx[i] = b.gIdx;
-    // Bounded weak log-n weight [1.0, 1.45] preserves well-sampled anchors without allowing sample-size swamping.
-    ptWeight[i] = Math.min(1.45, 1 + Math.log1p(b.nSum) * 0.08);
+    // Bounded weak log-n weight [1.0, 1.45] multiplied by exact fractional demographic share.
+    // On modern_2026, normalize by total spatial-cell sample size (cellNSum) so co-located
+    // single-group extended modern cohorts dilute composite minority shares cleanly.
+    if (hasModern2026) {
+      const cellN = cellNSums.get(b.cellKey) ?? b.nSum;
+      const shareMean = cellN > 0 ? b.shareWeightedSum / cellN : 1;
+      ptWeight[i] = Math.min(1.45, 1 + Math.log1p(cellN) * 0.08) * shareMean;
+    } else {
+      ptWeight[i] = Math.min(1.45, 1 + Math.log1p(b.nSum) * 0.08);
+    }
     if (checkAtlBarrier) {
       const side = atlanticAmericasBarrierSide(ptLon[i], ptLat[i]);
       ptAtlSide[i] = side;

@@ -49,6 +49,7 @@ export interface ModernShardTsvPayload {
   readonly tModSub: readonly ModernSubgroup[];
   readonly tCit: readonly string[];
   readonly tYShare?: readonly Readonly<Record<string, number>>[];
+  readonly tMtShare?: readonly Readonly<Record<string, number>>[];
   readonly vectorsB64: string;
   readonly tsv: string;
 }
@@ -63,6 +64,7 @@ export interface AncientShardTsvPayload {
   readonly tCit: readonly string[];
   readonly tPreset: readonly string[];
   readonly tYShare: readonly Readonly<Record<string, number>>[];
+  readonly tMtShare?: readonly Readonly<Record<string, number>>[];
   readonly vectorsB64: string;
   readonly tsv: string;
 }
@@ -86,20 +88,20 @@ function assertStringTable(arr: unknown, label: string): readonly string[] {
   return arr as readonly string[];
 }
 
-function assertYShareTable(arr: unknown): readonly Readonly<Record<string, number>>[] {
+function assertShareTable(arr: unknown, label: string): readonly Readonly<Record<string, number>>[] {
   if (!Array.isArray(arr)) {
-    throw new RangeError('Missing Y-share table array "y" in compressed shard payload');
+    throw new RangeError(`Missing share table array "${label}" in compressed shard payload`);
   }
   for (let i = 0; i < arr.length; i++) {
     const entry = arr[i];
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new RangeError(`Invalid Y-share entry in compressed shard table at index ${i}`);
+      throw new RangeError(`Invalid share entry in compressed shard table "${label}" at index ${i}`);
     }
     const keys = Object.keys(entry as Record<string, unknown>);
     for (let k = 0; k < keys.length; k++) {
       const val = (entry as Record<string, unknown>)[keys[k]];
       if (typeof val !== 'number' || !Number.isFinite(val)) {
-        throw new RangeError(`Invalid Y-share frequency in compressed shard table at index ${i}`);
+        throw new RangeError(`Invalid share frequency in compressed shard table "${label}" at index ${i}`);
       }
     }
   }
@@ -235,6 +237,7 @@ function decodeModernShardRows(
   tModSub: readonly ModernSubgroup[],
   tCit: readonly string[],
   tYShare: readonly Readonly<Record<string, number>>[] | undefined,
+  tMtShare: readonly Readonly<Record<string, number>>[] | undefined,
   vecs: readonly G25Vector[],
   lines: readonly string[],
 ): readonly ModernPopulation[] {
@@ -243,7 +246,7 @@ function decodeModernShardRows(
 
   for (let i = 0; i < lines.length; i++) {
     const f = lines[i].split('\t');
-    if (f.length < 8 || f.length > 10) {
+    if (f.length < 8 || f.length > 11) {
       throw new RangeError(`Invalid modern shard TSV column count (${f.length}) at row ${i}`);
     }
     const rawKey = decodeRawKeySpec(f[0], tPrefix);
@@ -279,11 +282,18 @@ function decodeModernShardRows(
       id = idSpec;
     }
     let yShares: Readonly<Record<string, number>> | undefined;
-    if (f.length === 10 && f[9].length > 0) {
+    if (f.length >= 10 && f[9].length > 0) {
       if (!tYShare) {
         throw new RangeError(`Missing tYShare table for modern shard row ${i}`);
       }
       yShares = tYShare[parseTableIndex(f[9], tYShare.length, 'yShare')];
+    }
+    let mtShares: Readonly<Record<string, number>> | undefined;
+    if (f.length === 11 && f[10].length > 0) {
+      if (!tMtShare) {
+        throw new RangeError(`Missing tMtShare table for modern shard row ${i}`);
+      }
+      mtShares = tMtShare[parseTableIndex(f[10], tMtShare.length, 'mtShare')];
     }
 
     out[i] = {
@@ -299,6 +309,7 @@ function decodeModernShardRows(
       n,
       citationId,
       ...(yShares ? { ySubcladeShares: yShares } : {}),
+      ...(mtShares ? { mtHaplogroups: Object.keys(mtShares), mtSubcladeShares: mtShares } : {}),
       coords: vecs[i],
     };
   }
@@ -316,6 +327,7 @@ function decodeAncientShardRows(
   tCit: readonly string[],
   tPreset: readonly string[],
   tYShare: readonly Readonly<Record<string, number>>[],
+  tMtShare: readonly Readonly<Record<string, number>>[] | undefined,
   vecs: readonly G25Vector[],
   lines: readonly string[],
 ): readonly AncientCohort[] {
@@ -324,7 +336,7 @@ function decodeAncientShardRows(
 
   for (let i = 0; i < lines.length; i++) {
     const f = lines[i].split('\t');
-    if (f.length < 12 || f.length > 13) {
+    if (f.length < 12 || f.length > 14) {
       throw new RangeError(`Invalid ancient shard TSV column count (${f.length}) at row ${i}`);
     }
     const rawKey = decodeRawKeySpec(f[0], tPrefix);
@@ -358,7 +370,7 @@ function decodeAncientShardRows(
       f[11].length > 0
         ? tYShare[parseTableIndex(f[11], tYShare.length, 'yShare')]
         : undefined;
-    const idSpec = f.length === 13 ? f[12] : '';
+    const idSpec = f.length >= 13 ? f[12] : '';
     let id: string;
     if (idSpec.length === 0) {
       id = `a17_${epoch.slice(0, 3)}_${scopeCode}_${i}`;
@@ -366,6 +378,13 @@ function decodeAncientShardRows(
       id = `x_${epoch.slice(0, 3)}_${slugifyShardToken(display, 44)}`;
     } else {
       id = idSpec;
+    }
+    let mtShares: Readonly<Record<string, number>> | undefined;
+    if (f.length === 14 && f[13].length > 0) {
+      if (!tMtShare) {
+        throw new RangeError(`Missing tMtShare table for ancient shard row ${i}`);
+      }
+      mtShares = tMtShare[parseTableIndex(f[13], tMtShare.length, 'mtShare')];
     }
 
     out[i] = {
@@ -386,6 +405,7 @@ function decodeAncientShardRows(
       worldScope: scope,
       yHaplogroups: yShares ? Object.keys(yShares) : [],
       ...(yShares ? { ySubcladeShares: yShares } : {}),
+      ...(mtShares ? { mtHaplogroups: Object.keys(mtShares), mtSubcladeShares: mtShares } : {}),
       models,
       coords: vecs[i],
     };
@@ -418,6 +438,7 @@ export function decodeModernShardTsv(payload: ModernShardTsvPayload): readonly M
     payload.tModSub,
     payload.tCit,
     payload.tYShare,
+    payload.tMtShare,
     vecs,
     lines,
   );
@@ -425,8 +446,8 @@ export function decodeModernShardTsv(payload: ModernShardTsvPayload): readonly M
 
 /**
  * Decode a compact tab-delimited ancient shard TSV block paired with Int16 Base64 G25 vectors.
- * Row layout: `rawKeySpec\tparentIdx\tsubIdx\tcountryIdx\tdateIdx\tnOpt\tlat1000\tlon1000\tcitIdx\tepochIdx\tpresetOpt\tyShareOpt[\tidSpec]`
- * Empty `nOpt` defaults to `n = 1`; empty `presetOpt` / `yShareOpt` omit model/Y-DNA fields.
+ * Row layout: `rawKeySpec\tparentIdx\tsubIdx\tcountryIdx\tdateIdx\tnOpt\tlat1000\tlon1000\tcitIdx\tepochIdx\tpresetOpt\tyShareOpt[\tidSpec[\tmtShareOpt]]`
+ * Empty `nOpt` defaults to `n = 1`; empty `presetOpt` / `yShareOpt` / `mtShareOpt` omit model/Y-DNA/mtDNA fields.
  * Omitted `idSpec` derives deterministic unique ID `a17_<ep3>_<scopeCode>_<rowIdx>`.
  */
 export function decodeAncientShardTsv(payload: AncientShardTsvPayload): readonly AncientCohort[] {
@@ -448,6 +469,7 @@ export function decodeAncientShardTsv(payload: AncientShardTsvPayload): readonly
     payload.tCit,
     payload.tPreset,
     payload.tYShare,
+    payload.tMtShare,
     vecs,
     lines,
   );
@@ -464,6 +486,7 @@ interface CompressedShardTables {
   readonly d: readonly string[];
   readonly pr: readonly string[];
   readonly y: readonly Readonly<Record<string, number>>[];
+  readonly mt?: readonly Readonly<Record<string, number>>[];
 }
 
 export interface DecodedCompressedShard {
@@ -476,12 +499,15 @@ export interface DecodedCompressedShard {
  * Binary envelope: 24-byte LE header (`"G25\x01"`, tablesLen, modTsvLen, ancTsvLen, modCount, ancCount),
  * UTF-8 tables JSON, UTF-8 modern/ancient TSV blocks, and ZigZag-delta byte-plane Int16 G25 vectors.
  */
+/** Tight fail-closed output cap for compressed regional leaf shards (H2-B-10 DEFLATE-bomb guard). */
+export const MAX_SHARD_INFLATED_BYTES = 4 * 1024 * 1024;
+
 export function decodeCompressedShardPayload(
   scope: RegionalWorldScopeId,
   payloadZ64: string,
 ): DecodedCompressedShard {
   resolveScopeShortCode(scope);
-  const bytes = inflateRawBase64(payloadZ64);
+  const bytes = inflateRawBase64(payloadZ64, MAX_SHARD_INFLATED_BYTES);
   if (bytes.length < 24) {
     throw new RangeError(`Truncated compressed shard header (${bytes.length} bytes)`);
   }
@@ -530,7 +556,8 @@ export function decodeCompressedShardPayload(
     as: assertStringTable(rawTbl.as, 'as'),
     d: assertStringTable(rawTbl.d, 'd'),
     pr: assertStringTable(rawTbl.pr, 'pr'),
-    y: assertYShareTable(rawTbl.y),
+    y: assertShareTable(rawTbl.y, 'y'),
+    ...(rawTbl.mt !== undefined ? { mt: assertShareTable(rawTbl.mt, 'mt') } : {}),
   };
 
   const modRaw = modTsv.replace(/^\r?\n+|\r?\n+$/g, '');
@@ -542,7 +569,7 @@ export function decodeCompressedShardPayload(
   }
   const modernPopulations =
     modLines.length > 0
-      ? decodeModernShardRows(scope, tbl.p, tbl.c, tbl.mp, tbl.ms, tbl.ci, tbl.y, modVecs, modLines)
+      ? decodeModernShardRows(scope, tbl.p, tbl.c, tbl.mp, tbl.ms, tbl.ci, tbl.y, tbl.mt, modVecs, modLines)
       : [];
 
   const ancRaw = ancTsv.replace(/^\r?\n+|\r?\n+$/g, '');
@@ -564,6 +591,7 @@ export function decodeCompressedShardPayload(
           tbl.ci,
           tbl.pr,
           tbl.y,
+          tbl.mt,
           ancVecs,
           ancLines,
         )

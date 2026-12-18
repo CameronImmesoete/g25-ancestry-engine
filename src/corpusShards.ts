@@ -18,8 +18,8 @@ import type {
  */
 
 export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
-  "version": "1.13.0",
-  "aadrRelease": "v66.p1 (10.7910/DVN/FFIDCW) + Poseidon 2023-2026 + Audited Wave 5 Studies (RFC 1951 Deflate Shards)",
+  "version": "1.14.0",
+  "aadrRelease": "v66.p1 (10.7910/DVN/FFIDCW) + Poseidon 2023-2026 + Audited Wave 5A+5B+5C Studies (RFC 1951 Deflate Shards)",
   "regions": {
     "europe": {
       "scope": "europe",
@@ -32,29 +32,29 @@ export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
         "modern": "./shardEuropeModern"
       },
       "coreModernCount": 137,
-      "shardModernCount": 830,
-      "totalModernCount": 967,
+      "shardModernCount": 843,
+      "totalModernCount": 980,
       "coreAncientCount": 337,
-      "shardAncientCount": 4555,
-      "totalAncientCount": 4892,
-      "totalCount": 5859,
-      "shardIndividuals": 19475,
-      "totalIndividuals": 27408,
-      "yDnaEnrichedAncientCount": 1497,
+      "shardAncientCount": 4618,
+      "totalAncientCount": 4955,
+      "totalCount": 5935,
+      "shardIndividuals": 19854,
+      "totalIndividuals": 27790,
+      "yDnaEnrichedAncientCount": 1511,
       "yDnaEnrichedModernCount": 172,
       "byEpoch": {
-        "copper_bronze": 1590,
-        "iron_age": 1078,
-        "migration": 986,
-        "medieval": 901,
-        "modern": 830
+        "copper_bronze": 1613,
+        "iron_age": 1086,
+        "migration": 998,
+        "medieval": 921,
+        "modern": 843
       },
       "totalByEpoch": {
-        "copper_bronze": 1649,
-        "iron_age": 1194,
-        "migration": 1082,
-        "medieval": 967,
-        "modern": 967
+        "copper_bronze": 1672,
+        "iron_age": 1202,
+        "migration": 1094,
+        "medieval": 987,
+        "modern": 980
       }
     },
     "mena": {
@@ -72,29 +72,29 @@ export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
         "modern": "./shardMenaModern"
       },
       "coreModernCount": 20,
-      "shardModernCount": 932,
-      "totalModernCount": 952,
+      "shardModernCount": 942,
+      "totalModernCount": 962,
       "coreAncientCount": 50,
-      "shardAncientCount": 728,
-      "totalAncientCount": 778,
-      "totalCount": 1730,
-      "shardIndividuals": 10893,
-      "totalIndividuals": 12137,
-      "yDnaEnrichedAncientCount": 249,
+      "shardAncientCount": 738,
+      "totalAncientCount": 788,
+      "totalCount": 1750,
+      "shardIndividuals": 11032,
+      "totalIndividuals": 12276,
+      "yDnaEnrichedAncientCount": 251,
       "yDnaEnrichedModernCount": 26,
       "byEpoch": {
-        "copper_bronze": 398,
-        "iron_age": 185,
-        "migration": 85,
+        "copper_bronze": 402,
+        "iron_age": 189,
+        "migration": 87,
         "medieval": 60,
-        "modern": 932
+        "modern": 942
       },
       "totalByEpoch": {
-        "copper_bronze": 412,
-        "iron_age": 198,
-        "migration": 97,
+        "copper_bronze": 416,
+        "iron_age": 202,
+        "migration": 99,
         "medieval": 71,
-        "modern": 952
+        "modern": 962
       }
     },
     "south_asia": {
@@ -112,29 +112,29 @@ export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
         "modern": "./shardSouthAsiaModern"
       },
       "coreModernCount": 6,
-      "shardModernCount": 616,
-      "totalModernCount": 622,
+      "shardModernCount": 620,
+      "totalModernCount": 626,
       "coreAncientCount": 21,
-      "shardAncientCount": 188,
-      "totalAncientCount": 209,
-      "totalCount": 831,
-      "shardIndividuals": 5950,
-      "totalIndividuals": 6477,
+      "shardAncientCount": 189,
+      "totalAncientCount": 210,
+      "totalCount": 836,
+      "shardIndividuals": 5990,
+      "totalIndividuals": 6517,
       "yDnaEnrichedAncientCount": 64,
       "yDnaEnrichedModernCount": 10,
       "byEpoch": {
         "copper_bronze": 85,
-        "iron_age": 66,
+        "iron_age": 67,
         "migration": 17,
         "medieval": 20,
-        "modern": 616
+        "modern": 620
       },
       "totalByEpoch": {
         "copper_bronze": 92,
-        "iron_age": 73,
+        "iron_age": 74,
         "migration": 19,
         "medieval": 25,
-        "modern": 622
+        "modern": 626
       }
     },
     "east_asia": {
@@ -152,29 +152,29 @@ export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
         "modern": "./shardEastAsiaModern"
       },
       "coreModernCount": 9,
-      "shardModernCount": 431,
-      "totalModernCount": 440,
+      "shardModernCount": 432,
+      "totalModernCount": 441,
       "coreAncientCount": 38,
-      "shardAncientCount": 1220,
-      "totalAncientCount": 1258,
-      "totalCount": 1698,
-      "shardIndividuals": 9750,
-      "totalIndividuals": 10821,
-      "yDnaEnrichedAncientCount": 355,
+      "shardAncientCount": 1261,
+      "totalAncientCount": 1299,
+      "totalCount": 1740,
+      "shardIndividuals": 9978,
+      "totalIndividuals": 11049,
+      "yDnaEnrichedAncientCount": 356,
       "yDnaEnrichedModernCount": 92,
       "byEpoch": {
-        "copper_bronze": 534,
-        "iron_age": 377,
-        "migration": 113,
-        "medieval": 196,
-        "modern": 431
+        "copper_bronze": 562,
+        "iron_age": 382,
+        "migration": 115,
+        "medieval": 202,
+        "modern": 432
       },
       "totalByEpoch": {
-        "copper_bronze": 545,
-        "iron_age": 386,
-        "migration": 121,
-        "medieval": 206,
-        "modern": 440
+        "copper_bronze": 573,
+        "iron_age": 391,
+        "migration": 123,
+        "medieval": 212,
+        "modern": 441
       }
     },
     "southeast_asia": {
@@ -184,25 +184,25 @@ export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
       "shardModernCount": 215,
       "totalModernCount": 221,
       "coreAncientCount": 20,
-      "shardAncientCount": 162,
-      "totalAncientCount": 182,
-      "totalCount": 403,
-      "shardIndividuals": 3351,
-      "totalIndividuals": 3761,
+      "shardAncientCount": 166,
+      "totalAncientCount": 186,
+      "totalCount": 407,
+      "shardIndividuals": 3355,
+      "totalIndividuals": 3765,
       "yDnaEnrichedAncientCount": 65,
       "yDnaEnrichedModernCount": 15,
       "byEpoch": {
         "copper_bronze": 14,
-        "iron_age": 36,
-        "migration": 54,
-        "medieval": 58,
+        "iron_age": 38,
+        "migration": 55,
+        "medieval": 59,
         "modern": 215
       },
       "totalByEpoch": {
         "copper_bronze": 20,
-        "iron_age": 42,
-        "migration": 59,
-        "medieval": 61,
+        "iron_age": 44,
+        "migration": 60,
+        "medieval": 62,
         "modern": 221
       }
     },
@@ -216,8 +216,8 @@ export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
       "shardAncientCount": 78,
       "totalAncientCount": 95,
       "totalCount": 349,
-      "shardIndividuals": 4373,
-      "totalIndividuals": 5091,
+      "shardIndividuals": 4375,
+      "totalIndividuals": 5093,
       "yDnaEnrichedAncientCount": 36,
       "yDnaEnrichedModernCount": 8,
       "byEpoch": {
@@ -239,155 +239,155 @@ export const CORPUS_SHARD_MANIFEST: CorpusShardManifest = {
       "scope": "americas",
       "exportSubpath": "./shardAmericas",
       "coreModernCount": 5,
-      "shardModernCount": 117,
-      "totalModernCount": 122,
+      "shardModernCount": 119,
+      "totalModernCount": 124,
       "coreAncientCount": 28,
-      "shardAncientCount": 809,
-      "totalAncientCount": 837,
-      "totalCount": 959,
-      "shardIndividuals": 3504,
-      "totalIndividuals": 3867,
-      "yDnaEnrichedAncientCount": 368,
+      "shardAncientCount": 812,
+      "totalAncientCount": 840,
+      "totalCount": 964,
+      "shardIndividuals": 3543,
+      "totalIndividuals": 3906,
+      "yDnaEnrichedAncientCount": 369,
       "yDnaEnrichedModernCount": 0,
       "byEpoch": {
-        "copper_bronze": 101,
+        "copper_bronze": 102,
         "iron_age": 90,
         "migration": 114,
-        "medieval": 504,
-        "modern": 117
+        "medieval": 506,
+        "modern": 119
       },
       "totalByEpoch": {
-        "copper_bronze": 109,
+        "copper_bronze": 110,
         "iron_age": 96,
         "migration": 119,
-        "medieval": 513,
-        "modern": 122
+        "medieval": 515,
+        "modern": 124
       }
     }
   },
   "totalCoreCount": 701,
-  "totalShardCount": 11128,
-  "totalCombinedCount": 11829,
-  "totalIndividuals": 69562,
-  "totalYDnaEnrichedAncient": 2634,
+  "totalShardCount": 11280,
+  "totalCombinedCount": 11981,
+  "totalIndividuals": 70396,
+  "totalYDnaEnrichedAncient": 2652,
   "totalYDnaEnrichedModern": 323,
-  "uniqueCitationCount": 341
+  "uniqueCitationCount": 352
 } as const;
 
 export const SHARD_COMBINED_STATS: ExtendedCorpusStats = {
   "coreModernCount": 190,
-  "extendedModernCount": 3388,
-  "totalModernCount": 3578,
+  "extendedModernCount": 3418,
+  "totalModernCount": 3608,
   "coreAncientCount": 511,
-  "extendedAncientCount": 7740,
-  "totalAncientCount": 8251,
-  "totalCombinedCount": 11829,
+  "extendedAncientCount": 7862,
+  "totalAncientCount": 8373,
+  "totalCombinedCount": 11981,
   "byEpoch": {
     "modern": {
       "core": 190,
-      "extended": 3388,
-      "total": 3578
+      "extended": 3418,
+      "total": 3608
     },
     "copper_bronze": {
       "core": 109,
-      "extended": 2740,
-      "total": 2849
+      "extended": 2796,
+      "total": 2905
     },
     "iron_age": {
       "core": 161,
-      "extended": 1851,
-      "total": 2012
+      "extended": 1871,
+      "total": 2032
     },
     "migration": {
       "core": 132,
-      "extended": 1384,
-      "total": 1516
+      "extended": 1401,
+      "total": 1533
     },
     "medieval": {
       "core": 109,
-      "extended": 1765,
-      "total": 1874
+      "extended": 1794,
+      "total": 1903
     }
   },
-  "totalIndividuals": 69562,
-  "rejectedQuality": 6215,
-  "rejectedEpoch": 4275,
-  "rejectedDedup": 10384,
-  "rejectedGeocode": 215,
-  "rejectedOutliers": 2109,
+  "totalIndividuals": 70396,
+  "rejectedQuality": 6762,
+  "rejectedEpoch": 4370,
+  "rejectedDedup": 10518,
+  "rejectedGeocode": 216,
+  "rejectedOutliers": 2245,
   "citationCoveragePct": 100,
-  "yDnaEnrichedAncientCount": 2634,
+  "yDnaEnrichedAncientCount": 2652,
   "yDnaEnrichedModernCount": 323,
-  "uniqueCitationCount": 341
+  "uniqueCitationCount": 352
 } as const;
 
 const EUROPE_COMBINED_STATS: RegionShardStats = {
   "scope": "europe",
-  "modernCount": 830,
-  "ancientCount": 4555,
-  "totalCount": 5385,
-  "totalIndividuals": 19475,
-  "yDnaEnrichedAncientCount": 1497,
+  "modernCount": 843,
+  "ancientCount": 4618,
+  "totalCount": 5461,
+  "totalIndividuals": 19854,
+  "yDnaEnrichedAncientCount": 1511,
   "yDnaEnrichedModernCount": 172,
-  "uniqueCitationCount": 180,
+  "uniqueCitationCount": 188,
   "byEpoch": {
-    "copper_bronze": 1590,
-    "iron_age": 1078,
-    "migration": 986,
-    "medieval": 901,
-    "modern": 830
+    "copper_bronze": 1613,
+    "iron_age": 1086,
+    "migration": 998,
+    "medieval": 921,
+    "modern": 843
   }
 } as const;
 const SPLIT_COMBINED_STATS: Readonly<Record<'mena' | 'south_asia' | 'east_asia', RegionShardStats>> = {
   mena: {
   "scope": "mena",
-  "modernCount": 932,
-  "ancientCount": 728,
-  "totalCount": 1660,
-  "totalIndividuals": 10893,
-  "yDnaEnrichedAncientCount": 249,
+  "modernCount": 942,
+  "ancientCount": 738,
+  "totalCount": 1680,
+  "totalIndividuals": 11032,
+  "yDnaEnrichedAncientCount": 251,
   "yDnaEnrichedModernCount": 26,
-  "uniqueCitationCount": 54,
+  "uniqueCitationCount": 56,
   "byEpoch": {
-    "copper_bronze": 398,
-    "iron_age": 185,
-    "migration": 85,
+    "copper_bronze": 402,
+    "iron_age": 189,
+    "migration": 87,
     "medieval": 60,
-    "modern": 932
+    "modern": 942
   }
 },
   south_asia: {
   "scope": "south_asia",
-  "modernCount": 616,
-  "ancientCount": 188,
-  "totalCount": 804,
-  "totalIndividuals": 5950,
+  "modernCount": 620,
+  "ancientCount": 189,
+  "totalCount": 809,
+  "totalIndividuals": 5990,
   "yDnaEnrichedAncientCount": 64,
   "yDnaEnrichedModernCount": 10,
   "uniqueCitationCount": 24,
   "byEpoch": {
     "copper_bronze": 85,
-    "iron_age": 66,
+    "iron_age": 67,
     "migration": 17,
     "medieval": 20,
-    "modern": 616
+    "modern": 620
   }
 },
   east_asia: {
   "scope": "east_asia",
-  "modernCount": 431,
-  "ancientCount": 1220,
-  "totalCount": 1651,
-  "totalIndividuals": 9750,
-  "yDnaEnrichedAncientCount": 355,
+  "modernCount": 432,
+  "ancientCount": 1261,
+  "totalCount": 1693,
+  "totalIndividuals": 9978,
+  "yDnaEnrichedAncientCount": 356,
   "yDnaEnrichedModernCount": 92,
-  "uniqueCitationCount": 77,
+  "uniqueCitationCount": 78,
   "byEpoch": {
-    "copper_bronze": 534,
-    "iron_age": 377,
-    "migration": 113,
-    "medieval": 196,
-    "modern": 431
+    "copper_bronze": 562,
+    "iron_age": 382,
+    "migration": 115,
+    "medieval": 202,
+    "modern": 432
   }
 },
 } as const;
