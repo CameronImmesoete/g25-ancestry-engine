@@ -108,8 +108,8 @@ export function fitPcaModel(vectors: readonly G25Vector[]): PcaModel10 {
     }
   }
 
-  // Overflow-safe pre-subtraction scaling for extreme finite vectors (e.g. |v| >= 1e100) while
-  // preserving bit-identical floating-point operations (covScale === 1) for normal G25 inputs.
+  // Overflow-safe pre-subtraction scaling for extreme finite vectors (|v| > 1e100) with
+  // per-sample mean accumulation to prevent sum overflow on near-MAX_VALUE inputs.
   const covScale = maxRawAbs > 1e100 ? 1 / maxRawAbs : 1;
   const mean = new Float64Array(d);
   const scaledMean = new Float64Array(d);

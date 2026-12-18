@@ -339,12 +339,26 @@ describe('Hunter Cycle #1 & Cycle #2 Engine Regressions (v1.13.0)', () => {
     );
     assert.ok(mcNeg.minVals[0] < -2 && mcNeg.maxVals[0] < 0, `Expected negative multi-channel field preserved, got [${mcNeg.minVals[0]}, ${mcNeg.maxVals[0]}]`);
 
+    // clampMax must strictly cap outputs even when all anchor values exceed clampMax
+    const mcCapped = g25.solveMultiChannelKrigingGrids(
+      [
+        { lon: 5, lat: 48, values: [1.4], weight: 1 },
+        { lon: 15, lat: 52, values: [1.8], weight: 1 },
+        { lon: 25, lat: 50, values: [1.6], weight: 1 },
+        { lon: 10, lat: 55, values: [1.2], weight: 1 },
+      ],
+      1,
+      'europe',
+      { gridSize: { cols: 24, rows: 16 }, clampMin: 0, clampMax: 1 },
+    );
+    assert.ok(mcCapped.maxVals[0] <= 1, `Expected clampMax=1 respected, got ${mcCapped.maxVals[0]}`);
+
     const mcHuge = g25.solveMultiChannelKrigingGrids(
       [
-        { lon: 10, lat: 50, values: [1e307, -1e307], weight: 1 },
-        { lon: 10.05, lat: 50, values: [-1e307, 1e307], weight: 1 },
-        { lon: 22, lat: 50, values: [-1e307, 1e307], weight: 1 },
-        { lon: 5, lat: 48, values: [1e307, -1e307], weight: 1 },
+        { lon: 10, lat: 50, values: [1.5e308, -1.5e308], weight: 10 },
+        { lon: 10.05, lat: 50, values: [-1.5e308, 1.5e308], weight: 10 },
+        { lon: 22, lat: 50, values: [-1.5e308, 1.5e308], weight: 10 },
+        { lon: 5, lat: 48, values: [1.5e308, -1.5e308], weight: 10 },
       ],
       2,
       'europe',

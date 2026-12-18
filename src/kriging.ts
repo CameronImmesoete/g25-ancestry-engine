@@ -198,12 +198,20 @@ function luFactorize(
 
     const colOff = col * m;
     const invDiag = 1 / lu[colOff + col];
+    const cLim4 = m - 3;
     for (let r = col + 1; r < m; r++) {
       const rOff = r * m;
       const factor = lu[rOff + col] * invDiag;
       lu[rOff + col] = factor;
       if (factor === 0) continue;
-      for (let c = col + 1; c < m; c++) {
+      let c = col + 1;
+      for (; c < cLim4; c += 4) {
+        lu[rOff + c] -= factor * lu[colOff + c];
+        lu[rOff + c + 1] -= factor * lu[colOff + c + 1];
+        lu[rOff + c + 2] -= factor * lu[colOff + c + 2];
+        lu[rOff + c + 3] -= factor * lu[colOff + c + 3];
+      }
+      for (; c < m; c++) {
         lu[rOff + c] -= factor * lu[colOff + c];
       }
     }
@@ -584,7 +592,7 @@ const MAX_BARRIER_SIG_CACHE = 32;
 
 const MULTI_KRIGING_LRU = new Map<string, MultiChannelKrigingGridResult>();
 
-/** Clear runtime Kriging & land-mask caches (useful in tests or memory-constrained runs). */
+/** Clear runtime scalar and multi-channel Kriging LRU caches (immutable land masks use clearSharedLandMaskCache). */
 export function clearKrigingCache(): void {
   SCALAR_KRIGING_LRU.clear();
   MULTI_KRIGING_LRU.clear();
@@ -1306,14 +1314,14 @@ function deduplicateMultiChannelAnchors(
   const preBucketCap = useWardMerge ? 500 : MAX_KRIGING_ANCHORS;
   let chosenBuckets = new Map<
     string,
-    { lonSum: number; latSum: number; wSum: number; count: number; valSums: Float64Array }
+    { lonSum: number; latSum: number; wSum: number; count: number; valMeans: Float64Array }
   >();
   for (let s = 0; s < candidateCellDegs.length; s++) {
     const cellDeg = candidateCellDegs[s];
     const useExactQuarterTenth = cellDeg === 0.04;
     const buckets = new Map<
       string,
-      { lonSum: number; latSum: number; wSum: number; count: number; valSums: Float64Array }
+      { lonSum: number; latSum: number; wSum: number; count: number; valMeans: Float64Array }
     >();
     for (let i = 0; i < stageItems.length; i++) {
       const it = stageItems[i];
@@ -1322,15 +1330,21 @@ function deduplicateMultiChannelAnchors(
         : `${Math.round(it.lon / cellDeg)},${Math.round(it.lat / cellDeg)}`;
       let b = buckets.get(key);
       if (!b) {
-        b = { lonSum: 0, latSum: 0, wSum: 0, count: 0, valSums: new Float64Array(channelCount) };
+        b = { lonSum: 0, latSum: 0, wSum: 0, count: 0, valMeans: new Float64Array(channelCount) };
         buckets.set(key, b);
       }
       b.lonSum += it.lon * it.weight;
       b.latSum += it.lat * it.weight;
       b.wSum += it.weight;
       b.count += 1;
-      for (let k = 0; k < channelCount; k++) {
-        b.valSums[k] += it.values[k] * it.weight;
+      if (b.count === 1) {
+        for (let k = 0; k < channelCount; k++) b.valMeans[k] = it.values[k];
+      } else {
+        const wRatio = it.weight / b.wSum;
+        const keepRatio = 1 - wRatio;
+        for (let k = 0; k < channelCount; k++) {
+          b.valMeans[k] = b.valMeans[k] * keepRatio + it.values[k] * wRatio;
+        }
       }
     }
     chosenBuckets = buckets;
@@ -1363,7 +1377,7 @@ function deduplicateMultiChannelAnchors(
       let dom = 0;
       let maxV = Number.NEGATIVE_INFINITY;
       for (let k = 0; k < channelCount; k++) {
-        const vk = b.valSums[k] * invW;
+        const vk = b.valMeans[k];
         v[k] = vk;
         if (vk > maxV) {
           maxV = vk;
@@ -1492,7 +1506,7 @@ function deduplicateMultiChannelAnchors(
     const b = chosenBuckets.get(key)!;
     const invW = 1 / b.wSum;
     const vals = new Float64Array(channelCount);
-    for (let k = 0; k < channelCount; k++) vals[k] = b.valSums[k] * invW;
+    for (let k = 0; k < channelCount; k++) vals[k] = b.valMeans[k];
     return {
       lon: b.lonSum * invW,
       lat: b.latSum * invW,
@@ -1922,8 +1936,9 @@ export function solveMultiChannelKrigingGrids(
       const a = Math.abs(v);
       if (a > maxAbs) maxAbs = a;
     }
-    const rawLo = Math.max(clampMin, mn);
-    const rawHi = Math.min(clampMax, Math.max(rawLo, mx));
+    const effectiveMax = Math.max(clampMin, clampMax);
+    const rawLo = Math.min(effectiveMax, Math.max(clampMin, mn));
+    const rawHi = Math.min(effectiveMax, Math.max(rawLo, mx));
     lowerClamp[k] = Math.min(FLOAT32_MAX_FINITE, Math.max(-FLOAT32_MAX_FINITE, rawLo));
     upperClamp[k] = Math.min(FLOAT32_MAX_FINITE, Math.max(lowerClamp[k], rawHi));
     channelScale[k] = maxAbs > 1e50 ? maxAbs : 1;
