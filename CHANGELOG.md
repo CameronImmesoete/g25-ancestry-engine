@@ -2,6 +2,27 @@
 
 All notable changes to `open-human-genetics-engine` (formerly `g25-ancestry-engine`) are documented in this file.
 
+## [2.4.1] - 2026-12-19
+
+### Fixed
+
+- **Post-Pooling 25D Coordinate Deduplication Against `v2.3.2` (`scripts/build-m64-ohge-shards.mjs`, `shards/m64/track-a-g25-pooled/**`, `src/m64Manifest.ts`, `H7-A-01`):**
+  - Added post-pooling 25D coordinate deduplication against all `13,304` `v2.3.2` vectors (`ANCIENT_COHORTS`, `MODERN_POPULATIONS`, `EXTENDED_ANCIENT_COHORTS`, `EXTENDED_MODERN_POPULATIONS`, and `prehistoricAtlasShard`), removing `102` exact half-LSB (`maxAxis <= 1e-4`, `498` individuals) and `6` partial-overlap SiteMean (`d <= 0.002`, `157` individuals) duplicates from Track A (`3,029` strictly net-new pooled cohorts / `7,363` individuals across `46` shards, `328,828 B` raw, `75,725` coordinates verified at max Int16 error `5.0e-5`). Locked permanently in `tests/ohgeV1AndM64.test.mjs`.
+- **Unified Diaspora Enclave Quarantine & Honolulu Re-Geocoding (`scripts/build-m64-ohge-shards.mjs`, `shards/m64/track-b-pane-pooled-meta/**`, `H7-A-02`):**
+  - Applied unified `isMinorityDiasporaEnclave` and `excludeFromKde` quarantine during Track B pooling for dispersed `Uzbekistan | Tashkent | Dungan`, non-indigenous Americas 1000G/GenomeAsia diaspora panels (`CEU`, `ASW`, `ACB`, `MXL`, `GenomeAsia_USA_*`), cosmopolitan Singapore diaspora panels (`GenomeAsia_Singapore_Indian`, `GenomeAsia_Singapore_Burmese`, `GenomeAsia_Singapore_Igorot`), and colonial African/European diaspora burials (`SaintMartin_Colonial_African` unified to a single quarantined `n=3` cohort), while re-geocoding `GenomeAsia_USA_Hawaiian` off the Kansas US centroid `(39.83, -98.58)` to Honolulu `(21.307, -157.858)`.
+- **`SharedArrayBuffer` / WebCrypto Fallback & Per-Caller `AbortSignal` Isolation (`src/ohgeCrypto.ts`, `src/m64Loader.ts`, `H7-A-03`):**
+  - Guarded `crypto.subtle.digest` in `verifyOhgeFileSha256` with `try/catch` and bypassed WebCrypto when `fileBytes.buffer instanceof SharedArrayBuffer`, falling back cleanly to pure-TS `sha256BytesSync(fileBytes)`.
+  - Added pure-ES2022 `M64AbortSignalLike` (`options?: { cache?: boolean; signal?: M64AbortSignalLike }`) and independent-reader abort isolation in `loadM64ShardWithReader` and `loadM64MultiShardPane` so an aborting caller rejects only its own promise and never poisons concurrent waiters sharing `SHARD_CACHE`.
+- **Package Tarball `prepack` Build Hook (`package.json`, `H7-A-04`):**
+  - Added `"prepack": "npm run build"` to `package.json` `"scripts"` so `npm pack` and `npm publish` always emit compiled `dist/*.js` and `dist/*.d.ts` files alongside all `94` `.ohge` shards (`dependencies: {}`, `0 B` eager root FLJS).
+- **Published Peer-Reviewed DOI Upgrades & Preprint Gate (`scripts/build-m64-ohge-shards.mjs`, `src/m64Citations.ts`, `shards/m64/**`, `H7-A-05`):**
+  - Upgraded published preprint DOIs (`10.1101/2020.03.25.004606` to *Nature* 2021 `10.1038/s41586-021-03336-2`; `10.1101/2024.05.29.596386` to *Science Advances* 2024 `10.1126/sciadv.adq5864`) and excluded the `5` unpublished preprint-only rows (`10.64898/2026.03.24.713889` and `10.21203/rs.3.rs-1993191/v1`) to match `src/manifest.ts` peer-reviewed policy (`344` live-verified peer-reviewed primary DOIs, `+60` net-new beyond `v2.3.2`, `0` preprints, `0` orphans; Track B `7,391` pooled cohorts / `24,446` burials across `48` shards, `464,575 B` raw; `793,403 B <= 950 KB` total raw `.ohge`).
+- **Fail-Closed `.ohge` Decoder Row-Validation Hardening (`src/ohgeDecode.ts`, `H7-A-06`):**
+  - Bounded pooled `rowFlags <= 7`, individual `rowFlags <= 127`, and individual `qualityWeight100` / `kinshipWeight100` to `1..100`, rejected duplicate `row.id` per shard via `seenIds`, and aligned `M60_GUARD_RE` with `scripts/check-repo-policy.mjs` across string tables, display labels, and `row.id`.
+- **Exact `effectiveN` Quantization Accounting, `licenseMeta` Subpath Alignment, & Site Whitespace Cleanup (`scripts/build-m64-ohge-shards.mjs`, `src/m64Manifest.ts`, `src/licenseMeta.ts`, `H7-A-07`):**
+  - Accumulated integer quantized `eff100` values during shard compilation so `M64_SHARD_MANIFEST.trackA.totalEffectiveN` (`6,775.96`), `trackB.totalEffectiveN` (`22,631.13`), and every per-shard `effectiveN` match decoded rows to `0.00`.
+  - Aligned `M64_LICENSE_ENTRIES[m64TrackBAadrCore]` subpaths with shipped `shards/m64/track-b-pane-pooled-meta/*` directories while preserving `CC-BY-4.0` pooled-dominance resolution on `getDatasetLicenseMetaBySubpath`, and normalized repeated/trailing/pre-parenthesis whitespace across all `37` affected site names before compilation (`97,808 B <= 110 KB` combined lazy M64 JS, `83,181 B <= 85 KB` combined lazy `v2.2` JS, `prior59` unchanged at `2,873,101 B <= 2,875,391 B`).
+
 ## [2.4.0] - 2026-12-19
 
 ### Added

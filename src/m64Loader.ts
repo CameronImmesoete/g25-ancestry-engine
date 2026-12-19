@@ -21,7 +21,83 @@ import type { RegionalWorldScopeId } from './types.js';
 export type M64ShardTrack = 'track_a' | 'track_b';
 export type M64ByteReader = (shardPath: string) => Promise<Uint8Array | ArrayBuffer>;
 
-const SHARD_CACHE = new Map<string, Promise<DecodedOhgeShard>>();
+/** Pure-ES2022 structural subset of standard `AbortSignal` (zero DOM dependency). */
+export interface M64AbortSignalLike {
+  readonly aborted: boolean;
+  readonly reason?: unknown;
+  addEventListener(
+    type: 'abort',
+    listener: () => void,
+    options?: { readonly once?: boolean },
+  ): void;
+  removeEventListener?(type: 'abort', listener: () => void): void;
+}
+
+export interface LoadM64ShardOptions {
+  readonly cache?: boolean;
+  readonly signal?: M64AbortSignalLike;
+}
+
+interface ShardCacheEntry {
+  readonly promise: Promise<DecodedOhgeShard>;
+  readonly reader: M64ByteReader;
+  readonly ownerSignal?: M64AbortSignalLike;
+}
+
+const SHARD_CACHE = new Map<string, ShardCacheEntry>();
+
+function createAbortError(reason?: unknown): Error {
+  if (reason instanceof Error) return reason;
+  const err = new Error(typeof reason === 'string' && reason.length > 0 ? reason : 'M64 shard load aborted');
+  err.name = 'AbortError';
+  return err;
+}
+
+function isAbortLikeError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const name = (err as { readonly name?: unknown }).name;
+  return name === 'AbortError' || name === 'TimeoutError';
+}
+
+function raceWithAbortSignal<T>(
+  work: Promise<T>,
+  signal: M64AbortSignalLike | undefined,
+): Promise<T> {
+  if (!signal) return work;
+  if (signal.aborted) {
+    // Prevent unhandled rejection if caller ignores work while already aborted
+    work.catch(() => undefined);
+    return Promise.reject(createAbortError(signal.reason));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
+      reject(createAbortError(signal.reason));
+    };
+    const cleanup = (): void => {
+      if (typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onAbort);
+      }
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(
+      val => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(val);
+      },
+      err => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      },
+    );
+  });
+}
 
 function toUint8Array(data: Uint8Array | ArrayBuffer): Uint8Array {
   if (data instanceof Uint8Array) return data;
@@ -82,23 +158,39 @@ export function decodeM64ShardBytes(
 
 /**
  * Load, async-SRI-verify (WebCrypto with pure-TS fallback), and decode one M64 `.ohge` shard
- * via a caller-supplied byte reader, with optional in-memory memoization.
+ * via a caller-supplied byte reader, with optional in-memory memoization and per-caller
+ * `AbortSignal` isolation (one aborting caller never poisons concurrent waiters).
  */
 export async function loadM64ShardWithReader(
   track: M64ShardTrack,
   epoch: ExtendedMapEpoch,
   worldScope: RegionalWorldScopeId,
   readBytes: M64ByteReader,
-  options?: { readonly cache?: boolean },
+  options?: LoadM64ShardOptions,
 ): Promise<DecodedOhgeShard> {
   const entry = getM64ShardEntry(track, epoch, worldScope);
   if (!entry) {
     throw new RangeError(`No M64 shard registered for (${track}, ${epoch}, ${worldScope})`);
   }
+  const signal = options?.signal;
+  if (signal?.aborted) {
+    throw createAbortError(signal.reason);
+  }
   const useCache = options?.cache !== false;
   if (useCache) {
-    const cached = SHARD_CACHE.get(entry.shardPath);
-    if (cached) return cached;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const cached = SHARD_CACHE.get(entry.shardPath);
+      if (!cached) break;
+      try {
+        return await raceWithAbortSignal(cached.promise, signal);
+      } catch (err) {
+        const peerAborted = cached.ownerSignal?.aborted === true || isAbortLikeError(err);
+        if (signal?.aborted || !peerAborted || cached.reader === readBytes) {
+          throw err;
+        }
+        // Peer caller's private byte reader aborted: loop and join any fresh coalesced load or start ours.
+      }
+    }
   }
   const work = (async (): Promise<DecodedOhgeShard> => {
     const bytes = toUint8Array(await readBytes(entry.shardPath));
@@ -114,12 +206,13 @@ export async function loadM64ShardWithReader(
     return decodeValidatedM64Bytes(entry.shardPath, bytes, true);
   })();
   if (useCache) {
-    SHARD_CACHE.set(entry.shardPath, work);
+    const record: ShardCacheEntry = { promise: work, reader: readBytes, ...(signal ? { ownerSignal: signal } : {}) };
+    SHARD_CACHE.set(entry.shardPath, record);
     work.catch(() => {
-      if (SHARD_CACHE.get(entry.shardPath) === work) SHARD_CACHE.delete(entry.shardPath);
+      if (SHARD_CACHE.get(entry.shardPath) === record) SHARD_CACHE.delete(entry.shardPath);
     });
   }
-  return work;
+  return raceWithAbortSignal(work, signal);
 }
 
 /**
@@ -129,8 +222,11 @@ export async function loadM64ShardWithReader(
 export async function loadM64MultiShardPane(
   entries: readonly Pick<M64ShardManifestEntry, 'track' | 'epoch' | 'worldScope'>[],
   readBytes: M64ByteReader,
-  options?: { readonly cache?: boolean },
+  options?: LoadM64ShardOptions,
 ): Promise<{ readonly shards: readonly DecodedOhgeShard[]; readonly paneBasisSha256: string | null }> {
+  if (options?.signal?.aborted) {
+    throw createAbortError(options.signal.reason);
+  }
   const shards = await Promise.all(
     entries.map(e => loadM64ShardWithReader(e.track, e.epoch, e.worldScope, readBytes, options)),
   );

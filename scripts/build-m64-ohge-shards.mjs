@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Deterministic offline `.ohge` v1 Tier 1B pooled shard compiler for M64 (`v2.4.0`).
+ * Deterministic offline `.ohge` v1 Tier 1B pooled shard compiler for M64 (`v2.4.1`).
  *
- * Compiles hardened Wave A + Wave B Track A (`official_g25_25d`, 46 shards, 3,141 cohorts)
- * and Track B (`metadata_only` Stage 1, 48 shards, 7,393 outlier-split pooled cohorts)
+ * Compiles hardened Wave A + Wave B Track A (`official_g25_25d`, 46 shards, 3,029 25D-deduplicated cohorts)
+ * and Track B (`metadata_only` Stage 1, 48 shards, 7,391 outlier-split pooled cohorts)
  * into raw `.ohge` v1 binaries under `shards/m64/` plus strictly-lazy `src/m64Manifest.ts`
  * and `src/m64Citations.ts`, then immediately round-trip verifies every compiled shard
  * through `dist/ohgeDecode.js` (0 Int16 mismatches, max error <= 5.0e-5, 0 lost DOIs).
@@ -63,20 +63,106 @@ const CLOSED_G25_SOURCES = new Set([
   'Moriopoulos_2026_NoSims',
 ]);
 const EMBARGOED_DOIS = new Set(['10.1038/s41586-026-10358-1']);
+const PREPRINT_DOI_UPGRADES = Object.freeze({
+  '10.1101/2020.03.25.004606': '10.1038/s41586-021-03336-2',
+  '10.1101/2024.05.29.596386': '10.1126/sciadv.adq5864',
+});
+const PREPRINT_DOI_RE =
+  /^(?:10\.1101\/(?:\d{4}\.\d{2}\.\d{2}\.\d+|\d{6,})|10\.64898\/|10\.21203\/rs\.|10\.48550\/arXiv|10\.31219\/|10\.2139\/ssrn)/i;
+const PREPRINT_JOURNAL_RE = /\b(?:bioRxiv|medRxiv|preprint|Research\s+Square|arXiv)\b/i;
 const VALID_DOI_RE = /^10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+$/;
 const QC_BYPASS_RE = /(?:[-_]QCremove\b|^Ignore_|contam(?:inated)?|fail\.due\.to\.|preQC|(?:^|[-_.])dup(?:\.|[-_]|$))/i;
 const OUTLIER_GROUP_RE = /(?:(?:_|-)o(?:\d+|[A-Z][A-Za-z0-9]*)?(?:$|_))/;
 const TRAVELER_LABEL_RE = /(?:Roopkund|Greenland_.*Norse)/i;
+const DIASPORA_GROUP_RE =
+  /(?:^|[\s_-])(?:CEU|ASW|ACB|MXL)(?:$|[._\s-])|^GenomeAsia_USA_|^GenomeAsia_Singapore_(?:Indian|Burmese|Igorot)$|(?:^|_)Colonial_(?:African|European)(?:$|_)|(?:^|[\s_-])AfricanAmericans?(?:$|[._\s-])/i;
+const DIASPORA_ENCLAVE_TEXT_RE =
+  /\b(?:ashkenazi|sephard(?:ic|im)?|jewish|romani|sinti|parsi|afrikaner|boer)\b|(?:^|_)Jew_/i;
+const SINO_MUSLIM_RE = /(?:^|[\s_-])(?:Dungan|Hui)(?:$|[._\s-])/i;
 const PLACEHOLDER_HAPLO_RE =
   /^(?:n\/?a(?:\s*\(.*\))?|na|none|unknown|female|male|not\s+determined|not\s+enough\s+data|no[_\s-]*data|low\.?cov|\.\.+|-+|\?+)$|\.\.$/i;
 const M60_FORBIDDEN_RE = new RegExp(
   [
-    '(?:sub[-\\s]?sah', 'ar[a-z]*|SSA-Mix', 'ed|cauca', 'soid|mongo', 'loid|neg', 'roid|austra',
-    'loid|pyg', 'm(?:y|ies)|bush', 'm[ae]n|hotten', 'tot|gyp', 's(?:y|ies)|eski',
-    'mo|negri', 'to|master\\s+race|racial\\s+purity)',
+    '(?:sub[-\\s_]?s', 'ah|SSA-Mix',
+    'ed|cauca', 'soid|mongo', 'loid|neg', 'roid|austra', 'loid|cap', 'oid|congo', 'loid|vedd', 'oid',
+    '|hamito[-\\s_]?sem', 'itic|nilo[-\\s_]?ham', 'itic',
+    '|pyg', 'm(?:y|ies|\\u00e4e[a-z]*|\\u00e9e?s?)|pigme', '[oa]s?',
+    '|bush', 'm[ae]n|buschm', '[\\u00e4a]nn[a-z]*|boes', 'man[a-z]*|bosqui', 'man[oa]s?|bochi', 'man[a-z]*',
+    '|hotten', 'tot[a-z]*|kaf', 'fir[a-z]*',
+    '|gyp', 's(?:y|ies)|zigeu', 'ner[a-z]*|tsig', 'an[a-z]*|(?:^|[^a-z])git', 'an[oa]?s?|sigeu', 'ner[a-z]*',
+    '|eski', 'mo[a-z]*|esqui', 'mau[a-z]*|esqui', 'mal[a-z]*',
+    '|lapp', 'ish|(?:^|[^a-z])lap', '(?:p(?:s|en?)?|[o\\u00f3]n[a-z]*)(?![a-z])',
+    '|negri', 't[oa]s?|red', 'skin[a-z]*|(?:^|[^a-z])sq', 'uaw(?![a-z])',
+    '|half[-\\s_]?br', 'eed|half[-\\s_]?ca', 'ste|pure[-\\s_]?bl', 'ood(?:ed)?',
+    '|master\\s+ra', 'ce|racial\\s+pur', 'ity|subhu', 'man)',
   ].join(''),
   'i',
 );
+
+const V232_DEDUP_MAX_AXIS = 1e-4;
+const V232_DEDUP_PARTIAL_EUCLIDEAN = 0.002;
+
+function normalizeDisplayText(text) {
+  return String(text ?? '')
+    .trim()
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([),;:])/g, '$1')
+    .replace(/\(\s+/g, '(')
+    .replace(/,\s*\)/g, ')');
+}
+
+function upgradeDoi(doi) {
+  const clean = String(doi ?? '').trim();
+  return Object.hasOwn(PREPRINT_DOI_UPGRADES, clean) ? PREPRINT_DOI_UPGRADES[clean] : clean;
+}
+
+function isDiasporaEnclaveRecord(r) {
+  const gid = String(r.groupId ?? '');
+  const disp = String(r.display ?? '');
+  if (DIASPORA_GROUP_RE.test(gid) || DIASPORA_ENCLAVE_TEXT_RE.test(`${gid} ${disp}`)) {
+    return true;
+  }
+  if (SINO_MUSLIM_RE.test(gid) && (r.lon < 101 || r.lon > 107.5 || r.lat < 34.8 || r.lat > 39.5)) {
+    return true;
+  }
+  return false;
+}
+
+function applyH7RecordNormalization(r) {
+  const next = { ...r };
+  next.country = normalizeDisplayText(next.country);
+  next.site = normalizeDisplayText(next.site);
+  if (typeof next.display === 'string') {
+    next.display = normalizeDisplayText(next.display);
+  }
+  if (typeof next.doi === 'string') {
+    next.doi = upgradeDoi(next.doi);
+  }
+  if (typeof next.primaryDoi === 'string') {
+    next.primaryDoi = upgradeDoi(next.primaryDoi);
+  }
+  if (Array.isArray(next.dois)) {
+    const uniq = [];
+    for (const d of next.dois) {
+      const up = upgradeDoi(d);
+      if (!uniq.includes(up)) uniq.push(up);
+    }
+    next.dois = uniq;
+    if (next.primaryDoi && !next.dois.includes(next.primaryDoi)) {
+      next.dois.unshift(next.primaryDoi);
+    }
+  }
+  // H7-A-02: Re-geocode GenomeAsia_USA_Hawaiian off the Kansas US centroid to Honolulu, Hawaii
+  if (next.groupId === 'GenomeAsia_USA_Hawaiian') {
+    next.lat = 21.307;
+    next.lon = -157.858;
+  }
+  if (isDiasporaEnclaveRecord(next)) {
+    next.isMinorityDiasporaEnclave = true;
+    next.excludeFromKde = true;
+  }
+  return next;
+}
 
 function parseArgs(argv) {
   let inputDir = process.env.M64_STAGED_DIR || '';
@@ -402,7 +488,7 @@ function compilePooledOhgeShard({ track, epoch, worldScope, rows }) {
   const tsvLines = [];
   const vecs = [];
   let totalInds = 0;
-  let totalEffN = 0;
+  let totalEffN100 = 0;
   let kdeQuarantined = 0;
   let diasporaRows = 0;
 
@@ -411,10 +497,15 @@ function compilePooledOhgeShard({ track, epoch, worldScope, rows }) {
     if ((r.isOutlier || r.isMinorityDiasporaEnclave) && !r.excludeFromKde) {
       throw new RangeError(`Unquarantined pooled row ${r.id}`);
     }
-    if ((OUTLIER_GROUP_RE.test(r.groupId) || TRAVELER_LABEL_RE.test(`${r.groupId} ${r.display}`)) && !r.excludeFromKde) {
-      throw new RangeError(`Unquarantined outlier/traveler label on ${r.id}: ${r.groupId}`);
+    if (
+      (OUTLIER_GROUP_RE.test(r.groupId) ||
+        TRAVELER_LABEL_RE.test(`${r.groupId} ${r.display}`) ||
+        isDiasporaEnclaveRecord(r)) &&
+      !r.excludeFromKde
+    ) {
+      throw new RangeError(`Unquarantined outlier/traveler/diaspora label on ${r.id}: ${r.groupId}`);
     }
-    for (const txt of [r.display, r.site, r.country, r.groupId, r.m68Subgroup]) {
+    for (const txt of [r.id, r.display, r.site, r.country, r.groupId, r.m68Subgroup]) {
       if (typeof txt === 'string' && M60_FORBIDDEN_RE.test(txt)) {
         throw new RangeError(`M60 banned term on pooled row ${r.id}: ${txt}`);
       }
@@ -479,7 +570,7 @@ function compilePooledOhgeShard({ track, epoch, worldScope, rows }) {
 
     if (!isTrackB) vecs.push(r.coords);
     totalInds += r.n;
-    totalEffN += r.effectiveN;
+    totalEffN100 += eff100;
     if (r.excludeFromKde) kdeQuarantined++;
     if (r.isMinorityDiasporaEnclave) diasporaRows++;
   }
@@ -543,7 +634,7 @@ function compilePooledOhgeShard({ track, epoch, worldScope, rows }) {
       vectorScale: scale,
       rows: sorted.length,
       individuals: totalInds,
-      effectiveN: Math.round(totalEffN * 100) / 100,
+      effectiveN: totalEffN100 / 100,
       kdeQuarantinedRows: kdeQuarantined,
       diasporaRows,
       inflatedBytes: innerFrame.length,
@@ -826,20 +917,24 @@ async function main() {
   const taB = JSON.parse(readFileSync(path.join(inputDir, 'wave-b', 'track-a-g25-wave-b.json'), 'utf8'));
   const tbB = JSON.parse(readFileSync(path.join(inputDir, 'wave-b', 'track-b-aadr-poseidon-wave-b.json'), 'utf8'));
 
-  // 1. Validate all individuals across Wave A + Wave B (fail-closed)
+  // 1. Validate all individuals across Wave A + Wave B (fail-closed) with H7-A-02/05/07 normalization
   const seenTaMaster = new Set();
-  const allTaInds = [...taA.individuals, ...taB.individuals];
+  const allTaInds = [...taA.individuals, ...taB.individuals].map(applyH7RecordNormalization);
   for (const ind of allTaInds) validateIndividualRecord(ind, 'track_a', seenTaMaster);
 
   const seenTbMaster = new Set();
-  const allTbBurials = [...tbA.burials, ...tbB.burials];
-  for (const b of allTbBurials) validateIndividualRecord(b, 'track_b', seenTbMaster);
+  const allTbBurialsRaw = [...tbA.burials, ...tbB.burials].map(applyH7RecordNormalization);
+  for (const b of allTbBurialsRaw) validateIndividualRecord(b, 'track_b', seenTbMaster);
+
+  // H7-A-05: Exclude unpublished preprint-only burials (after upgrading published preprints to journal DOIs)
+  const allTbBurials = allTbBurialsRaw.filter(b => !PREPRINT_DOI_RE.test(b.doi));
+  const tbPreprintExcluded = allTbBurialsRaw.length - allTbBurials.length;
 
   // Verify CC-BY-4.0 dominance on Track A pooled cohorts vs their member individuals
   const taIndSpdxByMaster = new Map(allTaInds.map(r => [r.masterId, r.spdx]));
-  const allTaPooled = [...taA.pooledCohorts, ...taB.pooledCohorts];
+  const rawTaPooled = [...taA.pooledCohorts, ...taB.pooledCohorts].map(applyH7RecordNormalization);
   const seenTaPoolIds = new Set();
-  for (const p of allTaPooled) {
+  for (const p of rawTaPooled) {
     if (seenTaPoolIds.has(p.id)) throw new RangeError(`Duplicate Track A pooled id: ${p.id}`);
     seenTaPoolIds.add(p.id);
     if (Array.isArray(p.memberMasterIds)) {
@@ -850,25 +945,90 @@ async function main() {
     }
   }
 
+  // H7-A-05: Exclude unpublished preprint-only Track A pooled cohorts
+  const peerReviewedTaPooled = rawTaPooled.filter(
+    p => !PREPRINT_DOI_RE.test(p.primaryDoi) && !p.dois.some(d => PREPRINT_DOI_RE.test(d)),
+  );
+  const taPreprintExcluded = rawTaPooled.length - peerReviewedTaPooled.length;
+
+  // H7-A-01: Post-pooling 25D coordinate deduplication against all 13,304 v2.3.2 vectors
+  const { ANCIENT_COHORTS, MODERN_POPULATIONS } = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'dist', 'index.js')).href
+  );
+  const { EXTENDED_ANCIENT_COHORTS, EXTENDED_MODERN_POPULATIONS } = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'dist', 'extendedCorpus.js')).href
+  );
+  const { getPrehistoricAtlasCohorts } = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'dist', 'prehistoricAtlasShard.js')).href
+  );
+  const v232Vectors = [
+    ...ANCIENT_COHORTS.map(c => c.coords),
+    ...MODERN_POPULATIONS.map(m => m.coords),
+    ...EXTENDED_ANCIENT_COHORTS.map(c => c.coords),
+    ...EXTENDED_MODERN_POPULATIONS.map(m => m.coords),
+    ...getPrehistoricAtlasCohorts().map(p => p.coords),
+  ];
+
+  let taExactHalfLsbDropped = 0;
+  let taPartialOverlapDropped = 0;
+  let taDedupIndividualsDropped = 0;
+  const allTaPooled = [];
+  for (const p of peerReviewedTaPooled) {
+    const qCoords = p.coords.map(v => Math.floor(v * VECTOR_SCALE + 0.5) / VECTOR_SCALE);
+    let bestMaxAxis = Infinity;
+    let bestDist = Infinity;
+    for (let vi = 0; vi < v232Vectors.length; vi++) {
+      const ref = v232Vectors[vi];
+      let rawMa = 0;
+      let qMa = 0;
+      let rawSq = 0;
+      let qSq = 0;
+      for (let k = 0; k < 25; k++) {
+        const rd = Math.abs(p.coords[k] - ref[k]);
+        const qd = Math.abs(qCoords[k] - ref[k]);
+        if (rd > rawMa) rawMa = rd;
+        if (qd > qMa) qMa = qd;
+        rawSq += rd * rd;
+        qSq += qd * qd;
+      }
+      const ma = rawMa < qMa ? rawMa : qMa;
+      const dist = Math.sqrt(rawSq < qSq ? rawSq : qSq);
+      if (ma < bestMaxAxis) bestMaxAxis = ma;
+      if (dist < bestDist) bestDist = dist;
+    }
+    if (bestMaxAxis <= V232_DEDUP_MAX_AXIS) {
+      taExactHalfLsbDropped++;
+      taDedupIndividualsDropped += p.n;
+      continue;
+    }
+    if (bestDist <= V232_DEDUP_PARTIAL_EUCLIDEAN) {
+      taPartialOverlapDropped++;
+      taDedupIndividualsDropped += p.n;
+      continue;
+    }
+    allTaPooled.push(p);
+  }
+
   // 2. Pool Track B burials deterministically by (epoch, worldScope, country, site, groupId, excludeFromKde)
   const allTbPooled = poolTrackBBurials(allTbBurials);
 
-  // 3. Collect and verify all 348 primary DOIs across all 4 staged files
-  const citMap = new Map();
+  // 3. Collect and verify all primary peer-reviewed DOIs across all 4 staged files (filtered to active rows below)
+  const rawCitMap = new Map();
   for (const src of [taA, taB, tbA, tbB]) {
     for (const [doi, rec] of Object.entries(src.verifiedCitations)) {
+      if (Object.hasOwn(PREPRINT_DOI_UPGRADES, doi) || PREPRINT_DOI_RE.test(doi)) continue;
+      if (PREPRINT_JOURNAL_RE.test(String(rec.journal ?? ''))) continue;
       if (!VALID_DOI_RE.test(doi) || EMBARGOED_DOIS.has(doi.toLowerCase())) {
         throw new RangeError(`Invalid/embargoed DOI in verifiedCitations: ${doi}`);
       }
       if (!rec.authors || !rec.title || !rec.journal || !Number.isInteger(rec.year)) {
         throw new RangeError(`Empty bibliographic metadata for DOI ${doi}`);
       }
-      if (!citMap.has(doi)) {
-        citMap.set(doi, [doi, String(rec.authors).trim(), rec.year, String(rec.title).trim(), String(rec.journal).trim()]);
+      if (!rawCitMap.has(doi)) {
+        rawCitMap.set(doi, [doi, String(rec.authors).trim(), rec.year, String(rec.title).trim(), String(rec.journal).trim()]);
       }
     }
   }
-  const sortedCitationRows = [...citMap.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
 
   // 4. Clean and write shards/m64/ Tier 1B pooled .ohge v1 binaries
   const shardsRoot = path.join(REPO_ROOT, 'shards', 'm64');
@@ -909,12 +1069,15 @@ async function main() {
         if (decoded.pooledRows.length !== compiled.sortedRows.length) {
           throw new Error(`Row count mismatch on ${compiled.meta.shardPath}`);
         }
+        let decodedEff100Sum = 0;
         for (let i = 0; i < decoded.pooledRows.length; i++) {
           const got = decoded.pooledRows[i];
           const exp = compiled.sortedRows[i];
           if (got.id !== exp.id) throw new Error(`ID mismatch at ${compiled.meta.shardPath}[${i}]`);
+          decodedEff100Sum += Math.round(got.effectiveN * 100);
           for (const d of got.dois) {
-            if (!citMap.has(d)) throw new Error(`Unregistered DOI ${d} on ${got.id}`);
+            if (!rawCitMap.has(d)) throw new Error(`Unregistered DOI ${d} on ${got.id}`);
+            if (PREPRINT_DOI_RE.test(d)) throw new Error(`Preprint DOI leaked into shard: ${d} on ${got.id}`);
             (track === 'track_a' ? decodedDoisTa : decodedDoisTb).add(d);
           }
           if (track === 'track_a') {
@@ -928,10 +1091,21 @@ async function main() {
             }
           }
         }
+        if (decodedEff100Sum !== Math.round(compiled.meta.effectiveN * 100)) {
+          throw new Error(
+            `H7-A-07 effectiveN drift on ${compiled.meta.shardPath}: decoded=${decodedEff100Sum / 100} vs meta=${compiled.meta.effectiveN}`,
+          );
+        }
         shardEntries.push(compiled.meta);
       }
     }
   }
+
+  // Prune citations strictly to active surviving DOIs (0 orphans, 0 preprints)
+  const activeDois = new Set([...decodedDoisTa, ...decodedDoisTb]);
+  const sortedCitationRows = [...activeDois]
+    .map(d => rawCitMap.get(d))
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1));
 
   const taShards = shardEntries.filter(s => s.track === 'track_a');
   const tbShards = shardEntries.filter(s => s.track === 'track_b');
@@ -940,7 +1114,7 @@ async function main() {
     shardCount: taShards.length,
     totalRows: sum(taShards, s => s.rows),
     totalIndividuals: sum(taShards, s => s.individuals),
-    totalEffectiveN: Math.round(sum(taShards, s => s.effectiveN) * 100) / 100,
+    totalEffectiveN: sum(taShards, s => Math.round(s.effectiveN * 100)) / 100,
     totalOhgeBytes: sum(taShards, s => s.ohgeFileBytes),
     totalInflatedBytes: sum(taShards, s => s.inflatedBytes),
     uniqueDois: decodedDoisTa.size,
@@ -949,15 +1123,15 @@ async function main() {
     shardCount: tbShards.length,
     totalRows: sum(tbShards, s => s.rows),
     totalIndividuals: sum(tbShards, s => s.individuals),
-    totalEffectiveN: Math.round(sum(tbShards, s => s.effectiveN) * 100) / 100,
+    totalEffectiveN: sum(tbShards, s => Math.round(s.effectiveN * 100)) / 100,
     totalOhgeBytes: sum(tbShards, s => s.ohgeFileBytes),
     totalInflatedBytes: sum(tbShards, s => s.inflatedBytes),
     uniqueDois: decodedDoisTb.size,
   };
 
   const manifestObj = {
-    schemaVersion: 'ohge-v1-m64-manifest-2.4.0',
-    version: '2.4.0',
+    schemaVersion: 'ohge-v1-m64-manifest-2.4.1',
+    version: '2.4.1',
     deliveryTier: 'tier1b_pooled',
     totalShards: shardEntries.length,
     totalOhgeBytes: trackASummary.totalOhgeBytes + trackBSummary.totalOhgeBytes,
@@ -983,6 +1157,14 @@ async function main() {
         trackA: trackASummary,
         trackB: trackBSummary,
         combinedUniqueDois: sortedCitationRows.length,
+        netNewDoiCount,
+        h7Dedup: {
+          exactHalfLsbDropped: taExactHalfLsbDropped,
+          partialOverlapDropped: taPartialOverlapDropped,
+          dedupIndividualsDropped: taDedupIndividualsDropped,
+          taPreprintExcluded,
+          tbPreprintExcluded,
+        },
         totalCoordsVerified,
         maxCoordErr: Number(maxCoordErr.toExponential(3)),
       },

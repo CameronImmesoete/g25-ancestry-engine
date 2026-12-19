@@ -131,7 +131,7 @@ export function assertCommercialSafeLicenseMeta(meta: DatasetLicenseMeta): void 
 
 const ENGINE_REPO_URL = 'https://github.com/CameronImmesoete/open-human-genetics-engine';
 const AADR_DOI_URL = 'https://doi.org/10.7910/DVN/FFIDCW';
-const ENGINE_VER = '2.4.0';
+const ENGINE_VER = '2.4.1';
 
 function mk(
   datasetId: DatasetId,
@@ -183,37 +183,37 @@ export const M64_LICENSE_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze(
   ),
   mk(
     'm64TrackACalibratedG25',
-    'M64 Wave A + Wave B Track A Net-New Calibrated 25D Global25 Pooled Shards (3,141 Cohorts, 8,022 Individuals)',
+    'M64 Wave A + Wave B Track A Net-New Calibrated 25D Global25 Pooled Shards (3,029 Cohorts, 7,363 Individuals)',
     'CC-BY-4.0',
-    'Harvard Reich Lab AADR v66.p1 (CC0-1.0) + Poseidon Community Archive (CC-BY-4.0) + peer-reviewed official calibrated G25 reference cohorts across 289 verified DOIs (CC-BY-4.0 pooled dominance)',
+    'Harvard Reich Lab AADR v66.p1 (CC0-1.0) + Poseidon Community Archive (CC-BY-4.0) + peer-reviewed official calibrated G25 reference cohorts across 287 verified DOIs (CC-BY-4.0 pooled dominance)',
     AADR_DOI_URL,
     ENGINE_VER,
     ['10.7910/DVN/FFIDCW', '10.1038/s41597-024-03031-7', '10.1038/s41586-023-06865-0'],
     ['./m64-shards/track-a-g25-pooled/*', './shards/m64/track-a-g25-pooled/*'],
   ),
   mk(
-    'm64TrackBAadrCore',
-    'M64 Wave A + Wave B Track B Open-Basis AADR v66.p1 & IGSR 1000G NYGC Verified Burials (CC0-1.0 Core)',
-    'CC0-1.0',
-    'Harvard Reich Lab Allen Ancient DNA Resource (AADR) v66.p1 (CC0-1.0) + IGSR 1000 Genomes NYGC 3202 high-coverage WGS panel (CC0-1.0)',
-    AADR_DOI_URL,
-    ENGINE_VER,
-    ['10.7910/DVN/FFIDCW', '10.1038/s41597-024-03031-7', '10.1016/j.cell.2022.08.004'],
-    ['./m64-shards/track-b-aadr-core/*', './shards/m64/track-b-aadr-core/*'],
-  ),
-  mk(
     'm64TrackBPoseidonAndPrimaryCcBy',
     'M64 Track B Pooled Shards: AADR + Poseidon Community Archive, GenomeAsia100K Public, & 2025-2026 CC-BY-4.0 Primary Studies',
     'CC-BY-4.0',
-    'Poseidon Community Archive (MPI-EVA Leipzig, CC-BY-4.0), GenomeAsia100K Public (CC-BY-4.0), AADR v66.p1 (CC0-1.0), and open-access 2025-2026 CC-BY-4.0 primary studies across 339 verified DOIs (CC-BY-4.0 pooled dominance)',
+    'Poseidon Community Archive (MPI-EVA Leipzig, CC-BY-4.0), GenomeAsia100K Public (CC-BY-4.0), AADR v66.p1 (CC0-1.0), and open-access 2025-2026 CC-BY-4.0 primary studies across 336 verified DOIs (CC-BY-4.0 pooled dominance)',
     'https://www.poseidon-adna.org/',
     ENGINE_VER,
     ['10.1038/s41586-019-1793-z', '10.1038/s41559-025-02710-x'],
     ['./m64-shards/track-b-pane-pooled-meta/*', './shards/m64/track-b-pane-pooled-meta/*'],
   ),
   mk(
+    'm64TrackBAadrCore',
+    'M64 Wave A + Wave B Track B Open-Basis AADR v66.p1 & IGSR 1000G NYGC Verified Burials (CC0-1.0 Core Pooled in Track B Shards)',
+    'CC0-1.0',
+    'Harvard Reich Lab Allen Ancient DNA Resource (AADR) v66.p1 (CC0-1.0) + IGSR 1000 Genomes NYGC 3202 high-coverage WGS panel (CC0-1.0), shipped inside track-b-pane-pooled-meta shards under CC-BY-4.0 shard dominance',
+    AADR_DOI_URL,
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW', '10.1038/s41597-024-03031-7', '10.1016/j.cell.2022.08.004'],
+    ['./m64-shards/track-b-pane-pooled-meta/*', './shards/m64/track-b-pane-pooled-meta/*'],
+  ),
+  mk(
     'm64EarlyModernCorpus',
-    'M64 Dedicated Early Modern Epoch (1500 to 1850 CE) Archaeogenetic Expansion (137 Track A / 189 Track B Pooled Cohorts)',
+    'M64 Dedicated Early Modern Epoch (1500 to 1850 CE) Archaeogenetic Expansion (136 Track A / 188 Track B Pooled Cohorts)',
     'CC-BY-4.0',
     'AADR v66.p1 (CC0-1.0) + Poseidon Community Archive (CC-BY-4.0) + peer-reviewed Early Modern archaeogenetic studies with M66 traveler quarantine',
     AADR_DOI_URL,
@@ -228,7 +228,7 @@ export const M64_LICENSE_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze(
   ),
   mk(
     'm64PrehistoricExpansion',
-    'M64 Prehistoric (< 3000 BCE) Upper Paleolithic, Mesolithic, & Neolithic Expansion (722 Track A / 1,388 Track B Pooled Cohorts)',
+    'M64 Prehistoric (< 3000 BCE) Upper Paleolithic, Mesolithic, & Neolithic Expansion (714 Track A / 1,388 Track B Pooled Cohorts)',
     'CC-BY-4.0',
     'AADR v66.p1 (CC0-1.0) + Poseidon Community Archive (CC-BY-4.0) + peer-reviewed prehistoric ancient DNA cohorts with M26 horizon tags',
     AADR_DOI_URL,

@@ -83,9 +83,18 @@ const HAPLO_PLACEHOLDER_RE =
   /^(?:n\/?a(?:\s*\(.*\))?|na|none|unknown|female|male|not\s+determined|not\s+enough\s+data|no[_\s-]*data|low\.?cov|\.\.+|-+|\?+)$|\.\.$/i;
 const M60_GUARD_RE = new RegExp(
   [
-    '(?:sub[-\\s]?sah', 'ar[a-z]*|SSA-Mix', 'ed|cauca', 'soid|mongo', 'loid|neg', 'roid|austra',
-    'loid|pyg', 'm(?:y|ies)|bush', 'm[ae]n|hotten', 'tot|gyp', 's(?:y|ies)|eski',
-    'mo|negri', 'to|master\\s+race|racial\\s+purity)',
+    '(?:sub[-\\s_]?s', 'ah|SSA-Mix',
+    'ed|cauca', 'soid|mongo', 'loid|neg', 'roid|austra', 'loid|cap', 'oid|congo', 'loid|vedd', 'oid',
+    '|hamito[-\\s_]?sem', 'itic|nilo[-\\s_]?ham', 'itic',
+    '|pyg', 'm(?:y|ies|\\u00e4e[a-z]*|\\u00e9e?s?)|pigme', '[oa]s?',
+    '|bush', 'm[ae]n|buschm', '[\\u00e4a]nn[a-z]*|boes', 'man[a-z]*|bosqui', 'man[oa]s?|bochi', 'man[a-z]*',
+    '|hotten', 'tot[a-z]*|kaf', 'fir[a-z]*',
+    '|gyp', 's(?:y|ies)|zigeu', 'ner[a-z]*|tsig', 'an[a-z]*|(?:^|[^a-z])git', 'an[oa]?s?|sigeu', 'ner[a-z]*',
+    '|eski', 'mo[a-z]*|esqui', 'mau[a-z]*|esqui', 'mal[a-z]*',
+    '|lap', 'pish|(?:^|[^a-z])lap', '(?:p(?:s|en?)?|[o\\u00f3]n[a-z]*)(?![a-z])',
+    '|negri', 't[oa]s?|red', 'skin[a-z]*|(?:^|[^a-z])sq', 'uaw(?![a-z])',
+    '|half[-\\s_]?br', 'eed|half[-\\s_]?ca', 'ste|pure[-\\s_]?bl', 'ood(?:ed)?',
+    '|master\\s+ra', 'ce|racial\\s+pur', 'ity|subhu', 'man)',
   ].join(''),
   'i',
 );
@@ -638,11 +647,15 @@ export function decodeOhgeShard(fileBytes: Uint8Array, options: DecodeOhgeOption
     const tYs = assertShareTable(tbl.ys, 'ys');
     const tMts = assertShareTable(tbl.mts, 'mts');
     const pooledRows: OhgePooledRow[] = new Array(header.rowCount);
+    const seenIds = new Set<string>();
     for (let i = 0; i < header.rowCount; i++) {
       const f = lines[i].split('\t');
       if (f.length !== 20) throw new RangeError(`Invalid pooled TSV column count (${f.length}) at row ${i}`);
       const id = f[0];
       if (!id || FORBIDDEN_KEYS.has(id)) throw new RangeError(`Invalid pooled row id at row ${i}`);
+      if (M60_GUARD_RE.test(id)) throw new RangeError(`M60 banned term in row id: ${id}`);
+      if (seenIds.has(id)) throw new RangeError(`Duplicate pooled row id "${id}" at row ${i}`);
+      seenIds.add(id);
       const country = pickIdx(f[2], tCountry, 'c');
       const site = pickIdx(f[3], tSite, 's');
       const groupId = pickIdx(f[4], tGroup, 'g');
@@ -658,6 +671,7 @@ export function decodeOhgeShard(fileBytes: Uint8Array, options: DecodeOhgeOption
       const cal14cMaxCe = f[11].length === 0 ? dateMeanCe : parseIntStrict(f[11], 'cal14cMaxCe');
       validateOhgeRowDates(dateMeanCe, cal14cMinCe, cal14cMaxCe);
       const rFlags = parseUInt(f[12], 'rowFlags');
+      if (rFlags > 7) throw new RangeError(`Out-of-range pooled rowFlags ${rFlags} at row ${i}`);
       const isOutlier = (rFlags & 1) !== 0;
       const excludeFromKde = (rFlags & 2) !== 0;
       const isMinorityDiasporaEnclave = (rFlags & 4) !== 0;
@@ -727,6 +741,7 @@ export function decodeOhgeShard(fileBytes: Uint8Array, options: DecodeOhgeOption
   const tEna = tbl.e !== undefined ? assertStringTable(tbl.e, 'e', false) : [];
   const expectedCols = header.track === 'track_a' ? 27 : 26;
   const individualRows: OhgeIndividualRow[] = new Array(header.rowCount);
+  const seenIndIds = new Set<string>();
   for (let i = 0; i < header.rowCount; i++) {
     const f = lines[i].split('\t');
     if (f.length !== expectedCols) throw new RangeError(`Invalid individual TSV column count (${f.length}) at row ${i}`);
@@ -736,6 +751,9 @@ export function decodeOhgeShard(fileBytes: Uint8Array, options: DecodeOhgeOption
     if (!id || !masterId || FORBIDDEN_KEYS.has(id) || FORBIDDEN_KEYS.has(masterId) || FORBIDDEN_KEYS.has(geneticId)) {
       throw new RangeError(`Invalid id/masterId/geneticId at row ${i}`);
     }
+    if (M60_GUARD_RE.test(id)) throw new RangeError(`M60 banned term in row id: ${id}`);
+    if (seenIndIds.has(id)) throw new RangeError(`Duplicate individual row id "${id}" at row ${i}`);
+    seenIndIds.add(id);
     const country = pickIdx(f[4], tCountry, 'c');
     const site = pickIdx(f[5], tSite, 's');
     const groupId = pickIdx(f[6], tGroup, 'g');
@@ -747,11 +765,20 @@ export function decodeOhgeShard(fileBytes: Uint8Array, options: DecodeOhgeOption
     const cal14cMaxCe = f[11].length === 0 ? dateMeanCe : parseIntStrict(f[11], 'cal14cMaxCe');
     validateOhgeRowDates(dateMeanCe, cal14cMinCe, cal14cMaxCe);
     const rFlags = parseUInt(f[12], 'rowFlags');
+    if (rFlags > 127) throw new RangeError(`Out-of-range individual rowFlags ${rFlags} at row ${i}`);
     const isOutlier = (rFlags & 1) !== 0;
     const excludeFromKde = (rFlags & 2) !== 0;
     const isMinorityDiasporaEnclave = (rFlags & 4) !== 0;
     if ((isOutlier || isMinorityDiasporaEnclave) && !excludeFromKde) {
       throw new RangeError(`Unquarantined outlier/diaspora individual ${id}`);
+    }
+    const qualityWeight100 = parseUInt(f[14], 'qualityWeight100');
+    if (qualityWeight100 < 1 || qualityWeight100 > 100) {
+      throw new RangeError(`Out-of-range qualityWeight100 ${qualityWeight100} at row ${i}`);
+    }
+    const kinshipWeight100 = parseUInt(f[16], 'kinshipWeight100');
+    if (kinshipWeight100 < 1 || kinshipWeight100 > 100) {
+      throw new RangeError(`Out-of-range kinshipWeight100 ${kinshipWeight100} at row ${i}`);
     }
     const display = expandDisplaySpec(f[3], country, site, groupId, 1);
     if (M60_GUARD_RE.test(display)) throw new RangeError(`M60 banned term in display: ${display}`);
@@ -784,9 +811,9 @@ export function decodeOhgeShard(fileBytes: Uint8Array, options: DecodeOhgeOption
       boundaryUncertainty: (rFlags & 8) !== 0,
       tier: (rFlags & 64) !== 0 ? 'tier2_30k_99k' : 'tier1_100k',
       snpCount1240k: parseUInt(f[13], 'snpCount1240k'),
-      qualityWeight: parseUInt(f[14], 'qualityWeight100') / 100,
+      qualityWeight: qualityWeight100 / 100,
       kinshipClusterId: f[15].length === 0 ? null : pickIdx(f[15], tKinCluster, 'kc'),
-      kinshipWeight: parseUInt(f[16], 'kinshipWeight100') / 100,
+      kinshipWeight: kinshipWeight100 / 100,
       isOutlier,
       excludeFromKde,
       isMinorityDiasporaEnclave,

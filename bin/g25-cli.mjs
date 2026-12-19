@@ -882,7 +882,7 @@ function buildUsageText() {
     '  frame-migration                   Run lazy FRAME-Lite (d<=12) directed structured-coalescent asymmetric migration estimator ([--source prehistoric|ancient|modern] [--slice ...] [--epoch ...] [--max-demes 8])',
     '  sex-biased-mobility               Run lazy macro F_ST^Y vs F_ST^mt patrilocality/matrilocality & m_f/m_m lab ([--source prehistoric|corpus] [--slice ...] [--epoch ...] [--estimator weir_cockerham|hudson])',
     '  phylotree-audit                   Run lazy MIT PhyloTree 17.3 rCRS Kulczynski & back-mutation/aDNA-damage auditor (--variants "<list>" | --file <genome> | --demo <p> [--range full|hvr1|hvr1_hvr2])',
-    '  m64-shards                        Inspect lazy M64 .ohge v1 Tier 1B pooled shards, SHA-256 SRI manifest, and 348 verified DOIs ([--mode manifest|shard|citations] [--track track_a|track_b] [--epoch ...] [--scope ...] [--query ...] [--limit 25])',
+    '  m64-shards                        Inspect lazy M64 .ohge v1 Tier 1B pooled shards, SHA-256 SRI manifest, and 344 verified peer-reviewed DOIs ([--mode manifest|shard|citations] [--track track_a|track_b] [--epoch ...] [--scope ...] [--query ...] [--limit 25])',
     '',
     'Global flags:',
     '  --json                            Emit structured JSON output',

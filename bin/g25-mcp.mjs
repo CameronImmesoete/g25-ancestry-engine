@@ -1355,7 +1355,7 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: 'ohge_m64_shards',
     description:
-      'Read-only inspection of lazy M64 .ohge v1 Tier 1B pooled shards (94 binary shards across all 7 epochs including prehistoric and early_modern), SHA-256 SRI integrity manifest, and 348 verified primary DOIs.',
+      'Read-only inspection of lazy M64 .ohge v1 Tier 1B pooled shards (94 binary shards across all 7 epochs including prehistoric and early_modern), SHA-256 SRI integrity manifest, and 344 verified peer-reviewed primary DOIs.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
