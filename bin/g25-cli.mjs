@@ -22,6 +22,14 @@ import {
   loadM64CitationsModule,
   loadM64ManifestModule,
   loadM64ShardFromDisk,
+  loadAncientPathogensModule,
+  loadGeneLanguageEntropyModule,
+  loadGhostAncestorsModule,
+  loadPaleodietCnvModule,
+  loadRecombinationAtlasModule,
+  loadPangenomeBiasModule,
+  loadDomesticateComigrationModule,
+  loadAdnaTaphonomyModule,
   loadNonClinicalRsidModule,
   loadOpenBasisPaneModule,
   loadPhylotreeAuditorModule,
@@ -421,6 +429,14 @@ const COMMAND_ALLOWED_FLAGS = Object.freeze({
     'limit',
     'include-quarantined',
   ]),
+  'ancient-pathogens': new Set(['region', 'years-bp', 'hits', 'skeletons']),
+  'gene-language-entropy': new Set(['scope', 'dg', 'dl', 'baseline-entropy', 'delta-z']),
+  'ghost-ancestors': new Set(['max-gen', 'pop-n', 'autosomes', 'map-morgans', 'gen-years']),
+  'paleodiet-cnv': new Set(['d13c', 'd15n', 'cn-start', 'cn-end', 't-start-bp', 't-end-bp']),
+  'recombination-atlas': new Set(['female-meioses', 'male-meioses', 'segment-mb', 'chr', 'rate-scale']),
+  'pangenome-bias': new Set(['superpop', 'linear-pct', 'pangenome-pct', 'baseline-unreliable', 'improved-unreliable']),
+  'domesticate-comigration': new Set(['species', 'delta-h', 'delta-d']),
+  'adna-taphonomy': new Set(['region', 'temp-c', 'burial-age', 'adsorption']),
 });
 
 const ALL_KNOWN_FLAGS = new Set([
@@ -883,6 +899,14 @@ function buildUsageText() {
     '  sex-biased-mobility               Run lazy macro F_ST^Y vs F_ST^mt patrilocality/matrilocality & m_f/m_m lab ([--source prehistoric|corpus] [--slice ...] [--epoch ...] [--estimator weir_cockerham|hudson])',
     '  phylotree-audit                   Run lazy MIT PhyloTree 17.3 rCRS Kulczynski & back-mutation/aDNA-damage auditor (--variants "<list>" | --file <genome> | --demo <p> [--range full|hvr1|hvr1_hvr2])',
     '  m64-shards                        Inspect lazy M64 .ohge v1 Tier 1B pooled shards, SHA-256 SRI manifest, and 344 verified peer-reviewed DOIs ([--mode manifest|shard|citations] [--track track_a|track_b] [--epoch ...] [--scope ...] [--query ...] [--limit 25])',
+    '  ancient-pathogens                 Query lazy Studio 12 ancient Eurasian paleopathology atlas (OD-N12-04 historical-only) ([--region all|...] [--years-bp <n>] [--hits <k> --skeletons <n>])',
+    '  gene-language-entropy             Compute lazy Studio 12 gene-language structural entropy & D_GL discordance ([--scope all|eu|mn|sa|ec|so|af|am] [--dg <0..1> --dl <0..1>] [--baseline-entropy <0..1> --delta-z <n>])',
+    '  ghost-ancestors                   Compute lazy Studio 12 genealogical vs genetic ancestors (3,537 cM) & Chang super-ghost equilibrium ([--max-gen 25] [--pop-n 1000000] [--autosomes 22] [--map-morgans 35.37])',
+    '  paleodiet-cnv                     Query lazy Studio 12 IsoArcH delta13C/delta15N paleodiet envelopes & AMY1 CNV trajectories ([--d13c <-40..5> --d15n <-5..30>] [--cn-start ... --cn-end ... --t-start-bp ... --t-end-bp ...])',
+    '  recombination-atlas               Compute lazy Studio 13 deCODE sex-specific CO/NCO recombination & tract persistence ([--female-meioses 5] [--male-meioses 0] [--segment-mb 10] [--chr 1..22] [--rate-scale 1])',
+    '  pangenome-bias                    Inspect lazy Studio 13 HPRC2 pangenome linear-reference bias & ascertainment (OD-N13-02 GRCh37-safe) ([--superpop AFR|AMR|EAS|SAS|EUR] [--linear-pct 78.5] [--pangenome-pct 99.43])',
+    '  domesticate-comigration           Query lazy Studio 13 ancient sheep & dog human-domesticate co-migration concordance C_HD ([--species all|ovis_aries|canis_familiaris] [--delta-h <0..1> --delta-d <0..1>])',
+    '  adna-taphonomy                    Compute lazy Studio 13 Arrhenius aDNA thermal-age kinetics, sedaDNA enrichment, & M64 regional crosswalk ([--region europe|...] [--temp-c 26] [--burial-age 2000] [--adsorption 0])',
     '',
     'Global flags:',
     '  --json                            Emit structured JSON output',
@@ -3680,6 +3704,255 @@ async function cmdM64Shards(flags) {
   };
 }
 
+function parseOptionalFiniteNum(raw, flagName) {
+  if (raw === undefined || raw === null) return undefined;
+  const trimmed = typeof raw === 'boolean' ? '' : String(raw).trim();
+  const num = trimmed === '' ? Number.NaN : Number(trimmed);
+  if (!Number.isFinite(num)) {
+    throw new CliError(`Invalid numeric value "${raw}" for ${flagName}.`, 'INVALID_NUMBER');
+  }
+  return num;
+}
+
+async function cmdAncientPathogens(flags) {
+  const mod = await loadAncientPathogensModule();
+  const region = flags.region ?? 'all';
+  const bins = mod.filterPathogenBinsByRegion(region);
+  const yearsBp = parseOptionalFiniteNum(flags['years-bp'], '--years-bp');
+  const hits = parseOptionalFiniteNum(flags.hits, '--hits');
+  const skeletons = parseOptionalFiniteNum(flags.skeletons, '--skeletons');
+  if ((hits !== undefined) !== (skeletons !== undefined)) {
+    throw new CliError('Provide both --hits and --skeletons together for Wilson 95% CI.', 'MISSING_REQUIRED_FLAG');
+  }
+  const inflectionRate = yearsBp !== undefined ? mod.evaluateZoonoticInflectionCurve(yearsBp) : null;
+  const wilson =
+    hits !== undefined && skeletons !== undefined ? mod.computeWilsonCi95(hits, skeletons) : null;
+  return {
+    data: {
+      guard: mod.ANCIENT_PATHOGENS_GUARD,
+      summary: mod.ANCIENT_PATHOGENS_SUMMARY_CONSTANTS,
+      region,
+      taxaCount: mod.ANCIENT_PATHOGEN_TAXA.length,
+      taxa: mod.ANCIENT_PATHOGEN_TAXA,
+      binCount: bins.length,
+      bins,
+      ...(inflectionRate !== null ? { yearsBp, inflectionRate } : {}),
+      ...(wilson !== null ? { wilson } : {}),
+      citations: Object.values(mod.ANCIENT_PATHOGENS_CITATIONS),
+    },
+    text: `Ancient Pathogens (OD-N12-04 historical-only, region=${region}): ${mod.ANCIENT_PATHOGEN_TAXA.length} taxa, ${bins.length} bins.`,
+  };
+}
+
+async function cmdGeneLanguageEntropy(flags) {
+  const mod = await loadGeneLanguageEntropyModule();
+  const scope = flags.scope ?? 'all';
+  const cases = mod.filterGeneLanguageCasesByScope(scope);
+  const dG = parseOptionalFiniteNum(flags.dg, '--dg');
+  const dL = parseOptionalFiniteNum(flags.dl, '--dl');
+  const baseH = parseOptionalFiniteNum(flags['baseline-entropy'], '--baseline-entropy');
+  const deltaZ = parseOptionalFiniteNum(flags['delta-z'], '--delta-z');
+  if ((dG !== undefined) !== (dL !== undefined)) {
+    throw new CliError('Provide both --dg and --dl together for D_GL discordance.', 'MISSING_REQUIRED_FLAG');
+  }
+  if (deltaZ !== undefined && baseH === undefined) {
+    throw new CliError('--delta-z requires --baseline-entropy.', 'MISSING_REQUIRED_FLAG');
+  }
+  const discordance =
+    dG !== undefined && dL !== undefined ? mod.computeGeneLanguageDiscordance(dG, dL) : null;
+  const shiftedEntropy =
+    baseH !== undefined ? mod.predictEntropyUnderIsolationShift(baseH, deltaZ ?? 1.0) : null;
+  return {
+    data: {
+      constants: mod.GENE_LANGUAGE_CONSTANTS,
+      scope,
+      caseCount: cases.length,
+      cases,
+      ...(discordance ? { discordance } : {}),
+      ...(shiftedEntropy !== null ? { baselineEntropy: baseH, deltaZ: deltaZ ?? 1.0, shiftedEntropy } : {}),
+      citations: Object.values(mod.GENE_LANGUAGE_ENTROPY_CITATIONS),
+    },
+    text: `Gene-Language Entropy (scope=${scope}): ${cases.length} cases.`,
+  };
+}
+
+async function cmdGhostAncestors(flags) {
+  const mod = await loadGhostAncestorsModule();
+  const maxGen = parsePositiveInt(flags['max-gen'], 25, 1, 40, '--max-gen');
+  const autosomesC = parsePositiveInt(flags.autosomes, 22, 1, 200, '--autosomes');
+  const mapLengthMorgans = parseOptionalFiniteNum(flags['map-morgans'], '--map-morgans') ?? 35.37;
+  const generationYears = parseOptionalFiniteNum(flags['gen-years'], '--gen-years') ?? 28;
+  const popN = parseOptionalFiniteNum(flags['pop-n'], '--pop-n') ?? 1_000_000;
+  const curve = mod.computeGhostAncestorCurve(maxGen, { autosomesC, mapLengthMorgans, generationYears });
+  const equilibrium = mod.computeSuperGhostEquilibrium({ effectivePopN: popN, autosomesC, mapLengthMorgans });
+  return {
+    data: {
+      constants: mod.GHOST_ANCESTORS_CONSTANTS,
+      curve,
+      equilibrium,
+      benchmarks: mod.SUPER_GHOST_BENCHMARKS,
+      citations: Object.values(mod.GHOST_ANCESTORS_CITATIONS),
+    },
+    text: `Ghost Ancestors (g=1..${maxGen}, N=${popN}): T_MRCA=${equilibrium.tMrcaGen.toFixed(2)} gen, T_IA=${equilibrium.tIdenticalAncestorsGen.toFixed(2)} gen.`,
+  };
+}
+
+async function cmdPaleodietCnv(flags) {
+  const mod = await loadPaleodietCnvModule();
+  const d13c = parseOptionalFiniteNum(flags.d13c, '--d13c');
+  const d15n = parseOptionalFiniteNum(flags.d15n, '--d15n');
+  const cnStart = parseOptionalFiniteNum(flags['cn-start'], '--cn-start');
+  const cnEnd = parseOptionalFiniteNum(flags['cn-end'], '--cn-end');
+  const tStartBp = parseOptionalFiniteNum(flags['t-start-bp'], '--t-start-bp');
+  const tEndBp = parseOptionalFiniteNum(flags['t-end-bp'], '--t-end-bp');
+  if (d15n !== undefined && d13c === undefined) {
+    throw new CliError('--d15n requires --d13c to rank paleodiet envelopes.', 'MISSING_REQUIRED_FLAG');
+  }
+  const amyPresent = [cnStart, cnEnd, tStartBp, tEndBp].filter(v => v !== undefined).length;
+  if (amyPresent > 0 && amyPresent < 4) {
+    throw new CliError(
+      'Provide all four flags --cn-start, --cn-end, --t-start-bp, and --t-end-bp together.',
+      'MISSING_REQUIRED_FLAG',
+    );
+  }
+  const c4Fraction = d13c !== undefined ? mod.computeC4DietFraction(d13c) : null;
+  const rankedEnvelopes =
+    d13c !== undefined && d15n !== undefined ? mod.rankPaleodietEnvelopes(d13c, d15n) : null;
+  const amy1RatePerGen =
+    amyPresent === 4 ? mod.computeAmy1ExpansionRatePerGen(cnStart, cnEnd, tStartBp, tEndBp) : null;
+  return {
+    data: {
+      constants: mod.PALEODIET_CNV_CONSTANTS,
+      envelopes: mod.PALEODIET_ISOTOPE_ENVELOPES,
+      amy1Trajectories: mod.AMY1_COPY_TRAJECTORIES,
+      microarrayBlindSpots: mod.MICROARRAY_CNV_BLIND_SPOTS,
+      ...(c4Fraction !== null ? { delta13C: d13c, c4Fraction } : {}),
+      ...(rankedEnvelopes ? { delta15N: d15n, rankedEnvelopes } : {}),
+      ...(amy1RatePerGen !== null ? { amy1RatePerGen } : {}),
+      citations: Object.values(mod.PALEODIET_CNV_CITATIONS),
+    },
+    text: `Paleodiet & AMY1 CNV: ${mod.PALEODIET_ISOTOPE_ENVELOPES.length} envelopes, ${mod.AMY1_COPY_TRAJECTORIES.length} AMY1 trajectories.`,
+  };
+}
+
+async function cmdRecombinationAtlas(flags) {
+  const mod = await loadRecombinationAtlasModule();
+  const rawFemale = parseOptionalFiniteNum(flags['female-meioses'], '--female-meioses');
+  const rawMale = parseOptionalFiniteNum(flags['male-meioses'], '--male-meioses');
+  const femaleMeioses = rawFemale ?? (rawMale !== undefined ? 0 : 5);
+  const maleMeioses = rawMale ?? 0;
+  const segmentLengthMb = parseOptionalFiniteNum(flags['segment-mb'], '--segment-mb') ?? 10;
+  const chr = flags.chr !== undefined ? parsePositiveInt(flags.chr, 1, 1, 22, '--chr') : undefined;
+  const localRateScale = parseOptionalFiniteNum(flags['rate-scale'], '--rate-scale') ?? 1.0;
+  const persistence = mod.computeAncestryTractPersistence({
+    femaleMeioses,
+    maleMeioses,
+    segmentLengthMb,
+    ...(chr !== undefined ? { chr } : {}),
+    localRateScale,
+  });
+  return {
+    data: {
+      constants: mod.RECOMBINATION_DECODE_CONSTANTS,
+      persistence,
+      ...(chr !== undefined ? { chromosomeProfile: mod.getAutosomeRecombinationProfile(chr) } : {}),
+      autosomeCount: mod.AUTOSOME_SEX_RECOMBINATION_MAPS.length,
+      autosomes: mod.AUTOSOME_SEX_RECOMBINATION_MAPS,
+      maternalAgeCgerCurve: mod.MATERNAL_AGE_CGER_CURVE,
+      citations: Object.values(mod.RECOMBINATION_ATLAS_CITATIONS),
+    },
+    text: `Recombination Atlas (f=${femaleMeioses}, m=${maleMeioses}, x=${segmentLengthMb} Mb): E[L]=${persistence.expectedTractLengthMb.toFixed(3)} Mb, surv=${persistence.survivalProbabilityAtLength.toFixed(4)}.`,
+  };
+}
+
+async function cmdPangenomeBias(flags) {
+  const mod = await loadPangenomeBiasModule();
+  const superpop = flags.superpop !== undefined ? mod.getSuperpopulationAscertainment(flags.superpop) : null;
+  const linearPct = parseOptionalFiniteNum(flags['linear-pct'], '--linear-pct');
+  const rawPangenomePct = parseOptionalFiniteNum(flags['pangenome-pct'], '--pangenome-pct');
+  const baseUnrel = parseOptionalFiniteNum(flags['baseline-unreliable'], '--baseline-unreliable');
+  const impUnrel = parseOptionalFiniteNum(flags['improved-unreliable'], '--improved-unreliable');
+  if (rawPangenomePct !== undefined && linearPct === undefined) {
+    throw new CliError('--pangenome-pct requires --linear-pct.', 'MISSING_REQUIRED_FLAG');
+  }
+  if ((baseUnrel !== undefined) !== (impUnrel !== undefined)) {
+    throw new CliError(
+      'Provide both --baseline-unreliable and --improved-unreliable together.',
+      'MISSING_REQUIRED_FLAG',
+    );
+  }
+  const pangenomePct = rawPangenomePct ?? 99.43;
+  const blindSpot = linearPct !== undefined ? mod.computeLinearReferenceBlindSpot(linearPct, pangenomePct) : null;
+  const unreliableReduction =
+    baseUnrel !== undefined && impUnrel !== undefined
+      ? mod.computeUnreliableReductionRatio(baseUnrel, impUnrel)
+      : null;
+  return {
+    data: {
+      coordinatePolicy: mod.PANGENOME_COORDINATE_POLICY,
+      constants: mod.PANGENOME_BIAS_CONSTANTS,
+      referenceEras: mod.REFERENCE_ERA_BENCHMARKS,
+      superpopulations: mod.SUPERPOPULATION_ASCERTAINMENT,
+      challengingLoci: mod.CHALLENGING_STRUCTURAL_LOCI,
+      ...(superpop ? { selectedSuperpopulation: superpop } : {}),
+      ...(blindSpot !== null ? { linearPct, pangenomePct, blindSpotFraction: blindSpot } : {}),
+      ...(unreliableReduction !== null ? { unreliableReductionRatio: unreliableReduction } : {}),
+      citations: Object.values(mod.PANGENOME_BIAS_CITATIONS),
+    },
+    text: `HPRC2 Pangenome Bias (OD-N13-02 GRCh37-safe): ${mod.REFERENCE_ERA_BENCHMARKS.length} reference eras, ${mod.SUPERPOPULATION_ASCERTAINMENT.length} superpopulations.`,
+  };
+}
+
+async function cmdDomesticateComigration(flags) {
+  const mod = await loadDomesticateComigrationModule();
+  const species = flags.species ?? 'all';
+  const corridors = mod.filterCorridorsBySpecies(species);
+  const dH = parseOptionalFiniteNum(flags['delta-h'], '--delta-h');
+  const dD = parseOptionalFiniteNum(flags['delta-d'], '--delta-d');
+  if ((dH !== undefined) !== (dD !== undefined)) {
+    throw new CliError('Provide both --delta-h and --delta-d together for C_HD concordance.', 'MISSING_REQUIRED_FLAG');
+  }
+  const concordance =
+    dH !== undefined && dD !== undefined ? mod.computeHumanDomesticateConcordance(dH, dD) : null;
+  return {
+    data: {
+      snapshotPolicy: mod.DOMESTICATE_SNAPSHOT_POLICY,
+      constants: mod.DOMESTICATE_COMIGRATION_CONSTANTS,
+      species,
+      corridorCount: corridors.length,
+      corridors,
+      ...(concordance ? { concordance } : {}),
+      citations: Object.values(mod.DOMESTICATE_COMIGRATION_CITATIONS),
+    },
+    text: `Domesticate Co-Migration (species=${species}): ${corridors.length} corridors.`,
+  };
+}
+
+async function cmdAdnaTaphonomy(flags) {
+  const mod = await loadAdnaTaphonomyModule();
+  const regionRow = flags.region !== undefined ? mod.getRegionalTaphonomyRow(flags.region) : null;
+  const tempC = parseOptionalFiniteNum(flags['temp-c'], '--temp-c') ?? regionRow?.meanAnnualTempC ?? 10.0;
+  const burialAge = parseOptionalFiniteNum(flags['burial-age'], '--burial-age') ?? 2000;
+  const adsorption = parseOptionalFiniteNum(flags.adsorption, '--adsorption') ?? 0;
+  const preservation = mod.computeArrheniusPreservation(tempC, burialAge, adsorption);
+  return {
+    data: {
+      snapshotPolicy: mod.ADNA_TAPHONOMY_SNAPSHOT_POLICY,
+      constants: mod.ARRHENIUS_CONSTANTS,
+      preservation,
+      ...(regionRow ? { selectedRegion: regionRow } : {}),
+      regionalCrosswalk: mod.REGIONAL_TAPHONOMY_M64_CROSSWALK,
+      sedaDnaRegimes: mod.SEDADNA_DEPOSITIONAL_REGIMES,
+      siltToSandEnrichmentRatio: mod.computeSedaDnaEnrichmentRatio(
+        'lacustrine_laminated_silt',
+        'alluvial_laminated_sand',
+      ),
+      citations: Object.values(mod.ADNA_TAPHONOMY_CITATIONS),
+    },
+    text: `aDNA Taphonomy (T=${tempC} C, age=${burialAge} yr): half-life=${preservation.halfLifeYr.toFixed(2)} yr, surviving=${preservation.survivingFraction.toFixed(6)}.`,
+  };
+}
+
 /**
  * Pure reusable CLI runner. Never calls process.exit or writes directly to process.stdout/stderr,
  * returning { exitCode, stdout, stderr, data } so tests can invoke it directly.
@@ -3738,6 +4011,14 @@ export async function runCli(argv = []) {
           'sex-biased-mobility',
           'phylotree-audit',
           'm64-shards',
+          'ancient-pathogens',
+          'gene-language-entropy',
+          'ghost-ancestors',
+          'paleodiet-cnv',
+          'recombination-atlas',
+          'pangenome-bias',
+          'domesticate-comigration',
+          'adna-taphonomy',
         ],
       };
       return {
@@ -3844,6 +4125,30 @@ export async function runCli(argv = []) {
         break;
       case 'm64-shards':
         result = await cmdM64Shards(flags);
+        break;
+      case 'ancient-pathogens':
+        result = await cmdAncientPathogens(flags);
+        break;
+      case 'gene-language-entropy':
+        result = await cmdGeneLanguageEntropy(flags);
+        break;
+      case 'ghost-ancestors':
+        result = await cmdGhostAncestors(flags);
+        break;
+      case 'paleodiet-cnv':
+        result = await cmdPaleodietCnv(flags);
+        break;
+      case 'recombination-atlas':
+        result = await cmdRecombinationAtlas(flags);
+        break;
+      case 'pangenome-bias':
+        result = await cmdPangenomeBias(flags);
+        break;
+      case 'domesticate-comigration':
+        result = await cmdDomesticateComigration(flags);
+        break;
+      case 'adna-taphonomy':
+        result = await cmdAdnaTaphonomy(flags);
         break;
       default:
         throw new CliError(

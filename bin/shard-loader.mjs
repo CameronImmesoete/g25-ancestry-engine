@@ -35,6 +35,14 @@ let cachedOhgeDecodeModule = null;
 let cachedM64ManifestModule = null;
 let cachedM64CitationsModule = null;
 let cachedM64LoaderModule = null;
+let cachedAncientPathogensModule = null;
+let cachedGeneLanguageEntropyModule = null;
+let cachedGhostAncestorsModule = null;
+let cachedPaleodietCnvModule = null;
+let cachedRecombinationAtlasModule = null;
+let cachedPangenomeBiasModule = null;
+let cachedDomesticateComigrationModule = null;
+let cachedAdnaTaphonomyModule = null;
 let cachedPrehistoricShard = null;
 let cachedMtDnaLoaded = false;
 const cachedExtendedByKey = new Map();
@@ -165,6 +173,62 @@ export async function loadM64LoaderModule() {
     cachedM64LoaderModule = await import('../dist/m64Loader.js');
   }
   return cachedM64LoaderModule;
+}
+
+export async function loadAncientPathogensModule() {
+  if (!cachedAncientPathogensModule) {
+    cachedAncientPathogensModule = await import('../dist/ancientPathogens.js');
+  }
+  return cachedAncientPathogensModule;
+}
+
+export async function loadGeneLanguageEntropyModule() {
+  if (!cachedGeneLanguageEntropyModule) {
+    cachedGeneLanguageEntropyModule = await import('../dist/geneLanguageEntropy.js');
+  }
+  return cachedGeneLanguageEntropyModule;
+}
+
+export async function loadGhostAncestorsModule() {
+  if (!cachedGhostAncestorsModule) {
+    cachedGhostAncestorsModule = await import('../dist/ghostAncestors.js');
+  }
+  return cachedGhostAncestorsModule;
+}
+
+export async function loadPaleodietCnvModule() {
+  if (!cachedPaleodietCnvModule) {
+    cachedPaleodietCnvModule = await import('../dist/paleodietCnv.js');
+  }
+  return cachedPaleodietCnvModule;
+}
+
+export async function loadRecombinationAtlasModule() {
+  if (!cachedRecombinationAtlasModule) {
+    cachedRecombinationAtlasModule = await import('../dist/recombinationAtlas.js');
+  }
+  return cachedRecombinationAtlasModule;
+}
+
+export async function loadPangenomeBiasModule() {
+  if (!cachedPangenomeBiasModule) {
+    cachedPangenomeBiasModule = await import('../dist/pangenomeBias.js');
+  }
+  return cachedPangenomeBiasModule;
+}
+
+export async function loadDomesticateComigrationModule() {
+  if (!cachedDomesticateComigrationModule) {
+    cachedDomesticateComigrationModule = await import('../dist/domesticateComigration.js');
+  }
+  return cachedDomesticateComigrationModule;
+}
+
+export async function loadAdnaTaphonomyModule() {
+  if (!cachedAdnaTaphonomyModule) {
+    cachedAdnaTaphonomyModule = await import('../dist/adnaTaphonomy.js');
+  }
+  return cachedAdnaTaphonomyModule;
 }
 
 export async function loadM64ShardFromDisk(track, epoch, worldScope) {

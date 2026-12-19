@@ -2,6 +2,31 @@
 
 All notable changes to `open-human-genetics-engine` (formerly `g25-ancestry-engine`) are documented in this file.
 
+## [2.5.0] - 2026-12-19
+
+### Added
+
+- **Studio 12 & 13 Frontier Genetics Engine Core (`m63-2`, `m63-5`, `m69-2`, `m69-3`, `8` strictly lazy pure-TypeScript modules, `16` dual subpath exports `94 -> 110`, `0 B` eager root FLJS):**
+  - **Studio 12 (`4` lazy modules):**
+    - `src/ancientPathogens.ts` (`./ancient-pathogens`, `./ancientPathogens`, `N12-GEN-01`): Ancient Eurasian paleopathology and zoonotic emergence atlas (`37,000 BP` to Medieval, `10` taxa + `12` epoch-region bins, exact binomial Wilson 95% CI `computeWilsonCi95`, logistic zoonotic inflection curve `evaluateZoonoticInflectionCurve`, and strict `OD-N12-04` Option A non-medical historical-only guard).
+    - `src/geneLanguageEntropy.ts` (`./gene-language-entropy`, `./geneLanguageEntropy`, `N12-GEN-02`): Isolation vs contact normalized Shannon structural entropy (`computeNormalizedShannonEntropy`), homozygosity logit shift (`predictEntropyUnderIsolationShift`), and gene-language discordance `D_GL` (`computeGeneLanguageDiscordance`) across `12` curated global cases aligned with Glottolog `5.4`.
+    - `src/ghostAncestors.ts` (`./ghost-ancestors`, `./ghostAncestors`, `N12-GEN-03`): Clean-room first-principles diploid autosomal recombination survival (`3,537 cM`, `computeGhostAncestorCurve`), Fibonacci X-chromosome counts, Chang (1999) universal ancestor fixed-point solver (`solveChangUniversalAncestorFraction`), and super-ghost equilibrium (`computeSuperGhostEquilibrium`, `25` generation points + `6` population/fragmentation benchmarks).
+    - `src/paleodietCnv.ts` (`./paleodiet-cnv`, `./paleodietCnv`, `N12-GEN-04`): IsoArcH bone-collagen `delta13C`/`delta15N` paleodiet envelopes (`8` envelopes, `computeC4DietFraction`, 2D Mahalanobis `rankPaleodietEnvelopes`), `AMY1` structural copy-number trajectories (`8` trajectories, `computeAmy1ExpansionRatePerGen`), and `4`-vendor DTC microarray CNV blind-spot audit.
+  - **Studio 13 (`4` lazy modules):**
+    - `src/recombinationAtlas.ts` (`./recombination-atlas`, `./recombinationAtlas`, `N13-GEN-01`): Complete 22-autosome deCODE Genetics (*Nature* 2025) sex-specific CO/NCO recombination atlas (`4,400 cM` female, `2,800 cM` male, `3,537 cM` sex-avg), `5`-bin maternal-age CGER curve, and exponential ancestry-tract persistence (`computeAncestryTractPersistence`).
+    - `src/pangenomeBias.ts` (`./pangenome-bias`, `./pangenomeBias`, `N13-GEN-02`): `HPRC2` (`460` haplotypes) vs `HPRC1`/`GRCh38`/`GRCh37` linear-reference blind-spot and unreliable-region reduction explorer (`computeLinearReferenceBlindSpot`, `computeUnreliableReductionRatio`, `computeAscertainmentGap`), `5` superpopulation ascertainment rows, `6` challenging structural loci, and `OD-N13-02` Option A `GRCh37/hg19` coordinate policy.
+    - `src/domesticateComigration.ts` (`./domesticate-comigration`, `./domesticateComigration`, `N13-GEN-03`): Eurasian human-domesticate co-migration atlas (`10` ancient sheep and dog corridors, `computeHumanDomesticateConcordance` `C_HD` and `delta_HD`, `OD-N13-03` Option A annual static snapshot descriptor).
+    - `src/adnaTaphonomy.ts` (`./adna-taphonomy`, `./adnaTaphonomy`, `N13-GEN-04`): Arrhenius depurination kinetics calibrated to Allentoft (2012) (`computeArrheniusPreservation` with mineral adsorption protection), `7`-region `M64` sampling-deficit crosswalk, and `4` `sedaDNA` depositional regimes (`computeSedaDnaEnrichmentRatio`, *PNAS Nexus* 2026).
+- **Commercial-Safe SPDX Registry Expansion & Read-Only CLI/MCP Parity (`src/licenseMeta.ts`, `bin/shard-loader.mjs`, `bin/g25-cli.mjs`, `bin/g25-mcp.mjs`, `tests/studio12And13.test.mjs`):**
+  - Registered all `8` `Studio1213CanonicalDatasetId` entries (`STUDIO_12_13_LICENSE_ENTRIES`, `28` total entries, `100%` `commercialSafe: true`, `Apache-2.0`/`CC-BY-4.0`/`CC0-1.0` only) and packed static registry tuples losslessly via `inflateRawBase64`, lowering combined `v2.2` lazy JS from `83,181 B` to `79,711 B <= 85,000 B`.
+  - Added `8` lazy read-only CLI commands (`32 -> 40`) and `8` lazy read-only MCP tools with `g25_*` aliases (`26 -> 34`).
+  - Added `tests/studio12And13.test.mjs` verifying all `24/24` golden vectors to exact tolerances, hostile input bounds, `0 B` eager root FLJS, `110` exports, `148` rows, `21` unique verified DOIs, `M60` balanced terminology, commercial-safe `licenseMeta`, and CLI/MCP parity.
+
+### Fixed
+
+- **rsID Explorer Embargoed DOI Removal (`src/rsidExplorerShard.ts`, `src/rsidExplorer.ts`, `src/ohgeDecode.ts`, `scripts/build-rsid-explorer-shard.mjs`, `tests/rsidExplorer.test.mjs`, `H8-A-02`):**
+  - Replaced embargoed DOI `10.1038/s41586-026-10358-1` (`akbari_2026`) on `rs1800562` (`HFE`) and `rs1050152` (`SLC22A4`) with already-verified Mathieson 2015 (`10.1038/nature16152`), removed `akbari_2026` from `src/rsidExplorerShard.ts` (`170` zero-orphan live Crossref DOIs, `64,464` Base64 chars / `65,016 B` compiled `dist/rsidExplorerShard.js <= 65,536 B`), exported `EMBARGOED_DOI_SET` from `src/ohgeDecode.ts`, and locked an explicit `EMBARGOED_DOI_SET` check inside `tests/rsidExplorer.test.mjs` and `scripts/build-rsid-explorer-shard.mjs`.
+
 ## [2.4.1] - 2026-12-19
 
 ### Fixed

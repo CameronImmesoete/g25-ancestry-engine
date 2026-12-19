@@ -430,13 +430,17 @@ async function main() {
     throw new Error(`Found ${orphans.length} orphan DOIs: ${orphans.join(', ')}`);
   }
 
-  // Compact TSV citation table (eliminates JSON array overhead across 171 entries):
+  // Compact TSV citation table (eliminates JSON array overhead across 170 entries):
   //   - Overlapping DOI already in TRAIT_CITATIONS or G25_CITATIONS: "id\t0|1\texistingId"
   //   - Net-new verified DOI: "id\tauthors\tyear\ttitle\tjournal\tdoi"
+  const EMBARGOED_DOIS = new Set(['10.1038/s41586-026-10358-1']);
   const citationLines = citationIds.map(id => {
     const c = allCitations[id];
     if (!c.doi || !c.url || !c.url.startsWith('https://doi.org/')) {
       throw new Error(`Citation ${id} missing canonical https://doi.org/ URL`);
+    }
+    if (EMBARGOED_DOIS.has(String(c.doi).toLowerCase())) {
+      throw new Error(`H8-A-02: Embargoed DOI "${c.doi}" forbidden on citation "${id}"`);
     }
     const shared = existingCitByDoi.get(c.doi.toLowerCase());
     if (shared) {

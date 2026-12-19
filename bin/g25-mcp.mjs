@@ -23,6 +23,14 @@ import {
   loadM64CitationsModule,
   loadM64ManifestModule,
   loadM64ShardFromDisk,
+  loadAncientPathogensModule,
+  loadGeneLanguageEntropyModule,
+  loadGhostAncestorsModule,
+  loadPaleodietCnvModule,
+  loadRecombinationAtlasModule,
+  loadPangenomeBiasModule,
+  loadDomesticateComigrationModule,
+  loadAdnaTaphonomyModule,
   loadNonClinicalRsidModule,
   loadOpenBasisPaneModule,
   loadPhylotreeAuditorModule,
@@ -1191,7 +1199,7 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: 'ohge_rsid_explorer',
     description:
-      'Run the lazy-loaded clean-room local rsID Explorer (194 verified GRCh37 SNPs across 8 domains, 171 Crossref DOIs, 50 opt-in consent-gated clinical-awareness loci, 22 Ancient DNA Map deep links, 7 educational multi-SNP haplotype interpreters, and 18 OD-N5-01 PHARMWATCH unassayed-LoF coverage panels). File reads enforce fail-closed OHGE_ALLOWED_ROOT/G25_ALLOWED_ROOT.',
+      'Run the lazy-loaded clean-room local rsID Explorer (194 verified GRCh37 SNPs across 8 domains, 170 zero-embargo Crossref DOIs, 50 opt-in consent-gated clinical-awareness loci, 22 Ancient DNA Map deep links, 7 educational multi-SNP haplotype interpreters, and 18 OD-N5-01 PHARMWATCH unassayed-LoF coverage panels). File reads enforce fail-closed OHGE_ALLOWED_ROOT/G25_ALLOWED_ROOT.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -1370,6 +1378,139 @@ export const MCP_TOOLS = Object.freeze([
       },
     },
   },
+  {
+    name: 'ohge_ancient_pathogens',
+    description:
+      'Read-only Studio 12 ancient Eurasian paleopathology and zoonotic emergence atlas (37,000 BP to Medieval, OD-N12-04 non-medical historical archaeology only), binomial Wilson 95% CIs, and zoonotic inflection curve.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        region: {
+          type: 'string',
+          enum: ['all', 'pontic_caspian_steppe', 'central_northern_europe', 'mediterranean_anatolia', 'siberia_central_asia'],
+          description: 'Optional region filter (default: "all").',
+        },
+        yearsBp: { type: 'number', minimum: 0, maximum: 500000, description: 'Optional calendar age BP to evaluate logistic zoonotic inflection rate.' },
+        hits: { type: 'integer', minimum: 0, description: 'Optional skeletal pathogen hit count for Wilson 95% CI.' },
+        skeletons: { type: 'integer', minimum: 1, description: 'Optional total skeleton count for Wilson 95% CI.' },
+      },
+    },
+  },
+  {
+    name: 'ohge_gene_language_entropy',
+    description:
+      'Read-only Studio 12 gene-language structural entropy (H_norm), homozygosity isolation shift, and discordance D_GL cases aligned with Glottolog 5.4.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        scope: { type: 'string', enum: ['all', 'eu', 'mn', 'sa', 'ec', 'so', 'af', 'am'], description: 'Optional scope filter (default: "all").' },
+        geneticTurnoverDg: { type: 'number', minimum: 0, maximum: 1, description: 'Optional genetic turnover d_G in [0, 1].' },
+        linguisticTurnoverDl: { type: 'number', minimum: 0, maximum: 1, description: 'Optional linguistic turnover d_L in [0, 1].' },
+        baselineEntropy: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1, description: 'Optional baseline normalized entropy H_0 in (0, 1).' },
+        deltaHomozygositySd: { type: 'number', minimum: -20, maximum: 20, description: 'Optional homozygosity z-score shift (default: 1.0).' },
+      },
+    },
+  },
+  {
+    name: 'ohge_ghost_ancestors',
+    description:
+      'Read-only Studio 12 genealogical vs genetic ancestors (3,537 cM diploid recombination survival), Fibonacci X-ancestors, and Chang (1999) / Luiselli-Lafond super-ghost equilibrium.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        maxGeneration: { type: 'integer', minimum: 1, maximum: 40, description: 'Maximum generation g (default: 25).' },
+        effectivePopN: { type: 'number', minimum: 2, maximum: 1000000000000, description: 'Effective population size N for T_MRCA / T_IA (default: 1000000).' },
+        autosomesC: { type: 'integer', minimum: 1, maximum: 200, description: 'Haploid autosome count C (default: 22).' },
+        mapLengthMorgans: { type: 'number', exclusiveMinimum: 0, maximum: 500, description: 'Sex-averaged autosomal map length in Morgans (default: 35.37).' },
+        generationYears: { type: 'number', exclusiveMinimum: 0, maximum: 100, description: 'Years per generation (default: 28).' },
+      },
+    },
+  },
+  {
+    name: 'ohge_paleodiet_cnv',
+    description:
+      'Read-only Studio 12 IsoArcH bone-collagen delta13C/delta15N paleodiet envelopes, C4 mixing, Mahalanobis ranking, AMY1 structural CNV trajectories, and DTC microarray blind-spot audit.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        delta13C: { type: 'number', minimum: -40, maximum: 5, description: 'Optional bone-collagen delta13C permil value.' },
+        delta15N: { type: 'number', minimum: -5, maximum: 30, description: 'Optional bone-collagen delta15N permil value.' },
+        cnStart: { type: 'number', exclusiveMinimum: 0, maximum: 50, description: 'Optional initial diploid AMY1 copy number.' },
+        cnEnd: { type: 'number', exclusiveMinimum: 0, maximum: 50, description: 'Optional final diploid AMY1 copy number.' },
+        tStartBp: { type: 'number', exclusiveMinimum: 0, description: 'Optional starting age BP.' },
+        tEndBp: { type: 'number', minimum: 0, description: 'Optional ending age BP.' },
+      },
+    },
+  },
+  {
+    name: 'ohge_recombination_atlas',
+    description:
+      'Read-only Studio 13 deCODE Genetics (Nature 2025) complete 22-autosome sex-specific CO/NCO recombination atlas, maternal-age CGER curve, and ancestry-tract persistence calculator.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        femaleMeioses: { type: 'number', minimum: 0, maximum: 10000, description: 'Maternal meioses count (default: 5).' },
+        maleMeioses: { type: 'number', minimum: 0, maximum: 10000, description: 'Paternal meioses count (default: 0).' },
+        segmentLengthMb: { type: 'number', minimum: 0, maximum: 300, description: 'Ancestry tract length in Mb (default: 10).' },
+        chr: { type: 'integer', minimum: 1, maximum: 22, description: 'Optional autosome 1..22 for chromosome-specific sex rates.' },
+        localRateScale: { type: 'number', exclusiveMinimum: 0, maximum: 100, description: 'Optional local coldspot/hotspot multiplier (default: 1.0).' },
+      },
+    },
+  },
+  {
+    name: 'ohge_pangenome_bias',
+    description:
+      'Read-only Studio 13 HPRC2 human pangenome linear-reference bias, multiallelic SV novelty, and microarray ascertainment explorer (OD-N13-02 GRCh37-safe educational comparator).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        superpopulation: { type: 'string', enum: ['AFR', 'AMR', 'EAS', 'SAS', 'EUR'], description: 'Optional 3-letter superpopulation code.' },
+        linearCoveragePct: { type: 'number', minimum: 0, maximum: 100, description: 'Optional linear-reference variant capture percentage.' },
+        pangenomeCoveragePct: { type: 'number', exclusiveMinimum: 0, maximum: 100, description: 'Optional pangenome capture percentage (default: 99.43).' },
+        baselineUnreliablePct: { type: 'number', exclusiveMinimum: 0, maximum: 100, description: 'Optional baseline unreliable haplotype region pct.' },
+        improvedUnreliablePct: { type: 'number', minimum: 0, maximum: 100, description: 'Optional improved unreliable haplotype region pct.' },
+      },
+    },
+  },
+  {
+    name: 'ohge_domesticate_comigration',
+    description:
+      'Read-only Studio 13 Eurasian ancient sheep (Ovis aries) and dog (Canis familiaris) human-domesticate co-migration corridors and turnover concordance C_HD (OD-N13-03 annual snapshot).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        species: { type: 'string', enum: ['all', 'ovis_aries', 'canis_familiaris'], description: 'Optional species filter (default: "all").' },
+        humanTurnoverDeltaH: { type: 'number', minimum: 0, maximum: 1, description: 'Optional human ancestry turnover Delta_H in [0, 1].' },
+        domesticateTurnoverDeltaD: { type: 'number', minimum: 0, maximum: 1, description: 'Optional domesticate ancestry turnover Delta_D in [0, 1].' },
+      },
+    },
+  },
+  {
+    name: 'ohge_adna_taphonomy',
+    description:
+      'Read-only Studio 13 Arrhenius aDNA depurination kinetics, thermal-age equivalence, sedaDNA depositional enrichment, and M64 regional deficit crosswalk (OD-N13-03 annual snapshot).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        regionId: {
+          type: 'string',
+          enum: ['europe', 'mena', 'south_asia', 'east_asia', 'southeast_asia', 'africa', 'americas'],
+          description: 'Optional M64 regional crosswalk key.',
+        },
+        tempC: { type: 'number', minimum: -60, maximum: 80, description: 'Burial mean annual temperature in Celsius.' },
+        burialAgeYr: { type: 'number', minimum: 0, maximum: 10000000, description: 'Burial age in years (default: 2000).' },
+        adsorptionProtection: { type: 'number', minimum: 0, exclusiveMaximum: 1, description: 'Mineral adsorption protection fraction in [0, 1) (default: 0).' },
+      },
+    },
+  },
 ]);
 
 const TOOL_BY_NAME = new Map(MCP_TOOLS.map(t => [t.name, t]));
@@ -1383,6 +1524,14 @@ const TOOL_ALIASES = new Map([
   ['g25_sex_biased_mobility', 'ohge_sex_biased_mobility'],
   ['g25_phylotree_audit', 'ohge_phylotree_audit'],
   ['g25_m64_shards', 'ohge_m64_shards'],
+  ['g25_ancient_pathogens', 'ohge_ancient_pathogens'],
+  ['g25_gene_language_entropy', 'ohge_gene_language_entropy'],
+  ['g25_ghost_ancestors', 'ohge_ghost_ancestors'],
+  ['g25_paleodiet_cnv', 'ohge_paleodiet_cnv'],
+  ['g25_recombination_atlas', 'ohge_recombination_atlas'],
+  ['g25_pangenome_bias', 'ohge_pangenome_bias'],
+  ['g25_domesticate_comigration', 'ohge_domesticate_comigration'],
+  ['g25_adna_taphonomy', 'ohge_adna_taphonomy'],
   ...MCP_TOOLS.filter(t => t.name.startsWith('g25_')).map(t => [`ohge_${t.name.slice(4)}`, t.name]),
 ]);
 
@@ -4005,6 +4154,201 @@ async function executeTool(rawName, rawArgs) {
         trackB: m64.M64_SHARD_MANIFEST.trackB,
         matchedShards: matched.length,
         shards: matched.slice(0, limit),
+      };
+    }
+
+    case 'ohge_ancient_pathogens': {
+      const mod = await loadAncientPathogensModule();
+      const region = args.region ?? 'all';
+      const bins = mod.filterPathogenBinsByRegion(region);
+      if ((args.hits !== undefined) !== (args.skeletons !== undefined)) {
+        throw new Error('Provide both "hits" and "skeletons" together for Wilson 95% CI.');
+      }
+      const inflectionRate =
+        args.yearsBp !== undefined ? mod.evaluateZoonoticInflectionCurve(args.yearsBp) : undefined;
+      const wilson =
+        args.hits !== undefined && args.skeletons !== undefined
+          ? mod.computeWilsonCi95(args.hits, args.skeletons)
+          : undefined;
+      return {
+        guard: mod.ANCIENT_PATHOGENS_GUARD,
+        summary: mod.ANCIENT_PATHOGENS_SUMMARY_CONSTANTS,
+        region,
+        taxa: mod.ANCIENT_PATHOGEN_TAXA,
+        bins,
+        ...(inflectionRate !== undefined ? { yearsBp: args.yearsBp, inflectionRate } : {}),
+        ...(wilson !== undefined ? { wilson } : {}),
+        citations: Object.values(mod.ANCIENT_PATHOGENS_CITATIONS),
+      };
+    }
+
+    case 'ohge_gene_language_entropy': {
+      const mod = await loadGeneLanguageEntropyModule();
+      const scope = args.scope ?? 'all';
+      const cases = mod.filterGeneLanguageCasesByScope(scope);
+      if ((args.geneticTurnoverDg !== undefined) !== (args.linguisticTurnoverDl !== undefined)) {
+        throw new Error('Provide both "geneticTurnoverDg" and "linguisticTurnoverDl" together.');
+      }
+      if (args.deltaHomozygositySd !== undefined && args.baselineEntropy === undefined) {
+        throw new Error('"deltaHomozygositySd" requires "baselineEntropy".');
+      }
+      const discordance =
+        args.geneticTurnoverDg !== undefined && args.linguisticTurnoverDl !== undefined
+          ? mod.computeGeneLanguageDiscordance(args.geneticTurnoverDg, args.linguisticTurnoverDl)
+          : undefined;
+      const shiftedEntropy =
+        args.baselineEntropy !== undefined
+          ? mod.predictEntropyUnderIsolationShift(args.baselineEntropy, args.deltaHomozygositySd ?? 1.0)
+          : undefined;
+      return {
+        constants: mod.GENE_LANGUAGE_CONSTANTS,
+        scope,
+        cases,
+        ...(discordance !== undefined ? { discordance } : {}),
+        ...(shiftedEntropy !== undefined ? { shiftedEntropy } : {}),
+        citations: Object.values(mod.GENE_LANGUAGE_ENTROPY_CITATIONS),
+      };
+    }
+
+    case 'ohge_ghost_ancestors': {
+      const mod = await loadGhostAncestorsModule();
+      const maxGeneration = args.maxGeneration ?? 25;
+      const autosomesC = args.autosomesC ?? 22;
+      const mapLengthMorgans = args.mapLengthMorgans ?? 35.37;
+      const generationYears = args.generationYears ?? 28;
+      const effectivePopN = args.effectivePopN ?? 1_000_000;
+      return {
+        constants: mod.GHOST_ANCESTORS_CONSTANTS,
+        curve: mod.computeGhostAncestorCurve(maxGeneration, { autosomesC, mapLengthMorgans, generationYears }),
+        equilibrium: mod.computeSuperGhostEquilibrium({ effectivePopN, autosomesC, mapLengthMorgans }),
+        benchmarks: mod.SUPER_GHOST_BENCHMARKS,
+        citations: Object.values(mod.GHOST_ANCESTORS_CITATIONS),
+      };
+    }
+
+    case 'ohge_paleodiet_cnv': {
+      const mod = await loadPaleodietCnvModule();
+      if (args.delta15N !== undefined && args.delta13C === undefined) {
+        throw new Error('"delta15N" requires "delta13C" to rank paleodiet envelopes.');
+      }
+      const amyPresent = [args.cnStart, args.cnEnd, args.tStartBp, args.tEndBp].filter(v => v !== undefined).length;
+      if (amyPresent > 0 && amyPresent < 4) {
+        throw new Error('Provide all four fields "cnStart", "cnEnd", "tStartBp", and "tEndBp" together.');
+      }
+      const c4Fraction = args.delta13C !== undefined ? mod.computeC4DietFraction(args.delta13C) : undefined;
+      const rankedEnvelopes =
+        args.delta13C !== undefined && args.delta15N !== undefined
+          ? mod.rankPaleodietEnvelopes(args.delta13C, args.delta15N)
+          : undefined;
+      const amy1RatePerGen =
+        amyPresent === 4
+          ? mod.computeAmy1ExpansionRatePerGen(args.cnStart, args.cnEnd, args.tStartBp, args.tEndBp)
+          : undefined;
+      return {
+        constants: mod.PALEODIET_CNV_CONSTANTS,
+        envelopes: mod.PALEODIET_ISOTOPE_ENVELOPES,
+        amy1Trajectories: mod.AMY1_COPY_TRAJECTORIES,
+        microarrayBlindSpots: mod.MICROARRAY_CNV_BLIND_SPOTS,
+        ...(c4Fraction !== undefined ? { c4Fraction } : {}),
+        ...(rankedEnvelopes !== undefined ? { rankedEnvelopes } : {}),
+        ...(amy1RatePerGen !== undefined ? { amy1RatePerGen } : {}),
+        citations: Object.values(mod.PALEODIET_CNV_CITATIONS),
+      };
+    }
+
+    case 'ohge_recombination_atlas': {
+      const mod = await loadRecombinationAtlasModule();
+      const femaleMeioses = args.femaleMeioses ?? (args.maleMeioses !== undefined ? 0 : 5);
+      const maleMeioses = args.maleMeioses ?? 0;
+      const segmentLengthMb = args.segmentLengthMb ?? 10;
+      const localRateScale = args.localRateScale ?? 1.0;
+      const persistence = mod.computeAncestryTractPersistence({
+        femaleMeioses,
+        maleMeioses,
+        segmentLengthMb,
+        ...(args.chr !== undefined ? { chr: args.chr } : {}),
+        localRateScale,
+      });
+      return {
+        constants: mod.RECOMBINATION_DECODE_CONSTANTS,
+        persistence,
+        ...(args.chr !== undefined ? { chromosomeProfile: mod.getAutosomeRecombinationProfile(args.chr) } : {}),
+        autosomes: mod.AUTOSOME_SEX_RECOMBINATION_MAPS,
+        maternalAgeCgerCurve: mod.MATERNAL_AGE_CGER_CURVE,
+        citations: Object.values(mod.RECOMBINATION_ATLAS_CITATIONS),
+      };
+    }
+
+    case 'ohge_pangenome_bias': {
+      const mod = await loadPangenomeBiasModule();
+      if (args.pangenomeCoveragePct !== undefined && args.linearCoveragePct === undefined) {
+        throw new Error('"pangenomeCoveragePct" requires "linearCoveragePct".');
+      }
+      if ((args.baselineUnreliablePct !== undefined) !== (args.improvedUnreliablePct !== undefined)) {
+        throw new Error('Provide both "baselineUnreliablePct" and "improvedUnreliablePct" together.');
+      }
+      const selectedSuperpopulation =
+        args.superpopulation !== undefined ? mod.getSuperpopulationAscertainment(args.superpopulation) : undefined;
+      const blindSpotFraction =
+        args.linearCoveragePct !== undefined
+          ? mod.computeLinearReferenceBlindSpot(args.linearCoveragePct, args.pangenomeCoveragePct ?? 99.43)
+          : undefined;
+      const unreliableReductionRatio =
+        args.baselineUnreliablePct !== undefined && args.improvedUnreliablePct !== undefined
+          ? mod.computeUnreliableReductionRatio(args.baselineUnreliablePct, args.improvedUnreliablePct)
+          : undefined;
+      return {
+        coordinatePolicy: mod.PANGENOME_COORDINATE_POLICY,
+        constants: mod.PANGENOME_BIAS_CONSTANTS,
+        referenceEras: mod.REFERENCE_ERA_BENCHMARKS,
+        superpopulations: mod.SUPERPOPULATION_ASCERTAINMENT,
+        challengingLoci: mod.CHALLENGING_STRUCTURAL_LOCI,
+        ...(selectedSuperpopulation !== undefined ? { selectedSuperpopulation } : {}),
+        ...(blindSpotFraction !== undefined ? { blindSpotFraction } : {}),
+        ...(unreliableReductionRatio !== undefined ? { unreliableReductionRatio } : {}),
+        citations: Object.values(mod.PANGENOME_BIAS_CITATIONS),
+      };
+    }
+
+    case 'ohge_domesticate_comigration': {
+      const mod = await loadDomesticateComigrationModule();
+      const species = args.species ?? 'all';
+      const corridors = mod.filterCorridorsBySpecies(species);
+      if ((args.humanTurnoverDeltaH !== undefined) !== (args.domesticateTurnoverDeltaD !== undefined)) {
+        throw new Error('Provide both "humanTurnoverDeltaH" and "domesticateTurnoverDeltaD" together.');
+      }
+      const concordance =
+        args.humanTurnoverDeltaH !== undefined && args.domesticateTurnoverDeltaD !== undefined
+          ? mod.computeHumanDomesticateConcordance(args.humanTurnoverDeltaH, args.domesticateTurnoverDeltaD)
+          : undefined;
+      return {
+        snapshotPolicy: mod.DOMESTICATE_SNAPSHOT_POLICY,
+        constants: mod.DOMESTICATE_COMIGRATION_CONSTANTS,
+        species,
+        corridors,
+        ...(concordance !== undefined ? { concordance } : {}),
+        citations: Object.values(mod.DOMESTICATE_COMIGRATION_CITATIONS),
+      };
+    }
+
+    case 'ohge_adna_taphonomy': {
+      const mod = await loadAdnaTaphonomyModule();
+      const selectedRegion = args.regionId !== undefined ? mod.getRegionalTaphonomyRow(args.regionId) : undefined;
+      const tempC = args.tempC ?? selectedRegion?.meanAnnualTempC ?? 10.0;
+      const burialAgeYr = args.burialAgeYr ?? 2000;
+      const adsorptionProtection = args.adsorptionProtection ?? 0;
+      return {
+        snapshotPolicy: mod.ADNA_TAPHONOMY_SNAPSHOT_POLICY,
+        constants: mod.ARRHENIUS_CONSTANTS,
+        preservation: mod.computeArrheniusPreservation(tempC, burialAgeYr, adsorptionProtection),
+        ...(selectedRegion !== undefined ? { selectedRegion } : {}),
+        regionalCrosswalk: mod.REGIONAL_TAPHONOMY_M64_CROSSWALK,
+        sedaDnaRegimes: mod.SEDADNA_DEPOSITIONAL_REGIMES,
+        siltToSandEnrichmentRatio: mod.computeSedaDnaEnrichmentRatio(
+          'lacustrine_laminated_silt',
+          'alluvial_laminated_sand',
+        ),
+        citations: Object.values(mod.ADNA_TAPHONOMY_CITATIONS),
       };
     }
 
