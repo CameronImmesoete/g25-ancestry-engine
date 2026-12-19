@@ -1,106 +1,66 @@
-/**
- * Pure browser + Web Worker + Node ESM streaming genome parser subpath (`./parsers`, `m59-3`).
- *
- * Strictly lazy (0 B eager root First-Load JS), zero runtime dependencies, zero Node builtin or DOM
- * globals, `"sideEffects": false` compatible, and `--disallow-code-generation-from-strings` safe.
- *
- * Supports bounded-memory `AsyncIterable<CallBatch>` streaming across:
- *   - 23andMe (v3 / v4 / v5 TSV)
- *   - AncestryDNA (5-column TSV)
- *   - MyHeritage (4-column CSV)
- *   - FamilyTreeDNA / FTDNA (4-column CSV)
- *   - LivingDNA (4-column TSV)
- *   - Standard VCF (v4.1+, diploid/haploid, phased/unphased, multi-allelic, multi-sample)
- */
+/** Pure streaming genome parser subpath (`./parsers`). */
 
 import type { ParsedRawGenome, RawGenomeVendor } from './types.js';
 
-/**
- * Pure-TS, non-throwing lossy UTF-8 decoder (RFC 3629) emitting U+FFFD on invalid or
- * truncated byte sequences so Latin-1 comments, binary probes, or truncated EOF never crash.
- */
+interface HostTextDecoderLike {
+  decode(input?: Uint8Array, options?: { readonly stream?: boolean }): string;
+}
+
+interface HostTextDecoderCtor {
+  new (label?: string, options?: { readonly fatal?: boolean; readonly ignoreBOM?: boolean }): HostTextDecoderLike;
+}
+
+function createHostUtf8Decoder(): HostTextDecoderLike | null {
+  const g = globalThis as { readonly TextDecoder?: HostTextDecoderCtor };
+  if (typeof g.TextDecoder !== 'function') return null;
+  try {
+    return new g.TextDecoder('utf-8', { fatal: false, ignoreBOM: true });
+  } catch {
+    return null;
+  }
+}
+
+function toUint8View(val: unknown): Uint8Array | null {
+  if (val instanceof Uint8Array) return val;
+  if (val instanceof ArrayBuffer) return new Uint8Array(val);
+  if (ArrayBuffer.isView(val)) {
+    return new Uint8Array(val.buffer, val.byteOffset, val.byteLength);
+  }
+  return null;
+}
+
 function decodeUtf8Lossy(bytes: Uint8Array, limit: number = bytes.length): string {
-  const end = Math.min(bytes.length, limit);
-  const chunks: string[] = [];
-  let codes: number[] = [];
-  let i = 0;
-
-  const flushCodes = (): void => {
-    if (codes.length > 0) {
-      chunks.push(String.fromCharCode(...codes));
-      codes = [];
-    }
-  };
-
+  const end = Math.min(bytes.length, limit), chunks: string[] = [];
+  let codes: number[] = [], i = 0;
+  const flush = (): void => { if (codes.length) { chunks.push(String.fromCharCode(...codes)); codes = []; } };
   while (i < end) {
     const b0 = bytes[i];
-    if (b0 < 0x80) {
-      codes.push(b0);
-      i++;
-    } else if ((b0 & 0xe0) === 0xc0) {
-      if (i + 1 < end && (bytes[i + 1] & 0xc0) === 0x80) {
-        const cp = ((b0 & 0x1f) << 6) | (bytes[i + 1] & 0x3f);
-        codes.push(cp >= 0x80 ? cp : 0xfffd);
-        i += 2;
-      } else {
-        codes.push(0xfffd);
-        i++;
-      }
-    } else if ((b0 & 0xf0) === 0xe0) {
-      if (i + 2 < end && (bytes[i + 1] & 0xc0) === 0x80 && (bytes[i + 2] & 0xc0) === 0x80) {
-        const cp = ((b0 & 0x0f) << 12) | ((bytes[i + 1] & 0x3f) << 6) | (bytes[i + 2] & 0x3f);
-        codes.push(cp >= 0x800 && (cp < 0xd800 || cp > 0xdfff) ? cp : 0xfffd);
-        i += 3;
-      } else {
-        codes.push(0xfffd);
-        i++;
-      }
-    } else if ((b0 & 0xf8) === 0xf0) {
-      if (
-        i + 3 < end &&
-        (bytes[i + 1] & 0xc0) === 0x80 &&
-        (bytes[i + 2] & 0xc0) === 0x80 &&
-        (bytes[i + 3] & 0xc0) === 0x80
-      ) {
-        const cp =
-          ((b0 & 0x07) << 18) |
-          ((bytes[i + 1] & 0x3f) << 12) |
-          ((bytes[i + 2] & 0x3f) << 6) |
-          (bytes[i + 3] & 0x3f);
-        if (cp >= 0x10000 && cp <= 0x10ffff) {
-          const off = cp - 0x10000;
-          codes.push(0xd800 | (off >> 10), 0xdc00 | (off & 0x3ff));
-        } else {
-          codes.push(0xfffd);
-        }
-        i += 4;
-      } else {
-        codes.push(0xfffd);
-        i++;
-      }
-    } else {
-      codes.push(0xfffd);
-      i++;
-    }
-    if (codes.length >= 4096) flushCodes();
+    if (b0 < 0x80) { codes.push(b0); i++; }
+    else if ((b0 & 0xe0) === 0xc0 && i + 1 < end && (bytes[i + 1] & 0xc0) === 0x80) {
+      const cp = ((b0 & 0x1f) << 6) | (bytes[i + 1] & 0x3f); codes.push(cp >= 0x80 ? cp : 0xfffd); i += 2;
+    } else if ((b0 & 0xf0) === 0xe0 && i + 2 < end && (bytes[i + 1] & 0xc0) === 0x80 && (bytes[i + 2] & 0xc0) === 0x80) {
+      const cp = ((b0 & 0x0f) << 12) | ((bytes[i + 1] & 0x3f) << 6) | (bytes[i + 2] & 0x3f);
+      codes.push(cp >= 0x800 && (cp < 0xd800 || cp > 0xdfff) ? cp : 0xfffd); i += 3;
+    } else if ((b0 & 0xf8) === 0xf0 && i + 3 < end && (bytes[i + 1] & 0xc0) === 0x80 && (bytes[i + 2] & 0xc0) === 0x80 && (bytes[i + 3] & 0xc0) === 0x80) {
+      const cp = ((b0 & 0x07) << 18) | ((bytes[i + 1] & 0x3f) << 12) | ((bytes[i + 2] & 0x3f) << 6) | (bytes[i + 3] & 0x3f);
+      if (cp >= 0x10000 && cp <= 0x10ffff) { const o = cp - 0x10000; codes.push(0xd800 | (o >> 10), 0xdc00 | (o & 0x3ff)); } else codes.push(0xfffd);
+      i += 4;
+    } else { codes.push(0xfffd); i++; }
+    if (codes.length >= 4096) flush();
   }
-  flushCodes();
+  flush();
   return chunks.join('');
 }
 
 function findSafeUtf8SliceEnd(bytes: Uint8Array, maxBytes: number): number {
   const end = Math.min(bytes.length, maxBytes);
   if (end === bytes.length || end === 0) return end;
-  const checkStart = Math.max(0, end - 3);
-  for (let i = end - 1; i >= checkStart; i--) {
+  for (let i = end - 1; i >= Math.max(0, end - 3); i--) {
     const b = bytes[i];
     if ((b & 0x80) === 0) return end;
     if ((b & 0xc0) !== 0x80) {
-      let expectedLen = 1;
-      if ((b & 0xe0) === 0xc0) expectedLen = 2;
-      else if ((b & 0xf0) === 0xe0) expectedLen = 3;
-      else if ((b & 0xf8) === 0xf0) expectedLen = 4;
-      return end - i < expectedLen ? i : end;
+      const exp = (b & 0xe0) === 0xc0 ? 2 : (b & 0xf0) === 0xe0 ? 3 : (b & 0xf8) === 0xf0 ? 4 : 1;
+      return end - i < exp ? i : end;
     }
   }
   return end;
@@ -194,7 +154,7 @@ export interface ReadableStreamLike<T> {
   getReader(): ReadableStreamReaderLike<T>;
 }
 
-export type GenomeChunkInput = string | Uint8Array;
+export type GenomeChunkInput = string | Uint8Array | ArrayBuffer | ArrayBufferView;
 
 export type GenomeTextChunkSource =
   | GenomeChunkInput
@@ -217,6 +177,8 @@ export interface StreamGenomeParseOptions {
   readonly maxLineLength?: number;
   /** When true, emit no-call rows in `batch.calls` (default false; no-calls are always counted in telemetry). */
   readonly includeNoCalls?: boolean;
+  /** When true, allow VCF rows whose FILTER column is neither PASS nor '.' (default false). */
+  readonly acceptFilteredVcf?: boolean;
   /** Optional allowlist of canonical lowercase rsIDs (`rs123`) emitted in `batch.calls`. */
   readonly rsidFilter?: ReadonlySet<string>;
   /** Optional GRCh37/38 `${chrom}:${pos}` -> `rsid` fallback for VCF rows whose ID column is `.`. */
@@ -259,7 +221,35 @@ const BUILD_BEACONS: Readonly<Record<string, readonly [hg19: number, hg38: numbe
   rs7412: [45_412_079, 44_908_822],
 });
 
-const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'valueOf',
+  'hasOwnProperty',
+  'isPrototypeOf',
+  'propertyIsEnumerable',
+  'toLocaleString',
+  '__defineGetter__',
+  '__defineSetter__',
+  '__lookupGetter__',
+  '__lookupSetter__',
+]);
+
+const AUTOSOME_STRINGS: readonly string[] = Object.freeze(
+  Array.from({ length: 23 }, (_, i) => String(i)),
+);
+
+const BUILD_BEACON_BY_NUM: ReadonlyMap<number, readonly [hg19: number, hg38: number]> = new Map(
+  Object.entries(BUILD_BEACONS).map(([k, v]) => [Number(k.slice(2)), v]),
+);
+
+const MONOLITHIC_BYTE_CHUNK = 65_536;
+
+function upperCode(c: number): number {
+  return c >= 97 && c <= 122 ? c - 32 : c;
+}
 
 function clampInt(val: number | undefined, fallback: number, min: number, max: number): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
@@ -290,55 +280,74 @@ function isNoCallChar(ch: number): boolean {
   return ch === 45 || ch === 48 || ch === 78 || ch === 63; // '-', '0', 'N', '?'
 }
 
-function normalizeChrom(raw: string): string {
-  const s = raw.trim().toUpperCase();
-  const stripped = s.startsWith('CHR') ? s.slice(3) : s;
-  if (stripped === '23') return 'X';
-  if (stripped === '24') return 'Y';
-  if (stripped === '25') return 'X'; // XY pseudoautosomal
-  if (stripped === '26' || stripped === 'M') return 'MT';
-  return stripped;
+function classifyChromRange(text: string, s: number, e: number): string {
+  let a = s;
+  if (e - a >= 4 && upperCode(text.charCodeAt(a)) === 67 && upperCode(text.charCodeAt(a + 1)) === 72 && upperCode(text.charCodeAt(a + 2)) === 82) a += 3;
+  const len = e - a;
+  if (len === 1) {
+    const c0 = upperCode(text.charCodeAt(a));
+    return c0 >= 48 && c0 <= 57 ? AUTOSOME_STRINGS[c0 - 48] : c0 === 88 ? 'X' : c0 === 89 ? 'Y' : c0 === 77 ? 'MT' : '';
+  }
+  if (len === 2) {
+    const c0 = upperCode(text.charCodeAt(a)), c1 = upperCode(text.charCodeAt(a + 1));
+    if (c0 >= 49 && c0 <= 50 && c1 >= 48 && c1 <= 57) {
+      const n = (c0 - 48) * 10 + (c1 - 48);
+      return n >= 10 && n <= 22 ? AUTOSOME_STRINGS[n] : n === 23 ? 'X' : n === 24 ? 'Y' : n === 25 ? 'XY' : n === 26 ? 'MT' : '';
+    }
+    return c0 === 77 && c1 === 84 ? 'MT' : c0 === 88 && c1 === 89 ? 'XY' : '';
+  }
+  return '';
 }
 
-function isValidChrom(normChrom: string): boolean {
-  if (normChrom === 'X' || normChrom === 'Y' || normChrom === 'MT') return true;
-  if (!isAsciiDigits(normChrom)) return false;
-  const n = Number(normChrom);
-  return Number.isInteger(n) && n >= 1 && n <= 22;
+function normalizeValidChrom(raw: string): string {
+  const s = trimQuotesStartRange(raw, 0, raw.length);
+  return classifyChromRange(raw, s, trimQuotesEndRange(raw, s, raw.length));
 }
 
 function stripWrappingQuotes(token: string): string {
-  let s = 0;
-  let e = token.length;
-  while (s < e) {
-    const c = token.charCodeAt(s);
-    if (c === 32 || c === 9 || c === 13 || c === 34) s++;
-    else break;
-  }
-  while (e > s) {
-    const c = token.charCodeAt(e - 1);
-    if (c === 32 || c === 9 || c === 13 || c === 34) e--;
-    else break;
-  }
+  const s = trimQuotesStartRange(token, 0, token.length), e = trimQuotesEndRange(token, s, token.length);
   return s === 0 && e === token.length ? token : token.slice(s, e);
 }
 
 function canonicalizeRsid(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed.length === 0 || FORBIDDEN_KEYS.has(trimmed)) return '';
-  if (
-    trimmed.length > 2 &&
-    (trimmed.charCodeAt(0) === 114 || trimmed.charCodeAt(0) === 82) &&
-    (trimmed.charCodeAt(1) === 115 || trimmed.charCodeAt(1) === 83) &&
-    isAsciiDigits(trimmed.slice(2))
-  ) {
-    return `rs${trimmed.slice(2)}`;
+  const n = parseRsNumRange(trimmed, 0, trimmed.length);
+  if (n > 0) return `rs${n}`;
+  if (n === 0) return '';
+  return /^[A-Za-z0-9._:-]{1,64}$/.test(trimmed) ? trimmed : '';
+}
+
+function parseRsNumRange(text: string, s: number, e: number): number {
+  const len = e - s;
+  if (len < 3 || len > 16) return -1;
+  if (upperCode(text.charCodeAt(s)) !== 82 || upperCode(text.charCodeAt(s + 1)) !== 83) return -1;
+  let num = 0;
+  for (let i = s + 2; i < e; i++) {
+    const d = text.charCodeAt(i) - 48;
+    if (d < 0 || d > 9) return -1;
+    num = num * 10 + d;
   }
-  // Preserve vendor-internal IDs (e.g., 23andMe i-prefixed markers or VG markers) cleanly
-  if (/^[A-Za-z0-9._:-]{1,64}$/.test(trimmed)) {
-    return trimmed;
-  }
-  return '';
+  return num > 0 && num <= Number.MAX_SAFE_INTEGER ? num : 0;
+}
+
+function trimQuotesStartRange(text: string, s: number, e: number): number {
+  let i = s;
+  while (i < e) { const c = text.charCodeAt(i); if (c === 32 || c === 9 || c === 13 || c === 34) i++; else break; }
+  return i;
+}
+
+function trimQuotesEndRange(text: string, s: number, e: number): number {
+  let i = e;
+  while (i > s) { const c = text.charCodeAt(i - 1); if (c === 32 || c === 9 || c === 13 || c === 34) i--; else break; }
+  return i;
+}
+
+function parseUintRange(text: string, s: number, e: number): number {
+  if (s >= e || e - s > 15) return -1;
+  let n = 0;
+  for (let i = s; i < e; i++) { const d = text.charCodeAt(i) - 48; if (d < 0 || d > 9) return -1; n = n * 10 + d; }
+  return n;
 }
 
 function isHeaderKeyword(token: string): boolean {
@@ -347,26 +356,11 @@ function isHeaderKeyword(token: string): boolean {
 }
 
 function splitCsvFields(line: string, maxFields: number): string[] {
-  const out: string[] = [];
-  let cur = '';
-  let inQuotes = false;
+  const out: string[] = []; let cur = ''; let inQ = false;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        cur += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-      continue;
-    }
-    if (ch === ',' && !inQuotes) {
-      out.push(cur.trim());
-      cur = '';
-      if (out.length >= maxFields) return out;
-      continue;
-    }
+    if (ch === '"') { if (inQ && line[i + 1] === '"') { cur += '"'; i++; } else inQ = !inQ; continue; }
+    if (ch === ',' && !inQ) { out.push(cur.trim()); cur = ''; if (out.length >= maxFields) return out; continue; }
     cur += ch;
   }
   out.push(cur.trim());
@@ -377,71 +371,43 @@ function splitTabularFields(
   line: string,
   preferComma: boolean,
 ): { readonly fields: readonly string[]; readonly delimiter: '\t' | ',' | 'whitespace' } {
-  if (!preferComma && line.includes('\t')) {
-    return { fields: line.split('\t').map(stripWrappingQuotes), delimiter: '\t' };
-  }
-  if (line.includes(',')) {
-    return { fields: splitCsvFields(line, 6).map(stripWrappingQuotes), delimiter: ',' };
-  }
-  if (line.includes('\t')) {
-    return { fields: line.split('\t').map(stripWrappingQuotes), delimiter: '\t' };
-  }
-  return {
-    fields: line
-      .trim()
-      .split(/\s+/)
-      .map(stripWrappingQuotes),
-    delimiter: 'whitespace',
-  };
+  if (!preferComma && line.includes('\t')) return { fields: line.split('\t').map(stripWrappingQuotes), delimiter: '\t' };
+  if (line.includes(',')) return { fields: splitCsvFields(line, 6).map(stripWrappingQuotes), delimiter: ',' };
+  if (line.includes('\t')) return { fields: line.split('\t').map(stripWrappingQuotes), delimiter: '\t' };
+  return { fields: line.trim().split(/\s+/).map(stripWrappingQuotes), delimiter: 'whitespace' };
 }
 
-function parseSingleGenotypeToken(
-  raw: string,
-): { readonly genotype: string; readonly isNoCall: boolean; readonly valid: boolean } {
-  const up = raw.trim().toUpperCase();
-  if (up.length === 0) return { genotype: '--', isNoCall: true, valid: true };
-  if (up.length === 1) {
-    const c0 = up.charCodeAt(0);
-    if (isNoCallChar(c0)) return { genotype: '--', isNoCall: true, valid: true };
-    if (isCalledCode(c0)) return { genotype: up, isNoCall: false, valid: true };
-    return { genotype: '', isNoCall: false, valid: false };
-  }
-  if (up.length === 2) {
-    const c0 = up.charCodeAt(0);
-    const c1 = up.charCodeAt(1);
-    if (isNoCallChar(c0) && isNoCallChar(c1)) return { genotype: '--', isNoCall: true, valid: true };
-    if (isCalledCode(c0) && isCalledCode(c1)) return { genotype: up, isNoCall: false, valid: true };
-    return { genotype: '', isNoCall: false, valid: false };
-  }
-  return { genotype: '', isNoCall: false, valid: false };
-}
-
-function parseFiveColAlleles(
-  a1Raw: string,
-  a2Raw: string,
-  isHaploidAllowed: boolean,
-): { readonly genotype: string; readonly isNoCall: boolean; readonly valid: boolean } {
-  const a1 = a1Raw.trim().toUpperCase();
-  const a2 = a2Raw.trim().toUpperCase();
-  const c1 = a1.length === 1 ? a1.charCodeAt(0) : 0;
-  const c2 = a2.length === 1 ? a2.charCodeAt(0) : 0;
-  const miss1 = a1.length === 0 || (a1.length === 1 && isNoCallChar(c1));
-  const miss2 = a2.length === 0 || (a2.length === 1 && isNoCallChar(c2));
-
-  if (miss1 && miss2) return { genotype: '--', isNoCall: true, valid: true };
-  if (miss1 || miss2) {
-    if (!isHaploidAllowed) return { genotype: '--', isNoCall: true, valid: true };
-    const single = miss1 ? a2 : a1;
-    const sc = single.length === 1 ? single.charCodeAt(0) : 0;
-    if (single.length === 1 && isCalledCode(sc)) {
-      return { genotype: single, isNoCall: false, valid: true };
+// Zero-alloc packed genotype classifier: -1 malformed, 0 no-call, (1<<16)|c0 single, (2<<16)|(c0<<8)|c1 diploid
+function classifyGtRange(text: string, s3: number, e3: number, s4: number, e4: number, isFiveCol: boolean, isHap: boolean): number {
+  const l3 = e3 - s3;
+  if (isFiveCol) {
+    const l4 = e4 - s4, c3 = l3 === 1 ? upperCode(text.charCodeAt(s3)) : 0, c4 = l4 === 1 ? upperCode(text.charCodeAt(s4)) : 0;
+    const m3 = l3 === 0 || (l3 === 1 && isNoCallChar(c3)), m4 = l4 === 0 || (l4 === 1 && isNoCallChar(c4));
+    if (m3 && m4) return 0;
+    if (m3 || m4) {
+      if (!isHap) return 0;
+      const sc = m3 ? c4 : c3, sl = m3 ? l4 : l3;
+      return sl === 1 && isCalledCode(sc) ? (1 << 16) | sc : -1;
     }
-    return { genotype: '', isNoCall: false, valid: false };
+    return l3 === 1 && l4 === 1 && isCalledCode(c3) && isCalledCode(c4) ? (2 << 16) | (c3 << 8) | c4 : -1;
   }
-  if (a1.length === 1 && a2.length === 1 && isCalledCode(c1) && isCalledCode(c2)) {
-    return { genotype: `${a1}${a2}`, isNoCall: false, valid: true };
+  if (l3 === 0) return 0;
+  if (l3 === 1) {
+    const c0 = upperCode(text.charCodeAt(s3));
+    return isNoCallChar(c0) ? 0 : isCalledCode(c0) ? (1 << 16) | c0 : -1;
   }
-  return { genotype: '', isNoCall: false, valid: false };
+  if (l3 === 2) {
+    const c0 = upperCode(text.charCodeAt(s3)), c1 = upperCode(text.charCodeAt(s3 + 1));
+    const nc0 = isNoCallChar(c0), nc1 = isNoCallChar(c1), v0 = isCalledCode(c0), v1 = isCalledCode(c1);
+    if (nc0 && nc1) return 0;
+    if (v0 && v1) return (2 << 16) | (c0 << 8) | c1;
+    if ((nc0 && v1) || (v0 && nc1)) return 0;
+  }
+  return -1;
+}
+
+function decodeGtCode(code: number): string {
+  return (code >>> 16) === 1 ? String.fromCharCode(code & 0xff) : String.fromCharCode((code >>> 8) & 0xff, code & 0xff);
 }
 
 function parseVcfSampleGt(
@@ -554,198 +520,79 @@ function detectBuildFromBeacon(rsid: string, pos: number): GenomeBuildGuess {
   return 'unknown';
 }
 
-/**
- * Pure synchronous format, delimiter, VCF-version, chip, and genome-build sniffer over
- * a leading text or UTF-8 byte sample from any supported DTC microarray or VCF file.
- */
+function matchVendorComment(lo: string): { f: GenomeFileFormat; d: '\t' | ','; c: GenomeChipVersionGuess; dual: boolean } | null {
+  const h23 = lo.includes('23andme'), hAnc = lo.includes('ancestrydna');
+  if (h23 && !hAnc) return { f: '23andme', d: '\t', c: detectChipFrom23andMeHeader(lo), dual: false };
+  if (hAnc) return { f: 'ancestrydna', d: '\t', c: lo.includes('v2') || lo.includes('2.0') ? 'ancestry_v2' : 'ancestry_v1', dual: h23 };
+  if (lo.includes('myheritage')) return { f: 'myheritage', d: ',', c: 'myheritage_csv', dual: false };
+  if (lo.includes('family tree dna') || lo.includes('familytreedna') || lo.includes('ftdna')) return { f: 'ftdna', d: ',', c: 'ftdna_csv', dual: false };
+  if (lo.includes('living dna') || lo.includes('livingdna')) return { f: 'livingdna', d: '\t', c: 'livingdna_tsv', dual: false };
+  return null;
+}
+
 export function detectGenomeFormat(sample: GenomeChunkInput): GenomeFormatSniffResult {
-  if (sample instanceof Uint8Array && isLikelyBinaryOrCompressed(sample)) {
-    return {
-      format: 'unknown',
-      confidence: 'low',
-      delimiter: '\t',
-      vcfVersion: null,
-      buildGuess: 'unknown',
-      chipGuess: 'unknown',
-      reason: 'Binary or compressed input detected (decompress before sniffing)',
-    };
-  }
-  const text =
-    typeof sample === 'string'
-      ? sample.slice(0, MAX_SNIFF_CHARS)
-      : decodeUtf8Lossy(sample, findSafeUtf8SliceEnd(sample, MAX_SNIFF_CHARS));
-
-  const clean = text.length > 0 && text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const lines = clean.split(/\r?\n/);
-
-  let format: GenomeFileFormat = 'unknown';
-  let confidence: 'high' | 'medium' | 'low' = 'low';
-  let delimiter: '\t' | ',' | 'whitespace' = '\t';
-  let vcfVersion: string | null = null;
-  let buildGuess: GenomeBuildGuess = 'unknown';
-  let chipGuess: GenomeChipVersionGuess = 'unknown';
-  let reason = 'No recognizable genome header or marker rows detected';
-
-  let sawFiveColTsv = false;
-  let sawFourColTsv = false;
-  let sawFourColCsv = false;
-  let sawCsvHeader = false;
-  let sawFiveColHeader = false;
-  let sawFourColTsvHeader = false;
-
-  const limit = Math.min(lines.length, 250);
-  for (let i = 0; i < limit; i++) {
-    const line = lines[i].trim();
-    if (line.length === 0) continue;
-
-    if (line.charCodeAt(0) === 35) {
-      const lower = line.toLowerCase();
-      if (buildGuess === 'unknown') {
-        const bg = detectBuildFromHeaderLine(lower);
-        if (bg !== 'unknown') buildGuess = bg;
-      }
-      if (lower.startsWith('##fileformat=vcf')) {
-        const m = line.match(/^##fileformat=VCF\s*v?([0-9][0-9A-Za-z._-]*)/i);
-        vcfVersion = m ? `v${m[1]}` : 'v4.x';
-        format = 'vcf';
-        confidence = 'high';
-        delimiter = '\t';
-        chipGuess = 'vcf_v4';
-        reason = `Detected VCF fileformat header (${vcfVersion})`;
-      } else if (lower.startsWith('#chrom\tpos\tid\tref\talt')) {
-        format = 'vcf';
-        confidence = 'high';
-        delimiter = '\t';
-        chipGuess = 'vcf_v4';
-        if (!vcfVersion) vcfVersion = 'v4.x';
-        reason = 'Detected canonical VCF #CHROM header row';
-      } else if (format === 'unknown') {
-        if (lower.includes('23andme')) {
-          format = '23andme';
-          confidence = 'high';
-          delimiter = '\t';
-          chipGuess = detectChipFrom23andMeHeader(lower);
-          reason = 'Detected 23andMe comment header';
-        } else if (lower.includes('ancestrydna')) {
-          format = 'ancestrydna';
-          confidence = 'high';
-          delimiter = '\t';
-          chipGuess = lower.includes('v2') || lower.includes('2.0') ? 'ancestry_v2' : 'ancestry_v1';
-          reason = 'Detected AncestryDNA comment header';
-        } else if (lower.includes('myheritage')) {
-          format = 'myheritage';
-          confidence = 'high';
-          delimiter = ',';
-          chipGuess = 'myheritage_csv';
-          reason = 'Detected MyHeritage comment header';
-        } else if (lower.includes('family tree dna') || lower.includes('familytreedna') || lower.includes('ftdna')) {
-          format = 'ftdna';
-          confidence = 'high';
-          delimiter = ',';
-          chipGuess = 'ftdna_csv';
-          reason = 'Detected FamilyTreeDNA (FTDNA) comment header';
-        } else if (lower.includes('living dna') || lower.includes('livingdna')) {
-          format = 'livingdna';
-          confidence = 'high';
-          delimiter = '\t';
-          chipGuess = 'livingdna_tsv';
-          reason = 'Detected LivingDNA comment header';
-        } else if (lower.includes('rsid') && lower.includes('chromosome') && lower.includes('genotype')) {
-          sawFourColTsvHeader = true;
-        }
-      } else if (format === '23andme' && chipGuess === 'unknown') {
-        chipGuess = detectChipFrom23andMeHeader(lower);
-      }
+  const bs = typeof sample === 'string' ? null : toUint8View(sample);
+  if (bs && isLikelyBinaryOrCompressed(bs)) return { format: 'unknown', confidence: 'low', delimiter: '\t', vcfVersion: null, buildGuess: 'unknown', chipGuess: 'unknown', reason: 'Binary or compressed input detected' };
+  let txt = '';
+  if (typeof sample === 'string') txt = sample.slice(0, MAX_SNIFF_CHARS);
+  else if (bs) { const se = findSafeUtf8SliceEnd(bs, MAX_SNIFF_CHARS), hd = createHostUtf8Decoder(); txt = hd ? hd.decode(bs.subarray(0, se)) : decodeUtf8Lossy(bs, se); }
+  const lines = (txt.length > 0 && txt.charCodeAt(0) === 0xfeff ? txt.slice(1) : txt).split(/\r\n|\r|\n/);
+  let f: GenomeFileFormat = 'unknown', orig: 0 | 1 | 2 = 0, conf: 'high' | 'medium' | 'low' = 'low', delim: '\t' | ',' | 'whitespace' = '\t';
+  let vcfV: string | null = null, bg: GenomeBuildGuess = 'unknown', cg: GenomeChipVersionGuess = 'unknown', rsn = 'No recognizable genome header or marker rows detected';
+  let s5 = false, s4 = false, sC = false, sCH = false, s5H = false, s4H = false;
+  for (let i = 0, lim = Math.min(lines.length, 250); i < lim; i++) {
+    const ln = lines[i].trim(); if (!ln) continue;
+    if (ln.charCodeAt(0) === 35) {
+      const lo = ln.toLowerCase();
+      if (bg === 'unknown') { const b = detectBuildFromHeaderLine(lo); if (b !== 'unknown') bg = b; }
+      if (lo.startsWith('##fileformat=vcf')) {
+        const m = ln.match(/^##fileformat=VCF\s*v?([0-9][0-9A-Za-z._-]*)/i);
+        vcfV = m ? `v${m[1]}` : 'v4.x'; f = 'vcf'; orig = 2; conf = 'high'; delim = '\t'; cg = 'vcf_v4'; rsn = `Detected VCF (${vcfV})`;
+      } else if (lo.startsWith('#chrom\tpos\tid\tref\talt')) {
+        f = 'vcf'; orig = 2; conf = 'high'; delim = '\t'; cg = 'vcf_v4'; if (!vcfV) vcfV = 'v4.x'; rsn = 'Detected VCF #CHROM header';
+      } else if (f === 'unknown') {
+        const vm = matchVendorComment(lo);
+        if (vm) { f = vm.f; orig = 1; conf = vm.dual ? 'medium' : 'high'; delim = vm.d; cg = vm.c; rsn = `Detected ${vm.f} header`; }
+        else if (lo.includes('rsid') && lo.includes('chromosome') && lo.includes('genotype')) s4H = true;
+      } else if (f === '23andme' && cg === 'unknown') cg = detectChipFrom23andMeHeader(lo);
       continue;
     }
-
-    const lower = line.toLowerCase();
-    if (lower.startsWith('rsid,chromosome,position,result') || lower.startsWith('"rsid","chromosome","position","result"')) {
-      sawCsvHeader = true;
-      delimiter = ',';
-      if (format === 'unknown') {
-        // Both MyHeritage and FTDNA share RSID,CHROMOSOME,POSITION,RESULT; quoted uppercase defaults to MyHeritage unless FTDNA header seen.
-        const isQuoted = line.startsWith('"RSID"');
-        format = isQuoted ? 'myheritage' : 'ftdna';
-        confidence = 'medium';
-        chipGuess = isQuoted ? 'myheritage_csv' : 'ftdna_csv';
-        reason = isQuoted
-          ? 'Detected quoted 4-column RSID,CHROMOSOME,POSITION,RESULT CSV header (MyHeritage style)'
-          : 'Detected 4-column RSID,CHROMOSOME,POSITION,RESULT CSV header (FTDNA style)';
-      }
+    const lo = ln.toLowerCase();
+    if (lo.startsWith('rsid,chromosome,position,result') || lo.startsWith('"rsid","chromosome","position","result"')) {
+      sCH = true; delim = ',';
+      if (f === 'unknown' || (orig === 1 && f !== 'myheritage' && f !== 'ftdna')) { const q = ln.startsWith('"RSID"'); f = q ? 'myheritage' : 'ftdna'; orig = 2; conf = 'medium'; cg = q ? 'myheritage_csv' : 'ftdna_csv'; rsn = 'Detected CSV header'; }
       continue;
     }
-    if (lower.startsWith('rsid\tchromosome\tposition\tallele1\tallele2')) {
-      sawFiveColHeader = true;
-      delimiter = '\t';
-      if (format === 'unknown') {
-        format = 'ancestrydna';
-        confidence = 'high';
-        chipGuess = 'ancestry_v2';
-        reason = 'Detected 5-column AncestryDNA TSV header';
-      }
+    if (lo.startsWith('rsid\tchromosome\tposition\tallele1\tallele2')) {
+      s5H = true; delim = '\t';
+      if (orig !== 2) { f = 'ancestrydna'; orig = 2; conf = 'high'; cg = 'ancestry_v2'; rsn = 'Detected 5-col AncestryDNA header'; }
       continue;
     }
-    if (lower.startsWith('rsid\tchromosome\tposition\tgenotype')) {
-      sawFourColTsvHeader = true;
-      delimiter = '\t';
+    if (lo.startsWith('rsid\tchromosome\tposition\tgenotype')) {
+      s4H = true; delim = '\t';
+      if (orig === 1 && f === 'ancestrydna') { f = '23andme'; orig = 2; conf = 'high'; cg = 'unknown'; rsn = 'Detected 4-col TSV header'; }
       continue;
     }
-
-    // Inspect first data lines for structure and build beacons
-    if (format === 'vcf') {
-      const cols = line.split('\t');
-      if (cols.length >= 10 && isAsciiDigits(cols[1])) {
-        if (buildGuess === 'unknown') {
-          const rsid = canonicalizeRsid(cols[2].split(';')[0] ?? '');
-          buildGuess = detectBuildFromBeacon(rsid, Number(cols[1]));
-        }
-      }
+    if (f === 'vcf') {
+      const c = ln.split('\t');
+      if (c.length >= 10 && isAsciiDigits(c[1]) && bg === 'unknown') bg = detectBuildFromBeacon(canonicalizeRsid(c[2].split(';')[0] ?? ''), Number(c[1]));
       continue;
     }
-
-    const split = splitTabularFields(line, format === 'myheritage' || format === 'ftdna' || sawCsvHeader);
-    if (split.fields.length >= 4 && isAsciiDigits(split.fields[2])) {
-      const rsid = canonicalizeRsid(split.fields[0]);
-      if (buildGuess === 'unknown' && rsid) {
-        buildGuess = detectBuildFromBeacon(rsid, Number(split.fields[2]));
-      }
-      if (split.delimiter === ',') sawFourColCsv = true;
-      else if (split.fields.length >= 5) sawFiveColTsv = true;
-      else sawFourColTsv = true;
+    const sp = splitTabularFields(ln, f === 'myheritage' || f === 'ftdna' || sCH);
+    if (sp.fields.length >= 4 && isAsciiDigits(sp.fields[2])) {
+      const rs = canonicalizeRsid(sp.fields[0]);
+      if (bg === 'unknown' && rs) bg = detectBuildFromBeacon(rs, Number(sp.fields[2]));
+      if (sp.delimiter === ',') { sC = true; if (orig === 1 && f !== 'myheritage' && f !== 'ftdna') { f = 'myheritage'; delim = ','; cg = 'myheritage_csv'; rsn = 'Overrode with CSV rows'; } }
+      else if (sp.fields.length >= 5 && sp.fields[3].length <= 1 && sp.fields[4].length <= 1) { s5 = true; if (orig === 1 && f !== 'ancestrydna') { f = 'ancestrydna'; delim = '\t'; cg = 'ancestry_v2'; rsn = 'Overrode with 5-col rows'; } }
+      else s4 = true;
     }
   }
-
-  if (format === 'unknown') {
-    if (sawFiveColHeader || sawFiveColTsv) {
-      format = 'ancestrydna';
-      confidence = 'medium';
-      delimiter = '\t';
-      chipGuess = 'ancestry_v2';
-      reason = 'Inferred AncestryDNA from 5-column allele1/allele2 TSV rows';
-    } else if (sawCsvHeader || sawFourColCsv) {
-      format = 'myheritage';
-      confidence = 'medium';
-      delimiter = ',';
-      chipGuess = 'myheritage_csv';
-      reason = 'Inferred MyHeritage/FTDNA 4-column CSV from comma-separated genotype rows';
-    } else if (sawFourColTsvHeader || sawFourColTsv) {
-      format = '23andme';
-      confidence = 'medium';
-      delimiter = '\t';
-      reason = 'Inferred 23andMe-compatible 4-column TSV from genotype rows';
-    }
+  if (f === 'unknown') {
+    if (s5H || s5) { f = 'ancestrydna'; conf = 'medium'; delim = '\t'; cg = 'ancestry_v2'; rsn = 'Inferred 5-col AncestryDNA'; }
+    else if (sCH || sC) { f = 'myheritage'; conf = 'medium'; delim = ','; cg = 'myheritage_csv'; rsn = 'Inferred CSV'; }
+    else if (s4H || s4) { f = '23andme'; conf = 'medium'; delim = '\t'; rsn = 'Inferred 4-col TSV'; }
   }
-
-  return {
-    format,
-    confidence,
-    delimiter,
-    vcfVersion,
-    buildGuess,
-    chipGuess,
-    reason,
-  };
+  return { format: f, confidence: conf, delimiter: delim, vcfVersion: vcfV, buildGuess: bg, chipGuess: cg, reason: rsn };
 }
 
 /**
@@ -795,14 +642,19 @@ function isSyncIterable(src: unknown): src is Iterable<GenomeChunkInput> {
 }
 
 /**
- * Pure-TS streaming UTF-8 chunk decoder that carries incomplete trailing 1-3 byte sequences
- * cleanly across `Uint8Array` chunk boundaries without relying on host globals.
+ * Streaming UTF-8 chunk decoder using host `TextDecoder({ stream: true })` when available,
+ * with a zero-dependency pure-TS RFC 3629 fallback carrying incomplete trailing 1-3 byte
+ * sequences cleanly across chunk boundaries.
  */
 class IncrementalUtf8Decoder {
+  private readonly native: HostTextDecoderLike | null = createHostUtf8Decoder();
   private carry: Uint8Array = new Uint8Array(0);
 
   decode(chunk: Uint8Array): string {
     if (chunk.length === 0) return '';
+    if (this.native) {
+      return this.native.decode(chunk, { stream: true });
+    }
     let buf: Uint8Array;
     if (this.carry.length > 0) {
       buf = new Uint8Array(this.carry.length + chunk.length);
@@ -814,15 +666,13 @@ class IncrementalUtf8Decoder {
     }
 
     let validEnd = buf.length;
-    // Inspect at most the last 3 bytes for an incomplete trailing multi-byte UTF-8 sequence
     const checkStart = Math.max(0, buf.length - 3);
     for (let i = buf.length - 1; i >= checkStart; i--) {
       const b = buf[i];
       if ((b & 0x80) === 0) {
-        break; // ASCII byte closes any prior sequence
+        break;
       }
       if ((b & 0xc0) !== 0x80) {
-        // Found a leading byte at index i; determine expected sequence length
         let expectedLen = 1;
         if ((b & 0xe0) === 0xc0) expectedLen = 2;
         else if ((b & 0xf0) === 0xe0) expectedLen = 3;
@@ -840,6 +690,9 @@ class IncrementalUtf8Decoder {
   }
 
   flush(): string {
+    if (this.native) {
+      return this.native.decode();
+    }
     if (this.carry.length === 0) return '';
     const leftover = this.carry;
     this.carry = new Uint8Array(0);
@@ -847,26 +700,27 @@ class IncrementalUtf8Decoder {
   }
 }
 
+function decodeChunkValue(val: unknown, utf8: IncrementalUtf8Decoder): string {
+  if (typeof val === 'string') return val;
+  const bytes = toUint8View(val);
+  return bytes ? utf8.decode(bytes) : '';
+}
+
 async function* iterateTextChunks(
   source: GenomeTextChunkSource,
   signal?: AbortSignalLike,
 ): AsyncGenerator<string, void, undefined> {
   const utf8 = new IncrementalUtf8Decoder();
-  const checkAbort = (): void => {
-    if (signal?.aborted) {
-      throw new Error('Genome stream parsing aborted');
+  const checkAbort = (): void => { if (signal?.aborted) throw new Error('Genome stream parsing aborted'); };
+  if (typeof source === 'string') { checkAbort(); if (source.length > 0) yield source; return; }
+  const directBytes = toUint8View(source);
+  if (directBytes) {
+    for (let off = 0; off < directBytes.length; off += MONOLITHIC_BYTE_CHUNK) {
+      checkAbort();
+      const s = utf8.decode(directBytes.subarray(off, Math.min(directBytes.length, off + MONOLITHIC_BYTE_CHUNK)));
+      if (s.length > 0) yield s;
     }
-  };
-
-  if (typeof source === 'string') {
-    checkAbort();
-    if (source.length > 0) yield source;
-    return;
-  }
-  if (source instanceof Uint8Array) {
-    checkAbort();
-    const s = utf8.decode(source) + utf8.flush();
-    if (s.length > 0) yield s;
+    const tail = utf8.flush(); if (tail.length > 0) yield tail;
     return;
   }
   if (isReadableStreamLike(source)) {
@@ -874,49 +728,21 @@ async function* iterateTextChunks(
     try {
       while (true) {
         checkAbort();
-        const step = await reader.read();
-        if (step.done) break;
-        const val = step.value;
-        if (typeof val === 'string') {
-          if (val.length > 0) yield val;
-        } else if (val instanceof Uint8Array) {
-          const decoded = utf8.decode(val);
-          if (decoded.length > 0) yield decoded;
-        }
+        const step = await reader.read(); if (step.done) break;
+        const s = decodeChunkValue(step.value, utf8); if (s.length > 0) yield s;
       }
-      const tail = utf8.flush();
-      if (tail.length > 0) yield tail;
-    } finally {
-      reader.releaseLock?.();
-    }
+      const tail = utf8.flush(); if (tail.length > 0) yield tail;
+    } finally { reader.releaseLock?.(); }
     return;
   }
   if (isAsyncIterable(source)) {
-    for await (const val of source) {
-      checkAbort();
-      if (typeof val === 'string') {
-        if (val.length > 0) yield val;
-      } else if (val instanceof Uint8Array) {
-        const decoded = utf8.decode(val);
-        if (decoded.length > 0) yield decoded;
-      }
-    }
-    const tail = utf8.flush();
-    if (tail.length > 0) yield tail;
+    for await (const val of source) { checkAbort(); const s = decodeChunkValue(val, utf8); if (s.length > 0) yield s; }
+    const tail = utf8.flush(); if (tail.length > 0) yield tail;
     return;
   }
   if (isSyncIterable(source)) {
-    for (const val of source) {
-      checkAbort();
-      if (typeof val === 'string') {
-        if (val.length > 0) yield val;
-      } else if (val instanceof Uint8Array) {
-        const decoded = utf8.decode(val);
-        if (decoded.length > 0) yield decoded;
-      }
-    }
-    const tail = utf8.flush();
-    if (tail.length > 0) yield tail;
+    for (const val of source) { checkAbort(); const s = decodeChunkValue(val, utf8); if (s.length > 0) yield s; }
+    const tail = utf8.flush(); if (tail.length > 0) yield tail;
   }
 }
 
@@ -932,15 +758,32 @@ export async function* streamParseGenome(
   const maxLines = clampInt(options.maxLines, DEFAULT_MAX_STREAM_LINES, 1, 10_000_000);
   const maxLineLength = clampInt(options.maxLineLength, DEFAULT_MAX_LINE_LENGTH, 256, 1_048_576);
   const includeNoCalls = Boolean(options.includeNoCalls);
+  const acceptFilteredVcf = Boolean(options.acceptFilteredVcf);
   const sampleIndex = clampInt(options.sampleIndex, 0, 0, 10_000);
   const rsidFilter = options.rsidFilter;
   const coordFallback = options.coordFallback;
   const signal = options.signal;
 
+  // Precompile O(1) numeric bloom filter when rsidFilter is supplied for zero-alloc TSV hot path
+  let filterBloom: Uint8Array | null = null;
+  let filterByNum: Map<number, string> | null = null;
+  if (rsidFilter) {
+    filterBloom = new Uint8Array(4096);
+    filterByNum = new Map<number, string>();
+    for (const key of rsidFilter) {
+      const n = parseRsNumRange(key, 0, key.length);
+      if (n > 0) {
+        filterBloom[n & 4095] = 1;
+        filterByNum.set(n, `rs${n}`);
+      }
+    }
+  }
+
   const hasExplicitFormat = Boolean(options.format && options.format !== 'auto');
   let format: GenomeFileFormat =
     hasExplicitFormat && options.format && options.format !== 'auto' ? options.format : 'unknown';
   let formatSource: 'explicit' | 'header' | 'inferred' = hasExplicitFormat ? 'explicit' : 'inferred';
+  let formatFromComment = false;
   let chipGuess: GenomeChipVersionGuess =
     format === 'myheritage'
       ? 'myheritage_csv'
@@ -968,6 +811,7 @@ export async function* streamParseGenome(
   let pendingCalls: ParsedGenomeCall[] = [];
   let lineCarry = '';
   let oversizedCarry = false;
+  let pendingCr = false;
 
   const snapshotTelemetry = (): GenomeParseTelemetry => ({
     format,
@@ -985,253 +829,163 @@ export async function* streamParseGenome(
     ...(vcfVersion ? { vcfVersion } : {}),
   });
 
-  const processLine = (rawLine: string): void => {
-    totalLines++;
-    let line = rawLine;
-    if (line.length > 0 && line.charCodeAt(line.length - 1) === 13) {
-      line = line.slice(0, line.length - 1);
+  const emitRow = (rsid: string, chrom: string, pos: number, genotype: string, isNoCall: boolean): void => {
+    if (buildGuess === 'unknown') buildGuess = detectBuildFromBeacon(rsid, pos);
+    if (isNoCall) {
+      noCalls++;
+      if (includeNoCalls && (!rsidFilter || rsidFilter.has(rsid))) pendingCalls.push({ rsid, chrom, pos, genotype: '--', isNoCall: true });
+    } else {
+      parsedCalls++;
+      if (chrom === 'Y') hasYChromosome = true; else if (chrom === 'MT') hasMtDna = true;
+      if (!rsidFilter || rsidFilter.has(rsid)) pendingCalls.push({ rsid, chrom, pos, genotype, isNoCall: false });
     }
-    // Strip leading spaces/tabs only; preserve trailing tabs so 5-column AncestryDNA empty allele2 is not collapsed.
-    let lead = 0;
-    while (lead < line.length && (line.charCodeAt(lead) === 32 || line.charCodeAt(lead) === 9)) {
-      lead++;
-    }
-    if (lead === line.length) {
-      skippedLines++;
-      return;
-    }
-    const contentLine = lead > 0 ? line.slice(lead) : line;
-    const trimmed = contentLine.trim();
-    if (trimmed.length === 0) {
-      skippedLines++;
-      return;
-    }
+  };
 
+  const applyTabularFormat = (hasFifth: boolean, looksFiveCol: boolean, isComma: boolean): boolean => {
+    const isFiveCol = format === 'ancestrydna' ? hasFifth : (format === 'unknown' && !isComma && hasFifth) || (!hasExplicitFormat && !isComma && looksFiveCol);
+    if (!hasExplicitFormat && formatFromComment) {
+      if (isComma && format !== 'myheritage' && format !== 'ftdna') { format = 'myheritage'; chipGuess = 'myheritage_csv'; formatFromComment = false; }
+      else if (isFiveCol && format !== 'ancestrydna') { format = 'ancestrydna'; chipGuess = 'ancestry_v2'; formatFromComment = false; }
+    }
+    if (format === 'unknown') {
+      if (isComma) { format = 'myheritage'; chipGuess = 'myheritage_csv'; }
+      else if (isFiveCol) { format = 'ancestrydna'; chipGuess = 'ancestry_v2'; }
+      else format = '23andme';
+    }
+    return isFiveCol;
+  };
+
+  const processLineSlow = (contentLine: string): void => {
+    const trimmed = contentLine.trim();
+    if (!trimmed) { skippedLines++; return; }
     if (contentLine.charCodeAt(0) === 35) {
       skippedLines++;
       const lower = trimmed.toLowerCase();
-      if (buildGuess === 'unknown') {
-        const bg = detectBuildFromHeaderLine(lower);
-        if (bg !== 'unknown') buildGuess = bg;
-      }
+      if (buildGuess === 'unknown') { const bg = detectBuildFromHeaderLine(lower); if (bg !== 'unknown') buildGuess = bg; }
       if (lower.startsWith('##fileformat=vcf')) {
         if (!hasExplicitFormat || format === 'vcf') {
           const m = trimmed.match(/^##fileformat=VCF\s*v?([0-9][0-9A-Za-z._-]*)/i);
           vcfVersion = m ? `v${m[1]}` : 'v4.x';
-          if (!hasExplicitFormat) {
-            format = 'vcf';
-            formatSource = 'header';
-          }
+          if (!hasExplicitFormat) { format = 'vcf'; formatSource = 'header'; formatFromComment = false; }
           chipGuess = 'vcf_v4';
         }
       } else if (lower.startsWith('#chrom\tpos\tid\tref\talt')) {
         if (!hasExplicitFormat || format === 'vcf') {
-          if (!hasExplicitFormat) {
-            format = 'vcf';
-            formatSource = 'header';
-          }
+          if (!hasExplicitFormat) { format = 'vcf'; formatSource = 'header'; formatFromComment = false; }
           if (!vcfVersion) vcfVersion = 'v4.x';
           chipGuess = 'vcf_v4';
         }
       } else if (format === 'unknown') {
-        if (lower.includes('23andme')) {
-          format = '23andme';
-          formatSource = 'header';
-          chipGuess = detectChipFrom23andMeHeader(lower);
-        } else if (lower.includes('ancestrydna')) {
-          format = 'ancestrydna';
-          formatSource = 'header';
-          chipGuess = lower.includes('v2') || lower.includes('2.0') ? 'ancestry_v2' : 'ancestry_v1';
-        } else if (lower.includes('myheritage')) {
-          format = 'myheritage';
-          formatSource = 'header';
-          chipGuess = 'myheritage_csv';
-        } else if (lower.includes('family tree dna') || lower.includes('familytreedna') || lower.includes('ftdna')) {
-          format = 'ftdna';
-          formatSource = 'header';
-          chipGuess = 'ftdna_csv';
-        } else if (lower.includes('living dna') || lower.includes('livingdna')) {
-          format = 'livingdna';
-          formatSource = 'header';
-          chipGuess = 'livingdna_tsv';
-        } else if (lower.includes('rsid') && lower.includes('chromosome') && lower.includes('genotype')) {
-          format = '23andme';
-          formatSource = 'header';
-        }
-      } else if (format === '23andme' && chipGuess === 'unknown') {
-        chipGuess = detectChipFrom23andMeHeader(lower);
-      }
+        const vm = matchVendorComment(lower);
+        if (vm) { format = vm.f; formatSource = 'header'; formatFromComment = true; chipGuess = vm.c; }
+        else if (lower.includes('rsid') && lower.includes('chromosome') && lower.includes('genotype')) { format = '23andme'; formatSource = 'header'; formatFromComment = false; }
+      } else if (format === '23andme' && chipGuess === 'unknown') chipGuess = detectChipFrom23andMeHeader(lower);
       return;
     }
 
     if (format === 'vcf') {
-      const cols = contentLine.split('\t');
-      const targetCol = 9 + sampleIndex;
-      if (cols.length <= targetCol || !isAsciiDigits(cols[1])) {
-        malformedLines++;
-        return;
-      }
-      const chrom = normalizeChrom(cols[0]);
-      if (!isValidChrom(chrom)) {
-        malformedLines++;
-        return;
-      }
-      const pos = Number(cols[1]);
-      if (!Number.isSafeInteger(pos) || pos <= 0) {
-        malformedLines++;
-        return;
-      }
+      const cols = contentLine.split('\t'), targetCol = 9 + sampleIndex;
+      if (cols.length <= targetCol || !isAsciiDigits(cols[1])) { malformedLines++; return; }
+      if (!acceptFilteredVcf) { const flt = cols[6].trim(); if (flt && flt !== '.' && flt.toUpperCase() !== 'PASS') { skippedLines++; return; } }
+      const chrom = normalizeValidChrom(cols[0]), pos = Number(cols[1]);
+      if (!chrom || !Number.isSafeInteger(pos) || pos <= 0) { malformedLines++; return; }
       const gt = parseVcfSampleGt(cols[3], cols[4], cols[8], cols[targetCol]);
-      if (!gt.valid) {
-        malformedLines++;
-        return;
-      }
-
+      if (!gt.valid) { malformedLines++; return; }
       const idRaw = cols[2].trim();
-      let rsid = '';
-      let firstExplicitRsid = '';
-      let firstLocalId = '';
-      let sawExplicitRsid = false;
-      if (idRaw.length > 0 && idRaw !== '.') {
+      let rsid = '', firstExp = '', firstLoc = '', sawExp = false;
+      if (idRaw && idRaw !== '.') {
         const parts = idRaw.includes(';') ? idRaw.split(';') : [idRaw];
         for (let k = 0; k < parts.length; k++) {
-          const cand = canonicalizeRsid(parts[k]);
-          if (!cand) continue;
+          const cand = canonicalizeRsid(parts[k]); if (!cand) continue;
           if (cand.length > 2 && cand.startsWith('rs') && isAsciiDigits(cand.slice(2))) {
-            sawExplicitRsid = true;
-            if (!firstExplicitRsid) firstExplicitRsid = cand;
-            if (rsidFilter && rsidFilter.has(cand)) {
-              rsid = cand;
-              break;
-            }
-          } else if (!firstLocalId) {
-            firstLocalId = cand;
-          }
+            sawExp = true; if (!firstExp) firstExp = cand;
+            if (rsidFilter && rsidFilter.has(cand)) { rsid = cand; break; }
+          } else if (!firstLoc) firstLoc = cand;
         }
       }
       if (!rsid) {
-        if (sawExplicitRsid) {
-          rsid = firstExplicitRsid;
-        } else if (coordFallback && coordFallback.size > 0) {
-          rsid = coordFallback.get(`${chrom}:${pos}`) ?? firstLocalId;
-        } else {
-          rsid = firstLocalId;
-        }
+        if (sawExp) rsid = firstExp;
+        else if (coordFallback && coordFallback.size > 0) { const fb = coordFallback.get(`${chrom}:${pos}`); rsid = (fb ? canonicalizeRsid(fb) : '') || firstLoc; }
+        else rsid = firstLoc;
       }
-      if (!rsid) {
-        rsid = `${chrom}:${pos}`;
-      }
-
-      if (buildGuess === 'unknown') {
-        buildGuess = detectBuildFromBeacon(rsid, pos);
-      }
-
-      if (gt.isNoCall) {
-        noCalls++;
-        if (includeNoCalls && (!rsidFilter || rsidFilter.has(rsid))) {
-          pendingCalls.push({ rsid, chrom, pos, genotype: '--', isNoCall: true });
-        }
-      } else {
-        parsedCalls++;
-        if (chrom === 'Y') hasYChromosome = true;
-        else if (chrom === 'MT') hasMtDna = true;
-        if (!rsidFilter || rsidFilter.has(rsid)) {
-          pendingCalls.push({ rsid, chrom, pos, genotype: gt.genotype, isNoCall: false });
-        }
-      }
+      emitRow(rsid || `${chrom}:${pos}`, chrom, pos, gt.genotype, gt.isNoCall);
       return;
     }
 
-    const preferComma = format === 'myheritage' || format === 'ftdna';
-    const split = splitTabularFields(contentLine, preferComma);
-    const fields = split.fields;
-    if (fields.length < 4) {
-      malformedLines++;
-      return;
-    }
-
+    const split = splitTabularFields(contentLine, format === 'myheritage' || format === 'ftdna'), fields = split.fields;
+    if (fields.length < 4) { malformedLines++; return; }
     if (isHeaderKeyword(fields[0])) {
       skippedLines++;
-      if (format === 'unknown') {
+      if (!hasExplicitFormat && (format === 'unknown' || formatFromComment)) {
         if (split.delimiter === ',') {
-          format = trimmed.startsWith('"RSID"') ? 'myheritage' : 'ftdna';
-          formatSource = 'header';
-          chipGuess = format === 'myheritage' ? 'myheritage_csv' : 'ftdna_csv';
+          if (format !== 'myheritage' && format !== 'ftdna') { format = trimmed.startsWith('"RSID"') ? 'myheritage' : 'ftdna'; chipGuess = format === 'myheritage' ? 'myheritage_csv' : 'ftdna_csv'; }
+          formatSource = 'header'; formatFromComment = false;
         } else if (fields.length >= 5 && fields[3].toLowerCase().startsWith('allele')) {
-          format = 'ancestrydna';
-          formatSource = 'header';
-          chipGuess = 'ancestry_v2';
-        } else {
-          format = '23andme';
-          formatSource = 'inferred';
-        }
+          format = 'ancestrydna'; formatSource = 'header'; formatFromComment = false; chipGuess = 'ancestry_v2';
+        } else if (format === 'unknown') { format = '23andme'; formatSource = 'inferred'; }
+        else if (format === 'ancestrydna' && formatFromComment) { format = '23andme'; formatSource = 'header'; formatFromComment = false; chipGuess = 'unknown'; }
       }
       return;
     }
+    const pos = parseUintRange(fields[2], 0, fields[2].length), chrom = normalizeValidChrom(fields[1]), rsid = canonicalizeRsid(fields[0]);
+    if (pos < 0 || !chrom || !rsid) { malformedLines++; return; }
+    const isComma = split.delimiter === ',', hasFifth = fields.length >= 5;
+    const isFiveCol = applyTabularFormat(hasFifth, hasFifth && fields[3].length <= 1 && fields[4].length <= 1, isComma);
+    const isHap = chrom === 'Y' || chrom === 'MT' || chrom === 'X' || chrom === 'XY';
+    const f3 = fields[3], f4 = hasFifth ? fields[4] : '';
+    const gtCode = isFiveCol
+      ? classifyGtRange(f3 + f4, 0, f3.length, f3.length, f3.length + f4.length, true, isHap)
+      : classifyGtRange(f3, 0, f3.length, 0, 0, false, isHap);
+    if (gtCode < 0) { malformedLines++; return; }
+    emitRow(rsid, chrom, pos, gtCode === 0 ? '--' : decodeGtCode(gtCode), gtCode === 0);
+  };
 
-    if (!isAsciiDigits(fields[2])) {
-      malformedLines++;
-      return;
+  const processLineRange = (text: string, segStart: number, segEnd: number): void => {
+    totalLines++;
+    let end = segEnd;
+    if (end > segStart && text.charCodeAt(end - 1) === 13) end--;
+    let cur = segStart;
+    while (cur < end && (text.charCodeAt(cur) === 32 || text.charCodeAt(cur) === 9)) cur++;
+    if (cur >= end) { skippedLines++; return; }
+    if (text.charCodeAt(cur) === 35 || format === 'vcf' || format === 'myheritage' || format === 'ftdna') { processLineSlow(text.slice(cur, end)); return; }
+    const tab1 = text.indexOf('\t', cur);
+    const tab2 = tab1 !== -1 && tab1 < end ? text.indexOf('\t', tab1 + 1) : -1;
+    const tab3 = tab2 !== -1 && tab2 < end ? text.indexOf('\t', tab2 + 1) : -1;
+    if (tab3 === -1 || tab3 >= end) { processLineSlow(text.slice(cur, end)); return; }
+    const s2 = trimQuotesStartRange(text, tab2 + 1, tab3), e2 = trimQuotesEndRange(text, s2, tab3), pos = parseUintRange(text, s2, e2);
+    if (pos < 0) { processLineSlow(text.slice(cur, end)); return; }
+    const s1 = trimQuotesStartRange(text, tab1 + 1, tab2), chrom = classifyChromRange(text, s1, trimQuotesEndRange(text, s1, tab2));
+    if (!chrom) { malformedLines++; return; }
+    const tab4 = text.indexOf('\t', tab3 + 1), hasFifth = tab4 !== -1 && tab4 < end;
+    const s3 = trimQuotesStartRange(text, tab3 + 1, hasFifth ? tab4 : end), e3 = trimQuotesEndRange(text, s3, hasFifth ? tab4 : end);
+    let s4 = 0, e4 = 0;
+    if (hasFifth) {
+      const tab5 = text.indexOf('\t', tab4 + 1), c4End = tab5 !== -1 && tab5 < end ? tab5 : end;
+      s4 = trimQuotesStartRange(text, tab4 + 1, c4End); e4 = trimQuotesEndRange(text, s4, c4End);
     }
-    const chrom = normalizeChrom(fields[1]);
-    if (!isValidChrom(chrom)) {
-      malformedLines++;
-      return;
-    }
-    const pos = Number(fields[2]);
-    if (!Number.isSafeInteger(pos) || pos < 0) {
-      malformedLines++;
-      return;
-    }
-    const rsid = canonicalizeRsid(fields[0]);
-    if (!rsid) {
-      malformedLines++;
-      return;
-    }
-
-    const isFiveCol =
-      format === 'ancestrydna'
-        ? fields.length >= 5
-        : format === 'unknown' && split.delimiter !== ',' && fields.length >= 5;
-    if (format === 'unknown') {
-      if (split.delimiter === ',') {
-        format = 'myheritage';
-        chipGuess = 'myheritage_csv';
-      } else if (isFiveCol) {
-        format = 'ancestrydna';
-        chipGuess = 'ancestry_v2';
-      } else {
-        format = '23andme';
+    const isFiveCol = applyTabularFormat(hasFifth, hasFifth && e3 - s3 <= 1 && e4 - s4 <= 1, false);
+    const gtCode = classifyGtRange(text, s3, e3, s4, e4, isFiveCol, chrom === 'Y' || chrom === 'MT' || chrom === 'X' || chrom === 'XY');
+    if (gtCode < 0) { malformedLines++; return; }
+    const s0 = trimQuotesStartRange(text, cur, tab1), e0 = trimQuotesEndRange(text, s0, tab1), rsNum = parseRsNumRange(text, s0, e0);
+    if (rsNum === 0) { malformedLines++; return; }
+    if (rsNum > 0) {
+      if (buildGuess === 'unknown') { const b = BUILD_BEACON_BY_NUM.get(rsNum); if (b) buildGuess = pos === b[0] ? 'GRCh37' : pos === b[1] ? 'GRCh38' : 'unknown'; }
+      if (gtCode === 0) {
+        noCalls++;
+        if (!includeNoCalls) return;
+        const rsid = filterBloom ? (filterBloom[rsNum & 4095] ? filterByNum!.get(rsNum) ?? '' : '') : `rs${rsNum}`;
+        if (rsid) pendingCalls.push({ rsid, chrom, pos, genotype: '--', isNoCall: true });
+        return;
       }
-    }
-
-    const isHaploidAllowed = chrom === 'Y' || chrom === 'MT' || chrom === 'X';
-    const gt = isFiveCol
-      ? parseFiveColAlleles(fields[3], fields[4], isHaploidAllowed)
-      : parseSingleGenotypeToken(fields[3]);
-
-    if (!gt.valid) {
-      malformedLines++;
-      return;
-    }
-
-    if (buildGuess === 'unknown') {
-      buildGuess = detectBuildFromBeacon(rsid, pos);
-    }
-
-    if (gt.isNoCall) {
-      noCalls++;
-      if (includeNoCalls && (!rsidFilter || rsidFilter.has(rsid))) {
-        pendingCalls.push({ rsid, chrom, pos, genotype: '--', isNoCall: true });
-      }
-    } else {
       parsedCalls++;
-      if (chrom === 'Y') hasYChromosome = true;
-      else if (chrom === 'MT') hasMtDna = true;
-      if (!rsidFilter || rsidFilter.has(rsid)) {
-        pendingCalls.push({ rsid, chrom, pos, genotype: gt.genotype, isNoCall: false });
-      }
+      if (chrom === 'Y') hasYChromosome = true; else if (chrom === 'MT') hasMtDna = true;
+      const rsid = filterBloom ? (filterBloom[rsNum & 4095] ? filterByNum!.get(rsNum) ?? '' : '') : `rs${rsNum}`;
+      if (rsid) pendingCalls.push({ rsid, chrom, pos, genotype: decodeGtCode(gtCode), isNoCall: false });
+      return;
     }
+    const rsid = canonicalizeRsid(text.slice(s0, e0));
+    if (!rsid) { malformedLines++; return; }
+    emitRow(rsid, chrom, pos, gtCode === 0 ? '--' : decodeGtCode(gtCode), gtCode === 0);
   };
 
   for await (const rawChunk of iterateTextChunks(source, signal)) {
@@ -1244,14 +998,45 @@ export async function* streamParseGenome(
     }
 
     let cursor = 0;
+    if (pendingCr) {
+      pendingCr = false;
+      if (chunk.length > 0 && chunk.charCodeAt(0) === 10) {
+        cursor = 1;
+      }
+    }
+
+    let nextCr = chunk.indexOf('\r', cursor);
+    let nextNl = chunk.indexOf('\n', cursor);
+
     while (cursor < chunk.length) {
       if (totalLines >= maxLines) {
         truncated = true;
         break;
       }
 
-      const nl = chunk.indexOf('\n', cursor);
-      if (nl === -1) {
+      if (nextCr !== -1 && nextCr < cursor) nextCr = chunk.indexOf('\r', cursor);
+      if (nextNl !== -1 && nextNl < cursor) nextNl = chunk.indexOf('\n', cursor);
+
+      let breakPos = -1;
+      let nextCursor = -1;
+      if (nextCr !== -1 && (nextNl === -1 || nextCr < nextNl)) {
+        breakPos = nextCr;
+        if (nextCr + 1 < chunk.length) {
+          if (chunk.charCodeAt(nextCr + 1) === 10) {
+            nextCursor = nextCr + 2;
+          } else {
+            nextCursor = nextCr + 1;
+          }
+        } else {
+          nextCursor = chunk.length;
+          pendingCr = true;
+        }
+      } else if (nextNl !== -1) {
+        breakPos = nextNl;
+        nextCursor = nextNl + 1;
+      }
+
+      if (breakPos === -1) {
         const remLen = chunk.length - cursor;
         if (!oversizedCarry) {
           if (lineCarry.length + remLen > maxLineLength) {
@@ -1264,20 +1049,21 @@ export async function* streamParseGenome(
         break;
       }
 
-      const segLen = nl - cursor;
+      const segLen = breakPos - cursor;
       const segStart = cursor;
-      cursor = nl + 1;
+      cursor = nextCursor;
 
       if (oversizedCarry || lineCarry.length + segLen > maxLineLength) {
         totalLines++;
         malformedLines++;
         lineCarry = '';
         oversizedCarry = false;
-      } else {
-        const seg = chunk.slice(segStart, nl);
-        const fullLine = lineCarry.length > 0 ? lineCarry + seg : seg;
+      } else if (lineCarry.length > 0) {
+        const fullLine = lineCarry + chunk.slice(segStart, breakPos);
         lineCarry = '';
-        processLine(fullLine);
+        processLineRange(fullLine, 0, fullLine.length);
+      } else {
+        processLineRange(chunk, segStart, breakPos);
       }
 
       if (pendingCalls.length >= batchSize) {
@@ -1306,7 +1092,7 @@ export async function* streamParseGenome(
       totalLines++;
       malformedLines++;
     } else {
-      processLine(lineCarry);
+      processLineRange(lineCarry, 0, lineCarry.length);
     }
     lineCarry = '';
     oversizedCarry = false;
@@ -1453,9 +1239,11 @@ export async function collectStreamToParsedRawGenome(
     }
   }
 
-  const panelGenotypes: Record<string, string> = {};
+  const panelGenotypes: Record<string, string> = Object.create(null);
   for (const [rsid, gt] of panelMap.entries()) {
-    panelGenotypes[rsid] = gt;
+    if (!FORBIDDEN_KEYS.has(rsid)) {
+      panelGenotypes[rsid] = gt;
+    }
   }
 
   const parsedSnps = finalTelemetry.parsedCalls + finalTelemetry.noCalls;

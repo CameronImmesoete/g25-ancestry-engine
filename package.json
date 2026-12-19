@@ -1,6 +1,6 @@
 {
   "name": "open-human-genetics-engine",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "license": "Apache-2.0",
   "description": "Zero-dependency, 100% client-side pure TypeScript Open Human Genetics & Global25 (G25) population genetics and local microarray analysis engine: 7 world regions, Wave 5A+5B+5C 11,981 cited core-epoch cohorts (70,396 individuals) + lazy M26-2 prehistoric atlas shard across 6 radiocarbon-dated slices from 5500 to 1000 BCE (1,326 folded cohorts, 4,199 deduplicated individuals, 2,201 Y-DNA, 3,790 mtDNA), lazy m30-1 local rsID Explorer (./rsid-explorer, 194 GRCh37 SNPs, 171 DOIs, 18 PHARMWATCH panels), lazy v2.2.0 cross-app contracts (./parsers streaming AsyncIterable<CallBatch> for 23andMe/AncestryDNA/MyHeritage/FTDNA/LivingDNA/VCF, ./rsid-explorer/non-clinical FDA-safe allowlist, ./license-meta commercial-safe SPDX provenance registry, ./shardAfrica alias; 0 B eager root FLJS), lazy v2.1.0 Studio 11 frontier modules (./open-basis-pane, ./frame-migration, ./sex-biased-mobility, ./phylotree-auditor), M60 balanced terminology policy gate, 380 G25_CITATIONS / 532+ unique DOIs, m38-2 121-region 2026 demographics, lazy m21-1 5-mode maternal mtDNA (./mtdna-baselines), hardened O(N) fail-closed STDIO MCP server (25 tools, ohge-mcp + g25-mcp), and 31-command CLI (open-human-genetics + g25-engine).",
   "type": "module",

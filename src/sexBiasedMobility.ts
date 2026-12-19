@@ -132,54 +132,49 @@ function getYSyn(k: string): string | undefined {
 }
 
 const Y_MACRO_RULES: readonly (readonly [RegExp, string])[] = [
-  [/^E(?:1b1a|-M2\b|-M180|-M191|-V38|-P252|-U175)/i, 'E1b1a'], [/^E(?:1b1b|-V|-M|-Z)/i, 'E1b1b'],
-  [/^R1b/i, 'R1b'], [/^R1a/i, 'R1a'], [/^R2/i, 'R2'], [/^I1/i, 'I1'], [/^I2/i, 'I2'], [/^J1/i, 'J1'], [/^J2/i, 'J2'],
-  [/^G1(?:\b|[a-z]|-|\*|$)/i, 'G1'], [/^G2/i, 'G2a'], [/^N/i, 'N1c'],
+  [/^E(?:1b1a|-M2\b|-M180|-M191|-V38|-P252|-U175)/i, 'E1b1a'],
+  [/^E(?:1a|-M33\b)/i, 'E1a'], [/^E(?:2(?:\b|[a-z]|-)|-M75\b)/i, 'E2'],
+  [/^E(?:1b1b|-M215|-M35|-V13|-V12|-V22|-V65|-M81|-M123|-M78|-Z827|-Z830)/i, 'E1b1b'],
+  [/^R1b/i, 'R1b'], [/^R1a/i, 'R1a'], [/^R2/i, 'R2'], [/^R1(?:\*|$)/i, 'R1'],
+  [/^I1/i, 'I1'], [/^I2/i, 'I2'], [/^J1/i, 'J1'], [/^J2/i, 'J2'],
+  [/^G1(?:\b|[a-z]|-|\*|$)/i, 'G1'], [/^G2b/i, 'G2b'], [/^G2/i, 'G2a'], [/^N1c/i, 'N1c'],
   [/^(?:S(?:\/M|\d|-|\*|$)|M(?:[1-5](?:[a-z]|-|\*|$)|-|\*|$))/i, 'S/M'],
+  [/^F\/K/i, 'F/K'], [/^(BT|CT|IJ|LT|NO)(?:\b|\d|-|\*|$)/i, '$1'],
 ];
 function inferYMacroFallback(k: string): string | null {
   const s = k.trim();
-  const syn = getYSyn(s); if (syn) return syn;
-  for (const [re, m] of Y_MACRO_RULES) if (re.test(s)) return m;
-  const hit = s.match(/^([ABCDGHLOQT])(?:\d|-|\*|$)/i);
+  const syn = getYSyn(s); if (syn && syn !== 'Other') return syn;
+  for (const [re, m] of Y_MACRO_RULES) { const hm = s.match(re); if (hm) return m === '$1' ? hm[1].toUpperCase() : m; }
+  const hit = s.match(/^([ABCDEFGHIJKLNOPQT])(?:\d|-|\*|$)/i);
   return hit ? hit[1].toUpperCase() : null;
 }
 
-function normMap(acc: Record<string, number>, tot: number): Readonly<Record<string, number>> {
-  if (tot <= 0) return {};
-  const out: Record<string, number> = {};
-  for (const [k, v] of Object.entries(acc)) out[k] = v / tot;
-  return out;
+function normMap(acc: Record<string, number>, t: number): Readonly<Record<string, number>> {
+  if (t <= 0) return {};
+  const o: Record<string, number> = {}; for (const [k, v] of Object.entries(acc)) o[k] = v / t; return o;
 }
 function rollupYMacros(raw: Readonly<Record<string, number>>): Readonly<Record<string, number>> {
-  const acc: Record<string, number> = Object.create(null); let tot = 0;
+  const a: Record<string, number> = Object.create(null); let t = 0;
   for (const [k, v] of Object.entries(raw)) {
     if (!Number.isFinite(v) || v <= 0) continue;
     let m = getHaplogroupEntry(k)?.macroGroup;
-    if (!m) { const r = Object.keys(rollupSubcladesToMacro({ [k]: 1 }))[0]; m = r && r !== 'Other' ? r : (inferYMacroFallback(k) ?? 'Other'); }
-    acc[m] = (acc[m] ?? 0) + v; tot += v;
+    if (!m || m === 'Other') { const r = Object.keys(rollupSubcladesToMacro({ [k]: 1 }))[0]; m = r && r !== 'Other' ? r : (inferYMacroFallback(k) ?? 'Other'); }
+    a[m] = (a[m] ?? 0) + v; t += v;
   }
-  return normMap(acc, tot);
+  return normMap(a, t);
 }
 function rollupMtMacros(raw: Readonly<Record<string, number>>): Readonly<Record<string, number>> {
-  const acc: Record<string, number> = Object.create(null); let tot = 0;
-  for (const [k, v] of Object.entries(raw)) {
-    if (!Number.isFinite(v) || v <= 0) continue;
-    const m = normalizeMtDnaMacroClade(k) ?? 'Other';
-    acc[m] = (acc[m] ?? 0) + v; tot += v;
-  }
-  return normMap(acc, tot);
+  const a: Record<string, number> = Object.create(null); let t = 0;
+  for (const [k, v] of Object.entries(raw)) { if (!Number.isFinite(v) || v <= 0) continue; const m = normalizeMtDnaMacroClade(k) ?? 'Other'; a[m] = (a[m] ?? 0) + v; t += v; }
+  return normMap(a, t);
 }
 
-function reconcileCounts(shares: Readonly<Record<string, number>>, n: number): Map<string, number> {
-  const entries = Object.entries(shares).filter(([, v]) => Number.isFinite(v) && v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const out = new Map<string, number>();
-  if (!entries.length || n <= 0) return out;
-  let sumFl = 0;
-  const rows = entries.map(([key, sh]) => { const fl = Math.floor(sh * n); sumFl += fl; return { key, fl, rem: sh * n - fl }; });
-  const def = n - sumFl;
-  rows.sort((a, b) => b.rem - a.rem || a.key.localeCompare(b.key));
-  for (let i = 0; i < rows.length; i++) { const c = rows[i].fl + (i < def ? 1 : 0); if (c > 0) out.set(rows[i].key, c); }
+function reconcileCounts(sh: Readonly<Record<string, number>>, n: number): Map<string, number> {
+  const es = Object.entries(sh).filter(([, v]) => Number.isFinite(v) && v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), out = new Map<string, number>();
+  if (!es.length || n <= 0) return out;
+  let sf = 0; const rs = es.map(([k, v]) => { const fl = Math.floor(v * n); sf += fl; return { k, fl, rm: v * n - fl }; });
+  const df = n - sf; rs.sort((a, b) => b.rm - a.rm || a.k.localeCompare(b.k));
+  for (let i = 0; i < rs.length; i++) { const c = rs[i].fl + (i < df ? 1 : 0); if (c > 0) out.set(rs[i].k, c); }
   return out;
 }
 
@@ -188,72 +183,75 @@ export function computeUnbiasedNeiDiversity(counts: ReadonlyMap<string, number>,
   let sq = 0; for (const c of counts.values()) sq += (c / n) ** 2;
   return Math.max(0, Math.min(1, (n / (n - 1)) * (1 - sq)));
 }
-
 export function computeHaploidWeirCockerhamFst(sites: readonly SiteIntCounts[]): number {
-  const r = sites.length;
-  if (r < 2) return 0;
-  let nTot = 0; let sumN2 = 0; const alleles = new Set<string>();
-  for (const s of sites) { nTot += s.n; sumN2 += s.n * s.n; for (const a of s.counts.keys()) alleles.add(a); }
-  const nc = (nTot - sumN2 / Math.max(1, nTot)) / (r - 1);
-  if (nTot <= r || alleles.size <= 1 || nc <= 0) return 0;
-  let num = 0; let den = 0;
-  for (const a of alleles) {
-    const pBar = sites.reduce((acc, s) => acc + (s.counts.get(a) ?? 0), 0) / nTot;
-    let ssb = 0; let ssw = 0;
-    for (const s of sites) { const p = (s.counts.get(a) ?? 0) / s.n; ssb += s.n * (p - pBar) ** 2; ssw += s.n * p * (1 - p); }
-    const msw = ssw / (nTot - r); const sigB = (ssb / (r - 1) - msw) / nc;
-    num += sigB; den += sigB + msw;
+  const r = sites.length; if (r < 2) return 0;
+  let nT = 0, sN2 = 0; const al = new Set<string>();
+  for (const s of sites) { nT += s.n; sN2 += s.n * s.n; for (const a of s.counts.keys()) al.add(a); }
+  const nc = (nT - sN2 / Math.max(1, nT)) / (r - 1);
+  if (nT <= r || al.size <= 1 || nc <= 0) return 0;
+  let num = 0, den = 0;
+  for (const a of al) {
+    const pB = sites.reduce((acc, s) => acc + (s.counts.get(a) ?? 0), 0) / nT; let ssb = 0, ssw = 0;
+    for (const s of sites) { const p = (s.counts.get(a) ?? 0) / s.n; ssb += s.n * (p - pB) ** 2; ssw += s.n * p * (1 - p); }
+    const msw = ssw / (nT - r), sB = (ssb / (r - 1) - msw) / nc; num += sB; den += sB + msw;
   }
   return den <= 1e-15 ? 0 : Math.max(-1, Math.min(1, num / den));
 }
-
 export function computeHaploidHudsonFst(sites: readonly SiteIntCounts[]): number {
-  const r = sites.length;
-  const al = r >= 2 ? [...new Set(sites.flatMap(s => [...s.counts.keys()]))] : [];
+  const r = sites.length, al = r >= 2 ? [...new Set(sites.flatMap(s => [...s.counts.keys()]))] : [];
   if (al.length <= 1) return 0;
-  const fr = sites.map(s => Float64Array.from(al, a => (s.counts.get(a) ?? 0) / s.n));
-  const h = sites.map(s => computeUnbiasedNeiDiversity(s.counts, s.n));
-  let num = 0; let den = 0;
+  const fr = sites.map(s => Float64Array.from(al, a => (s.counts.get(a) ?? 0) / s.n)), h = sites.map(s => computeUnbiasedNeiDiversity(s.counts, s.n));
+  let num = 0, den = 0;
   for (let i = 0; i < r; i++) for (let j = i + 1; j < r; j++) {
-    let d2 = 0; let cr = 0;
-    for (let a = 0; a < al.length; a++) { d2 += (fr[i][a] - fr[j][a]) ** 2; cr += fr[i][a] * fr[j][a]; }
+    let d2 = 0, cr = 0; for (let a = 0; a < al.length; a++) { d2 += (fr[i][a] - fr[j][a]) ** 2; cr += fr[i][a] * fr[j][a]; }
     num += 0.5 * d2 - h[i] / (2 * sites[i].n) - h[j] / (2 * sites[j].n); den += 1 - cr;
   }
   return den <= 1e-15 ? 0 : Math.max(-1, Math.min(1, num / den));
 }
-
 export function computeIslandMigrationRatio(fstY: number, fstMt: number): { readonly mfOverMm: number; readonly log2MfOverMm: number; readonly status: MigrationRatioBoundaryStatus } {
   if (!Number.isFinite(fstY) || !Number.isFinite(fstMt)) throw new RangeError('Non-finite F_ST');
-  const y0 = fstY <= FST_ZERO_EPS; const m0 = fstMt <= FST_ZERO_EPS;
+  const y0 = fstY <= FST_ZERO_EPS, m0 = fstMt <= FST_ZERO_EPS;
   if (y0 && m0) return { mfOverMm: 1, log2MfOverMm: 0, status: 'both_near_zero_differentiation' };
   const status: MigrationRatioBoundaryStatus = m0 ? 'mt_near_zero_patrilocal_bound' : y0 ? 'y_near_zero_matrilocal_bound' : (fstY >= FST_FIXED_CAP || fstMt >= FST_FIXED_CAP) ? 'fixed_differentiation_bound' : 'interior_exact';
-  const cl = (v: number) => 1 / Math.max(FST_INV_FLOOR, Math.min(FST_FIXED_CAP, v)) - 1;
-  const ratio = cl(fstMt) / cl(fstY);
+  const cl = (v: number) => 1 / Math.max(FST_INV_FLOOR, Math.min(FST_FIXED_CAP, v)) - 1, ratio = cl(fstMt) / cl(fstY);
   return { mfOverMm: ratio, log2MfOverMm: Math.log2(Math.max(1e-9, ratio)), status };
 }
 
+function gaussZ(rng: () => number): number { return Math.sqrt(-2 * Math.log(Math.max(1e-12, rng()))) * Math.cos(2 * Math.PI * rng()); }
+function sampleBinom(n: number, p: number, rng: () => number): number {
+  if (n <= 0 || p <= 0) return 0; if (p >= 1) return n;
+  if (n <= 64) { let c = 0; for (let i = 0; i < n; i++) if (rng() < p) c++; return c; }
+  const q = 1 - p, mu = n * p;
+  if (mu < 12) { const lq = Math.log1p(-p); if (lq >= 0) return 0; let x = 0, k = 0; while ((k += Math.floor(Math.log(Math.max(1e-12, rng())) / lq) + 1) <= n) x++; return x; }
+  return n * q < 12 ? n - sampleBinom(n, q, rng) : Math.max(0, Math.min(n, Math.round(mu + Math.sqrt(mu * q) * gaussZ(rng))));
+}
+function sampleHyper(nd: number, ks: number, np: number, rng: () => number): number {
+  const lo = Math.max(0, nd - (np - ks)), hi = Math.min(nd, ks);
+  if (lo >= hi) return lo;
+  if (nd <= 64 || ks <= 64) {
+    let a = nd <= 64 ? ks : nd, N = np, x = 0; const m = nd <= 64 ? nd : ks;
+    for (let i = 0; i < m; i++) { if (rng() * N < a) { x++; a--; } N--; }
+    return x;
+  }
+  const p = ks / np, mu = nd * p, v = mu * (1 - p) * ((np - nd) / Math.max(1, np - 1));
+  return Math.max(lo, Math.min(hi, Math.round(mu + Math.sqrt(Math.max(0, v)) * gaussZ(rng))));
+}
 function permuteSites(sites: readonly SiteIntCounts[], rng: () => number): SiteIntCounts[] {
-  const pool: string[] = [];
-  for (const s of sites) for (const [a, c] of s.counts) for (let i = 0; i < c; i++) pool.push(a);
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  let cur = 0;
-  return sites.map(s => {
+  const keys: string[] = [], pool: number[] = [], idx = new Map<string, number>(); let nTot = 0;
+  for (const s of sites) { nTot += s.n; for (const [a, c] of s.counts) { let j = idx.get(a); if (j === undefined) { j = keys.length; idx.set(a, j); keys.push(a); pool.push(0); } pool[j] += c; } }
+  const rem = pool.slice(); let remTot = nTot;
+  return sites.map((s, si) => {
     const counts = new Map<string, number>();
-    for (let i = 0; i < s.n; i++) { const a = pool[cur++]; counts.set(a, (counts.get(a) ?? 0) + 1); }
-    return { id: s.id, label: s.label, n: s.n, counts };
+    if (si === sites.length - 1) { for (let j = 0; j < keys.length; j++) if (rem[j] > 0) counts.set(keys[j], rem[j]); return { id: s.id, label: s.label, n: s.n, counts }; }
+    let rd = s.n, rp = remTot;
+    for (let j = 0; j < keys.length && rd > 0; j++) { const kj = rem[j]; if (kj <= 0) continue; const d = rp === kj ? rd : sampleHyper(rd, kj, rp, rng); if (d > 0) { counts.set(keys[j], d); rem[j] -= d; rd -= d; } rp -= kj; }
+    remTot -= s.n; return { id: s.id, label: s.label, n: s.n, counts };
   });
 }
-
 function bootstrapSites(sites: readonly SiteIntCounts[], rng: () => number): SiteIntCounts[] {
   return sites.map(s => {
-    const keys: string[] = []; const cdf: number[] = []; let acc = 0;
-    for (const [a, c] of s.counts) { keys.push(a); acc += c / s.n; cdf.push(acc); }
-    if (cdf.length) cdf[cdf.length - 1] = 1;
-    const counts = new Map<string, number>();
-    for (let i = 0; i < s.n; i++) {
-      const u = rng(); let k = 0; while (k < cdf.length - 1 && u > cdf[k]) k++;
-      counts.set(keys[k], (counts.get(keys[k]) ?? 0) + 1);
-    }
+    const counts = new Map<string, number>(), ents = [...s.counts.entries()]; let rN = s.n, rC = s.n;
+    for (let i = 0; i < ents.length && rN > 0; i++) { const [a, c] = ents[i], d = i === ents.length - 1 || rC <= c ? rN : sampleBinom(rN, c / rC, rng); if (d > 0) { counts.set(a, d); rN -= d; } rC -= c; }
     return { id: s.id, label: s.label, n: s.n, counts };
   });
 }
@@ -263,154 +261,102 @@ function quant(sorted: readonly number[], q: number): number {
   return sorted[lo] * (1 - p + lo) + sorted[Math.min(sorted.length - 1, lo + 1)] * (p - lo);
 }
 
-/** Classify horizon residence rules (`Patrilocal | Matrilocal | Bilocal / Balanced | Insufficient n`). */
-export function analyzeHorizonSexBiasedMobility(
-  horizonId: string,
-  horizonLabel: string,
-  sites: readonly UniparentalSiteInput[],
-  o: SexBiasedMobilityOptions = {},
-): HorizonSexBiasedMobilityResult {
-  const estimator: FstEstimatorKind = o.estimator ?? 'weir_cockerham';
-  if (estimator !== 'weir_cockerham' && estimator !== 'hudson') throw new RangeError(`Bad estimator: ${String(estimator)}`);
-  const rN = o.minSiteN ?? 5; const rS = o.minSites ?? 2; const rT = o.minTotalN ?? 15; const rP = o.permutations ?? 300; const alpha = o.alpha ?? 0.05;
-  if (!Number.isFinite(rN) || rN < 1 || !Number.isFinite(rS) || rS < 1 || !Number.isFinite(rT) || rT < 1 || !Number.isFinite(rP) || rP < 0 || !Number.isFinite(alpha) || alpha <= 0 || alpha >= 0.5) throw new RangeError('Bad mobility options');
-  const minSiteN = Math.max(2, Math.round(rN)); const minSites = Math.max(2, Math.round(rS));
-  const minTotalN = Math.max(minSiteN * minSites, Math.round(rT)); const perms = Math.max(0, Math.min(2000, Math.round(rP)));
-
-  const ySites: SiteIntCounts[] = []; const mtSites: SiteIntCounts[] = [];
-  const summaries: QualifiedSiteUniparentalSummary[] = [];
-  const ySet = new Set<string>(); const mtSet = new Set<string>();
-  let totalYN = 0; let totalMtN = 0; let excluded = 0;
+export function analyzeHorizonSexBiasedMobility(horizonId: string, horizonLabel: string, sites: readonly UniparentalSiteInput[], o: SexBiasedMobilityOptions = {}): HorizonSexBiasedMobilityResult {
+  const est: FstEstimatorKind = o.estimator ?? 'weir_cockerham';
+  if (est !== 'weir_cockerham' && est !== 'hudson') throw new RangeError(`Bad estimator: ${String(est)}`);
+  const rN = o.minSiteN ?? 5, rS = o.minSites ?? 2, rT = o.minTotalN ?? 15, rP = o.permutations ?? 300, al = o.alpha ?? 0.05;
+  if ([rN, rS, rT].some(x => !Number.isFinite(x) || x < 1) || !Number.isFinite(rP) || rP < 0 || !Number.isFinite(al) || al <= 0 || al >= 0.5) throw new RangeError('Bad mobility options');
+  const mnN = Math.max(2, Math.round(rN)), mnS = Math.max(2, Math.round(rS)), mnT = Math.max(mnN * mnS, Math.round(rT)), prm = Math.max(0, Math.min(2000, Math.round(rP)));
+  const yS: SiteIntCounts[] = [], mS: SiteIntCounts[] = [], su: QualifiedSiteUniparentalSummary[] = [], yK = new Set<string>(), mK = new Set<string>();
+  let tY = 0, tM = 0, ex = 0;
+  const top = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
   for (const s of sites) {
-    const yN = Math.round(s.yN); const mtN = Math.round(s.mtN);
-    if (!Number.isFinite(yN) || !Number.isFinite(mtN) || yN < minSiteN || mtN < minSiteN) { excluded++; continue; }
-    const yC = reconcileCounts(rollupYMacros(s.ySharesOrCounts), yN);
-    const mtC = reconcileCounts(rollupMtMacros(s.mtSharesOrCounts), mtN);
-    if (!yC.size || !mtC.size) { excluded++; continue; }
-    for (const k of yC.keys()) ySet.add(k);
-    for (const k of mtC.keys()) mtSet.add(k);
-    totalYN += yN; totalMtN += mtN;
-    const label = s.label?.trim() || s.id;
-    ySites.push({ id: s.id, label, n: yN, counts: yC }); mtSites.push({ id: s.id, label, n: mtN, counts: mtC });
-    const hY = computeUnbiasedNeiDiversity(yC, yN); const hM = computeUnbiasedNeiDiversity(mtC, mtN);
-    const topOf = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
-    summaries.push({ id: s.id, label, yN, mtN, neiDiversityY: hY, neiDiversityMt: hM, diversityRatioMtOverY: hY > 1e-6 ? hM / hY : null, topYMacro: topOf(yC), topMtMacro: topOf(mtC) });
+    if (s.yN > 1e9 || s.mtN > 1e9) throw new RangeError('Site n > 1e9');
+    const yN = Math.round(s.yN), mN = Math.round(s.mtN);
+    if (!Number.isFinite(yN) || !Number.isFinite(mN) || yN < mnN || mN < mnN) { ex++; continue; }
+    const yC = reconcileCounts(rollupYMacros(s.ySharesOrCounts), yN), mC = reconcileCounts(rollupMtMacros(s.mtSharesOrCounts), mN);
+    if (!yC.size || !mC.size) { ex++; continue; }
+    for (const k of yC.keys()) yK.add(k); for (const k of mC.keys()) mK.add(k);
+    tY += yN; tM += mN; const lbl = s.label?.trim() || s.id, hY = computeUnbiasedNeiDiversity(yC, yN), hM = computeUnbiasedNeiDiversity(mC, mN);
+    yS.push({ id: s.id, label: lbl, n: yN, counts: yC }); mS.push({ id: s.id, label: lbl, n: mN, counts: mC });
+    su.push({ id: s.id, label: lbl, yN, mtN: mN, neiDiversityY: hY, neiDiversityMt: hM, diversityRatioMtOverY: hY > 1e-6 ? hM / hY : null, topYMacro: top(yC), topMtMacro: top(mC) });
   }
-  const meanHY = summaries.length ? summaries.reduce((a, x) => a + x.neiDiversityY, 0) / summaries.length : 0;
-  const meanHM = summaries.length ? summaries.reduce((a, x) => a + x.neiDiversityMt, 0) / summaries.length : 0;
-  const divRatio = meanHY > 1e-6 ? meanHM / meanHY : null;
-  const base = {
-    horizonId, horizonLabel, estimator, matchedResolutionDepth: 'macro' as const,
-    totalInputSites: sites.length, qualifyingSites: ySites.length, excludedSmallNSites: excluded,
-    totalYN, totalMtN, kYMacroObserved: ySet.size, kMtMacroObserved: mtSet.size,
-    meanNeiDiversityY: meanHY, meanNeiDiversityMt: meanHM, diversityRatioMtOverY: divRatio,
-    sites: summaries, caveat: SEX_BIASED_MOBILITY_CAVEAT, citations: Object.values(SEX_BIASED_MOBILITY_CITATIONS),
-  };
-  if (ySites.length < minSites || totalYN < minTotalN || totalMtN < minTotalN) {
-    return {
-      ...base, classification: 'Insufficient n', evidenceStrength: 'underpowered',
-      fstY: 0, fstMt: 0, fstYWeirCockerham: 0, fstMtWeirCockerham: 0, fstYHudson: 0, fstMtHudson: 0, deltaFstYMinusMt: 0,
-      mfOverMm: null, log2MfOverMm: null, ratioStatus: 'insufficient_data',
-      fstYCi95: null, fstMtCi95: null, mfOverMmCi95: null, pValueYDifferentiation: null, pValueMtDifferentiation: null, pValueSexAsymmetry: null, permutationsRun: 0,
-      interpretation: `Insufficient data (${ySites.length}/${minSites} sites, Y=${totalYN}, mt=${totalMtN}).`,
-    };
-  }
-
-  const estFn = (arr: readonly SiteIntCounts[]) => estimator === 'hudson' ? computeHaploidHudsonFst(arr) : computeHaploidWeirCockerhamFst(arr);
-  const fstYWc = computeHaploidWeirCockerhamFst(ySites); const fstMtWc = computeHaploidWeirCockerhamFst(mtSites);
-  const fstYHud = computeHaploidHudsonFst(ySites); const fstMtHud = computeHaploidHudsonFst(mtSites);
-  const fstY = estimator === 'hudson' ? fstYHud : fstYWc; const fstMt = estimator === 'hudson' ? fstMtHud : fstMtWc;
-  const deltaFst = fstY - fstMt; const ratioRes = computeIslandMigrationRatio(fstY, fstMt);
-  let fstYCi95: readonly [number, number] | null = null; let fstMtCi95: readonly [number, number] | null = null; let mfOverMmCi95: readonly [number, number] | null = null;
-  let pY: number | null = null; let pMt: number | null = null; let pAsym: number | null = null;
-  if (perms > 0) {
-    let seed = o.seed ?? 0x811c9dc5;
-    if (o.seed === undefined) { const k = `${horizonId}|${ySites.map(x => `${x.id}:${x.n}`).join(',')}`; for (let i = 0; i < k.length; i++) seed = Math.imul(seed ^ k.charCodeAt(i), 0x01000193) >>> 0; }
-    const rng = rng32(seed); let geY = 0; let geM = 0; let geA = 0;
-    const bY = new Array<number>(perms); const bM = new Array<number>(perms); const bR = new Array<number>(perms);
-    for (let p = 0; p < perms; p++) {
-      if (estFn(permuteSites(ySites, rng)) >= fstY - 1e-12) geY++;
-      if (estFn(permuteSites(mtSites, rng)) >= fstMt - 1e-12) geM++;
-      const by = estFn(bootstrapSites(ySites, rng)); const bm = estFn(bootstrapSites(mtSites, rng));
-      bY[p] = by; bM[p] = bm; bR[p] = computeIslandMigrationRatio(by, bm).mfOverMm;
-      if (Math.abs(by - bm - deltaFst) >= Math.abs(deltaFst) - 1e-12) geA++;
+  const mHY = su.length ? su.reduce((a, x) => a + x.neiDiversityY, 0) / su.length : 0, mHM = su.length ? su.reduce((a, x) => a + x.neiDiversityMt, 0) / su.length : 0;
+  const base = { horizonId, horizonLabel, estimator: est, matchedResolutionDepth: 'macro' as const, totalInputSites: sites.length, qualifyingSites: yS.length, excludedSmallNSites: ex, totalYN: tY, totalMtN: tM, kYMacroObserved: yK.size, kMtMacroObserved: mK.size, meanNeiDiversityY: mHY, meanNeiDiversityMt: mHM, diversityRatioMtOverY: mHY > 1e-6 ? mHM / mHY : null, sites: su, caveat: SEX_BIASED_MOBILITY_CAVEAT, citations: Object.values(SEX_BIASED_MOBILITY_CITATIONS) };
+  if (yS.length < mnS || tY < mnT || tM < mnT) return { ...base, classification: 'Insufficient n', evidenceStrength: 'underpowered', fstY: 0, fstMt: 0, fstYWeirCockerham: 0, fstMtWeirCockerham: 0, fstYHudson: 0, fstMtHudson: 0, deltaFstYMinusMt: 0, mfOverMm: null, log2MfOverMm: null, ratioStatus: 'insufficient_data', fstYCi95: null, fstMtCi95: null, mfOverMmCi95: null, pValueYDifferentiation: null, pValueMtDifferentiation: null, pValueSexAsymmetry: null, permutationsRun: 0, interpretation: `Insufficient data (${yS.length}/${mnS} sites, Y=${tY}, mt=${tM}).` };
+  const ef = (a: readonly SiteIntCounts[]) => est === 'hudson' ? computeHaploidHudsonFst(a) : computeHaploidWeirCockerhamFst(a),
+    yW = computeHaploidWeirCockerhamFst(yS), mW = computeHaploidWeirCockerhamFst(mS), yH = computeHaploidHudsonFst(yS), mH = computeHaploidHudsonFst(mS),
+    fY = est === 'hudson' ? yH : yW, fM = est === 'hudson' ? mH : mW, dF = fY - fM, rr = computeIslandMigrationRatio(fY, fM);
+  let yCi: readonly [number, number] | null = null, mCi: readonly [number, number] | null = null, rCi: readonly [number, number] | null = null, pY: number | null = null, pM: number | null = null, pA: number | null = null;
+  if (prm > 0) {
+    let sd = o.seed ?? 0x811c9dc5;
+    if (o.seed === undefined) { const k = `${horizonId}|${yS.map(x => `${x.id}:${x.n}`).join(',')}`; for (let i = 0; i < k.length; i++) sd = Math.imul(sd ^ k.charCodeAt(i), 0x01000193) >>> 0; }
+    const rng = rng32(sd), rY = new Array<number>(prm), rM = new Array<number>(prm), rD = new Array<number>(prm), cl = (v: number) => Math.max(-1, Math.min(1, v));
+    let gY = 0, gM = 0, gA = 0, sD = 0;
+    for (let p = 0; p < prm; p++) {
+      if (ef(permuteSites(yS, rng)) >= fY - 1e-12) gY++;
+      if (ef(permuteSites(mS, rng)) >= fM - 1e-12) gM++;
+      const by = ef(bootstrapSites(yS, rng)), bm = ef(bootstrapSites(mS, rng)); rY[p] = by; rM[p] = bm; rD[p] = by - bm; sD += by - bm;
     }
-    bY.sort((a, b) => a - b); bM.sort((a, b) => a - b); bR.sort((a, b) => a - b);
-    fstYCi95 = [quant(bY, 0.025), quant(bY, 0.975)]; fstMtCi95 = [quant(bM, 0.025), quant(bM, 0.975)]; mfOverMmCi95 = [quant(bR, 0.025), quant(bR, 0.975)];
-    pY = (geY + 1) / (perms + 1); pMt = (geM + 1) / (perms + 1); pAsym = (geA + 1) / (perms + 1);
+    const sY = [...rY].sort((a, b) => a - b), sM = [...rM].sort((a, b) => a - b), bY = quant(sY, 0.5) - fY, bM = quant(sM, 0.5) - fM, mD = sD / prm, lR = new Array<number>(prm);
+    for (let p = 0; p < prm; p++) { if (Math.abs(rD[p] - mD) >= Math.abs(dF) - 1e-12) gA++; lR[p] = computeIslandMigrationRatio(cl(rY[p] - bY), cl(rM[p] - bM)).log2MfOverMm; }
+    lR.sort((a, b) => a - b); const bL = quant(lR, 0.5) - rr.log2MfOverMm;
+    yCi = [cl(quant(sY, 0.025) - bY), cl(quant(sY, 0.975) - bY)]; mCi = [cl(quant(sM, 0.025) - bM), cl(quant(sM, 0.975) - bM)]; rCi = [2 ** (quant(lR, 0.025) - bL), 2 ** (quant(lR, 0.975) - bL)];
+    pY = (gY + 1) / (prm + 1); pM = (gM + 1) / (prm + 1); pA = (gA + 1) / (prm + 1);
   }
-  const sig = pAsym === null ? Math.abs(deltaFst) >= 0.04 : pAsym < alpha;
-  const classification: ResidenceRuleClass = deltaFst > 0.02 && ratioRes.mfOverMm >= 1.5 && sig ? 'Patrilocal'
-    : deltaFst < -0.02 && ratioRes.mfOverMm <= 1 / 1.5 && sig ? 'Matrilocal' : 'Bilocal / Balanced';
-  const evidenceStrength: HorizonSexBiasedMobilityResult['evidenceStrength'] =
-    classification === 'Patrilocal' ? (pAsym !== null && pAsym < 0.01 && ratioRes.mfOverMm >= 2.5 ? 'strong' : 'suggestive')
-      : classification === 'Matrilocal' ? (pAsym !== null && pAsym < 0.01 && ratioRes.mfOverMm <= 0.4 ? 'strong' : 'suggestive')
-        : Math.abs(deltaFst) >= 0.04 && (ratioRes.mfOverMm >= 1.75 || ratioRes.mfOverMm <= 0.57) ? 'suggestive' : 'balanced';
-  return {
-    ...base, classification, evidenceStrength, fstY, fstMt,
-    fstYWeirCockerham: fstYWc, fstMtWeirCockerham: fstMtWc, fstYHudson: fstYHud, fstMtHudson: fstMtHud,
-    deltaFstYMinusMt: deltaFst, mfOverMm: ratioRes.mfOverMm, log2MfOverMm: ratioRes.log2MfOverMm, ratioStatus: ratioRes.status,
-    fstYCi95, fstMtCi95, mfOverMmCi95, pValueYDifferentiation: pY, pValueMtDifferentiation: pMt, pValueSexAsymmetry: pAsym, permutationsRun: perms,
-    interpretation: `${classification} (${ySites.length} sites, F_ST^Y=${fstY.toFixed(3)}, F_ST^mt=${fstMt.toFixed(3)}, m_f/m_m=${ratioRes.mfOverMm.toFixed(2)}${pAsym !== null ? `, p=${pAsym.toFixed(4)}` : ''}).`,
-  };
+  const sig = pA === null ? Math.abs(dF) >= 0.04 : pA < al,
+    cls: ResidenceRuleClass = dF > 0.02 && rr.mfOverMm >= 1.5 && sig ? 'Patrilocal' : dF < -0.02 && rr.mfOverMm <= 1 / 1.5 && sig ? 'Matrilocal' : 'Bilocal / Balanced',
+    evS: HorizonSexBiasedMobilityResult['evidenceStrength'] = cls === 'Patrilocal' ? (pA !== null && pA < 0.01 && rr.mfOverMm >= 2.5 ? 'strong' : 'suggestive') : cls === 'Matrilocal' ? (pA !== null && pA < 0.01 && rr.mfOverMm <= 0.4 ? 'strong' : 'suggestive') : Math.abs(dF) >= 0.04 && (rr.mfOverMm >= 1.75 || rr.mfOverMm <= 0.57) ? 'suggestive' : 'balanced';
+  return { ...base, classification: cls, evidenceStrength: evS, fstY: fY, fstMt: fM, fstYWeirCockerham: yW, fstMtWeirCockerham: mW, fstYHudson: yH, fstMtHudson: mH, deltaFstYMinusMt: dF, mfOverMm: rr.mfOverMm, log2MfOverMm: rr.log2MfOverMm, ratioStatus: rr.status, fstYCi95: yCi, fstMtCi95: mCi, mfOverMmCi95: rCi, pValueYDifferentiation: pY, pValueMtDifferentiation: pM, pValueSexAsymmetry: pA, permutationsRun: prm, interpretation: `${cls} (${yS.length} sites, F_ST^Y=${fY.toFixed(3)}, F_ST^mt=${fM.toFixed(3)}, m_f/m_m=${rr.mfOverMm.toFixed(2)}${pA !== null ? `, p=${pA.toFixed(4)}` : ''}).` };
 }
 
-/** Analyze residence rules directly on M26-2 Prehistoric Atlas (`S1..S5`) cohorts. */
 export function analyzePrehistoricAtlasResidence(
-  prehistoricCohorts: readonly PrehistoricCohort[],
-  options: SexBiasedMobilityOptions & { readonly groupBy?: 'slice' | 'horizon'; readonly worldScope?: RegionalWorldScopeId; readonly slice?: PrehistoricSliceId } = {},
+  cs: readonly PrehistoricCohort[],
+  o: SexBiasedMobilityOptions & { readonly groupBy?: 'slice' | 'horizon'; readonly worldScope?: RegionalWorldScopeId; readonly slice?: PrehistoricSliceId } = {},
 ): readonly HorizonSexBiasedMobilityResult[] {
-  const grpBy = options.groupBy ?? 'slice';
-  const groups = new Map<string, { label: string; rows: PrehistoricCohort[] }>();
-  for (const c of prehistoricCohorts) {
-    if (options.worldScope && c.worldScope !== options.worldScope) continue;
-    if (options.slice && c.slice !== options.slice) continue;
-    const key = grpBy === 'horizon' ? `${c.slice}::${c.horizonId}` : c.slice;
-    const label = grpBy === 'horizon' ? `${c.horizonLabel} (${c.slice})` : c.slice;
-    const g = groups.get(key);
-    if (g) g.rows.push(c); else groups.set(key, { label, rows: [c] });
+  const gb = o.groupBy ?? 'slice', gs = new Map<string, { l: string; r: PrehistoricCohort[] }>();
+  for (const c of cs) {
+    if ((o.worldScope && c.worldScope !== o.worldScope) || (o.slice && c.slice !== o.slice)) continue;
+    const k = gb === 'horizon' ? `${c.slice}::${c.horizonId}` : c.slice, g = gs.get(k);
+    if (g) g.r.push(c); else gs.set(k, { l: gb === 'horizon' ? `${c.horizonLabel} (${c.slice})` : c.slice, r: [c] });
   }
-  return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([key, g]) =>
-    analyzeHorizonSexBiasedMobility(key, g.label, g.rows.map(c => ({
-      id: c.id, label: c.display, lat: c.lat, lon: c.lon,
-      yN: c.yCalled, ySharesOrCounts: c.ySubcladeShares ?? {}, mtN: c.mtCalled, mtSharesOrCounts: c.mtSubcladeShares ?? {},
-    })), options),
+  return [...gs.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, g]) =>
+    analyzeHorizonSexBiasedMobility(k, g.l, g.r.map(c => ({ id: c.id, label: c.display, lat: c.lat, lon: c.lon, yN: c.yCalled, ySharesOrCounts: c.ySubcladeShares ?? {}, mtN: c.mtCalled, mtSharesOrCounts: c.mtSubcladeShares ?? {} })), o),
   );
 }
-
+const GEO_CANON: readonly (readonly [RegExp, string])[] = [
+  [/^(?:england|scotland|wales|northern ireland|(?:great )?britain|uk|united kingdom|channel islands)$/, 'United Kingdom'],
+  [/^(?:united states(?: of america)?|usa|us)$/, 'USA'], [/^(?:tibet|xinjiang|inner mongolia|china)$/, 'China'],
+  [/^russia$/, 'Russia'], [/^bosnia(?: and |-)herzegovina$/, 'Bosnia-Herzegovina'], [/^czech(?: republic|ia)$/, 'Czechia'],
+];
+function normGeo(raw: string): { key: string; label: string } {
+  const t = raw.trim().replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim(), l = t.toLowerCase();
+  for (const [re, lb] of GEO_CANON) if (re.test(l)) return { key: lb.toLowerCase(), label: lb };
+  return { key: l, label: t };
+}
 export function analyzeCorpusEpochResidence(
-  ancientCohorts: readonly AncientCohort[],
-  ancientMtSites: readonly AncientMtDnaSiteRecord[],
-  options: SexBiasedMobilityOptions & { readonly epoch?: Exclude<MapEpoch, 'modern'>; readonly worldScope?: RegionalWorldScopeId } = {},
+  ac: readonly AncientCohort[],
+  ms: readonly AncientMtDnaSiteRecord[],
+  o: SexBiasedMobilityOptions & { readonly epoch?: Exclude<MapEpoch, 'modern'>; readonly worldScope?: RegionalWorldScopeId } = {},
 ): readonly HorizonSexBiasedMobilityResult[] {
-  const epochs: readonly Exclude<MapEpoch, 'modern'>[] = options.epoch ? [options.epoch] : ['copper_bronze', 'iron_age', 'migration', 'medieval'];
-  const addBucket = (map: Map<string, { label: string; n: number; shares: Record<string, number> }>, rawLabel: string, n: number, sh: Readonly<Record<string, number>>) => {
-    const key = rawLabel.trim().toLowerCase();
-    if (!key) return;
-    const b = map.get(key) ?? { label: rawLabel.trim(), n: 0, shares: Object.create(null) as Record<string, number> };
-    b.n += n;
-    for (const [cl, v] of Object.entries(sh)) if (Number.isFinite(v) && v > 0) b.shares[cl] = (b.shares[cl] ?? 0) + v * n;
-    map.set(key, b);
+  const eps: readonly Exclude<MapEpoch, 'modern'>[] = o.epoch ? [o.epoch] : ['copper_bronze', 'iron_age', 'migration', 'medieval'];
+  const add = (mp: Map<string, { l: string; n: number; s: Record<string, number> }>, rw: string, n: number, sh: Readonly<Record<string, number>>) => {
+    const { key, label } = normGeo(rw); if (!key) return;
+    const b = mp.get(key) ?? { l: label, n: 0, s: Object.create(null) as Record<string, number> }; b.n += n;
+    for (const [cl, v] of Object.entries(sh)) if (Number.isFinite(v) && v > 0) b.s[cl] = (b.s[cl] ?? 0) + v * n;
+    mp.set(key, b);
   };
-  return epochs.map(ep => {
-    const yByC = new Map<string, { label: string; n: number; shares: Record<string, number> }>();
-    const mtByC = new Map<string, { label: string; n: number; shares: Record<string, number> }>();
-    for (const c of ancientCohorts) {
-      if ((c.epoch ? c.epoch !== ep : !cohortMatchesEpoch(c, ep)) || (options.worldScope && c.worldScope && c.worldScope !== options.worldScope)) continue;
+  return eps.map(ep => {
+    const yB = new Map<string, { l: string; n: number; s: Record<string, number> }>(), mB = new Map<string, { l: string; n: number; s: Record<string, number> }>();
+    for (const c of ac) {
+      if ((c.epoch ? c.epoch !== ep : !cohortMatchesEpoch(c, ep)) || (o.worldScope && c.worldScope && c.worldScope !== o.worldScope)) continue;
       let ySh: Readonly<Record<string, number>> | null = c.ySubcladeShares && Object.keys(c.ySubcladeShares).length ? c.ySubcladeShares : null;
-      if (!ySh && c.yHaplogroups.length) {
-        const eq: Record<string, number> = Object.create(null);
-        for (const h of c.yHaplogroups) eq[h] = (eq[h] ?? 0) + 1 / c.yHaplogroups.length;
-        ySh = eq;
-      }
-      if (ySh) addBucket(yByC, c.region, Math.max(1, c.n), ySh);
+      if (!ySh && c.yHaplogroups.length) { const eq: Record<string, number> = Object.create(null); for (const h of c.yHaplogroups) eq[h] = (eq[h] ?? 0) + 1 / c.yHaplogroups.length; ySh = eq; }
+      if (ySh) add(yB, c.region, Math.max(1, Math.round(c.n * 0.5)), ySh);
     }
-    for (const s of ancientMtSites) if (s.epoch === ep && (!options.worldScope || s.worldScope === options.worldScope)) addBucket(mtByC, s.country, Math.max(1, s.n), s.mtSubcladeShares);
-    const sites: UniparentalSiteInput[] = [];
-    for (const [k, mb] of [...mtByC.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-      const yb = yByC.get(k);
-      if (yb) sites.push({ id: `${ep}:${mb.label}`, label: mb.label, yN: yb.n, ySharesOrCounts: yb.shares, mtN: mb.n, mtSharesOrCounts: mb.shares });
-    }
-    return analyzeHorizonSexBiasedMobility(ep, options.worldScope ? `${ep} (${options.worldScope})` : ep, sites, options);
+    for (const s of ms) if (s.epoch === ep && (!o.worldScope || s.worldScope === o.worldScope)) add(mB, s.country, Math.max(1, s.n), s.mtSubcladeShares);
+    const st: UniparentalSiteInput[] = [];
+    for (const [k, mb] of [...mB.entries()].sort((a, b) => a[0].localeCompare(b[0]))) { const yb = yB.get(k); if (yb) st.push({ id: `${ep}:${mb.l}`, label: mb.l, yN: yb.n, ySharesOrCounts: yb.s, mtN: mb.n, mtSharesOrCounts: mb.s }); }
+    return analyzeHorizonSexBiasedMobility(ep, o.worldScope ? `${ep} (${o.worldScope})` : ep, st, o);
   });
 }

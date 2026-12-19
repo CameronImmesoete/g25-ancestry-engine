@@ -54,8 +54,10 @@ export interface DatasetLicenseMeta {
 }
 
 const FORBIDDEN_LICENSE_RE =
-  /\b(?:CC-BY-NC(?:\b|\d|-)|NC-SA|NC-ND|(?:A|L)?GPL(?:[-.\s]?v?\d|\b)|SSPL(?:[-.\s]?v?\d|\b)|BSL(?:[-.\s]?v?\d|\b)|PROPRIETARY|NONCOMMERCIAL)\b/i;
+  /(?:\bCC[\s-]+BY[\s-]+NC\b|\bCC[\s-]+BY[\s-]+NC\d|\bCC[\s-]+BY[\s-]+SA\b|\bCC[\s-]+BY[\s-]+SA\d|\bBY[\s-]+SA\b|\bNC[\s-]+(?:SA|ND)\b|\b(?:A|L)?GPL(?:[-.\s]?v?\d|\b)|\b(?:MPL|EPL|EUPL|SSPL|BSL)(?:[-.\s]?v?\d|\b)|\bODbL\b|\bUNLICENSED\b|\bALL[\s-]+RIGHTS[\s-]+RESERVED\b|\bPROPRIETARY\b|\bNON[\s-]?COMMERCIAL\b)/i;
 const VALID_DOI_RE = /^10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+$/;
+const VALID_HTTPS_URL_RE =
+  /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+(?::\d{1,5})?(?:\/[^\s]*)?$/;
 
 /** Check whether an SPDX identifier belongs to the verified commercial-safe allowlist. */
 export function isCommercialSafeSpdx(spdx: string): spdx is CommercialSafeSpdxId {
@@ -87,8 +89,8 @@ export function validateDatasetLicenseMeta(meta: DatasetLicenseMeta): readonly s
   if (!meta.attribution || meta.attribution.trim().length < 10) {
     issues.push(`${meta.datasetId}: attribution must be a non-empty attribution string`);
   }
-  if (typeof meta.sourceUrl !== 'string' || !meta.sourceUrl.startsWith('https://')) {
-    issues.push(`${meta.datasetId}: sourceUrl must be an HTTPS URL`);
+  if (typeof meta.sourceUrl !== 'string' || !VALID_HTTPS_URL_RE.test(meta.sourceUrl)) {
+    issues.push(`${meta.datasetId}: sourceUrl must be a valid HTTPS URL`);
   }
   if (!meta.version || meta.version.trim().length === 0) {
     issues.push(`${meta.datasetId}: missing version`);
@@ -128,13 +130,23 @@ const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
     attribution:
       'open-human-genetics-engine (Cam Immesoete, Apache-2.0 with NOTICE) curating Harvard Reich Lab AADR v66.p1 (CC0-1.0) and MAKEDONAS-G25 public coordinate snapshots',
     sourceUrl: 'https://doi.org/10.7910/DVN/FFIDCW',
-    version: '2.2.0',
+    version: '2.3.1',
     primaryDois: Object.freeze([
       '10.7910/DVN/FFIDCW',
       '10.1038/s41597-024-03031-7',
       '10.1038/nature14317',
     ]),
-    subpaths: Object.freeze(['./datasets', './citations', './manifest']),
+    subpaths: Object.freeze([
+      './datasets',
+      './citations',
+      './manifest',
+      './worldScopes',
+      './haplogroups',
+      './gedmatch',
+      './knownGroupPinning',
+      './license-meta',
+      './licenseMeta',
+    ]),
   }),
   Object.freeze({
     datasetId: 'extendedCorpus',
@@ -144,7 +156,7 @@ const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
     attribution:
       'Allen Ancient DNA Resource (AADR) v66.p1 (Harvard Reich Lab, CC0-1.0) + Poseidon Community Archive (MPI-EVA Leipzig, CC-BY-4.0) + peer-reviewed 2020-2026 published studies',
     sourceUrl: 'https://www.poseidon-adna.org/',
-    version: '2.2.0',
+    version: '2.3.1',
     primaryDois: Object.freeze([
       '10.7910/DVN/FFIDCW',
       '10.1038/s41597-024-03031-7',
@@ -182,7 +194,7 @@ const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
     attribution:
       'Allen Ancient DNA Resource (AADR) v66.p1 PASS ancient mitochondrial haplogroup calls (CC0-1.0) paired with published peer-reviewed regional mtDNA baseline frequencies',
     sourceUrl: 'https://doi.org/10.7910/DVN/FFIDCW',
-    version: '2.2.0',
+    version: '2.3.1',
     primaryDois: Object.freeze([
       '10.7910/DVN/FFIDCW',
       '10.1002/humu.20921',
@@ -198,7 +210,7 @@ const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
     attribution:
       'Allen Ancient DNA Resource (AADR) v66.p1 (CC0-1.0) + Poseidon Community Archive (MPI-EVA Leipzig, CC-BY-4.0) + curated peer-reviewed prehistoric studies',
     sourceUrl: 'https://doi.org/10.7910/DVN/FFIDCW',
-    version: '2.2.0',
+    version: '2.3.1',
     primaryDois: Object.freeze([
       '10.7910/DVN/FFIDCW',
       '10.1038/s41597-024-03031-7',
@@ -218,7 +230,7 @@ const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
     attribution:
       'Clean-room annotations authored in open-human-genetics-engine (Cam Immesoete, Apache-2.0) citing 171 Crossref-verified peer-reviewed DOIs, Ensembl GRCh37, 1000 Genomes Phase 3, and gnomAD',
     sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.2.0',
+    version: '2.3.1',
     primaryDois: Object.freeze([
       '10.1038/nature15393',
       '10.1038/s41586-020-2308-7',
@@ -262,7 +274,7 @@ const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
     attribution:
       'open-human-genetics-engine (Cam Immesoete, Apache-2.0) implementing PANE and EIGENSOFT smartpca open-basis projection methodology',
     sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.2.0',
+    version: '2.3.1',
     primaryDois: Object.freeze([
       '10.1186/s13059-025-03491-z',
       '10.1371/journal.pgen.0020190',
@@ -278,7 +290,7 @@ const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
     attribution:
       'open-human-genetics-engine (Cam Immesoete, Apache-2.0) implementing structured-coalescent asymmetric migration methodology (Shen & Novembre 2026; Marcus et al. 2021)',
     sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.2.0',
+    version: '2.3.1',
     primaryDois: Object.freeze([
       '10.1038/s41467-026-74129-2',
       '10.7554/eLife.61927',
@@ -293,7 +305,7 @@ const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
     attribution:
       'open-human-genetics-engine (Cam Immesoete, Apache-2.0) implementing Weir-Cockerham / Hudson F_ST uniparental sex-biased mobility inference',
     sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.2.0',
+    version: '2.3.1',
     primaryDois: Object.freeze([
       '10.1098/rspb.2025.0815',
       '10.1017/ehs.2026.10046',
@@ -334,7 +346,7 @@ const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
     attribution:
       'open-human-genetics-engine (Cam Immesoete, Apache-2.0) weighting published reference cohorts to public national census and UN demographic records',
     sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.2.0',
+    version: '2.3.1',
     primaryDois: Object.freeze(['10.7910/DVN/FFIDCW']),
     subpaths: Object.freeze(['./alternativeModernEras']),
   }),
@@ -346,7 +358,7 @@ const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
     attribution:
       'open-human-genetics-engine (Cam Immesoete, Apache-2.0) citing peer-reviewed ancient DNA studies and historical biographical metadata',
     sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.2.0',
+    version: '2.3.1',
     primaryDois: Object.freeze(['10.7910/DVN/FFIDCW', '10.1038/s41586-020-2688-8']),
     subpaths: Object.freeze(['./historicalFigures', './historicalFiguresExtended']),
   }),
@@ -358,9 +370,9 @@ const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
     attribution:
       'open-human-genetics-engine (Cam Immesoete, Apache-2.0) curated from 82+ Crossref-verified peer-reviewed GWAS and evolutionary genomics DOIs',
     sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.2.0',
+    version: '2.3.1',
     primaryDois: Object.freeze(['10.1038/nature15393', '10.1038/s41586-020-2308-7']),
-    subpaths: Object.freeze(['./traitsCatalog', './traitCitations', './traitMaps', './genome']),
+    subpaths: Object.freeze(['./traitsCatalog', './traitCitations', './traitMaps', './genome', './parsers']),
   }),
 ]);
 

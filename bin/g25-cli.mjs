@@ -14,9 +14,12 @@ import { CORPUS_SHARD_MANIFEST } from '../dist/corpusShards.js';
 import { PathJailError, readLocalFileJailed } from './path-jail.mjs';
 import {
   ensureMtDnaBaselinesLoaded,
+  foldOpenBasisSourcesByGroup,
   loadExtendedCorpus,
   loadExtendedCorpusForRegion,
   loadFrameMigrationModule,
+  loadLicenseMetaModule,
+  loadNonClinicalRsidModule,
   loadOpenBasisPaneModule,
   loadPhylotreeAuditorModule,
   loadPrehistoricAtlasOnce,
@@ -149,6 +152,7 @@ const BOOLEAN_FLAGS = new Set([
   'include-periphery',
   'include-strata',
   'catalog-only',
+  'non-clinical',
   'unlock-sensitive',
   'matched-only',
   'notable-only',
@@ -327,6 +331,7 @@ const COMMAND_ALLOWED_FLAGS = Object.freeze({
     'file',
     'demo',
     'catalog-only',
+    'non-clinical',
     'unlock-sensitive',
     'unlocked',
     'domain',
@@ -902,9 +907,27 @@ async function cmdListEpochs(flags = {}) {
 async function cmdCatalog(flags) {
   const kind = validateEnum(
     flags.kind ?? 'epochs',
-    new Set(['scopes', 'epochs', 'groups', 'trait_maps', 'modern_populations', 'ancient_cohorts', 'stats']),
+    new Set(['scopes', 'epochs', 'groups', 'trait_maps', 'modern_populations', 'ancient_cohorts', 'stats', 'license_meta', 'license-meta']),
     '--kind',
   );
+  if (kind === 'license_meta' || kind === 'license-meta') {
+    const lm = await loadLicenseMetaModule();
+    const rawQ = typeof flags.query === 'string' ? flags.query.trim().toLowerCase() : '';
+    const list = rawQ
+      ? lm.DATASET_LICENSE_LIST.filter(m =>
+          `${m.datasetId} ${m.title} ${m.spdx} ${m.subpaths.join(' ')}`.toLowerCase().includes(rawQ),
+        )
+      : lm.DATASET_LICENSE_LIST;
+    return {
+      data: {
+        kind: 'license_meta',
+        commercialSafeSpdxIds: lm.COMMERCIAL_SAFE_SPDX_IDS,
+        count: list.length,
+        datasets: list,
+      },
+      text: `Dataset license provenance (${list.length} commercial-safe records):\n${list.map(m => `  ${m.datasetId.padEnd(26)} ${m.spdx.padEnd(12)} v${m.version.padEnd(8)} ${m.subpaths.join(', ')}`).join('\n')}`,
+    };
+  }
   const extended = Boolean(flags.extended);
   const scope = validateScope(flags.scope);
 
@@ -3200,8 +3223,12 @@ async function cmdPrehistoricAtlas(flags) {
 async function cmdRsidExplorer(flags) {
   const explorer = await loadRsidExplorerModule();
   const catalogOnly = Boolean(flags['catalog-only']);
+  const nonClinicalOnly = Boolean(flags['non-clinical']);
   const unlockSensitive = Boolean(flags['unlock-sensitive']);
   const unlockedRsids = parseCsvList(flags.unlocked);
+  if (nonClinicalOnly && (unlockSensitive || unlockedRsids.length > 0)) {
+    throw new CliError('--non-clinical cannot be combined with --unlock-sensitive or --unlocked.', 'INVALID_ARG');
+  }
   const domain = validateEnum(flags.domain ?? 'all', VALID_RSID_DOMAINS, '--domain');
   const evidenceTier = validateEnum(flags.tier ?? 'all', VALID_RSID_TIERS, '--tier');
   const query = typeof flags.query === 'string' ? flags.query : '';
@@ -3231,6 +3258,59 @@ async function cmdRsidExplorer(flags) {
       genotypeInput = g25.toGenotypeMap(parsed);
       sourceKind = `demo:${profile}`;
     }
+  }
+
+  if (nonClinicalOnly) {
+    const nc = await loadNonClinicalRsidModule();
+    const res = nc.analyzeNonClinicalRsids(genotypeInput, {
+      filter: {
+        query,
+        domain,
+        evidenceTier,
+        matchedOnly,
+        rareOrNotableOnly,
+        palindromicOnly,
+        ancientMapOnly,
+        sortBy,
+      },
+    });
+    const data = {
+      sourceKind,
+      nonClinicalOnly: true,
+      contractVersion: res.contractVersion,
+      genomeBuild: res.genomeBuild,
+      totalAllowlistCount: res.totalAllowlistCount,
+      excludedClinicalCount: res.excludedClinicalCount,
+      matchedCount: res.matchedCount,
+      notableCount: res.notableCount,
+      palindromicMatchedCount: res.palindromicMatchedCount,
+      ancientMapLinkedCount: res.ancientMapLinkedCount,
+      domainSummaries: res.domainSummaries,
+      strandQc: res.strandQc,
+      haplotypes: res.haplotypes,
+      totalFilteredCalls: res.filteredCalls.length,
+      returnedCalls: Math.min(res.filteredCalls.length, limit),
+      calls: res.filteredCalls.slice(0, limit).map(c => ({
+        rsid: c.marker.rsid,
+        gene: c.marker.gene,
+        chrom: c.marker.chrom,
+        posHg19: c.marker.posHg19,
+        domain: c.marker.domain,
+        evidenceTier: c.marker.evidenceTier,
+        title: c.marker.title,
+        isMatched: c.isMatched,
+        isGatedHidden: false,
+        genotype: c.genotype,
+        impact: c.annotation?.impact ?? null,
+        palindromicCaution: c.palindromicCaution,
+        ancientMapId: c.ancientMapId,
+      })),
+      policyNotice: res.policyNotice,
+    };
+    return {
+      data,
+      text: `rsID Explorer Non-Clinical (${sourceKind}): matched=${res.matchedCount}/${res.totalAllowlistCount}, notable=${res.notableCount}, excludedClinical=${res.excludedClinicalCount}, filtered=${res.filteredCalls.length}`,
+    };
   }
 
   const res = explorer.analyzeRsidExplorer(genotypeInput, {
@@ -3319,7 +3399,10 @@ async function cmdOpenBasisPane(flags) {
     }
     targetCoords = targetSample.coords;
     targetLabel = targetSample.id;
-    sources = bundle.samples.filter(s => s !== targetSample);
+    sources = foldOpenBasisSourcesByGroup(
+      bundle.samples.filter(s => s !== targetSample),
+      pane.OPEN_BASIS_PANE_CONSTANTS.maxOpenPaneSources,
+    ).sources;
     basisKind = 'open_smartpca';
   } else {
     const scope = validateScope(flags.scope);
@@ -3396,7 +3479,7 @@ async function cmdFrameMigration(flags) {
   const res = frame.estimateFrameMigration(demes, {
     smoothnessPenalty,
     bootstrapReplicates,
-    ...(flags['enforce-chronology'] ? { enforceChronology: true } : {}),
+    ...(Object.hasOwn(flags, 'enforce-chronology') ? { enforceChronology: Boolean(flags['enforce-chronology']) } : {}),
   });
   return {
     data: res,
