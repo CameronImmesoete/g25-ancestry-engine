@@ -18,6 +18,7 @@ async function importDist(moduleFile) {
 const g25 = await importDist('index.js');
 const explorer = await importDist('rsidExplorer.js');
 const explorerShard = await importDist('rsidExplorerShard.js');
+const ohgeDecode = await importDist('ohgeDecode.js');
 const { inflateRawBase64 } = await importDist('inflateRaw.js');
 
 function buildFramedPayload(metaObj, ciTsv, mkTsv) {
@@ -32,7 +33,7 @@ function buildFramedPayload(metaObj, ciTsv, mkTsv) {
 }
 
 describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', () => {
-  it('verifies lazy raw-DEFLATE shard budget (<= 65 KB Base64, 0 B eager root FLJS), SHA-256 bit-exact round-trip, 194 SNPs, 171 zero-orphan DOIs, and zero TRAITS_CATALOG discrepancies', () => {
+  it('verifies lazy raw-DEFLATE shard budget (<= 65 KB Base64, 0 B eager root FLJS), SHA-256 bit-exact round-trip, 194 SNPs, 170 zero-orphan zero-embargo DOIs, and zero TRAITS_CATALOG discrepancies', () => {
     // Strictly lazy: root dist/index.js must NEVER eagerly import rsidExplorer or rsidExplorerShard
     const indexJs = readFileSync(path.join(DIST_DIR, 'index.js'), 'utf8');
     assert.equal(indexJs.includes('rsidExplorer'), false, 'dist/index.js must have 0 B eager rsID Explorer imports');
@@ -78,9 +79,23 @@ describe('m30-1: Clean-Room Local Zero-Upload rsID Explorer (./rsid-explorer)', 
       assert.match(m.rsid, /^rs\d+$/);
     }
 
-    // 171 live Crossref DOIs, 0 orphans, every marker DOI resolves
+    // 170 live Crossref DOIs, 0 orphans, 0 embargoed DOIs (H8-A-02), every marker DOI resolves
     const citationKeys = Object.keys(cat.citations);
-    assert.equal(citationKeys.length, 171);
+    assert.equal(citationKeys.length, 170);
+    for (const [id, cit] of Object.entries(cat.citations)) {
+      assert.equal(
+        ohgeDecode.EMBARGOED_DOI_SET.has(cit.doi.toLowerCase()),
+        false,
+        `H8-A-02: rsID Explorer citation "${id}" must never reference embargoed DOI ${cit.doi}`,
+      );
+    }
+    const hfeMarker = cat.markers.find(m => m.rsid === 'rs1800562');
+    const slcMarker = cat.markers.find(m => m.rsid === 'rs1050152');
+    assert.ok(hfeMarker && slcMarker);
+    assert.equal(hfeMarker.doiIds.includes('mathieson_2015_selection'), true);
+    assert.equal(slcMarker.doiIds.includes('mathieson_2015_selection'), true);
+    assert.equal(cat.citations.mathieson_2015_selection.doi, '10.1038/nature16152');
+    assert.equal('akbari_2026' in cat.citations, false);
     const referenced = new Set(cat.cleanRoomProvenance.coreReferenceDoiIds);
     for (const panel of cat.pharmwatchPanels) {
       for (const id of panel.doiIds) {

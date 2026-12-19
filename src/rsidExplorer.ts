@@ -1,7 +1,7 @@
 /**
  * Clean-room local zero-upload rsID Explorer engine module (`m30-1`).
  *
- * Lazily hydrates 194 verified GRCh37/hg19 SNPs across 8 domains and 171 live Crossref
+ * Lazily hydrates 194 verified GRCh37/hg19 SNPs across 8 domains and 170 live Crossref
  * HTTP 200 DOIs from the bounded RFC 1951 raw-DEFLATE delta shard (`./rsid-explorer-shard`),
  * joining baseline overlapping fields from `TRAITS_CATALOG` and `TRAIT_CITATIONS`/`G25_CITATIONS`
  * with zero static First-Load JS impact on the root barrel (`src/index.ts`).
@@ -565,7 +565,7 @@ let cachedCoordFallback: ReadonlyMap<string, string> | null = null;
 let cachedSearchIndex: ReadonlyMap<string, string> | null = null;
 
 /**
- * Lazily decode and memoize the 194-SNP / 171-DOI clean-room rsID Explorer catalog.
+ * Lazily decode and memoize the 194-SNP / 170-DOI clean-room rsID Explorer catalog.
  */
 export function loadRsidExplorerCatalog(): RsidExplorerCatalog {
   if (cachedCatalog) return cachedCatalog;

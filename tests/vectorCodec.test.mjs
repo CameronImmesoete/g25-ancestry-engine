@@ -933,6 +933,14 @@ describe('H2-B-15 / H2-B-10: Delta-ZigZag Varint Polygon Codec, SHA-256 Bit-Exac
       'm64Manifest.js',
       'm64Citations.js',
       'm64Loader.js',
+      'ancientPathogens.js',
+      'geneLanguageEntropy.js',
+      'ghostAncestors.js',
+      'paleodietCnv.js',
+      'recombinationAtlas.js',
+      'pangenomeBias.js',
+      'domesticateComigration.js',
+      'adnaTaphonomy.js',
     ]);
     let coreAndPriorJsBytes = 0;
     for (const f of jsFiles) {
