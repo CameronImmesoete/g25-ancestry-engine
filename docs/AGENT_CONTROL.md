@@ -10,8 +10,8 @@ owner: CameronImmesoete
 
 `open-human-genetics-engine` (formerly `g25-ancestry-engine`) exposes three local-first control surfaces for operators, researchers, and AI coding agents:
 
-1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `open-human-genetics`, backwards-compatible alias `g25-engine`):** deterministic command-line access (`31` commands, sharing `bin/shard-loader.mjs` and `bin/path-jail.mjs`, with `--allowed-root` / dual `OHGE_ALLOWED_ROOT` or `G25_ALLOWED_ROOT` Windows-safe `fs.realpathSync.native` path jail, `--scope <worldScope>` across all `8` World Scopes, `--era indigenous|modern_1900|modern_2026`, `--include-periphery`, `'ancestral'` Y-DNA granularity, `demographics`, `mtdna`, `prehistoric-atlas`, `rsid-explorer`, `open-basis-pane`, `frame-migration`, `sex-biased-mobility`, `phylotree-audit`, `identifiability`, `chronology`, `duo-phase`, `atlas`, `trait-map`, and lazy `--extended` viewport-aware regional and Europe epoch sub-shard loading across `11,978` combined folded cohorts and `70,391` core-epoch individuals).
-2. **Zero-Dependency Local STDIO MCP Server (`bin/g25-mcp.mjs` / `ohge-mcp`, backwards-compatible alias `g25-mcp`):** JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing `25` typed tools over STDIO (supporting both strictly `O(N)` chunked NDJSON and multi-header `Content-Length:` framing rejecting duplicate headers with `-32600` and preserving exact `MAX_RPC_FRAME_BYTES` bodies across header overhead, `MAX_PENDING_REQUESTS = 64` `stdin.pause()`/`resume()` backpressure, fail-closed dual `OHGE_ALLOWED_ROOT` / `G25_ALLOWED_ROOT` native realpath path jail rejecting unset roots or external paths with `PATH_OUTSIDE_ALLOWED_ROOT` and single-fd `O_NOFOLLOW` bounded file reads, `ohge_modern_demographics`, `ohge_mtdna`, `ohge_prehistoric_atlas`, `ohge_rsid_explorer`, `ohge_open_basis_pane`, `ohge_frame_migration`, `ohge_sex_biased_mobility`, `ohge_phylotree_audit` plus transparent `g25_*` / `ohge_*` alias resolution, and lazy shard/baseline loading) with zero external npm dependencies.
+1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `open-human-genetics`, backwards-compatible alias `g25-engine`):** deterministic command-line access (`32` commands, sharing `bin/shard-loader.mjs` and `bin/path-jail.mjs`, with `--allowed-root` / dual `OHGE_ALLOWED_ROOT` or `G25_ALLOWED_ROOT` Windows-safe `fs.realpathSync.native` path jail, `--scope <worldScope>` across all `8` World Scopes, `--era indigenous|modern_1900|modern_2026`, `--include-periphery`, `'ancestral'` Y-DNA granularity, `demographics`, `mtdna`, `prehistoric-atlas`, `rsid-explorer`, `open-basis-pane`, `frame-migration`, `sex-biased-mobility`, `phylotree-audit`, `m64-shards`, `identifiability`, `chronology`, `duo-phase`, `atlas`, `trait-map`, and lazy `--extended` viewport-aware regional and Europe epoch sub-shard loading across `11,978` combined folded cohorts and `70,391` core-epoch individuals plus `94` Tier 1B `.ohge` v1 M64 pooled shards).
+2. **Zero-Dependency Local STDIO MCP Server (`bin/g25-mcp.mjs` / `ohge-mcp`, backwards-compatible alias `g25-mcp`):** JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing `26` typed tools over STDIO (supporting both strictly `O(N)` chunked NDJSON and multi-header `Content-Length:` framing rejecting duplicate headers with `-32600` and preserving exact `MAX_RPC_FRAME_BYTES` bodies across header overhead, `MAX_PENDING_REQUESTS = 64` `stdin.pause()`/`resume()` backpressure, fail-closed dual `OHGE_ALLOWED_ROOT` / `G25_ALLOWED_ROOT` native realpath path jail rejecting unset roots or external paths with `PATH_OUTSIDE_ALLOWED_ROOT` and single-fd `O_NOFOLLOW` bounded file reads, `ohge_modern_demographics`, `ohge_mtdna`, `ohge_prehistoric_atlas`, `ohge_rsid_explorer`, `ohge_open_basis_pane`, `ohge_frame_migration`, `ohge_sex_biased_mobility`, `ohge_phylotree_audit`, `ohge_m64_shards` plus transparent `g25_*` / `ohge_*` alias resolution, and lazy shard/baseline loading) with zero external npm dependencies.
 3. **Browser Agent Mode (`immesoete.cam/tools/g25/`):** structured in-tab control via `window.__G25_AGENT__`, WebMCP (`navigator.modelContext`), and a client-side Bring Your Own Key (BYOK) agent console running on the visitor's own credentials.
 
 ## 1. Local Installation and Build
@@ -49,7 +49,7 @@ Every command accepts `--json` for structured JSON output and returns exit code 
 | Command | Purpose | Key Flags |
 |---|---|---|
 | `help` | Print command summary | `--json` |
-| `catalog` | Query world scopes, epochs, groups, trait maps, modern populations, ancient cohorts, or extended corpus stats | `--kind`, `--scope`, `--epoch`, `--query`, `--limit`, `--extended` |
+| `catalog` | Query world scopes, epochs, groups, trait maps, modern populations, ancient cohorts, stats, `license_meta`, or `m64_shards` manifest | `--kind`, `--scope`, `--epoch`, `--query`, `--limit`, `--extended` |
 | `list-epochs` | List all 5 map epochs and cohort counts | `--scope`, `--extended`, `--json` |
 | `list-groups` | List comparison groups | `--epoch iron_age`, `--granularity parent\|subgroup`, `--scope`, `--include-periphery`, `--extended` |
 | `list-haplogroups` | List Macro (`11` Europe / `22` Global), Deep Subclade (`25` Europe / `39` Global), or Ancestral Y-DNA keys | `--granularity macro\|subclade\|ancestral`, `--scope`, `--include-periphery` |
@@ -79,6 +79,7 @@ Every command accepts `--json` for structured JSON output and returns exit code 
 | `frame-migration` | Run lazy `FRAME-Lite` (`2 <= d <= 12`) directed structured-coalescent asymmetric migration estimator | `--source prehistoric\|ancient\|modern`, `--slice`, `--epoch`, `--scope`, `--group-by`, `--max-demes`, `--bootstraps`, `--enforce-chronology` |
 | `sex-biased-mobility` | Run lazy macro `F_ST^Y` vs `F_ST^mt` patrilocality/matrilocality & `m_f/m_m` mobility lab | `--source prehistoric\|corpus`, `--slice`, `--epoch`, `--scope`, `--estimator weir_cockerham\|hudson`, `--min-site-n`, `--permutations` |
 | `phylotree-audit` | Run lazy MIT-licensed PhyloTree `17.3` rCRS Kulczynski & back-mutation/aDNA-damage auditor | `--variants` OR `--file` OR `--demo`, `--range full\|hvr1\|hvr1_hvr2`, `--max-candidates`, `--allowed-root` |
+| `m64-shards` | Inspect lazy M64 `.ohge` v1 Tier 1B pooled shards (`94`), SHA-256 SRI manifest, and `348` verified primary DOIs | `--mode manifest\|shard\|citations`, `--track track_a\|track_b`, `--epoch`, `--scope`, `--query`, `--include-quarantined`, `--limit` |
 
 ### Admixture Modeling and Ghost Subtraction
 
@@ -189,13 +190,13 @@ node bin/g25-cli.mjs list-traits --category nutrition_fitness --json
 
 `bin/g25-mcp.mjs` speaks MCP JSON-RPC 2.0 (`protocolVersion: "2024-11-05"`) over `stdin`/`stdout` with zero runtime dependencies. It accepts both newline-delimited JSON (NDJSON) and LSP-style `Content-Length:` headers, and reserves `stdout` exclusively for protocol frames.
 
-### Exposed MCP Tools (`25`)
+### Exposed MCP Tools (`26`)
 
-All `25` tools support transparent `ohge_*` and `g25_*` alias resolution so legacy callers remain 100% compatible.
+All `26` tools support transparent `ohge_*` and `g25_*` alias resolution so legacy callers remain 100% compatible.
 
 | Tool | Purpose |
 |---|---|
-| `g25_catalog` | Query world scopes, epochs, comparison groups, Y-DNA keys, `180` traits, `15` Trait Maps, modern populations, or verified historical figures (`scope` filters any World Scope; `includePeriphery: true` expands adjacent groups/clades; `extended: true` loads only the matching regional or Europe epoch sub-shard or the full `11,978`-cohort corpus lazily) |
+| `g25_catalog` | Query world scopes, epochs, comparison groups, Y-DNA keys, `180` traits, `15` Trait Maps, modern populations, verified historical figures, `license_meta`, or `m64_shards` manifest (`scope` filters any World Scope; `includePeriphery: true` expands adjacent groups/clades; `extended: true` loads only the matching regional or Europe epoch sub-shard or the full `11,978`-cohort corpus lazily) |
 | `g25_admixture` | Run 16-run simplex admixture modeling with custom group edits, `includePeriphery`, and ADC |
 | `g25_ghost` | Subtract one fitted group and re-model residual ghost coordinates |
 | `g25_closest` | Rank closest modern and/or ancient populations with optional query filter and `extended: true` |
@@ -220,6 +221,7 @@ All `25` tools support transparent `ohge_*` and `g25_*` alias resolution so lega
 | `ohge_frame_migration` | Lazy-loaded `FRAME-Lite` (`2 <= d <= 12`) directed structured-coalescent asymmetric migration estimator (`M[source -> sink] != M[sink -> source]`, asymmetry indices, identifiability status, bootstrap 95% CIs; `g25_frame_migration` alias supported) |
 | `ohge_sex_biased_mobility` | Lazy-loaded matched-resolution macro `F_ST^Y` vs `F_ST^mt` (Weir-Cockerham and Hudson), Nei `H_mt / H_Y`, Wright-Seielstad `m_f / m_m`, and permutation `p`-values + 95% CIs across M26-2 `S1..S5` and AADR corpora (`g25_sex_biased_mobility` alias supported) |
 | `ohge_phylotree_audit` | Lazy-loaded MIT-licensed PhyloTree `17.3` rCRS mitochondrial Kulczynski, hotspot/back-mutation, and ancient-DNA `C -> T` / `G -> A` cytosine deamination auditor on variant lists, demo profiles, or jailed `filePath` raw genomes (`g25_phylotree_audit` alias supported) |
+| `ohge_m64_shards` | Read-only lazy inspection of all `94` Tier 1B `.ohge` v1 M64 pooled shards (`manifest`, `shard`, `citations`), SHA-256 SRI integrity manifest, and `348` verified primary DOIs (`g25_m64_shards` alias supported) |
 
 Replace `/path/to/open-human-genetics-engine/bin/g25-mcp.mjs` below with the absolute path to your local clone after running `npm run build`. To enable local file reads in `g25_analyze_raw_genome`, `g25_duo_phase`, `ohge_rsid_explorer`, `ohge_open_basis_pane` (`evecFilePath`/`evalFilePath`), and `ohge_phylotree_audit` (`filePath`), set `OHGE_ALLOWED_ROOT` (or legacy `G25_ALLOWED_ROOT`) to your local directory (`g25-mcp.mjs` fails closed with `PATH_OUTSIDE_ALLOWED_ROOT` when neither variable is set; synthetic demo profiles, inline texts, and catalog browse work without setting it).
 

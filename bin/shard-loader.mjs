@@ -4,7 +4,14 @@
  * dist/prehistoricAtlasShard.js, dist/rsidExplorer.js, and dist/index.js cleanly.
  */
 
+import { readFileSync, realpathSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as g25 from '../dist/index.js';
+import { isPathWithinRoot } from './path-jail.mjs';
+
+const SHARD_LOADER_DIR = path.dirname(fileURLToPath(import.meta.url));
+const M64_SHARDS_DIR = path.resolve(SHARD_LOADER_DIR, '..', 'shards', 'm64');
 
 export const REGIONAL_SCOPE_SET = new Set([
   'europe',
@@ -24,6 +31,10 @@ let cachedOpenBasisPaneModule = null;
 let cachedFrameMigrationModule = null;
 let cachedSexBiasedMobilityModule = null;
 let cachedPhylotreeAuditorModule = null;
+let cachedOhgeDecodeModule = null;
+let cachedM64ManifestModule = null;
+let cachedM64CitationsModule = null;
+let cachedM64LoaderModule = null;
 let cachedPrehistoricShard = null;
 let cachedMtDnaLoaded = false;
 const cachedExtendedByKey = new Map();
@@ -126,6 +137,50 @@ export async function loadPhylotreeAuditorModule() {
     cachedPhylotreeAuditorModule = await import('../dist/phylotreeAuditor.js');
   }
   return cachedPhylotreeAuditorModule;
+}
+
+export async function loadOhgeDecodeModule() {
+  if (!cachedOhgeDecodeModule) {
+    cachedOhgeDecodeModule = await import('../dist/ohgeDecode.js');
+  }
+  return cachedOhgeDecodeModule;
+}
+
+export async function loadM64ManifestModule() {
+  if (!cachedM64ManifestModule) {
+    cachedM64ManifestModule = await import('../dist/m64Manifest.js');
+  }
+  return cachedM64ManifestModule;
+}
+
+export async function loadM64CitationsModule() {
+  if (!cachedM64CitationsModule) {
+    cachedM64CitationsModule = await import('../dist/m64Citations.js');
+  }
+  return cachedM64CitationsModule;
+}
+
+export async function loadM64LoaderModule() {
+  if (!cachedM64LoaderModule) {
+    cachedM64LoaderModule = await import('../dist/m64Loader.js');
+  }
+  return cachedM64LoaderModule;
+}
+
+export async function loadM64ShardFromDisk(track, epoch, worldScope) {
+  const loader = await loadM64LoaderModule();
+  const canonicalRoot = realpathSync.native(M64_SHARDS_DIR);
+  return loader.loadM64ShardWithReader(track, epoch, worldScope, async shardPath => {
+    const absPath = path.resolve(canonicalRoot, ...shardPath.split('/'));
+    if (!isPathWithinRoot(absPath, canonicalRoot)) {
+      throw new RangeError(`M64 shard path escapes allowed shards root: "${shardPath}"`);
+    }
+    const canonicalFile = realpathSync.native(absPath);
+    if (!isPathWithinRoot(canonicalFile, canonicalRoot)) {
+      throw new RangeError(`Canonical M64 shard path escapes allowed shards root: "${shardPath}"`);
+    }
+    return new Uint8Array(readFileSync(canonicalFile));
+  });
 }
 
 async function mergeScopes(scopes) {

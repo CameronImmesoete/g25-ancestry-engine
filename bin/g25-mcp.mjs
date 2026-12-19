@@ -20,6 +20,9 @@ import {
   loadExtendedCorpusForRegion,
   loadFrameMigrationModule,
   loadLicenseMetaModule,
+  loadM64CitationsModule,
+  loadM64ManifestModule,
+  loadM64ShardFromDisk,
   loadNonClinicalRsidModule,
   loadOpenBasisPaneModule,
   loadPhylotreeAuditorModule,
@@ -128,7 +131,7 @@ const RSID_DOMAIN_LIST = [
 ];
 const RSID_TIER_LIST = ['all', 'Tier A', 'Tier B', 'Tier C'];
 const RSID_SORT_LIST = ['notable_first', 'evidence_tier', 'chrom_pos', 'gene_alpha'];
-const SCALE_MODE_LIST = ['none', 'unit_sum', 'sqrt_eval'];
+const SCALE_MODE_LIST = ['none', 'unit_sum', 'sqrt_eval', 'unit_sum_rms_normalized'];
 const FRAME_SOURCE_LIST = ['prehistoric', 'ancient', 'modern'];
 const FRAME_GROUP_BY_LIST = ['horizon', 'parentGroup', 'subgroup', 'country'];
 const MOBILITY_SOURCE_LIST = ['prehistoric', 'corpus'];
@@ -189,7 +192,7 @@ export const MCP_TOOLS = Object.freeze([
       properties: {
         kind: {
           type: 'string',
-          enum: ['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'trait_maps', 'modern_populations', 'historical_figures', 'license_meta', 'license-meta'],
+          enum: ['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'trait_maps', 'modern_populations', 'historical_figures', 'license_meta', 'license-meta', 'm64_shards', 'm64-shards'],
           description: 'Catalog type to query.',
         },
         scope: {
@@ -1283,7 +1286,7 @@ export const MCP_TOOLS = Object.freeze([
         evalText: { type: 'string', description: 'Optional inline companion smartpca .eval text.' },
         evecFilePath: { type: 'string', description: 'Optional local .evec path (subject to OHGE_ALLOWED_ROOT / G25_ALLOWED_ROOT).' },
         evalFilePath: { type: 'string', description: 'Optional local .eval path (subject to OHGE_ALLOWED_ROOT / G25_ALLOWED_ROOT).' },
-        scaleMode: { type: 'string', enum: SCALE_MODE_LIST, description: 'Eigenvalue scaling mode (none|unit_sum|sqrt_eval).' },
+        scaleMode: { type: 'string', enum: SCALE_MODE_LIST, description: 'Eigenvalue scaling mode (none|unit_sum|sqrt_eval|unit_sum_rms_normalized).' },
         snpCount: { type: 'integer', minimum: 100, maximum: 50000000, description: 'SNP count M for analytical SE(M) floor.' },
         minRank: { type: 'integer', minimum: 2, maximum: 64, description: 'Minimum PC rank K (default: 2).' },
         maxRank: { type: 'integer', minimum: 2, maximum: 64, description: 'Maximum PC rank K (default: min(25, dim)).' },
@@ -1349,6 +1352,24 @@ export const MCP_TOOLS = Object.freeze([
       },
     },
   },
+  {
+    name: 'ohge_m64_shards',
+    description:
+      'Read-only inspection of lazy M64 .ohge v1 Tier 1B pooled shards (94 binary shards across all 7 epochs including prehistoric and early_modern), SHA-256 SRI integrity manifest, and 348 verified primary DOIs.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        mode: { type: 'string', enum: ['manifest', 'shard', 'citations'], description: 'Inspection mode (default: manifest).' },
+        track: { type: 'string', enum: ['track_a', 'track_b'], description: 'Track A (official calibrated 25D G25) or Track B (open-basis metadata/uniparental).' },
+        epoch: { type: 'string', enum: ['prehistoric', 'copper_bronze', 'iron_age', 'migration', 'medieval', 'early_modern', 'modern'], description: 'Extended 7-epoch filter.' },
+        scope: { type: 'string', enum: ['europe', 'mena', 'south_asia', 'east_asia', 'southeast_asia', 'sub_saharan_africa', 'americas'], description: 'Regional world scope filter.' },
+        query: { type: 'string', description: 'Optional substring filter across sites, countries, groups, or DOIs (max 200 chars).' },
+        includeQuarantined: { type: 'boolean', description: 'Include KDE-quarantined outlier/diaspora cohorts when mode="shard" (default: false).' },
+        limit: { type: 'integer', minimum: 1, maximum: 250, description: 'Maximum rows or citations returned (default: 25).' },
+      },
+    },
+  },
 ]);
 
 const TOOL_BY_NAME = new Map(MCP_TOOLS.map(t => [t.name, t]));
@@ -1361,6 +1382,7 @@ const TOOL_ALIASES = new Map([
   ['g25_frame_migration', 'ohge_frame_migration'],
   ['g25_sex_biased_mobility', 'ohge_sex_biased_mobility'],
   ['g25_phylotree_audit', 'ohge_phylotree_audit'],
+  ['g25_m64_shards', 'ohge_m64_shards'],
   ...MCP_TOOLS.filter(t => t.name.startsWith('g25_')).map(t => [`ohge_${t.name.slice(4)}`, t.name]),
 ]);
 
@@ -1735,9 +1757,13 @@ async function executeTool(rawName, rawArgs) {
     case 'g25_catalog': {
       const kind = validateEnum(
         args.kind,
-        new Set(['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'trait_maps', 'modern_populations', 'historical_figures', 'license_meta', 'license-meta']),
+        new Set(['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'trait_maps', 'modern_populations', 'historical_figures', 'license_meta', 'license-meta', 'm64_shards', 'm64-shards']),
         'kind',
       );
+      if (kind === 'm64_shards' || kind === 'm64-shards') {
+        const m64 = await loadM64ManifestModule();
+        return { kind: 'm64_shards', manifest: m64.M64_SHARD_MANIFEST };
+      }
       if (kind === 'license_meta' || kind === 'license-meta') {
         const lm = await loadLicenseMetaModule();
         const rawQ = validateOptionalString(args.query, 'query')?.trim().toLowerCase() ?? '';
@@ -3913,6 +3939,73 @@ async function executeTool(rawName, rawArgs) {
         throw new Error('Inline variants exceeds 2 MB cap.');
       }
       return phylo.auditPhylotreeVariants(variants, { sampleId, rangePreset, maxCandidates });
+    }
+
+    case 'ohge_m64_shards': {
+      const mode = validateEnum(args.mode ?? 'manifest', new Set(['manifest', 'shard', 'citations']), 'mode');
+      const query = validateOptionalString(args.query, 'query')?.trim() ?? '';
+      if (query.length > 200) throw new Error('query must be <= 200 characters.');
+      const qLower = query.toLowerCase();
+      const limit = validateIntRange(args.limit, 25, 1, 250, 'limit');
+
+      if (mode === 'citations') {
+        const citMod = await loadM64CitationsModule();
+        const all = Object.values(citMod.M64_CITATIONS);
+        const filtered = qLower
+          ? all.filter(c => `${c.doi} ${c.authors} ${c.title} ${c.journal} ${c.year}`.toLowerCase().includes(qLower))
+          : all;
+        return {
+          mode: 'citations',
+          totalCitations: all.length,
+          matchedCount: filtered.length,
+          returnedCount: Math.min(filtered.length, limit),
+          citations: filtered.slice(0, limit),
+        };
+      }
+
+      const m64 = await loadM64ManifestModule();
+      const validTracks = new Set(['track_a', 'track_b']);
+      const validEpochs = new Set(['prehistoric', 'copper_bronze', 'iron_age', 'migration', 'medieval', 'early_modern', 'modern']);
+      const validScopes = new Set(['europe', 'mena', 'south_asia', 'east_asia', 'southeast_asia', 'sub_saharan_africa', 'americas']);
+      const track = args.track !== undefined ? validateEnum(args.track, validTracks, 'track') : undefined;
+      const epoch = args.epoch !== undefined ? validateEnum(args.epoch, validEpochs, 'epoch') : undefined;
+      const scope = args.scope !== undefined ? validateEnum(args.scope, validScopes, 'scope') : undefined;
+
+      if (mode === 'shard') {
+        if (!track || !epoch || !scope) {
+          throw new Error('mode="shard" requires "track", "epoch", and "scope".');
+        }
+        const decoded = await loadM64ShardFromDisk(track, epoch, scope);
+        const includeQuarantined = validateOptionalBoolean(args.includeQuarantined, 'includeQuarantined');
+        let rows = includeQuarantined ? decoded.pooledRows : decoded.pooledRows.filter(r => !r.excludeFromKde);
+        if (qLower) {
+          rows = rows.filter(r => `${r.id} ${r.display} ${r.country} ${r.site} ${r.groupId} ${r.primaryDoi}`.toLowerCase().includes(qLower));
+        }
+        return {
+          mode: 'shard',
+          header: decoded.header,
+          totalRowsInShard: decoded.pooledRows.length,
+          matchedCount: rows.length,
+          returnedCount: Math.min(rows.length, limit),
+          uniqueDois: decoded.uniqueDois,
+          rows: rows.slice(0, limit),
+        };
+      }
+
+      const shards = m64.listM64Shards({ track, epoch, worldScope: scope });
+      const matched = qLower ? shards.filter(s => `${s.shardPath} ${s.epoch} ${s.worldScope}`.toLowerCase().includes(qLower)) : shards;
+      return {
+        mode: 'manifest',
+        version: m64.M64_SHARD_MANIFEST.version,
+        deliveryTier: m64.M64_SHARD_MANIFEST.deliveryTier,
+        totalShards: m64.M64_SHARD_MANIFEST.totalShards,
+        totalOhgeBytes: m64.M64_SHARD_MANIFEST.totalOhgeBytes,
+        combinedUniqueDois: m64.M64_SHARD_MANIFEST.combinedUniqueDois,
+        trackA: m64.M64_SHARD_MANIFEST.trackA,
+        trackB: m64.M64_SHARD_MANIFEST.trackB,
+        matchedShards: matched.length,
+        shards: matched.slice(0, limit),
+      };
     }
 
     default:

@@ -25,11 +25,22 @@ export const OPEN_BASIS_PANE_CONSTANTS = Object.freeze({
   defaultEffectivePopulationSize: 5_000,
   defaultGenerationYears: 28,
   defaultScaledDriftFactor: 0.3,
-  maxOpenPcaSamples: 20_000,
+  maxOpenPcaSamples: 50_000,
   maxOpenPaneSources: 1_000,
   maxOpenPcaDimensions: 64,
+  openPane16dScaleMode: 'unit_sum_rms_normalized' as const,
+  openPane16dDimensions: 16,
+  openPane16dVectorScale: 10_000,
+  openPane16dMaxAbsCoord: 3.2767,
   citationIds: ['degennaro2025pane', 'patterson2006eigensoft', 'price2006smartpca'] as readonly string[],
 });
+
+export interface OpenPaneBasisMetadata {
+  readonly paneScaleMode: 'unit_sum_rms_normalized';
+  readonly paneBasisSha256: string;
+  readonly paneReferencePanelId: string;
+  readonly paneSampleCount: number;
+}
 
 const C = OPEN_BASIS_PANE_CONSTANTS;
 const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
@@ -49,11 +60,12 @@ export interface SmartpcaEvalResult {
   readonly cumulativeVariancePct: readonly number[];
   readonly effectiveRank: number;
 }
+export type OpenPcaScaleMode = 'none' | 'unit_sum' | 'sqrt_eval' | 'unit_sum_rms_normalized';
 export interface SmartpcaBundle {
   readonly format: 'smartpca_evec' | 'open_pca_csv';
   readonly dimensions: number;
   readonly scaled: boolean;
-  readonly scaleMode: 'none' | 'unit_sum' | 'sqrt_eval';
+  readonly scaleMode: OpenPcaScaleMode;
   readonly eigenvalues: readonly number[] | null;
   readonly variancePct: readonly number[] | null;
   readonly samples: readonly OpenPcaSample[];
@@ -63,7 +75,8 @@ export interface SmartpcaBundle {
 export interface ParseSmartpcaOptions {
   readonly evalText?: string;
   readonly eigenvalues?: readonly number[];
-  readonly scaleMode?: 'none' | 'unit_sum' | 'sqrt_eval';
+  readonly scaleMode?: OpenPcaScaleMode;
+  readonly referenceSampleCount?: number;
   readonly maxDimensions?: number;
 }
 export interface OpenPcaSourceInput {
@@ -166,7 +179,7 @@ export interface OpenBasisPaneAnalysisResult {
   readonly citations: readonly CitationRecord[];
 }
 
-function safeId(v: string, l: string): string { const s = v.trim(); if (!s || FORBIDDEN.has(s)) throw new RangeError(`Illegal ${l}: "${v}"`); return s; }
+function safeId(v: string, l: string): string { const s = v.trim(); if (!s || FORBIDDEN.has(s)) throw new RangeError(`Bad ${l}`); return s; }
 function checkVec(v: readonly number[], d: number, l: string): void { if (!Array.isArray(v) || v.length < d || d < 2 || v.slice(0, d).some(x => typeof x !== 'number' || !Number.isFinite(x) || Math.abs(x) > MAX_COORD)) throw new RangeError(`Bad ${l}`); }
 function numTok(t: string): number { if (!t) return Number.NaN; const n = Number(t); return Number.isFinite(n) ? n : Number.NaN; }
 function stripBomLines(t: string, l: string): string[] { if (typeof t !== 'string' || !t.trim()) throw new RangeError(`Empty ${l}`); return (t.charCodeAt(0) === 0xfeff ? t.slice(1) : t).split(/\r?\n/); }
@@ -189,15 +202,15 @@ export function parseSmartpcaEval(evalText: string): SmartpcaEvalResult {
     evs.push(parseEvalTok(l.split(/\s+/)[0]));
   }
   const { mx, s1, s2, rawTot } = evalStats(evs);
-  if (!evs.length || mx <= 0) throw new RangeError('Zero eval');
-  if (!Number.isFinite(rawTot)) throw new RangeError('Eval overflow');
+  if (!evs.length || mx <= 0 || !Number.isFinite(rawTot)) throw new RangeError('Bad eval');
   let cum = 0; const variancePct = evs.map(e => Number((((e / mx) / s1) * 100).toFixed(4)));
   return { eigenvalues: evs, totalVariance: rawTot, variancePct, cumulativeVariancePct: variancePct.map(p => Number(Math.min(100, (cum += p)).toFixed(4))), effectiveRank: Number(((s1 * s1) / s2).toFixed(4)) };
 }
 
+const SC_MODES = new Set<OpenPcaScaleMode>(['none', 'unit_sum', 'sqrt_eval', 'unit_sum_rms_normalized']);
 export function parseSmartpcaEvec(evecText: string, o: ParseSmartpcaOptions = {}): SmartpcaBundle {
   const sm = o.scaleMode ?? 'none';
-  if (sm !== 'none' && sm !== 'unit_sum' && sm !== 'sqrt_eval') throw new RangeError('Bad scaleMode');
+  if (!SC_MODES.has(sm)) throw new RangeError('Bad scaleMode');
   const mD = checkMaxDims(o.maxDimensions), lns = stripBomLines(evecText, '.evec'), rs: { id: string; group: string; nums: number[] }[] = [];
   let evs: readonly number[] | null = null, vP: readonly number[] | null = null, hE: number[] | null = null, eD = -1, tr = false;
   if (o.eigenvalues?.length) evs = o.eigenvalues.map(v => { if (!Number.isFinite(v) || v < -1e-9) throw new RangeError('Bad eval'); return v < 0 ? 0 : v; });
@@ -220,9 +233,10 @@ export function parseSmartpcaEvec(evecText: string, o: ParseSmartpcaOptions = {}
   else if (vP && vP.length > kD) vP = vP.slice(0, kD);
   let ml: number[] | null = null;
   if (sm !== 'none') {
-    if (!evs || evs.length < kD) throw new RangeError('Missing evals');
-    if (!st || st.mx <= 0) throw new RangeError('Zero eval sum');
-    ml = Array.from({ length: kD }, (_, k) => Math.sqrt(sm === 'unit_sum' ? (evs![k] / st.mx) / st.s1 : evs![k]));
+    if (!evs || evs.length < kD || !st || st.mx <= 0) throw new RangeError('Bad evals');
+    const nRef = sm === 'unit_sum_rms_normalized' ? (o.referenceSampleCount ?? rs.length) : 1;
+    if (!Number.isFinite(nRef) || nRef <= 0) throw new RangeError('Bad nRef');
+    ml = Array.from({ length: kD }, (_, k) => Math.sqrt(sm === 'sqrt_eval' ? evs![k] : ((evs![k] / st.mx) / st.s1) * nRef));
   }
   const gs = new Set<string>(), sp: OpenPcaSample[] = rs.map(r => { gs.add(r.group); return { id: r.id, group: r.group, coords: ml ? r.nums.map((v, k) => v * ml![k]) : r.nums }; });
   return { format: 'smartpca_evec', dimensions: kD, scaled: sm !== 'none', scaleMode: sm, eigenvalues: evs ? evs.slice(0, kD) : null, variancePct: vP, samples: sp, groups: [...gs].sort(), truncated: tr };
@@ -269,25 +283,18 @@ function solveShiftedGramQp(H: Float64Array, m: number, warm?: Float64Array | nu
   let dMax = 0, bIdx = 0, bDiag = Infinity;
   for (let i = 0; i < m; i++) { const d = H[i * m + i]; if (d > dMax) dMax = d; if (d < bDiag) { bDiag = d; bIdx = i; } }
   if (dMax <= 0) { w[bIdx] = 1; return { weights: w, iterations: 0 }; }
-  const g = new Float64Array(m), recomputeG = () => {
-    g.fill(0);
-    for (let j = 0; j < m; j++) { const wj = w[j]; if (wj > 0) { const jo = j * m; for (let i = 0; i < m; i++) g[i] += wj * H[jo + i]; } }
-  };
-  if (warm?.length === m) { w.set(warm); recomputeG(); }
-  else { w[bIdx] = 1; const bo = bIdx * m; for (let i = 0; i < m; i++) g[i] = H[bo + i]; }
-  const tol = 1e-12 * dMax, cFl = 1e-18 * dMax;
-  let it = 0;
+  const g = new Float64Array(m), rG = () => { g.fill(0); for (let j = 0; j < m; j++) { const wj = w[j]; if (wj > 0) { const jo = j * m; for (let i = 0; i < m; i++) g[i] += wj * H[jo + i]; } } };
+  if (warm?.length === m) { w.set(warm); rG(); } else { w[bIdx] = 1; const bo = bIdx * m; for (let i = 0; i < m; i++) g[i] = H[bo + i]; }
+  const tol = 1e-12 * dMax, cFl = 1e-18 * dMax; let it = 0;
   for (; it < 2000; it++) {
     let iMin = 0, gMin = g[0], jMax = -1, gMax = -Infinity;
     for (let i = 0; i < m; i++) { const gi = g[i]; if (gi < gMin) { gMin = gi; iMin = i; } if (w[i] > 0 && gi > gMax) { gMax = gi; jMax = i; } }
-    const gap = gMax - gMin;
-    if (jMax < 0 || iMin === jMax || gap <= tol) break;
-    const io = iMin * m, jo = jMax * m, curv = H[io + iMin] + H[jo + jMax] - 2 * H[io + jMax];
-    const step = curv > cFl ? Math.min(w[jMax], gap / curv) : w[jMax];
+    const gap = gMax - gMin; if (jMax < 0 || iMin === jMax || gap <= tol) break;
+    const io = iMin * m, jo = jMax * m, curv = H[io + iMin] + H[jo + jMax] - 2 * H[io + jMax], step = curv > cFl ? Math.min(w[jMax], gap / curv) : w[jMax];
     if (step <= 0) break;
     w[iMin] += step; w[jMax] = w[jMax] - step < 1e-15 ? 0 : w[jMax] - step;
     for (let r = 0; r < m; r++) g[r] += step * (H[io + r] - H[jo + r]);
-    if ((it & 255) === 255) recomputeG();
+    if ((it & 255) === 255) rG();
   }
   let s = 0; for (let i = 0; i < m; i++) { if (w[i] < 1e-12) w[i] = 0; s += w[i]; }
   if (s > 0) for (let i = 0; i < m; i++) w[i] /= s;
@@ -301,8 +308,7 @@ function aggShares(sources: readonly OpenPcaSourceInput[], w: Float64Array): rea
 }
 
 function applyAdcPenalty(baseH: Float64Array, distSq: Float64Array, adc: number, m: number, out: Float64Array): void {
-  out.set(baseH);
-  if (adc <= 0) return;
+  out.set(baseH); if (adc <= 0) return;
   const h = adc * 0.5, ds = new Float64Array(m);
   for (let i = 0; i < m; i++) ds[i] = Math.sqrt(distSq[i]) * h;
   for (let i = 0; i < m; i++) { const di = ds[i], io = i * m; for (let j = 0; j < m; j++) out[io + j] += di * ds[j]; }
@@ -310,31 +316,27 @@ function applyAdcPenalty(baseH: Float64Array, distSq: Float64Array, adc: number,
 
 export function solveSimplexQpArbitraryDim(target: readonly number[], sources: readonly OpenPcaSourceInput[], o: { readonly dim?: number; readonly adcPenalty?: number } = {}): SimplexQpSolution {
   const dim = o.dim ?? target.length, adc = o.adcPenalty ?? 0;
-  if (!Array.isArray(sources) || !sources.length || sources.length > C.maxOpenPaneSources || !Number.isInteger(dim) || dim < 2 || dim > C.maxOpenPcaDimensions || !Number.isFinite(adc) || adc < 0) throw new RangeError('Bad QP args');
+  if (!Array.isArray(sources) || !sources.length || sources.length > C.maxOpenPaneSources || !Number.isInteger(dim) || dim < 2 || dim > C.maxOpenPcaDimensions || !Number.isFinite(adc) || adc < 0) throw new RangeError('Bad QP');
   checkVec(target, dim, 'target');
   const m = sources.length, hM = new Float64Array(m * m), d2 = new Float64Array(m);
   for (let i = 0; i < m; i++) {
-    safeId(sources[i].group, 'group'); checkVec(sources[i].coords, dim, `s[${i}]`);
+    safeId(sources[i].group, 'g'); checkVec(sources[i].coords, dim, `s${i}`);
     const si = sources[i].coords;
     for (let j = i; j < m; j++) { const sj = sources[j].coords; let v = 0; for (let k = 0; k < dim; k++) v += (si[k] - target[k]) * (sj[k] - target[k]); hM[i * m + j] = hM[j * m + i] = v; }
     d2[i] = hM[i * m + i];
   }
   const wg = adc > 0 ? new Float64Array(m * m) : hM;
   if (adc > 0) applyAdcPenalty(hM, d2, adc, m, wg);
-  const { weights, iterations } = solveShiftedGramQp(wg, m);
-  const fitted = Array.from({ length: dim }, (_, k) => sources.reduce((a, s, i) => a + weights[i] * s.coords[k], 0)),
-    distance = Math.sqrt(fitted.reduce((a, v, k) => a + (v - target[k]) ** 2, 0));
+  const { weights, iterations } = solveShiftedGramQp(wg, m), fitted = Array.from({ length: dim }, (_, k) => sources.reduce((a, s, i) => a + weights[i] * s.coords[k], 0)), distance = Math.sqrt(fitted.reduce((a, v, k) => a + (v - target[k]) ** 2, 0));
   return { dim, weights: Array.from(weights), groupShares: aggShares(sources, weights), distance, rmsPerPc: distance / Math.sqrt(dim), fittedCoords: fitted, iterations };
 }
 
 export function computeRankTruncationSweep(target: readonly number[], sources: readonly OpenPcaSourceInput[], o: RankTruncationSweepOptions = {}): RankTruncationSweepResult {
-  if (!Array.isArray(sources) || !sources.length || sources.length > C.maxOpenPaneSources) throw new RangeError('Sources count must be in [1, 1000]');
-  let av = target.length; for (const s of sources) { safeId(s.group, 'group'); if (s.coords.length < av) av = s.coords.length; }
+  if (!Array.isArray(sources) || !sources.length || sources.length > C.maxOpenPaneSources) throw new RangeError('Bad sources');
+  let av = target.length; for (const s of sources) { safeId(s.group, 'g'); if (s.coords.length < av) av = s.coords.length; }
   const cap = Math.min(av, C.maxOpenPcaDimensions), mnR = o.minRank ?? 2, mxR = o.maxRank ?? Math.min(25, cap), adc = o.adcPenalty ?? 0;
-  if (!Number.isInteger(mnR) || !Number.isInteger(mxR) || mnR < 2 || mxR < mnR || mxR > cap) throw new RangeError('Bad rank bounds');
-  if (o.baselineRank !== undefined && (!Number.isInteger(o.baselineRank) || o.baselineRank < mnR || o.baselineRank > mxR)) throw new RangeError('Bad baselineRank');
-  if (!Number.isFinite(adc) || adc < 0) throw new RangeError('Bad adcPenalty');
-  checkVec(target, mxR, 'target'); for (let i = 0; i < sources.length; i++) checkVec(sources[i].coords, mxR, `sources[${i}]`);
+  if (!Number.isInteger(mnR) || !Number.isInteger(mxR) || mnR < 2 || mxR < mnR || mxR > cap || (o.baselineRank !== undefined && (!Number.isInteger(o.baselineRank) || o.baselineRank < mnR || o.baselineRank > mxR)) || !Number.isFinite(adc) || adc < 0) throw new RangeError('Bad rank');
+  checkVec(target, mxR, 't'); for (let i = 0; i < sources.length; i++) checkVec(sources[i].coords, mxR, `s${i}`);
   const m = sources.length, gO: string[] = [], gM = new Map<string, OpenPcaSourceInput[]>();
   for (const s of sources) { const a = gM.get(s.group); if (a) a.push(s); else { gO.push(s.group); gM.set(s.group, [s]); } }
   const gN = gO.length, uD = gN > mxR, cs = gO.map(g => { const mm = gM.get(g)!; return Float64Array.from({ length: mxR }, (_, k) => mm.reduce((a, s) => a + s.coords[k], 0) / mm.length); }),
@@ -382,9 +384,9 @@ export function computeSnpSamplingErrorFloor(snpCount: number, o: { readonly dim
   };
 }
 export function computePaneSplitTimeBound(distance: number, o: { readonly snpCount?: number; readonly ne?: number; readonly generationYears?: number; readonly driftScale?: number; readonly dimensions?: number } = {}): PaneSplitTimeBound {
-  if (typeof distance !== 'number' || !Number.isFinite(distance) || distance < 0) throw new RangeError('Bad distance');
+  if (typeof distance !== 'number' || !Number.isFinite(distance) || distance < 0) throw new RangeError('Bad dist');
   const ne = o.ne ?? C.defaultEffectivePopulationSize, gY = o.generationYears ?? C.defaultGenerationYears, ds = o.driftScale ?? C.defaultScaledDriftFactor;
-  if (!Number.isFinite(ne) || ne <= 0 || !Number.isFinite(gY) || gY <= 0 || !Number.isFinite(ds) || ds <= 0) throw new RangeError('Bad PANE opts');
+  if (!Number.isFinite(ne) || ne <= 0 || !Number.isFinite(gY) || gY <= 0 || !Number.isFinite(ds) || ds <= 0) throw new RangeError('Bad opts');
   const nf = computeSnpSamplingErrorFloor(o.snpCount ?? C.officialG25NominalSnps, { dimensions: o.dimensions ?? 25 }).analyticalSeFloor,
     d2 = Math.max(0, distance * distance - nf * nf), fst = Math.min(0.95, ds * d2), gen = fst > 0 ? -2 * ne * Math.log(1 - fst) : 0, kya = (gen * gY) / 1000,
     rg: PaneReliabilityRegime = kya >= C.paneReliableSplitTimeKya && distance >= 2 * nf ? 'high_reliability' : kya >= C.paneModerateSplitTimeKya && distance >= 1.5 * nf ? 'moderate_reliability' : 'recent_split_caution',
