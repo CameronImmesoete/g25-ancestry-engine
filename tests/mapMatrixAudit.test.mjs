@@ -822,7 +822,11 @@ describe('v1.12.1 Blind Visual Scientific & Cartographic Regression Audit (All 1
       extraAncient: extendedCorpus.EXTENDED_ANCIENT_COHORTS,
     });
     assert.equal(sampleHybridPrimary(migPar, 41.9, 12.5), 'Italic Roman', 'Migration Rome parent');
-    assert.equal(sampleHybridPrimary(migSub, 41.9, 12.5), 'Italic Roman', 'Migration Rome subgroup');
+    assert.equal(
+      sampleHybridPrimary(migSub, 41.9, 12.5),
+      'Southern & Imperial Italic (Suburbicaria)',
+      'Migration Rome subgroup',
+    );
     assert.equal(sampleHybridPrimary(migPar, 39.9, 32.9), 'Late Antique Anatolia', 'Migration Ankara parent');
     assert.equal(sampleHybridPrimary(migSub, 39.9, 32.9), 'Byzantine Anatolia', 'Migration Ankara subgroup');
     assert.equal(sampleHybridPrimary(migSub, 37.9, 32.5), 'Byzantine Anatolia', 'Migration Konya subgroup');

@@ -217,10 +217,26 @@ const VERIFIED_MISSING_SITE_COORDS = [
   { country: 'Kyrgyzstan', re: /\bDungan\b/i, lat: 42.87, lon: 74.59, modernOnly: true },
 ];
 
+function normalizeAncientCoords(text, ctry, lat, lon) {
+  if (/gorokhovets/i.test(text)) return { lat: 56.21, lon: 42.68, country: ctry };
+  if (/norwich/i.test(text) && /jew/i.test(text)) return { lat: 52.63, lon: 1.30, country: ctry };
+  if (/formentera/i.test(text) && !(Number.isFinite(lon) && lon > 0.5)) return { lat: 38.70, lon: 1.45, country: ctry };
+  if (/ibiza|eivissa/i.test(text) && !(Number.isFinite(lon) && lon > 0.5)) return { lat: 38.91, lon: 1.42, country: ctry };
+  if (/mallorca/i.test(text) && !(Number.isFinite(lon) && lon > 1.5)) return { lat: 39.65, lon: 2.95, country: ctry };
+  if (/menorca/i.test(text) && !(Number.isFinite(lon) && lon > 3.0)) return { lat: 39.95, lon: 4.05, country: ctry };
+  if (/acinipo/i.test(text)) return { lat: 36.83, lon: -5.24, country: ctry };
+  if (/calle_?rosarito/i.test(text)) return { lat: 36.72, lon: -4.42, country: ctry };
+  return { lat, lon, country: ctry };
+}
+
 function resolveRecordLatLon(rec) {
   const ctry = normalizeCountryDisplay(rec.country);
   const text = `${rec.locality} ${rec.groupId}`;
   const isMod = rec.dateBp === 0;
+  if (!isMod) {
+    const fixed = normalizeAncientCoords(text, ctry, rec.lat, rec.lon);
+    if (fixed.lat !== rec.lat || fixed.lon !== rec.lon) return fixed;
+  }
   // Detect Canary Islands Guanche rows even if lat/lon exist, so country normalizes cleanly
   if (ctry === 'Spain' && /canary islands|guanche|guayadeque|punta azul/i.test(text)) {
     if (Number.isFinite(rec.lat) && Number.isFinite(rec.lon) && rec.lat < 30 && rec.lon < -12) {
@@ -1471,6 +1487,7 @@ const EARLY_IRON_AGE_RE =
 function classifyEpochFromYearCe(yearCe, groupText = '', worldScope = null) {
   if (!Number.isFinite(yearCe)) return null;
   if (REJECT_ANCIENT_MODERN_LEAK_RE.test(groupText)) return null;
+  if (/ikawazu.*final_?jomon|nagabaka_2800bp/i.test(groupText)) return 'copper_bronze';
   // Early Copper Age / Chalcolithic (4500-3600 BCE) strictly when explicitly Chalcolithic/Eneolithic
   const isExplicitCopper = COPPER_AGE_EXPLICIT_RE.test(groupText) || COPPER_AGE_CAP_C_RE.test(groupText);
   if (yearCe >= -4500 && yearCe < -3600) {
@@ -1830,6 +1847,27 @@ function pickValidatedPreset(worldScope, epoch, parentGroup, subgroup) {
   return { worldScope, presetId, parentGroup, subgroup };
 }
 
+function classifyIronAgeIberianSubgroup(lower, country, lat, lon) {
+  if (/celtiberian|cantabri|portugal_centro_roman|spain_ia_celt|spain_lia_i19987|spain_lia_i19990|spain_lia_i19991/i.test(lower)) {
+    return ['Continental Celtic', 'Celtiberian'];
+  }
+  if (country === 'Spain' || country === 'Portugal') {
+    if (
+      /basque|vascon|navarr|la_?hoya|alava/i.test(lower) ||
+      (Number.isFinite(lat) && Number.isFinite(lon) && lat >= 42.3 && lon >= -3.5 && lon <= -0.5)
+    ) {
+      return ['Iberian', 'Aquitanian (Vasconic)'];
+    }
+    if (
+      /turdetan|tartess|andalus|cadiz|sevill|huelva|malaga|baetica/i.test(lower) ||
+      (Number.isFinite(lat) && Number.isFinite(lon) && lat < 38.2 && lon < -3.0)
+    ) {
+      return ['Iberian', 'Turdetani (Tartessian)'];
+    }
+  }
+  return ['Iberian', 'Mediterranean Iberian'];
+}
+
 function classifyAncientAadr(rec, epoch, worldScope) {
   const country = normalizeCountryDisplay(rec.country);
   const text = `${rec.groupId} ${rec.locality} ${country}`.toLowerCase();
@@ -1919,9 +1957,9 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         return pickValidatedPreset('europe', epoch, 'Italic', 'Latin & Italic');
       }
       if (country === 'Spain' || country === 'Portugal') {
-        if (/celtiberian/i.test(text)) return pickValidatedPreset('europe', epoch, 'Continental Celtic', 'Celtiberian');
         if (/empuries.*greek/i.test(text)) return pickValidatedPreset('europe', epoch, 'Hellenic', 'Classical & Hellenistic Greek');
-        return pickValidatedPreset('europe', epoch, 'Iberian', 'Iberian');
+        const [ibP, ibS] = classifyIronAgeIberianSubgroup(text, country, lat, lon);
+        return pickValidatedPreset('europe', epoch, ibP, ibS);
       }
       if (country === 'Denmark' || country === 'Sweden' || country === 'Norway') {
         return pickValidatedPreset('europe', epoch, 'Germanic', 'North Germanic');
@@ -1956,6 +1994,9 @@ function classifyAncientAadr(rec, epoch, worldScope) {
       }
       if (country === 'Finland') return pickValidatedPreset('europe', epoch, 'Finnic', 'Finnic / Uralic IA');
       if (country === 'Russia' || country === 'Ukraine' || country === 'Belarus' || country === 'Moldova') {
+        if (/ryazanoka|tarandgraves|ivanovo_ia|semiluk/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Finnic', 'Finnic / Uralic IA');
+        }
         // Strip Sea-of-Azov & Pontic Steppe hillforts (lat < 49.0 or lon > 42) OUT of Early Slavic!
         if (lat < 49.0 || lon > 42 || /sarmat|scyth|cimmer|steppe|tanais|rostov|temernik|bosporan/i.test(text)) {
           return pickValidatedPreset('europe', epoch, 'Steppe Iranic', 'Sarmatian');
@@ -2008,7 +2049,13 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         return pickValidatedPreset('europe', epoch, 'Germanic', 'North Germanic');
       }
       if (/\b(?:early_?slav|balto[_-]?slav|slavic|slavs)\b/i.test(text) && !/slavonia|south_?slav|central_?euro_?slav/i.test(text)) {
-        return pickValidatedPreset('europe', epoch, 'Slavic', 'Early Slavic');
+        const slavSub =
+          country === 'Ukraine' || country === 'Russia' || country === 'Belarus'
+            ? 'Eastern Early Slavic (Antes)'
+            : ['Croatia', 'Serbia', 'Bosnia & Herzegovina', 'Montenegro', 'Bulgaria', 'Romania', 'Slovenia', 'Hungary', 'Austria'].includes(country)
+              ? 'Southern Early Slavic (Sclaveni)'
+              : 'Western Early Slavic (Venethi)';
+        return pickValidatedPreset('europe', epoch, 'Slavic', slavSub);
       }
       if (country === 'Greece') {
         return pickValidatedPreset('europe', epoch, 'Hellenic', 'Late Antique Greek');
@@ -2086,7 +2133,13 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         if (lat >= 46.2 && /burgusio|tyrol|alto_adige|bolzano/i.test(text)) {
           return pickValidatedPreset('europe', epoch, 'Italic Roman', 'Alpine Roman');
         }
-        return pickValidatedPreset('europe', epoch, 'Italic Roman', 'Italic Roman');
+        if (/pesaro/i.test(text) || (/marche/i.test(text) && /central_med|byzantine/i.test(text))) {
+          return pickValidatedPreset('europe', epoch, 'Italic Roman', 'Southern & Imperial Italic (Suburbicaria)');
+        }
+        if (lat >= 43.5 || /north_adriatic|italy_lateantiquity_sitemean/i.test(text)) {
+          return pickValidatedPreset('europe', epoch, 'Italic Roman', 'Northern Italic (Cisalpine / Annonaria)');
+        }
+        return pickValidatedPreset('europe', epoch, 'Italic Roman', 'Southern & Imperial Italic (Suburbicaria)');
       }
       if (country === 'Spain' || country === 'Portugal') {
         if (country === 'Portugal') {
@@ -2168,7 +2221,10 @@ function classifyAncientAadr(rec, epoch, worldScope) {
         if (country === 'Slovakia' && /migrationperiod|roman/i.test(text) && !/slav/i.test(text)) {
           return pickValidatedPreset('europe', epoch, 'Italic Roman', 'Alpine Roman');
         }
-        return pickValidatedPreset('europe', epoch, 'Slavic', 'Early Slavic');
+        if (country === 'Ukraine' || country === 'Russia' || country === 'Belarus') {
+          return pickValidatedPreset('europe', epoch, 'Slavic', 'Eastern Early Slavic (Antes)');
+        }
+        return pickValidatedPreset('europe', epoch, 'Slavic', 'Western Early Slavic (Venethi)');
       }
       return pickValidatedPreset('europe', epoch, 'Balkan & Daco-Roman', 'Balkan Roman');
     }
@@ -2239,7 +2295,7 @@ function classifyAncientAadr(rec, epoch, worldScope) {
       return pickValidatedPreset('europe', epoch, 'Medieval Byzantine & Greek', 'Medieval Byzantine');
     }
     if (country === 'Albania') {
-      return pickValidatedPreset('europe', epoch, 'Medieval Iberian & Med', 'Medieval Balkan Romance & Albanian');
+      return pickValidatedPreset('europe', epoch, 'Medieval Iberian & Med', 'Medieval Balkan Romance & Illyrian-Descended');
     }
     if (country === 'Italy' || country === 'Malta') {
       if (lat >= 46.2 || /burgusio|south_?tyrol|alto_?adige|bolzano/i.test(text)) {
@@ -2261,7 +2317,7 @@ function classifyAncientAadr(rec, epoch, worldScope) {
       if (/bathory|pericei/i.test(text)) {
         return pickValidatedPreset('europe', epoch, 'Medieval Central Euro', 'Medieval Pannonian');
       }
-      return pickValidatedPreset('europe', epoch, 'Medieval Iberian & Med', 'Medieval Balkan Romance & Albanian');
+      return pickValidatedPreset('europe', epoch, 'Medieval Iberian & Med', 'Medieval Balkan Romance & Illyrian-Descended');
     }
     if (country === 'Croatia' || country === 'Serbia' || country === 'Montenegro' || country === 'Bosnia & Herzegovina' || country === 'Bulgaria' || country === 'North Macedonia' || country === 'Slovenia') {
       return pickValidatedPreset('europe', epoch, 'Medieval Slavic & Rus', 'Medieval South Slavic');
@@ -2273,7 +2329,9 @@ function classifyAncientAadr(rec, epoch, worldScope) {
   }
 
   if (worldScope === 'mena') {
-    const isNorthAfrica = ['Algeria', 'Canary Islands', 'Egypt', 'Libya', 'Morocco', 'Tunisia', 'Western Sahara', 'Mauritania'].includes(country);
+    const isNorthAfrica =
+      ['Algeria', 'Canary Islands', 'Egypt', 'Libya', 'Morocco', 'Tunisia', 'Western Sahara', 'Mauritania'].includes(country) ||
+      /north_?african_?profile/i.test(text);
     const isLevantArabia = ['Israel', 'Jordan', 'Lebanon', 'Palestine', 'Syria', 'Yemen', 'Bahrain', 'Saudi Arabia', 'Oman', 'UAE', 'Kuwait', 'Qatar'].includes(country);
     const isAnatolia = country === 'Turkey' || country === 'Cyprus';
     const isIranIraq = country === 'Iran' || country === 'Iraq';
@@ -2786,10 +2844,11 @@ const MODERN_EXACT_SUBGROUP = {
   'Han': 'Northern Sinitic', 'CHS': 'Southern Sinitic',
   'Hui': 'Sino-Muslim (Hui & Dungan)', 'Dungan': 'Sino-Muslim (Hui & Dungan)',
   'Tujia': 'Tibetic & Qiangic', 'Bai': 'Tibetic & Qiangic',
-  'Maonan': 'Kra-Dai & Hmong-Mien', 'Mulam': 'Kra-Dai & Hmong-Mien', 'Gelao': 'Kra-Dai & Hmong-Mien',
+  'Maonan': 'Kra-Dai & Hmong-Mien', 'Mulam': 'Kra-Dai & Hmong-Mien', 'Mulao': 'Kra-Dai & Hmong-Mien', 'Gelao': 'Kra-Dai & Hmong-Mien',
+  'Bunu': 'Kra-Dai & Hmong-Mien', 'Bouyei': 'Kra-Dai & Hmong-Mien', 'Sui': 'Kra-Dai & Hmong-Mien',
   'She': 'Southern Sinitic',
   'Japanese': 'Japonic', 'Korean': 'Koreanic',
-  'Tibetan': 'Tibetic & Qiangic', 'Sherpa': 'Tibetic & Qiangic', 'Qiang': 'Tibetic & Qiangic',
+  'Tibetan': 'Tibetic & Qiangic', 'Sherpa': 'Tibetic & Qiangic', 'Qiang': 'Tibetic & Qiangic', 'Gyalrong': 'Tibetic & Qiangic',
   'Yi': 'Tibetic & Qiangic', 'Naxi': 'Tibetic & Qiangic', 'Tu': 'Tibetic & Qiangic', 'Lhasa': 'Tibetic & Qiangic',
   'Mongol': 'Mongolic & Tungusic', 'Mongola': 'Mongolic & Tungusic', 'Buryat': 'Mongolic & Tungusic',
   'Kalmyk': 'Mongolic & Tungusic', 'Daur': 'Mongolic & Tungusic', 'Manchu': 'Mongolic & Tungusic',
@@ -2820,7 +2879,7 @@ const MODERN_EXACT_SUBGROUP = {
   'Zhuang': 'Kra-Dai & Hmong-Mien', 'Dong': 'Kra-Dai & Hmong-Mien', 'Miao': 'Kra-Dai & Hmong-Mien',
   'Hmong': 'Kra-Dai & Hmong-Mien', 'Yao': 'Kra-Dai & Hmong-Mien', 'Li': 'Kra-Dai & Hmong-Mien',
   'Lahu': 'Tibeto-Burman (Mainland SEA)', 'Akha': 'Tibeto-Burman (Mainland SEA)', 'Karen': 'Tibeto-Burman (Mainland SEA)',
-  'Bamar': 'Tibeto-Burman (Mainland SEA)', 'Burmese': 'Tibeto-Burman (Mainland SEA)', 'Hani': 'Tibeto-Burman (Mainland SEA)', 'Chin': 'Tibeto-Burman (Mainland SEA)',
+  'Bamar': 'Tibeto-Burman (Mainland SEA)', 'Burmese': 'Tibeto-Burman (Mainland SEA)', 'Hani': 'Tibeto-Burman (Mainland SEA)', 'Chin': 'Tibeto-Burman (Mainland SEA)', 'Jingpo': 'Tibeto-Burman (Mainland SEA)',
   'Ami': 'Austronesian (Taiwan & Island SEA)', 'Atayal': 'Austronesian (Taiwan & Island SEA)', 'Filipino': 'Austronesian (Taiwan & Island SEA)',
   'Tagalog': 'Austronesian (Taiwan & Island SEA)', 'Igorot': 'Austronesian (Taiwan & Island SEA)', 'Visayan': 'Austronesian (Taiwan & Island SEA)',
   'Indonesian': 'Austronesian (Taiwan & Island SEA)', 'Javanese': 'Austronesian (Taiwan & Island SEA)', 'Balinese': 'Austronesian (Taiwan & Island SEA)',
@@ -3161,11 +3220,15 @@ function overrideModernGeo(groupPart, countryRaw, latRaw, lonRaw) {
     if (/granada/i.test(gl)) return { country: 'Spain', lat: 37.18, lon: -3.60 };
     if (/czech/i.test(gl)) return { country: 'Czechia', lat: 49.82, lon: 15.47 };
     if (/bosnia/i.test(gl)) return { country: 'Bosnia & Herzegovina', lat: 43.86, lon: 18.41 };
-    if (/kosovo/i.test(gl)) return { country: 'Serbia', lat: 42.66, lon: 21.17 };
+    if (/kosovo/i.test(gl)) return { country: 'Kosovo', lat: 42.66, lon: 21.17 };
     if (/bulgaria|balkan/i.test(gl)) return { country: 'Bulgaria', lat: 42.70, lon: 23.32 };
     if (/hungar/i.test(gl)) return { country: 'Hungary', lat: 47.50, lon: 19.04 };
     if (/romania/i.test(gl) || country === 'Europe') return { country: 'Romania', lat: 45.50, lon: 24.97 };
   }
+  if (/^albanian_gheg_kosovo/i.test(gl)) return { country: 'Kosovo', lat: 42.66, lon: 21.17 };
+  if (/^serb_south_east/i.test(gl)) return { country: 'Serbia', lat: 43.32, lon: 21.90 };
+  if (/^serb_serbia_pcinja/i.test(gl)) return { country: 'Serbia', lat: 42.55, lon: 21.90 };
+  if (/^serb_serbia_toplica/i.test(gl)) return { country: 'Serbia', lat: 43.23, lon: 21.59 };
 
   // Authentic Austrian provincial coordinates (avoid collapsing Vienna, Lower Austria, Burgenland,
   // Styria, Salzburg, Upper Austria, and Vorarlberg onto the single central-Austria centroid 47.5, 14.5)
@@ -4568,11 +4631,11 @@ const NON_AADR_VERIFIED_STUDIES = [
   { re: /^Russia_UstBelaya_Angara/i, citationId: 'allentoft2024a', country: 'Russia', site: 'UstBelayaAngara', lat: 52.83, lon: 103.52, defaultYearCe: -2800 },
   { re: /^Russia_Khakassia_BA/i, citationId: 'allentoft2015', country: 'Russia', site: 'KhakassiaBA', lat: 53.72, lon: 91.43 },
   { re: /^Russia_Altai_IA$/i, citationId: 'allentoft2015', country: 'Russia', site: 'AltaiIA', lat: 51.00, lon: 86.00 },
-  { re: /^Japan_Aichi_Ikawazu_/i, citationId: 'gakuhari2020_jomon', country: 'Japan', site: 'IkawazuJomon', lat: 34.65, lon: 137.13 },
-  { re: /^Japan_Chiba_(?:Gionbara|Kosaku)_/i, citationId: 'cooke2021', country: 'Japan', site: 'ChibaJomon', lat: 35.51, lon: 140.15 },
-  { re: /^Japan_Funadomari_LateJomon/i, citationId: 'cooke2021', country: 'Japan', site: 'FunadomariRebun', lat: 45.45, lon: 141.04 },
+  { re: /^Japan_Aichi_Ikawazu_/i, citationId: 'gakuhari2020_jomon', country: 'Japan', site: 'IkawazuJomon', lat: 34.65, lon: 137.13, defaultYearCe: -1050 },
+  { re: /^Japan_Chiba_(?:Gionbara|Kosaku)_/i, citationId: 'cooke2021', country: 'Japan', site: 'ChibaJomon', lat: 35.51, lon: 140.15, defaultYearCe: -1500 },
+  { re: /^Japan_Funadomari_LateJomon/i, citationId: 'cooke2021', country: 'Japan', site: 'FunadomariRebun', lat: 45.45, lon: 141.04, defaultYearCe: -1800 },
   { re: /^Japan_Nagasaki_(?:HiradoIsland|IkiIsland)_MiddleYayoi/i, citationId: 'cooke2021', country: 'Japan', site: 'NagasakiYayoi', lat: 33.37, lon: 129.55 },
-  { re: /^Japan_Nagabaka_2800BP/i, citationId: 'cooke2021', country: 'Japan', site: 'NagabakaMiyako', lat: 24.81, lon: 125.28 },
+  { re: /^Japan_Nagabaka_2800BP/i, citationId: 'cooke2021', country: 'Japan', site: 'NagabakaMiyako', lat: 24.89, lon: 125.28, defaultYearCe: -1050 },
   { re: /^Japan_Hokkaido_RebunIsland_Okhotsk/i, citationId: 'cooke2021', country: 'Japan', site: 'RebunOkhotsk', lat: 45.45, lon: 141.04 },
   { re: /^Japan_Hamanaka_Okhotsk/i, citationId: 'aadr_sato2021', country: 'Japan', site: 'HamanakaOkhotsk', lat: 45.43, lon: 141.00 },
 
@@ -5117,7 +5180,7 @@ const MORIOPOULOS_VERIFIED_MODERN_PANELS = [
   { re: /^Italian_Calabria_Reggio_Calabria_\(Calabrese\)_\(n=/i, citationId: 'raveane2019', country: 'Italy', lat: 38.11, lon: 15.65 },
   { re: /^Italian_Sicily_(?:West|Trapani|Syracuse)_\(Sicilian\)_\(n=/i, citationId: 'raveane2019', country: 'Italy', lat: 37.80, lon: 13.30 },
   // Central/East/Balkan Europe, Anatolia, Central Asia, Africa, Oceania (Lazaridis 2014, Pagani 2016, Hollfelder 2017, Lorente 2019, Bergstrom 2020)
-  { re: /^Albanian_Gheg_Kosovo_\(n=/i, citationId: 'lazaridis2014', country: 'Serbia', lat: 42.66, lon: 21.17 },
+  { re: /^Albanian_Gheg_Kosovo_\(n=/i, citationId: 'lazaridis2014', country: 'Kosovo', lat: 42.66, lon: 21.17 },
   { re: /^Albanian_Gheg_North_Macedonia_\(n=/i, citationId: 'lazaridis2014', country: 'North Macedonia', lat: 41.99, lon: 20.97 },
   { re: /^Albanian_Gheg_Montenegro_\(n=/i, citationId: 'lazaridis2014', country: 'Montenegro', lat: 41.93, lon: 19.21 },
   { re: /^Albanian_(?:Gheg|Tosk)_\(n=/i, citationId: 'lazaridis2014', country: 'Albania', lat: 41.15, lon: 20.17 },
@@ -5215,64 +5278,63 @@ const CONTACT_ZONE_MIGRATION_OPTIONS = {
   'Hungary': [
     ['Avar & Steppe', 'Avar Steppe'],
     ['Germanic', 'West Germanic (Elbe)'],
-    ['Germanic', 'East Germanic'],
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Southern Early Slavic (Sclaveni)'],
     ['Balkan & Daco-Roman', 'Balkan Roman'],
   ],
   'Austria': [
     ['Avar & Steppe', 'Avar Steppe'],
     ['Germanic', 'West Germanic (Elbe)'],
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Southern Early Slavic (Sclaveni)'],
     ['Italic Roman', 'Alpine Roman'],
   ],
   'Slovakia': [
     ['Avar & Steppe', 'Avar Steppe'],
     ['Germanic', 'East Germanic'],
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Western Early Slavic (Venethi)'],
     ['Italic Roman', 'Alpine Roman'],
   ],
   'Czechia': [
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Western Early Slavic (Venethi)'],
     ['Germanic', 'West Germanic (Elbe)'],
     ['Italic Roman', 'Alpine Roman'],
   ],
   'Croatia': [
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Southern Early Slavic (Sclaveni)'],
     ['Balkan & Daco-Roman', 'Balkan Roman'],
     ['Germanic', 'East Germanic'],
     ['Avar & Steppe', 'Avar Steppe'],
   ],
   'Serbia': [
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Southern Early Slavic (Sclaveni)'],
     ['Balkan & Daco-Roman', 'Balkan Roman'],
     ['Germanic', 'East Germanic'],
     ['Avar & Steppe', 'Avar Steppe'],
   ],
   'Bosnia & Herzegovina': [
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Southern Early Slavic (Sclaveni)'],
     ['Balkan & Daco-Roman', 'Balkan Roman'],
     ['Germanic', 'East Germanic'],
   ],
   'Slovenia': [
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Southern Early Slavic (Sclaveni)'],
     ['Italic Roman', 'Alpine Roman'],
     ['Germanic', 'West Germanic (Elbe)'],
   ],
   'Romania': [
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Southern Early Slavic (Sclaveni)'],
     ['Balkan & Daco-Roman', 'Daco-Roman & Paleo-Balkan'],
     ['Germanic', 'East Germanic'],
     ['Avar & Steppe', 'Avar Steppe'],
   ],
   'Bulgaria': [
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Southern Early Slavic (Sclaveni)'],
     ['Balkan & Daco-Roman', 'Daco-Roman & Paleo-Balkan'],
     ['Germanic', 'East Germanic'],
     ['Hellenic', 'Late Antique Greek'],
   ],
   'Germany': [
     ['Germanic', 'West Germanic (Elbe)'],
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Western Early Slavic (Venethi)'],
     ['Gallic & Gallo-Roman', 'Northern Gallic & Gallo-Roman'],
     ['Italic Roman', 'Alpine Roman'],
   ],
@@ -5285,22 +5347,21 @@ const CONTACT_ZONE_MIGRATION_OPTIONS = {
     ['Gallic & Gallo-Roman', 'Northern Gallic & Gallo-Roman'],
   ],
   'Poland': [
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Western Early Slavic (Venethi)'],
     ['Germanic', 'East Germanic'],
     ['Baltic', 'Baltic Iron Age'],
   ],
   'United Kingdom': [
     ['Germanic', 'West Germanic (North Sea)'],
     ['Insular Celtic', 'Brythonic (Britain & Wales)'],
-    ['Insular Celtic', 'Gaelic & Pictish (Scotland & Ireland)'],
     ['Gallic & Gallo-Roman', 'Northern Gallic & Gallo-Roman'],
   ],
   'Italy': [
-    ['Italic Roman', 'Italic Roman'],
+    ['Italic Roman', 'Northern Italic (Cisalpine / Annonaria)'],
     ['Germanic', 'West Germanic (Elbe)'],
   ],
   'Ukraine': [
-    ['Slavic', 'Early Slavic'],
+    ['Slavic', 'Eastern Early Slavic (Antes)'],
     ['Germanic', 'East Germanic'],
     ['Balkan & Daco-Roman', 'Daco-Roman & Paleo-Balkan'],
     ['Steppe & Sarmatian-Alan', 'Sarmatian & Alan (Iranic Steppe)'],
@@ -5332,16 +5393,14 @@ const CONTACT_ZONE_MEDIEVAL_OPTIONS = {
   'Croatia': [
     ['Medieval Slavic & Rus', 'Medieval South Slavic'],
     ['Medieval Central Euro', 'Medieval Pannonian'],
-    ['Medieval Iberian & Med', 'Medieval Italian & Sicilian'],
   ],
   'Serbia': [
     ['Medieval Slavic & Rus', 'Medieval South Slavic'],
     ['Medieval Central Euro', 'Medieval Pannonian'],
-    ['Medieval Iberian & Med', 'Medieval Italian & Sicilian'],
     ['Medieval Steppe / Magyar', 'Early Magyar Conquerors'],
   ],
   'Romania': [
-    ['Medieval Iberian & Med', 'Medieval Balkan Romance & Albanian'],
+    ['Medieval Iberian & Med', 'Medieval Balkan Romance & Illyrian-Descended'],
     ['Medieval Slavic & Rus', 'Medieval South Slavic'],
     ['Medieval Central Euro', 'Medieval Pannonian'],
     ['Medieval Steppe / Magyar', 'Early Magyar Conquerors'],
@@ -5401,7 +5460,15 @@ function disambiguateContactZoneTaxonomy(coords, tax, country, lat, epoch, world
       bestSg =
         pg === 'Germanic' && country === 'Germany' && epoch === 'migration' && lat >= 52.0
           ? 'West Germanic (North Sea)'
-          : sgRaw;
+          : pg === 'Italic Roman' && country === 'Italy' && epoch === 'migration'
+            ? lat >= 43.5
+              ? 'Northern Italic (Cisalpine / Annonaria)'
+              : 'Southern & Imperial Italic (Suburbicaria)'
+            : pg === 'Insular Celtic' && country === 'United Kingdom' && epoch === 'migration'
+              ? lat >= 55.2
+                ? 'Gaelic & Pictish (Scotland & Ireland)'
+                : 'Brythonic (Britain & Wales)'
+              : sgRaw;
     }
   }
 
@@ -8168,7 +8235,7 @@ async function main() {
       rejectedQuality++;
       continue;
     }
-    const ep = c.epoch ?? ANCIENT_EPOCHS.find(e => cohortMatchesEpoch(c, e));
+    let ep = c.epoch ?? ANCIENT_EPOCHS.find(e => cohortMatchesEpoch(c, e));
     if (!ep) continue;
     const worldScope = inferAncientWorldScope(c);
     const approxYr = parseApproxYearFromDateRange(c.dateRange);
@@ -8207,6 +8274,16 @@ async function main() {
       else if (/sarrebourg/i.test(rawLower)) { lat = 48.73; lon = 7.05; }
       else if (/(?:^|_)metz(?:$|_)/i.test(rawLower)) { lat = 49.12; lon = 6.18; }
       else if (/vendeuil-?caply/i.test(rawLower)) { lat = 49.61; lon = 2.30; }
+    }
+    // m66-2: shared verified ancient geocoding & Final Jomon epoch overrides
+    const normGeo = normalizeAncientCoords(rawLower, c.region, lat, lon);
+    lat = normGeo.lat;
+    lon = normGeo.lon;
+    if (/ikawazu.*final_?jomon|nagabaka_2800bp/i.test(rawLower)) {
+      ep = 'copper_bronze';
+      parentGroup = 'Jomon & Japanese Archipelago';
+      subgroup = 'Ryukyu & Jomon Horizon';
+      models = models.length > 0 ? ['east_asia_bronze'] : [];
     }
 
     if (worldScope === 'europe') {
@@ -8261,6 +8338,15 @@ async function main() {
         } else if (c.region === 'Finland' && parentGroup === 'Baltic') {
           parentGroup = 'Finnic';
           subgroup = 'Finnic / Uralic IA';
+        }
+        if (/ryazanoka|tarandgraves|ivanovo_ia|semiluk/i.test(rawLower)) {
+          parentGroup = 'Finnic';
+          subgroup = 'Finnic / Uralic IA';
+        }
+        if (parentGroup === 'Iberian' && subgroup === 'Iberian') {
+          const [ibP, ibS] = classifyIronAgeIberianSubgroup(rawLower, c.region, lat, lon);
+          parentGroup = ibP;
+          subgroup = ibS;
         }
       } else if (ep === 'migration') {
         if (parentGroup === 'Celtic') {
@@ -8346,6 +8432,13 @@ async function main() {
           } else if (/central_euro_slavic_profile/i.test(rawLower)) {
             parentGroup = 'Italic Roman';
             subgroup = 'Alpine Roman';
+          } else {
+            subgroup =
+              ['Ukraine', 'Russia', 'Belarus'].includes(c.region)
+                ? 'Eastern Early Slavic (Antes)'
+                : ['Croatia', 'Serbia', 'Bosnia & Herzegovina', 'Montenegro', 'Bulgaria', 'Romania', 'Slovenia', 'Hungary', 'Austria'].includes(c.region)
+                  ? 'Southern Early Slavic (Sclaveni)'
+                  : 'Western Early Slavic (Venethi)';
           }
         } else if (
           subgroup === 'Balkan Roman' &&
@@ -8356,17 +8449,30 @@ async function main() {
             ['Romania', 'Bulgaria'].includes(c.region) ? 'Daco-Roman & Paleo-Balkan' : 'Balkan Roman';
         } else if (c.region === 'Italy' && subgroup === 'Balkan Roman') {
           parentGroup = 'Italic Roman';
-          subgroup = 'Italic Roman';
+          subgroup =
+            /pesaro/i.test(rawLower) || (/marche/i.test(rawLower) && /central_med|byzantine/i.test(rawLower))
+              ? 'Southern & Imperial Italic (Suburbicaria)'
+              : lat >= 43.5 || /north_adriatic|italy_lateantiquity_sitemean/i.test(rawLower)
+                ? 'Northern Italic (Cisalpine / Annonaria)'
+                : 'Southern & Imperial Italic (Suburbicaria)';
         } else if (subgroup === 'Byzantine Anatolian' || parentGroup === 'Byzantine Anatolian') {
           parentGroup = 'Late Antique Anatolia';
           subgroup = 'Byzantine Anatolia';
+        }
+        if (parentGroup === 'Italic Roman' && subgroup === 'Italic Roman') {
+          subgroup =
+            /pesaro/i.test(rawLower) || (/marche/i.test(rawLower) && /central_med|byzantine/i.test(rawLower))
+              ? 'Southern & Imperial Italic (Suburbicaria)'
+              : lat >= 43.5 || /north_adriatic|italy_lateantiquity_sitemean/i.test(rawLower)
+                ? 'Northern Italic (Cisalpine / Annonaria)'
+                : 'Southern & Imperial Italic (Suburbicaria)';
         }
         if (models.length > 0 && !models.includes('migration_period_europe')) {
           models = ['migration_period_europe'];
         }
       } else if (ep === 'medieval') {
         const medTax = classifyAncientAadr(
-          { groupId: c.rawKey, locality: c.display, country: c.region, lat: c.lat, lon: c.lon },
+          { groupId: c.rawKey, locality: c.display, country: c.region, lat, lon },
           'medieval',
           'europe',
         );
@@ -8377,10 +8483,13 @@ async function main() {
         if (subgroup === 'Medieval Byzantine Greek') {
           parentGroup = 'Medieval Byzantine & Greek';
         }
+        if (subgroup === 'Medieval Balkan Romance & Albanian') {
+          subgroup = 'Medieval Balkan Romance & Illyrian-Descended';
+        }
         if (
           ['Germanic', 'Slavic', 'Iberian', 'Finnic'].includes(parentGroup) ||
-          (subgroup === 'Medieval Low Countries' && ['France', 'Germany', 'Switzerland', 'Italy', 'Austria'].includes(c.region)) ||
-          (subgroup === 'Medieval Italian & Sicilian' && ['Greece', 'Albania', 'Romania'].includes(c.region)) ||
+          (subgroup === 'Medieval Italian & Sicilian' &&
+            ['Greece', 'Albania', 'Romania', 'Serbia', 'Slovakia', 'Russia'].includes(c.region)) ||
           /brittany|breton|bretagne/i.test(rawLower) ||
           /alpine_profile/i.test(rawLower)
         ) {
@@ -8392,7 +8501,7 @@ async function main() {
     } else {
       // Non-Europe preserved x_* cohorts: align strictly to distinct per-epoch presets & fixed taxonomy
       const reTax = classifyAncientAadr(
-        { groupId: c.rawKey, locality: c.display, country: c.region, lat: c.lat, lon: c.lon },
+        { groupId: c.rawKey, locality: c.display, country: c.region, lat, lon },
         ep,
         worldScope,
       );
@@ -9790,17 +9899,155 @@ async function main() {
     if (k6.quarantinedCount === 0 && m35.quarantinedCount === 0) break;
   }
   rejectedOutliers += ancK6Res.quarantinedCount + ancM35Res.quarantinedCount;
-  const cleanPreservedAncient = curPresAnc;
+  const V230_IA_QUARANTINE_IDS = new Set([
+    'x_iro_italy_lazio_roman_republic_tarquinia_norther',
+    'x_iro_serbia_roman_empire_viminacium_kod_koraba_ba',
+    'x_iro_serbia_roman_empire_viminacium_pirivoj_levan',
+    'x_iro_spain_catalonia_hellenistic_empuries_norther',
+    'x_iro_spain_catalonia_ia_classical_empuries_classi',
+    'x_iro_ukraine_classical_hellenistic_oleksandrivsky',
+    'x_iro_ukraine_eia_thraco_cimmerian_thracian_hallst',
+    'x_iro_ukraine_ia_scythian_medvyn_hither_balto_slav',
+  ]);
+  const V230_POST_QUARANTINE_IDS = new Set([
+    'a17_iro_eu_964',
+    'a17_cop_eu_1435',
+    'a17_iro_ea_684',
+    'a17_iro_ea_685',
+    'x_mig_germany_late_antiquity_early_medieval_t_8',
+    'x_mig_croatia_late_antiquity_sisak_east_med_wester',
+  ]);
+  const applyV230AncientPostGuards = item => {
+    const raw = String(item.rawKey ?? item.baseRaw ?? '');
+    const id = String(item.id ?? '');
+    const keyText = `${id} ${raw}`;
+    let parentGroup = item.parentGroup;
+    let subgroup = item.subgroup;
+    let models = item.models ?? [];
+    const normGeo = normalizeAncientCoords(raw, item.region, item.lat, item.lon);
+    const lat = normGeo.lat;
+    const lon = normGeo.lon;
+
+    // 1. Reclassify & quarantine displaced Medieval Low Countries outliers outside the Low Countries
+    if (subgroup === 'Medieval Low Countries' && (lon < 2.0 || lon > 8.0 || lat < 49.0 || lat > 54.0)) {
+      if (item.region === 'Denmark') {
+        parentGroup = 'Viking / Norse';
+        subgroup = 'Medieval Danish';
+      } else if (item.region === 'Norway') {
+        parentGroup = 'Viking / Norse';
+        subgroup = 'Viking Norwegian';
+      } else if (item.region === 'Sweden') {
+        parentGroup = 'Viking / Norse';
+        subgroup = 'Viking Swedish';
+      } else if (item.region === 'Poland') {
+        parentGroup = 'Medieval Slavic & Rus';
+        subgroup = 'Medieval West Slavic';
+      } else if (item.region === 'Serbia') {
+        parentGroup = 'Medieval Slavic & Rus';
+        subgroup = 'Medieval South Slavic';
+      }
+      models = [];
+    }
+
+    // 2. Reclassify & quarantine displaced Medieval Finnic Viking-Age outliers outside Finland/Baltics
+    if (subgroup === 'Medieval Finnic' && (lon < 20.0 || lat < 55.0)) {
+      parentGroup = 'Viking / Norse';
+      subgroup =
+        item.region === 'Denmark' || item.region === 'United Kingdom'
+          ? 'Medieval Danish'
+          : item.region === 'Norway'
+            ? 'Viking Norwegian'
+            : item.region === 'Sweden' || item.region === 'Ukraine'
+              ? 'Viking Swedish'
+              : 'North Atlantic Norse';
+      models = [];
+    }
+
+    // 3. Reclassify & quarantine Oxford Viking-Age mixed Slavic outlier in England
+    if (
+      id === 'x_med_england_early_medieval_viking_age_oxford_mix' ||
+      /england_early_medieval_viking_age_oxford.*mixed_norse[-_]?balto[-_]?slavic/i.test(raw)
+    ) {
+      parentGroup = 'Viking / Norse';
+      subgroup = 'Medieval Danish';
+      models = [];
+    }
+
+    // 4. Reclassify & quarantine displaced Medieval Italian/Carolingian/Smolensk & Pannonian/English/West Slavic sites
+    if (
+      id === 'x_med_russia_smolensk_early_high_medieval_vik_3' ||
+      id === 'x_med_slovakia_early_medieval_carolingian_con_2' ||
+      /smolensk_early-high_medieval_viking_age.*south_euro|slovakia_early_medieval_carolingian_contact.*south_euro/i.test(raw)
+    ) {
+      parentGroup = 'Medieval Central Euro';
+      subgroup = 'Medieval Pannonian';
+      models = [];
+    }
+    if (
+      id === 'a17_med_eu_344' ||
+      id === 'a17_med_eu_352' ||
+      id === 'a17_med_eu_543' ||
+      id === 'a17_med_eu_545' ||
+      id === 'a17_med_eu_803' ||
+      /croatia_earlymedieval_avar_sitemean|i28389|\bmh-106\b|\bple-384\b|bulevar_evrope_40_earlymedieval_sitemean_3/i.test(raw)
+    ) {
+      parentGroup = 'Medieval Central Euro';
+      subgroup = 'Medieval Pannonian';
+    }
+    if (id === 'a17_med_eu_461' || /^england_medieval_sitemean$/i.test(raw)) {
+      parentGroup = 'Medieval Insular';
+      subgroup = 'Medieval English';
+    }
+    if (id === 'a17_med_eu_714' || /poland_earlyslav_pca0201/i.test(raw)) {
+      parentGroup = 'Medieval Slavic & Rus';
+      subgroup = 'Medieval West Slavic';
+    }
+    if (
+      id === 'a17_mig_eu_990' ||
+      id === 'a17_mig_eu_991' ||
+      /csokorgasse_avar_csk054|modling_avar_sitemean_w5c2/i.test(raw)
+    ) {
+      parentGroup = 'Italic Roman';
+      subgroup = 'Alpine Roman';
+    }
+
+    // 5. Reclassify & quarantine European-excavated North African profile outliers (Andalusia IA, Sardinia CA)
+    if (
+      (/Caucasian (?:BA|IA)/.test(parentGroup) && /north_?african_?profile/i.test(raw)) ||
+      id === 'x_iro_spain_andalusia_ia_punic_roman_republic_2' ||
+      id === 'x_cop_italy_sardinia_ca_north_african_profile'
+    ) {
+      parentGroup = item.epoch === 'copper_bronze' ? 'North African & Egyptian BA' : 'North African & Egyptian IA';
+      subgroup = item.epoch === 'copper_bronze' ? 'Late Neolithic Maghreb' : 'Punic & Amazigh North Africa IA';
+      if (item.region === 'Spain' || item.region === 'Italy') {
+        models = [];
+      }
+    }
+
+    // 6. Quarantine documented single-burial / foreign-profile outliers (keep Neshiko11 active!)
+    if (
+      V230_IA_QUARANTINE_IDS.has(id) ||
+      V230_POST_QUARANTINE_IDS.has(id) ||
+      /neshiko(?:13|16)\b|\bi32305\b|\bi7162\b|t_8.*(?:east_med|african)|sisak_east_med_wester|tarquinia.*northern_euro_profile|viminacium_kod_koraba.*baltic_profile|viminacium_pirivoj.*levantine_profile|empuries.*(?:northern_euro|classical_greek)_profile|oleksandrivskyi.*balto[-_]?slav|thraco[-_]?cimmerian.*kartal.*balto[-_]?slav|medvyn.*hither[-_]?balto[-_]?slav/i.test(
+        keyText,
+      )
+    ) {
+      models = [];
+    }
+    return { ...item, lat, lon, parentGroup, subgroup, models };
+  };
+
+  const cleanPreservedAncient = curPresAnc.map(applyV230AncientPostGuards);
 
   const finalAadrAncient = curNewAnc.map(item => {
     const rawKey = makeUniqueRawKey(item.baseRaw, usedAncientRaw);
     const id = makeUniqueId(`a17_${item.epoch.slice(0, 3)}`, item.masterKey, usedAncientIds);
-    return {
+    return applyV230AncientPostGuards({
       ...item,
       id,
       rawKey,
       display: fmtDisplay(rawKey),
-    };
+    });
   });
 
   // ---- Pass 2: Wave A (AADR v66.p1 Moderns) + Wave B (Track 2 Academic Moderns) ----

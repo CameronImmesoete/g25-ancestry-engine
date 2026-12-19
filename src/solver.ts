@@ -50,6 +50,7 @@ import {
   listModernGroups,
   MODERN_PARENT_GROUP_ORDER,
   MODERN_SUBGROUP_ORDER,
+  NON_TERRITORIAL_DIASPORA_SUBGROUPS,
 } from './worldScopes.js';
 
 export { listModernGroups };
@@ -105,7 +106,6 @@ export function euclideanDistance(a: readonly number[], b: readonly number[]): n
   return maxAbs * Math.sqrt(scaledSq);
 }
 
-/** FNV-1a 32-bit deterministic seed derived solely from the numeric target coordinates. */
 function hashTargetSeed(target: readonly number[], adc: number): number {
   let hash = 0x811c9dc5;
   const key = `${adc.toFixed(2)}|${target.map(v => v.toFixed(6)).join(',')}`;
@@ -116,7 +116,6 @@ function hashTargetSeed(target: readonly number[], adc: number): number {
   return hash >>> 0;
 }
 
-/** SplitMix32 deterministic PRNG written from scratch for reproducible ensemble runs. */
 function createSeededRng(initialSeed: number): () => number {
   let state = initialSeed >>> 0;
   return () => {
@@ -128,10 +127,6 @@ function createSeededRng(initialSeed: number): () => number {
   };
 }
 
-/**
- * Single deterministic 500-slot simplex optimization run with optional distance-penalty
- * (ADC) regularization via an appended augmented penalty coordinate (exact Euclidean form).
- */
 function buildShiftedSlotVectors(
   sources: readonly SourceSample[],
   target: G25Vector,
@@ -155,7 +150,6 @@ function buildShiftedSlotVectors(
       }
     }
     if (adcPenalty > 0) {
-      // Appended penalty column uses exact distances to the original unshifted target y
       row[G25_DIMENSIONS] = Math.sqrt(distSqAdc) * adcPenalty * 0.5 * invSlots;
     }
     shifted[i] = row;
@@ -250,7 +244,6 @@ function runSingleSlotSimplex(
     }
   }
 
-  // Deterministic active-set slot polish to exact discrete local minimum
   const counts = new Int32Array(n);
   for (let s = 0; s < SLOT_COUNT; s++) counts[slots[s]] += 1;
 
@@ -342,9 +335,6 @@ export function fitAdmixture(
     assertFiniteG25Vector(boundedSources[i].coords, `sources[${i}]`);
   }
 
-  // Exact shifted-simplex lower-bound pinning (m12-6): if groupLowerBounds specifies positive
-  // conservative floors for groups present in boundedSources, shift target to residual simplex
-  // y' = (y - A*l) / (1 - sum(l)), solve u on Delta^{K-1}, and recover exact w = l + (1 - sum(l)) * u.
   const sourceFloors = new Float64Array(boundedSources.length);
   let totalPinnedFloor = 0;
   if (options?.groupLowerBounds) {
@@ -452,7 +442,6 @@ export function fitAdmixture(
     }
   }
 
-  // Normalize strictly to sum === 1 to guard floating-point rounding drift
   let weightSum = 0;
   for (let i = 0; i < avgWeights.length; i++) weightSum += avgWeights[i];
   if (weightSum > 0) {
@@ -521,7 +510,6 @@ export function fitAdmixture(
     };
   });
 
-  // Retain all exact weight > 0 entries so Ghost subtraction matches baseFit.shares to machine precision.
   const sampleWeights = boundedSources
     .map((sample, i) => ({ sample, weight: avgWeights[i] }))
     .filter(item => item.weight > 0)
@@ -592,18 +580,6 @@ const MAX_OUTER_POLISH_ROUNDS = 16;
 const PAIRWISE_FW_BURST_ITERS = 24;
 const MAX_PAIRWISE_FW_ITERS = 384;
 
-/**
- * Solve the (s+1) x (s+1) equality-constrained KKT system on an active support S:
- *   [ H_SS      scale * 1 ] [ u_S         ] = [ b_S   ]
- *   [ scale*1^T     0     ] [ nu / scale  ]   [ scale ]
- * where H_ij = cGram[i, j] + (hasAdc ? p_i * p_j : 0) and scale = maxDiag(H_SS).
- * Equilibrating the constraint border improves conditioning on small-norm G25 panels.
- * Returns:
- *   1  if non-singular (exact primal solution u_S written to sol[0..s-1]),
- *  -1  if near-singular (< 1e-12 * scale) and a valid affine nullspace direction d
- *      (sum(d) = 0, H_SS d ~= 0) was extracted into sol[0..s-1] for Caratheodory reduction,
- *   0  on unrecoverable numerical failure.
- */
 function solveActiveSetKkt(
   active: Int32Array,
   s: number,
@@ -772,8 +748,6 @@ export function prepareCentroidSimplex(
     if (cDiag > maxCenteredDiag) maxCenteredDiag = cDiag;
   }
 
-  // Power iteration on centeredGram with non-periodic Knuth multiplicative hash seed
-  // and exact Gershgorin fallback if power iteration stalls.
   let lipschitzBase = 1e-9;
   if (k === 1) {
     lipschitzBase = Math.max(1e-9, 2 * normSq[0] * 1.001);
@@ -921,7 +895,6 @@ export function solveCentroidSimplex(
         }
         shifted[d] = (targetCoords[d] - pinC) / rem;
       }
-      // Compute exact ADC penalty vector against original unshifted targetCoords + linear offset c = (p^T l) / rem
       let origPenVec: Float64Array | undefined;
       let adcOffset = 0;
       if (effectiveAdc > 0) {
@@ -1081,10 +1054,8 @@ function solveCentroidSimplexCore(
     } else {
       penVec[i] = 0;
     }
-    // Fold linear ADC offset term (+2 * adcOffset * pi * u_i) cleanly into effective linear term yDotA[i]
     const effDot = hasAdc && adcOffset !== 0 ? dot - adcOffset * pi : dot;
     yDotA[i] = effDot;
-    // ||a_i - y'||^2 + (p_i + adcOffset)^2 = centeredNormSq[i] - 2*effDot + penSq + const
     const fi = centeredNormSq[i] - 2 * effDot + penSq;
     if (fi < bestVertexObj) {
       bestVertexObj = fi;
@@ -1092,8 +1063,6 @@ function solveCentroidSimplexCore(
     }
   }
 
-  // Phase 1: Best-vertex initialization (sCount = 1). Solves every exact corner in 1 O(K) step
-  // and keeps active support bounded by Caratheodory's theorem (<= 26..27) for any K up to 1000.
   wCur.fill(0);
   inActive.fill(0);
   wCur[bestV] = 1;
@@ -1107,8 +1076,6 @@ function solveCentroidSimplexCore(
 
   const maxActiveIters = Math.min(96, Math.max(24, k * 3));
 
-  // Outer Polish Loop: alternate exact Active-Set KKT Newton (Phase 2) with bounded
-  // Pairwise Frank-Wolfe bursts (Phase 2b) when a face is singular or exceeds MAX_ACTIVE_SET_DIM.
   for (let outer = 0; outer < MAX_OUTER_POLISH_ROUNDS; outer++) {
     if (outer > 0) {
       sCount = 0;
@@ -1179,7 +1146,6 @@ function solveCentroidSimplexCore(
       );
       if (kktStatus === 0) break;
       if (kktStatus === -1) {
-        // Exact Caratheodory / flat-valley nullspace line search along d = kktSol[0..sCount-1].
         spCur = 0;
         if (hasAdc) {
           for (let a = 0; a < sCount; a++) {
@@ -1224,7 +1190,6 @@ function solveCentroidSimplexCore(
           }
         }
         if (tauMax <= 1e-15 && Math.abs(gDotD) <= 1e-15) {
-          // Zero-gradient tie: reverse d so a zero-weight vertex can enter instead of dropping at 0.
           for (let a = 0; a < sCount; a++) kktSol[a] = -kktSol[a];
           tauMax = Infinity;
           dropPos = -1;
@@ -1346,7 +1311,6 @@ function solveCentroidSimplexCore(
         inActive[bestAddIdx] = 1;
         justAdded = bestAddIdx;
       } else {
-        // Step to boundary along u - w and drop the blocking coordinate from active set.
         let alpha = 1;
         let dropPos = -1;
         let mostNeg = Infinity;
@@ -1417,8 +1381,6 @@ function solveCentroidSimplexCore(
     if (dualityGap <= SIMPLEX_POLISH_TOL) break;
     if (totalPwIters >= MAX_PAIRWISE_FW_ITERS) break;
 
-    // Phase 2b: Bounded Pairwise Frank-Wolfe burst to shrink/drop dependent or high-gradient
-    // coordinates, then re-enter Phase 2 Active-Set KKT Newton on the next outer round.
     let nzCount = 0;
     spCur = 0;
     for (let i = 0; i < k; i++) {
@@ -1500,8 +1462,6 @@ function solveCentroidSimplexCore(
     if (burstSteps === 0 && !kktMadeProgress) break;
   }
 
-  // Phase 3: Zero numerical dust (< 1e-5) and re-polish strictly on surviving support,
-  // restoring the exact pre-strip optimum if a small coordinate was genuinely KKT-active.
   let dustRemoved = false;
   let wSum = 0;
   let bestIdx = 0;
@@ -1520,7 +1480,6 @@ function solveCentroidSimplexCore(
 
   const preStripGap = dualityGap;
   if (dustRemoved) {
-    // Backup exact pre-strip weights into workspace.grad before testing dust removal.
     for (let i = 0; i < k; i++) grad[i] = wCur[i];
   }
 
@@ -1574,7 +1533,6 @@ function solveCentroidSimplexCore(
     }
   }
 
-  // Exact O(s * K) Euclidean distance, objective, and duality gap from centeredGram.
   let wGw = 0;
   let wDotB = 0;
   let spFinal = 0;
@@ -1602,7 +1560,6 @@ function solveCentroidSimplexCore(
   dualityGap = Math.max(0, finalGradDotW - finalMinGrad);
 
   if (dustRemoved && dualityGap > 1e-11 && preStripGap < dualityGap) {
-    // Stripped weight was a genuine optimal active coordinate; restore exact solution.
     sCount = 0;
     let restoreSum = 0;
     for (let i = 0; i < k; i++) {
@@ -2100,8 +2057,6 @@ export function buildCustomPresetSources(
         });
       }
 
-      // Stratified water-filling allocation across active groups so total sources never
-      // overflow MAX_SOLVER_SOURCES or starve later groups mid-alphabet.
       const quotas = new Int32Array(eligibleByGroup.length);
       let allocated = 0;
       for (let round = 0; round < maxRounds && allocated < remainingBudget; round++) {
@@ -2238,7 +2193,6 @@ export function epochToPresetId(
   return epochToPresetIdForScope(epoch, worldScope);
 }
 
-/** Infer an explicit regional WorldScopeId when a dedicated regional MapRegionId is passed. */
 function inferRegionalScopeFromMapRegion(region: MapRegionId): WorldScopeId | undefined {
   switch (region) {
     case 'world':
@@ -2312,7 +2266,6 @@ export function listEpochGroups(
   const effectiveScope = worldScope ?? 'europe';
   const order: string[] = [];
   if (effectiveScope === 'global') {
-    // Strictly union all 7 regional epoch-pure preset orders (never global_macro_ancient)
     for (let i = 0; i < REGIONAL_SCOPES_FOR_GLOBAL.length; i++) {
       const regPresetId = epochToPresetId(epoch, REGIONAL_SCOPES_FOR_GLOBAL[i]);
       const regPreset = G25_MODEL_PRESETS.find(p => p.id === regPresetId);
@@ -2462,6 +2415,13 @@ export function buildGroupCentroids(
       const m = effectiveModern[i];
       const groupKey = granularity === 'subgroup' ? (m.subgroup ?? m.macroGroup) : m.macroGroup;
       if (excludedSet.has(groupKey) || excludedSet.has(m.macroGroup)) continue;
+      if (
+        granularity === 'subgroup' &&
+        NON_TERRITORIAL_DIASPORA_SUBGROUPS.has(groupKey) &&
+        !addedSet.has(groupKey)
+      ) {
+        continue;
+      }
       const list = grouped.get(groupKey);
       if (list) list.push(m.coords);
       else grouped.set(groupKey, [m.coords]);
@@ -2500,8 +2460,6 @@ export function buildGroupCentroids(
       ? [...cohorts, ...options.extraAncient]
       : cohorts;
 
-  // Global epoch-pure centroid synthesis (m20-5): never fall back to mixed-epoch global_macro_ancient
-  // when worldScope === 'global' and no explicit presetId override was requested.
   if (effectiveScope === 'global' && options.presetId === undefined) {
     const regionalPresetIds = new Set<string>();
     const canonicalOrder: string[] = [];
@@ -2529,6 +2487,7 @@ export function buildGroupCentroids(
       if (c.models.length === 0 || !cohortMatchesEpoch(c, sourceEpoch)) continue;
       const gk = granularity === 'parent' ? c.parentGroup : c.subgroup;
       if (excludedSet.has(gk) || excludedSet.has(c.parentGroup)) continue;
+      if (granularity === 'subgroup' && NON_TERRITORIAL_DIASPORA_SUBGROUPS.has(gk) && !addedSet.has(gk)) continue;
       const isAdded = addedSet.has(gk) || addedSet.has(c.parentGroup);
       const inRegionalEpoch = c.models.some(m => regionalPresetIds.has(m));
       if (!inRegionalEpoch && !isAdded) continue;
@@ -2538,7 +2497,6 @@ export function buildGroupCentroids(
       else grouped.set(gk, [c.coords]);
     }
 
-    // Also include explicitly added cross-epoch groups if requested (for example RGB Blend custom channels)
     if (addedSet.size > 0) {
       for (const addedGroup of addedSet) {
         if (excludedSet.has(addedGroup) || grouped.has(addedGroup)) continue;
@@ -2597,11 +2555,21 @@ export function buildGroupCentroids(
           .filter(g => !excludedSet.has(g)),
       ]
     : Array.from(addedSet);
+  const effectiveExcluded =
+    granularity === 'subgroup'
+      ? (() => {
+          const s = new Set(excludedSet);
+          for (const d of NON_TERRITORIAL_DIASPORA_SUBGROUPS) {
+            if (!addedSet.has(d)) s.add(d);
+          }
+          return s;
+        })()
+      : excludedSet;
   const bundle = buildCustomPresetSources(
     presetId,
     granularity,
     {
-      excludedGroups: excludedSet,
+      excludedGroups: effectiveExcluded,
       addedGroups: mergedAdded,
     },
     combinedAncient,
@@ -2678,7 +2646,6 @@ export function buildCompositeGroupVector(
     for (const [group, vecs] of epochGrouped.entries()) {
       vectorByGroup.set(group, averageVectors(vecs));
     }
-    // Also permit referencing any non-epoch corpus group (e.g., cross-era mix) as fallback
     const allGrouped = new Map<string, G25Vector[]>();
     for (const c of cohorts) {
       const g = granularity === 'parent' ? c.parentGroup : c.subgroup;
@@ -3061,8 +3028,6 @@ export function computeMapAncestryPies(
     options.excludedGroups ? Array.from(options.excludedGroups) : [],
   );
   let effectiveAddedGroups: readonly string[] | undefined = options.addedGroups;
-  // Turkey sits completely inside MAP_REGION_BOUNDS.europe; retain Anatolian & Turkic on Europe
-  // Modern-basis maps (Modern ~2000, 1900 CE, 2026) unless explicitly excluded so Turkey never
   // collapses into Hellenic & Paleo-Balkan.
   if (safeRegion === 'europe' && sourceBasis === 'modern' && !includePeriphery) {
     const anatolianGroup = granularity === 'subgroup' ? 'Anatolian Turkish' : 'Anatolian & Turkic';
@@ -3117,8 +3082,6 @@ export function computeMapAncestryPies(
     return { preparedPanel: preparedNorthOfPanama, panelGroups: northOfPanamaGroups };
   };
 
-  // Build fast constituent metadata lookup for 1900 CE / 2026 demographic composites so
-  // resolveKnownGroupPins receives exact macroGroup / subgroup weights when sourceBasis === 'modern'.
   let modernById: Map<string, ModernPopulation> | null = null;
   const resolveCompositeConstituents = (
     m: ModernPopulation,
@@ -3155,6 +3118,11 @@ export function computeMapAncestryPies(
     return outConst;
   };
 
+  const prunedPanelCache = new Map<
+    string,
+    { readonly preparedPanel: PreparedCentroidSimplex; readonly panelGroups: readonly string[] }
+  >();
+
   const fastFit = (
     target: G25Vector,
     pinDescriptor?: {
@@ -3171,14 +3139,50 @@ export function computeMapAncestryPies(
       readonly preparedPanel: PreparedCentroidSimplex;
       readonly panelGroups: readonly string[];
     } | null,
+    ptLat?: number,
+    ptLon?: number,
   ): {
     readonly distance: number;
     readonly slices: readonly { readonly key: string; readonly share: number }[];
     readonly fullSlices: readonly { readonly key: string; readonly share: number }[];
     readonly appliedPins?: readonly KnownGroupPin[];
   } => {
-    const activePrepared = panelOverride ? panelOverride.preparedPanel : prepared;
-    const activeGroups = panelOverride ? panelOverride.panelGroups : centroidGroups;
+    let activePrepared = panelOverride ? panelOverride.preparedPanel : prepared;
+    let activeGroups = panelOverride ? panelOverride.panelGroups : centroidGroups;
+    let panelTag = panelOverride ? 'o' : 'b';
+    const getSubPanel = (keptIdx: number[]): { readonly preparedPanel: PreparedCentroidSimplex; readonly panelGroups: readonly string[] } => {
+      const pKey = `${panelTag}:${keptIdx.join(',')}`;
+      let cachedSub = prunedPanelCache.get(pKey);
+      if (!cachedSub) {
+        cachedSub = {
+          preparedPanel: prepareCentroidSimplex(keptIdx.map(idx => activePrepared.sources[idx])),
+          panelGroups: keptIdx.map(idx => activeGroups[idx]),
+        };
+        prunedPanelCache.set(pKey, cachedSub);
+      }
+      return cachedSub;
+    };
+    const dropAnatolia =
+      knownGroupPinning &&
+      safeRegion === 'europe' &&
+      sourceBasis === 'modern' &&
+      !includePeriphery &&
+      ptLat !== undefined &&
+      ptLon !== undefined &&
+      ((ptLat > 41.6 && ptLon > 40.5) || (ptLat > 42.5 && ptLon > 33.5));
+    if (dropAnatolia && activePrepared.k > 4) {
+      const kept: number[] = [];
+      for (let i = 0; i < activePrepared.k; i++) {
+        const g = activeGroups[i];
+        if (g !== 'Anatolian Turkish' && g !== 'Anatolian & Turkic') kept.push(i);
+      }
+      if (kept.length < activePrepared.k && kept.length >= 4) {
+        const sub = getSubPanel(kept);
+        activePrepared = sub.preparedPanel;
+        activeGroups = sub.panelGroups;
+        panelTag = `${panelTag}A`;
+      }
+    }
     let lowerBounds: Readonly<Record<string, number>> | undefined;
     let appliedPins: readonly KnownGroupPin[] = [];
     if (knownGroupPinning && pinDescriptor) {
@@ -3193,7 +3197,52 @@ export function computeMapAncestryPies(
         appliedPins = resolvedPins.appliedPins;
       }
     }
-    const solved = solveCentroidSimplex(activePrepared, target, adcPenalty, lowerBounds);
+    let solved = solveCentroidSimplex(activePrepared, target, adcPenalty, lowerBounds);
+    if (
+      adcPenalty >= 0.25 &&
+      knownGroupPinning &&
+      !pinDescriptor?.isDemographicComposite &&
+      activePrepared.k > 4
+    ) {
+      const k = activePrepared.k;
+      const flat = activePrepared.coordsFlat;
+      let ySq = 0;
+      for (let d = 0; d < G25_DIMENSIONS; d++) ySq += target[d] * target[d];
+      let minDist = Infinity;
+      let localCount = 0;
+      const dists = new Float64Array(k);
+      for (let i = 0; i < k; i++) {
+        let dot = 0;
+        const off = i * G25_DIMENSIONS;
+        for (let d = 0; d < G25_DIMENSIONS; d++) dot += flat[off + d] * target[d];
+        const dist = Math.sqrt(Math.max(0, activePrepared.normSq[i] + ySq - 2 * dot));
+        dists[i] = dist;
+        if (dist < minDist) minDist = dist;
+        if (dist <= 0.095) localCount += 1;
+      }
+      if (minDist <= 0.045 && localCount >= 4) {
+        const cut = Math.max(0.125, minDist * 4.5);
+        let hitFarCorner = false;
+        const keptIdx: number[] = [];
+        for (let i = 0; i < k; i++) {
+          const isPinned = lowerBounds !== undefined && (lowerBounds[activeGroups[i]] ?? 0) > 0;
+          if (dists[i] <= cut || isPinned) {
+            keptIdx.push(i);
+          } else if (solved.weights[i] >= 0.005) {
+            hitFarCorner = true;
+          }
+        }
+        if (hitFarCorner && keptIdx.length >= 4) {
+          const sub = getSubPanel(keptIdx);
+          const prunedSol = solveCentroidSimplex(sub.preparedPanel, target, adcPenalty, lowerBounds);
+          if (prunedSol.distance - solved.distance <= 0.0045) {
+            solved = prunedSol;
+            activePrepared = sub.preparedPanel;
+            activeGroups = sub.panelGroups;
+          }
+        }
+      }
+    }
     const weights = solved.weights;
     const slices: { key: string; share: number }[] = [];
     const fullSlices: { key: string; share: number }[] = [];
@@ -3251,7 +3300,6 @@ export function computeMapAncestryPies(
       if (isAlternativeModernComposite(m) && Array.isArray(m.constituents) && m.constituents.length > 0) {
         const lookup = ensureModernLookup();
         if (sourceBasis === 'modern') {
-          // Case A: Exact constituent-weighted shares across all represented global groups (bypasses 25D NNLS collinearity).
           const aggregated = aggregateCompositeGroupShares(m, granularity, excludedSetForAdded, lookup);
           const slices = aggregated.filter(s => s.share >= 0.005);
           const topShare = slices.length > 0 ? slices[0].share : 0;
@@ -3278,7 +3326,6 @@ export function computeMapAncestryPies(
           continue;
         }
 
-        // Case B: Memoized constituent-level linear decomposition strictly onto active ancient sourceBasis groups.
         const totalShares = new Map<string, number>();
         let weightedDist = 0;
         let coveredWeight = 0;
@@ -3397,6 +3444,8 @@ export function computeMapAncestryPies(
           constituents,
         },
         panelOverride,
+        m.lat,
+        m.lon,
       );
       out.push({
         id: m.id,
@@ -3413,7 +3462,6 @@ export function computeMapAncestryPies(
       });
     }
   } else {
-    // Historical epoch map points: select cohorts tagged for the requested archaeological era
     for (let i = 0; i < effectiveCohorts.length; i++) {
       const c = effectiveCohorts[i];
       if (!cohortMatchesEpoch(c, mapEpoch)) continue;
@@ -3435,6 +3483,8 @@ export function computeMapAncestryPies(
           subgroup: c.subgroup,
         },
         panelOverride,
+        c.lat,
+        c.lon,
       );
       out.push({
         id: c.id,

@@ -36,12 +36,6 @@ import {
 } from './worldGeo.js';
 import { filterIndigenousModernPopulations } from './worldScopes.js';
 
-/**
- * Pure-TypeScript Ordinary Kriging (G. Matheron, 1963) and Marching Squares
- * contour engine with region-adaptive spatial declustering and sample-size-weighted
- * Huber M-estimation for crisp, outlier-resistant client-side heatmaps (< 150 ms).
- */
-
 /** Maximum declustered anchor count solved by the (N+1)x(N+1) Kriging linear system. */
 export const MAX_KRIGING_ANCHORS = 180 as const;
 
@@ -75,7 +69,6 @@ interface VariogramParams {
   readonly range: number;
 }
 
-/** Smooth cubic Hermite ramp from 0 at edge0 to 1 at edge1. */
 function smoothstep01(edge0: number, edge1: number, x: number): number {
   if (x <= edge0) return 0;
   if (x >= edge1) return 1;
@@ -83,14 +76,12 @@ function smoothstep01(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Equirectangular metric distance scaled by mid-latitude cosine with +/-180 antimeridian wrapping. */
 function geoDistance(lon1: number, lat1: number, lon2: number, lat2: number, cosMidLat: number): number {
   const dx = wrapLonDelta(lon1 - lon2) * cosMidLat;
   const dy = lat1 - lat2;
   return Math.sqrt(dx * dx + dy * dy);
 }
 
-/** Spherical variogram gamma(h) = nugget + sill * (1.5*(h/r) - 0.5*(h/r)^3) for h < r. */
 function sphericalVariogram(h: number, params: VariogramParams): number {
   if (h <= 0) return 0;
   if (h >= params.range) return params.nugget + params.sill;
@@ -98,11 +89,6 @@ function sphericalVariogram(h: number, params: VariogramParams): number {
   return params.nugget + params.sill * (1.5 * u - 0.5 * u * u * u);
 }
 
-/**
- * Estimate stable spherical variogram parameters strictly on declustered anchor centroids.
- * Uses a 0.10 * sill regularized nugget floor on dense real maps (n >= 16) to suppress
- * micro-scale sampling noise while keeping small synthetic grids tightly responsive.
- */
 function estimateVariogram(
   anchors: readonly { readonly distance: number }[],
   cosMidLat: number,
@@ -152,11 +138,6 @@ interface LuFactorization {
   readonly singular: boolean;
 }
 
-/**
- * Dense Doolittle LU factorization with partial pivoting on row-major m x m Float64Array.
- * When `regularizeSingular` is true (default for scalar Kriging), near-zero pivots receive
- * a 1e-10 diagonal ridge; `singular` records whether any pivot fell below 1e-14.
- */
 function luFactorize(
   a: Float64Array,
   m: number,
@@ -222,7 +203,6 @@ function luFactorize(
   return { lu, piv, m, singular };
 }
 
-/** Solve A * x = b using a precomputed LU factorization in O(m^2) time. */
 function luSolve(fac: LuFactorization, rhs: Float64Array, out?: Float64Array): Float64Array {
   const { lu, piv, m } = fac;
   const x = out ?? new Float64Array(m);
@@ -244,15 +224,49 @@ function luSolve(fac: LuFactorization, rhs: Float64Array, out?: Float64Array): F
   return x;
 }
 
-/**
- * Solve linear system A * x = b via LU factorization with partial pivoting.
- * Operates on dense row-major Float64Array of size m x m.
- */
+function choleskyFactorize(a: Float64Array, n: number): Float64Array | null {
+  const L = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) {
+    const iOff = i * n;
+    for (let j = 0; j < i; j++) {
+      const jOff = j * n;
+      let sum = a[iOff + j];
+      let k = 0;
+      for (; k < j - 3; k += 4) {
+        sum -= L[iOff + k] * L[jOff + k] + L[iOff + k + 1] * L[jOff + k + 1] + L[iOff + k + 2] * L[jOff + k + 2] + L[iOff + k + 3] * L[jOff + k + 3];
+      }
+      for (; k < j; k++) sum -= L[iOff + k] * L[jOff + k];
+      L[iOff + j] = sum / L[jOff + j];
+    }
+    let diag = a[iOff + i];
+    for (let k = 0; k < i; k++) {
+      const v = L[iOff + k];
+      diag -= v * v;
+    }
+    if (!(diag > 1e-12)) return null;
+    L[iOff + i] = Math.sqrt(diag);
+  }
+  return L;
+}
+
+function choleskySolve(L: Float64Array, n: number, rhs: Float64Array, out: Float64Array): void {
+  for (let i = 0; i < n; i++) {
+    const iOff = i * n;
+    let sum = rhs[i];
+    for (let j = 0; j < i; j++) sum -= L[iOff + j] * out[j];
+    out[i] = sum / L[iOff + i];
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    let sum = out[i];
+    for (let j = i + 1; j < n; j++) sum -= L[j * n + i] * out[j];
+    out[i] = sum / L[i * n + i];
+  }
+}
+
 function solveLinearSystem(a: Float64Array, b: Float64Array, m: number): Float64Array {
   return luSolve(luFactorize(a, m, true), b);
 }
 
-/** Extract clean Marching Squares contour line segments over land cells at step intervals. */
 function extractContours(
   values: Float32Array,
   landMask: Uint8Array,
@@ -362,11 +376,6 @@ function extractContours(
   return { segments, step };
 }
 
-/**
- * Compute an instant Ordinary Kriging genetic distance grid for a target G25 vector.
- * Uses dual-kriging form z*(x) = sum_i alpha_i * C(x, x_i) + mu, which solves the
- * (N+1)x(N+1) system ONCE and evaluates every land cell in O(N) time.
- */
 function nowMs(): number {
   const perf = (globalThis as { readonly performance?: { readonly now?: () => number } }).performance;
   return typeof perf?.now === 'function' ? perf.now() : Date.now();
@@ -397,12 +406,6 @@ function weightedMedian(items: readonly { readonly value: number; readonly weigh
   return sorted[sorted.length - 1].value;
 }
 
-/**
- * Sample-size-weighted Huber M-estimator for a spatial cluster bucket:
- * - 1 or 2 points: sample-size-weighted mean
- * - >= 3 points: 2-iteration IRLS Huber M-estimator initialized at the weighted median
- *   with scale s = max(1.4826 * weightedMAD, 1e-4) and tuning constant k = 1.345.
- */
 function aggregateBucketValue(items: readonly WeightedBucketItem[]): number {
   const m = items.length;
   if (m === 1) return items[0].value;
@@ -555,10 +558,6 @@ export function deduplicateScalarAnchors(
   return { anchors: out, cellDeg: chosenCellDeg };
 }
 
-/**
- * In-memory zero-maintenance caches for solved scalar Kriging grids.
- * Natural Earth land masks live in the shared cache inside worldGeo.ts.
- */
 const SCALAR_KRIGING_LRU = new Map<
   string,
   {
@@ -601,6 +600,8 @@ export interface MultiChannelKrigingOptions {
   readonly farFieldIdw?: boolean;
   /** Optional explicit normalized nugget ratio override (for tight metropolitan census fidelity on modern_2026). */
   readonly nuggetOverride?: number;
+  /** Optional declustered anchor ceiling (default MAX_KRIGING_ANCHORS = 180; clamped to 16..320). */
+  readonly maxAnchors?: number;
 }
 
 export interface MultiChannelKrigingGridResult {
@@ -857,7 +858,6 @@ export function solveScalarKrigingGrid(
   );
   const cached = SCALAR_KRIGING_LRU.get(lruKey);
   if (cached) {
-    // Refresh recency and return defensive TypedArray copies so caller mutations never poison cache
     SCALAR_KRIGING_LRU.delete(lruKey);
     SCALAR_KRIGING_LRU.set(lruKey, cached);
     return cloneKrigingGridResult(cached);
@@ -1021,7 +1021,6 @@ export function solveScalarKrigingGrid(
     colLons[c] = bounds.minLon + c * invColsM1 * lonSpan;
   }
 
-  // Hoist antimeridian wrap check, longitude-sorted sliding window, and row-level Y pruning for singleSub
   let singleNeedsWrap = true;
   let colLonsScaled: Float64Array | null = null;
   let sortedLonsScaled: Float64Array | null = null;
@@ -1311,6 +1310,7 @@ function deduplicateMultiChannelAnchors(
   bounds: GeoBounds,
   aggregation: 'mean' | 'max',
   clusterRadiusDeg: number,
+  maxAnchors: number = MAX_KRIGING_ANCHORS,
 ): { readonly anchors: readonly DeclusteredMultiAnchor[]; readonly cellDeg: number } {
   const valid: DeclusteredMultiAnchor[] = [];
   for (let i = 0; i < points.length; i++) {
@@ -1328,7 +1328,6 @@ function deduplicateMultiChannelAnchors(
   }
   if (valid.length === 0) return { anchors: [], cellDeg: 0.04 };
 
-  // Canonical sort makes bucket centroids and sums 100% input-order invariant.
   valid.sort((a, b) => {
     if (a.lon !== b.lon) return a.lon - b.lon;
     if (a.lat !== b.lat) return a.lat - b.lat;
@@ -1342,7 +1341,6 @@ function deduplicateMultiChannelAnchors(
   let stageItems: DeclusteredMultiAnchor[] = valid;
   let chosenCellDeg = 0.04;
 
-  // Optional Stage 1: Net Greater (max) spatial co-location envelope across all channels.
   if (aggregation === 'max' && clusterRadiusDeg > 0) {
     const buckets = new Map<
       string,
@@ -1380,12 +1378,11 @@ function deduplicateMultiChannelAnchors(
       };
     });
     chosenCellDeg = clusterRadiusDeg;
-    if (stageItems.length <= MAX_KRIGING_ANCHORS) {
+    if (stageItems.length <= maxAnchors) {
       return { anchors: stageItems, cellDeg: chosenCellDeg };
     }
   }
 
-  // Stage 2: Region-adaptive spatial declustering to <= MAX_KRIGING_ANCHORS (180).
   const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
   const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
   const useWardMerge = aggregation === 'mean' && stageItems.length > DECLUSTER_POINT_THRESHOLD;
@@ -1428,7 +1425,7 @@ function deduplicateMultiChannelAnchors(
     candidateCellDegs = steps;
   }
 
-  const preBucketCap = useWardMerge ? 500 : MAX_KRIGING_ANCHORS;
+  const preBucketCap = useWardMerge ? Math.max(360, Math.round(maxAnchors * 1.5)) : maxAnchors;
   let chosenBuckets = new Map<
     string,
     { lonSum: number; latSum: number; wSum: number; count: number; valMeans: Float64Array }
@@ -1442,9 +1439,21 @@ function deduplicateMultiChannelAnchors(
     >();
     for (let i = 0; i < stageItems.length; i++) {
       const it = stageItems[i];
+      let domTag = '';
+      if (useWardMerge && channelCount > 1) {
+        let dom = 0;
+        let maxV = it.values[0];
+        for (let k = 1; k < channelCount; k++) {
+          if (it.values[k] > maxV) {
+            maxV = it.values[k];
+            dom = k;
+          }
+        }
+        domTag = `|${dom}`;
+      }
       const key = useExactQuarterTenth
-        ? `${Math.round(it.lon * 25)},${Math.round(it.lat * 25)}`
-        : `${Math.round(it.lon / cellDeg)},${Math.round(it.lat / cellDeg)}`;
+        ? `${Math.round(it.lon * 25)},${Math.round(it.lat * 25)}${domTag}`
+        : `${Math.round(it.lon / cellDeg)},${Math.round(it.lat / cellDeg)}${domTag}`;
       let b = buckets.get(key);
       if (!b) {
         b = { lonSum: 0, latSum: 0, wSum: 0, count: 0, valMeans: new Float64Array(channelCount) };
@@ -1470,10 +1479,7 @@ function deduplicateMultiChannelAnchors(
   }
 
   const keys = Array.from(chosenBuckets.keys()).sort();
-  if (useWardMerge && keys.length > MAX_KRIGING_ANCHORS) {
-    // Compact Ward-linkage geographic clustering down to MAX_KRIGING_ANCHORS preserves exact
-    // sharp borders across dense regions (e.g. Switzerland, Alsace, Saar-Luxembourg, Austria)
-    // instead of coarse 2.8-degree global cells that smear capitals across international borders.
+  if (useWardMerge && keys.length > maxAnchors) {
     const m = keys.length;
     const cLon = new Float64Array(m);
     const cLat = new Float64Array(m);
@@ -1515,8 +1521,6 @@ function deduplicateMultiChannelAnchors(
       const ci = cCount[i];
       const cj = cCount[j];
       const baseGeoCost = ((ci * cj) / (ci + cj)) * (dx * dx + dy * dy);
-      // Since frontierPenalty >= 1, skip value distance whenever baseGeoCost already exceeds limit
-      // or whenever both clusters share the exact same dominant channel (frontierPenalty === 1).
       if (baseGeoCost >= limit || cDom[i] === cDom[j]) {
         return baseGeoCost;
       }
@@ -1527,7 +1531,7 @@ function deduplicateMultiChannelAnchors(
         const dv = vi[k] - vj[k];
         valDistSq += dv * dv;
       }
-      return baseGeoCost * (1 + 2.5 * valDistSq);
+      return baseGeoCost * (8.0 + 28.0 * valDistSq);
     };
     const updateNearest = (i: number): void => {
       let bestJ = -1;
@@ -1546,7 +1550,7 @@ function deduplicateMultiChannelAnchors(
     for (let i = 0; i < m; i++) updateNearest(i);
 
     let remaining = m;
-    while (remaining > MAX_KRIGING_ANCHORS) {
+    while (remaining > maxAnchors) {
       let bi = -1;
       let bj = -1;
       let bestC = Infinity;
@@ -1634,10 +1638,10 @@ function deduplicateMultiChannelAnchors(
     };
   });
 
-  if (out.length > MAX_KRIGING_ANCHORS) {
-    const stride = out.length / MAX_KRIGING_ANCHORS;
+  if (out.length > maxAnchors) {
+    const stride = out.length / maxAnchors;
     const capped: DeclusteredMultiAnchor[] = [];
-    for (let i = 0; i < MAX_KRIGING_ANCHORS; i++) {
+    for (let i = 0; i < maxAnchors; i++) {
       capped.push(out[Math.floor(i * stride)]);
     }
     return { anchors: capped, cellDeg: chosenCellDeg };
@@ -2002,12 +2006,17 @@ export function solveMultiChannelKrigingGrids(
     };
   }
 
+  const maxAnchors =
+    typeof options.maxAnchors === 'number' && Number.isFinite(options.maxAnchors)
+      ? Math.max(16, Math.min(320, Math.floor(options.maxAnchors)))
+      : MAX_KRIGING_ANCHORS;
   const { anchors: declustered, cellDeg } = deduplicateMultiChannelAnchors(
     anchors,
     kCount,
     bounds,
     aggregation,
     clusterRadiusDeg,
+    maxAnchors,
   );
   const n = declustered.length;
 
@@ -2221,9 +2230,6 @@ export function solveMultiChannelKrigingGrids(
     return cloneMultiChannelKrigingResult(res);
   }
 
-  // Normalized scale-invariant spherical variogram (sill = 1).
-  // Cap correlation range on global maps (~26 deg, ~2,900 km) so far-field cells never pull across
-  // oceans or continents toward the global mean.
   const spanLon = (bounds.maxLon - bounds.minLon) * cosMidLat;
   const spanLat = bounds.maxLat - bounds.minLat;
   const diag = Math.sqrt(spanLon * spanLon + spanLat * spanLat);
@@ -2409,12 +2415,6 @@ export function solveMultiChannelKrigingGrids(
     return cloneMultiChannelKrigingResult(res);
   }
 
-  // Far-field IDW + barrier-aware mode: solve strictly Positive Definite (SPD) unmasked Dual
-  // Ordinary Kriging subsystems lazily per distinct non-crossing anchor subset S(sig).
-  // Every C_{S,S} is a principal submatrix of a valid spherical covariance kernel (Euclidean R^3
-  // sphere-chord distance on world maps; Euclidean R^2 equirectangular distance regionally),
-  // guaranteeing zero negative eigenvalues, exact sum(w) = 1 unbiasedness, native side Lagrange
-  // means, and seamless 0-bridge overland continuity with zero cross-barrier inversion.
   const DEG_TO_RAD = Math.PI / 180;
   const RAD_TO_DEG = 180 / Math.PI;
   const RAD_TO_DEG_SQ = RAD_TO_DEG * RAD_TO_DEG;
@@ -2444,9 +2444,6 @@ export function solveMultiChannelKrigingGrids(
     }
   }
 
-  // Precompute pairwise spherical covariance matrix C_{i,j} once for all n anchors so each
-  // barrier subsystem slices smat[i*sm+j] = fullCov[origI*n+origJ] in O(1) without repeating
-  // Math.sqrt and cubic polynomials up to 14 times.
   const fullCov = new Float64Array(n * n);
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
@@ -2494,6 +2491,8 @@ export function solveMultiChannelKrigingGrids(
     readonly lonsScaled: Float64Array | null;
     readonly lats: Float64Array;
     readonly dySqRow: Float64Array;
+    readonly rowIdx: Int32Array;
+    rowCount: number;
     lastRow: number;
     readonly xs: Float64Array | null;
     readonly ys: Float64Array | null;
@@ -2503,6 +2502,8 @@ export function solveMultiChannelKrigingGrids(
     readonly alpha: Float64Array | null;
     readonly mu: Float64Array | null;
     readonly activeChannels: Int32Array | null;
+    readonly alphaCompact: Float64Array | null;
+    readonly muCompact: Float64Array | null;
     readonly lo: Float64Array;
     readonly hi: Float64Array;
   }
@@ -2518,6 +2519,7 @@ export function solveMultiChannelKrigingGrids(
     const subLonsScaled = !useSphereChord && !multiNeedsWrap ? new Float64Array(sn) : null;
     const subLats = new Float64Array(sn);
     const subDySqRow = new Float64Array(sn);
+    const subRowIdx = new Int32Array(sn);
     const subXs = useSphereChord ? new Float64Array(sn) : null;
     const subYs = useSphereChord ? new Float64Array(sn) : null;
     const subZs = useSphereChord ? new Float64Array(sn) : null;
@@ -2560,6 +2562,8 @@ export function solveMultiChannelKrigingGrids(
       lonsScaled: subLonsScaled,
       lats: subLats,
       dySqRow: subDySqRow,
+      rowIdx: subRowIdx,
+      rowCount: 0,
       lastRow: -1,
       xs: subXs,
       ys: subYs,
@@ -2569,6 +2573,8 @@ export function solveMultiChannelKrigingGrids(
       alpha: null,
       mu: null,
       activeChannels: null,
+      alphaCompact: null,
+      muCompact: null,
       lo: subLo,
       hi: subHi,
     });
@@ -2579,61 +2585,113 @@ export function solveMultiChannelKrigingGrids(
 
     const subNugget = nuggetOverride !== undefined ? nuggetOverride : (sn >= 16 ? 0.1 : 0.04);
     const subTotalSill = 1 + subNugget;
-    const sm = sn + 1;
-    const smat = new Float64Array(sm * sm);
+    const cMat = new Float64Array(sn * sn);
     for (let i = 0; i < sn; i++) {
       const origI = subIndices[i];
       const covRowOff = origI * n;
-      smat[i * sm + sn] = 1;
-      smat[sn * sm + i] = 1;
-      smat[i * sm + i] = subTotalSill + subNugget * 0.25;
+      cMat[i * sn + i] = subTotalSill + subNugget * 0.25;
       for (let j = i + 1; j < sn; j++) {
         const rawCov = fullCov[covRowOff + subIndices[j]];
         const cov = rawCov === 1 ? subTotalSill : rawCov;
-        smat[i * sm + j] = cov;
-        smat[j * sm + i] = cov;
+        cMat[i * sn + j] = cov;
+        cMat[j * sn + i] = cov;
       }
     }
 
     totalLuFactorizations += 1;
-    const sfac = luFactorize(smat, sm, false);
-    if (sfac.singular) {
-      return makeIdwSub();
-    }
-
     const sAlpha = new Float64Array(sn * kCount);
     const sMu = new Float64Array(kCount);
-    const srhs = new Float64Array(sm);
-    const ssol = new Float64Array(sm);
     const activeList: number[] = [];
-    for (let k = 0; k < kCount; k++) {
-      let hasNonZeroRhs = false;
+    const solveChannels = (solveOne: (rhs: Float64Array, outA: Float64Array) => number): boolean => {
+      activeList.length = 0;
+      const rhs = new Float64Array(sn);
+      const colA = new Float64Array(sn);
+      for (let k = 0; k < kCount; k++) {
+        let nz = false;
+        for (let i = 0; i < sn; i++) {
+          const v = subFlatVals[i * kCount + k];
+          rhs[i] = v;
+          if (v !== 0) nz = true;
+        }
+        if (!nz) {
+          sMu[k] = 0;
+          continue;
+        }
+        const mu = solveOne(rhs, colA);
+        if (!Number.isFinite(mu)) return false;
+        sMu[k] = mu;
+        let colNz = false;
+        for (let i = 0; i < sn; i++) {
+          const ai = colA[i];
+          if (!Number.isFinite(ai)) return false;
+          sAlpha[i * kCount + k] = ai;
+          if (ai !== 0) colNz = true;
+        }
+        if (colNz) activeList.push(k);
+      }
+      return true;
+    };
+
+    const chol = choleskyFactorize(cMat, sn);
+    let ok = false;
+    if (chol) {
+      const ones = new Float64Array(sn).fill(1);
+      const uVec = new Float64Array(sn);
+      choleskySolve(chol, sn, ones, uVec);
+      let sumU = 0;
+      for (let i = 0; i < sn; i++) sumU += uVec[i];
+      if (Number.isFinite(sumU) && Math.abs(sumU) > 1e-12) {
+        const invSumU = 1 / sumU;
+        const zVec = new Float64Array(sn);
+        ok = solveChannels((rhs, outA) => {
+          choleskySolve(chol, sn, rhs, zVec);
+          let sumZ = 0;
+          for (let i = 0; i < sn; i++) sumZ += zVec[i];
+          const mu = sumZ * invSumU;
+          for (let i = 0; i < sn; i++) outA[i] = zVec[i] - mu * uVec[i];
+          return mu;
+        });
+      }
+    }
+    if (!ok) {
+      sAlpha.fill(0);
+      const sm = sn + 1;
+      const smat = new Float64Array(sm * sm);
       for (let i = 0; i < sn; i++) {
-        const v = subFlatVals[i * kCount + k];
-        srhs[i] = v;
-        if (v !== 0) hasNonZeroRhs = true;
+        smat[i * sm + sn] = 1;
+        smat[sn * sm + i] = 1;
+        smat.set(cMat.subarray(i * sn, i * sn + sn), i * sm);
       }
-      if (!hasNonZeroRhs) {
-        sMu[k] = 0;
-        continue;
-      }
-      srhs[sn] = 0;
-      luSolve(sfac, srhs, ssol);
-      const mu = ssol[sn];
-      if (!Number.isFinite(mu)) {
+      const sfac = luFactorize(smat, sm, false);
+      if (sfac.singular) return makeIdwSub();
+      const srhs = new Float64Array(sm);
+      const ssol = new Float64Array(sm);
+      if (
+        !solveChannels((rhs, outA) => {
+          srhs.set(rhs, 0);
+          srhs[sn] = 0;
+          luSolve(sfac, srhs, ssol);
+          outA.set(ssol.subarray(0, sn), 0);
+          return ssol[sn];
+        })
+      ) {
         return makeIdwSub();
       }
-      sMu[k] = mu;
-      let colNonZero = false;
+    }
+
+    const activeChannels = activeList.length < kCount ? new Int32Array(activeList) : null;
+    let alphaCompact: Float64Array | null = null;
+    let muCompact: Float64Array | null = null;
+    if (activeChannels) {
+      const aLen = activeChannels.length;
+      alphaCompact = new Float64Array(sn * aLen);
+      muCompact = new Float64Array(aLen);
+      for (let a = 0; a < aLen; a++) muCompact[a] = sMu[activeChannels[a]];
       for (let i = 0; i < sn; i++) {
-        const ai = ssol[i];
-        if (!Number.isFinite(ai)) {
-          return makeIdwSub();
-        }
-        sAlpha[i * kCount + k] = ai;
-        if (ai !== 0) colNonZero = true;
+        const srcBase = i * kCount;
+        const dstBase = i * aLen;
+        for (let a = 0; a < aLen; a++) alphaCompact[dstBase + a] = sAlpha[srcBase + activeChannels[a]];
       }
-      if (colNonZero) activeList.push(k);
     }
 
     krigingSubsystems += 1;
@@ -2644,6 +2702,8 @@ export function solveMultiChannelKrigingGrids(
       lonsScaled: subLonsScaled,
       lats: subLats,
       dySqRow: subDySqRow,
+      rowIdx: subRowIdx,
+      rowCount: 0,
       lastRow: -1,
       xs: subXs,
       ys: subYs,
@@ -2652,7 +2712,9 @@ export function solveMultiChannelKrigingGrids(
       flatVals: subFlatVals,
       alpha: sAlpha,
       mu: sMu,
-      activeChannels: activeList.length < kCount ? new Int32Array(activeList) : null,
+      activeChannels,
+      alphaCompact,
+      muCompact,
       lo: subLo,
       hi: subHi,
     };
@@ -2660,49 +2722,37 @@ export function solveMultiChannelKrigingGrids(
 
   const getSubsystemForSides = (
     sig: number,
-    cellHimSide: number,
-    cellSahulSide: number,
-    cellAtlSide: number,
-    cellMedSide: number,
-    cellArabSide: number,
-    cellRedSeaSide: number,
-    cellBlackSeaSide: number,
-    cellCaribSide: number,
-    cellCaribSaSide: number,
-    cellSaNaSide: number,
-    cellJapSide: number,
-    cellCaspSide: number,
+    hS: number,
+    saS: number,
+    atS: number,
+    meS: number,
+    arS: number,
+    rsS: number,
+    bsS: number,
+    cS: number,
+    csS: number,
+    snS: number,
+    jS: number,
+    cpS: number,
   ): MultiChannelDualSubsystem => {
     const cachedSub = subBySig.get(sig);
     if (cachedSub) return cachedSub;
 
     const subIndices: number[] = [];
     for (let i = 0; i < n; i++) {
-      const hSideI = anchorHimSide[i];
-      const sSideI = anchorSahulSide[i];
-      const aSideI = anchorAtlSide[i];
-      const mSideI = anchorMedSide[i];
-      const arSideI = anchorArabSide[i];
-      const rsSideI = anchorRedSeaSide[i];
-      const bsSideI = anchorBlackSeaSide[i];
-      const cSideI = anchorCaribSide[i];
-      const csaSideI = anchorCaribSaSide[i];
-      const snSideI = anchorSaNaSide[i];
-      const jSideI = anchorJapSide[i];
-      const cpSideI = anchorCaspSide[i];
       const crosses =
-        (cellHimSide !== 0 && hSideI !== 0 && cellHimSide !== hSideI) ||
-        (cellSahulSide !== 0 && sSideI !== 0 && cellSahulSide !== sSideI) ||
-        (useAtlanticBarrier && cellAtlSide !== 0 && aSideI !== 0 && cellAtlSide !== aSideI) ||
-        (cellMedSide !== 0 && mSideI !== 0 && cellMedSide !== mSideI) ||
-        (cellArabSide !== 0 && arSideI !== 0 && cellArabSide !== arSideI) ||
-        (cellRedSeaSide !== 0 && rsSideI !== 0 && cellRedSeaSide !== rsSideI) ||
-        (cellBlackSeaSide !== 0 && bsSideI !== 0 && cellBlackSeaSide !== bsSideI) ||
-        (cellCaribSide !== 0 && cSideI !== 0 && cellCaribSide !== cSideI) ||
-        (cellCaribSaSide !== 0 && csaSideI !== 0 && cellCaribSaSide !== csaSideI) ||
-        (cellSaNaSide !== 0 && snSideI !== 0 && cellSaNaSide !== snSideI) ||
-        (cellJapSide !== 0 && jSideI !== 0 && cellJapSide !== jSideI) ||
-        (cellCaspSide !== 0 && cpSideI !== 0 && cellCaspSide !== cpSideI);
+        (hS !== 0 && anchorHimSide[i] !== 0 && hS !== anchorHimSide[i]) ||
+        (saS !== 0 && anchorSahulSide[i] !== 0 && saS !== anchorSahulSide[i]) ||
+        (useAtlanticBarrier && atS !== 0 && anchorAtlSide[i] !== 0 && atS !== anchorAtlSide[i]) ||
+        (meS !== 0 && anchorMedSide[i] !== 0 && meS !== anchorMedSide[i]) ||
+        (arS !== 0 && anchorArabSide[i] !== 0 && arS !== anchorArabSide[i]) ||
+        (rsS !== 0 && anchorRedSeaSide[i] !== 0 && rsS !== anchorRedSeaSide[i]) ||
+        (bsS !== 0 && anchorBlackSeaSide[i] !== 0 && bsS !== anchorBlackSeaSide[i]) ||
+        (cS !== 0 && anchorCaribSide[i] !== 0 && cS !== anchorCaribSide[i]) ||
+        (csS !== 0 && anchorCaribSaSide[i] !== 0 && csS !== anchorCaribSaSide[i]) ||
+        (snS !== 0 && anchorSaNaSide[i] !== 0 && snS !== anchorSaNaSide[i]) ||
+        (jS !== 0 && anchorJapSide[i] !== 0 && jS !== anchorJapSide[i]) ||
+        (cpS !== 0 && anchorCaspSide[i] !== 0 && cpS !== anchorCaspSide[i]);
       if (!crosses) subIndices.push(i);
     }
 
@@ -2721,6 +2771,10 @@ export function solveMultiChannelKrigingGrids(
   };
 
   const acc = new Float64Array(kCount);
+  const accCompact = new Float64Array(kCount);
+  const acc1 = new Float64Array(kCount);
+  const acc2 = new Float64Array(kCount);
+  const acc3 = new Float64Array(kCount);
   const idwAcc = new Float64Array(kCount);
   const subDistSq = new Float64Array(n);
   const blendStart = Math.min(range * 0.45, safeRegion === 'world' ? 9.5 : 10.5);
@@ -2850,54 +2904,202 @@ export function solveMultiChannelKrigingGrids(
       const sAlpha = sub.alpha;
       const sMu = sub.mu;
       const sActive = sub.activeChannels;
-      const activeLen = sActive ? sActive.length : kCount;
-      const subTotalSill = 1 + (sn >= 16 ? 0.1 : 0.04);
-      for (let k = 0; k < kCount; k++) acc[k] = sMu[k];
+      const sAlphaC = sub.alphaCompact;
+      const sMuC = sub.muCompact;
+      const useCompact = sActive !== null && sAlphaC !== null && sMuC !== null;
+      const activeLen = useCompact ? sActive.length : kCount;
+      const evalAlpha = useCompact ? sAlphaC : sAlpha;
+      const evalAcc = useCompact ? accCompact : acc;
+      const evalLim4 = activeLen - 3;
+      const subTotalSill = 1 + (nuggetOverride !== undefined ? nuggetOverride : (sn >= 16 ? 0.1 : 0.04));
+      if (useCompact) {
+        for (let a = 0; a < activeLen; a++) evalAcc[a] = sMuC[a];
+      } else {
+        for (let k = 0; k < kCount; k++) acc[k] = sMu[k];
+      }
 
       let minDistSq = Infinity;
       const sLonsScaled = sub.lonsScaled;
-      if (colLonsScaled && sLonsScaled) {
-        const sDySq = sub.dySqRow;
+      const fastPlanar = colLonsScaled !== null && sLonsScaled !== null;
+      const sDySq = sub.dySqRow;
+      const cellBlendStart =
+        useAtlanticBarrier && cellAtlSide === 1 ? atlBlendStart : blendStart;
+      const cellBlendEnd =
+        useAtlanticBarrier && cellAtlSide === 1 ? atlBlendEnd : blendEnd;
+      const cellBlendStartSq = cellBlendStart * cellBlendStart;
+      const finishCell = (cIdx: number, lonSc: number, mDistSq: number, rawAcc: Float64Array): void => {
+        const outAcc = useCompact ? acc : rawAcc;
+        if (useCompact) {
+          acc.set(sMu);
+          for (let a = 0; a < activeLen; a++) acc[sActive[a]] = rawAcc[a];
+        }
+        if (mDistSq > cellBlendStartSq) {
+          if (fastPlanar) {
+            mDistSq = Infinity;
+            for (let i = 0; i < sn; i++) {
+              const dx = lonSc - sLonsScaled[i];
+              const d2 = dx * dx + sDySq[i];
+              subDistSq[i] = d2;
+              if (d2 < mDistSq) mDistSq = d2;
+            }
+          }
+          const idwBlend = smoothstep01(cellBlendStart, cellBlendEnd, Math.sqrt(mDistSq));
+          if (idwBlend > 0) {
+            const knnLim = Math.min(sn, knnMaxCap);
+            idwAcc.fill(0);
+            let filled = 0, worstPos = 0, worstVal = -1;
+            for (let i = 0; i < sn; i++) {
+              const dSq = subDistSq[i];
+              if (filled < knnLim) {
+                knnIdx[filled] = i; knnDistSq[filled] = dSq;
+                if (dSq > worstVal) { worstVal = dSq; worstPos = filled; }
+                filled += 1;
+              } else if (dSq < worstVal) {
+                knnIdx[worstPos] = i; knnDistSq[worstPos] = dSq;
+                worstVal = knnDistSq[0]; worstPos = 0;
+                for (let mIdx = 1; mIdx < knnLim; mIdx++) {
+                  if (knnDistSq[mIdx] > worstVal) { worstVal = knnDistSq[mIdx]; worstPos = mIdx; }
+                }
+              }
+            }
+            let wSum = 0, exactIdx = -1;
+            for (let mIdx = 0; mIdx < filled; mIdx++) {
+              const dSq = knnDistSq[mIdx];
+              if (dSq <= 1e-18) { exactIdx = knnIdx[mIdx]; break; }
+              const w = 1 / (dSq * dSq + 1e-12);
+              wSum += w;
+              const base = knnIdx[mIdx] * kCount;
+              for (let k = 0; k < kCount; k++) idwAcc[k] += w * sFlatVals[base + k];
+            }
+            if (exactIdx >= 0) {
+              const base = exactIdx * kCount;
+              for (let k = 0; k < kCount; k++) idwAcc[k] = sFlatVals[base + k];
+            } else if (wSum > 0) {
+              const invW = 1 / wSum;
+              for (let k = 0; k < kCount; k++) idwAcc[k] *= invW;
+            }
+            const krigBlend = 1 - idwBlend;
+            for (let k = 0; k < kCount; k++) {
+              const lo = sLo[k], hi = sHi[k];
+              const sa = Number.isFinite(outAcc[k]) ? outAcc[k] : 0.5 * (lo + hi);
+              const si = Number.isFinite(idwAcc[k]) ? idwAcc[k] : 0.5 * (lo + hi);
+              const kv = Math.min(hi, Math.max(lo, sa));
+              const bl = krigBlend * kv + idwBlend * si;
+              const cl = Math.min(hi, Math.max(lo, Number.isFinite(bl) ? bl : kv));
+              channelGrids[k][cIdx] = cl;
+              if (cl < minVals[k]) minVals[k] = cl;
+              if (cl > maxVals[k]) maxVals[k] = cl;
+            }
+            return;
+          }
+        }
+        for (let k = 0; k < kCount; k++) {
+          const lo = sLo[k], hi = sHi[k];
+          const cl = Math.min(hi, Math.max(lo, Number.isFinite(outAcc[k]) ? outAcc[k] : 0.5 * (lo + hi)));
+          channelGrids[k][cIdx] = cl;
+          if (cl < minVals[k]) minVals[k] = cl;
+          if (cl > maxVals[k]) maxVals[k] = cl;
+        }
+      };
+
+      const covOf = (d: number): number => {
+        if (d >= rangeSq) return 0;
+        if (d <= 1e-18) return subTotalSill;
+        const u = Math.sqrt(d) * invRange;
+        return 1 - 1.5 * u + 0.5 * u * u * u;
+      };
+      let lonScaled = 0;
+      if (fastPlanar) {
+        lonScaled = colLonsScaled[c];
+        const rowIdx = sub.rowIdx;
         if (sub.lastRow !== r) {
+          let rc = 0;
           for (let i = 0; i < sn; i++) {
             const dy = lat - sLats[i];
-            sDySq[i] = dy * dy;
+            const d2 = dy * dy;
+            sDySq[i] = d2;
+            if (d2 < rangeSq) rowIdx[rc++] = i;
           }
+          sub.rowCount = rc;
           sub.lastRow = r;
         }
-        const lonScaled = colLonsScaled[c];
-        for (let i = 0; i < sn; i++) {
+        const rc = sub.rowCount;
+        if (
+          c + 3 < cols &&
+          landMask[cellIdx + 1] &&
+          landMask[cellIdx + 2] &&
+          landMask[cellIdx + 3] &&
+          cellBarrierSigs[cellIdx + 1] === sig &&
+          cellBarrierSigs[cellIdx + 2] === sig &&
+          cellBarrierSigs[cellIdx + 3] === sig
+        ) {
+          const initMu = useCompact ? sMuC : sMu;
+          for (let k = 0; k < activeLen; k++) {
+            const mv = initMu[k];
+            evalAcc[k] = mv;
+            acc1[k] = mv;
+            acc2[k] = mv;
+            acc3[k] = mv;
+          }
+          const lon1 = colLonsScaled[c + 1];
+          const lon2 = colLonsScaled[c + 2];
+          const lon3 = colLonsScaled[c + 3];
+          let m0 = Infinity;
+          let m1 = Infinity;
+          let m2 = Infinity;
+          let m3 = Infinity;
+          for (let ri = 0; ri < rc; ri++) {
+            const i = rowIdx[ri];
+            const sl = sLonsScaled[i];
+            const dy2 = sDySq[i];
+            const dx0 = lonScaled - sl;
+            const dx1 = lon1 - sl;
+            const dx2 = lon2 - sl;
+            const dx3 = lon3 - sl;
+            const d0 = dx0 * dx0 + dy2;
+            const d1 = dx1 * dx1 + dy2;
+            const d2 = dx2 * dx2 + dy2;
+            const d3 = dx3 * dx3 + dy2;
+            if (d0 < m0) m0 = d0;
+            if (d1 < m1) m1 = d1;
+            if (d2 < m2) m2 = d2;
+            if (d3 < m3) m3 = d3;
+            if (d0 >= rangeSq && d1 >= rangeSq && d2 >= rangeSq && d3 >= rangeSq) continue;
+            const c0 = covOf(d0);
+            const c1 = covOf(d1);
+            const c2 = covOf(d2);
+            const c3 = covOf(d3);
+            const base = i * activeLen;
+            let k = 0;
+            const lim2 = activeLen - 1;
+            for (; k < lim2; k += 2) {
+              const u0 = evalAlpha[base + k], u1 = evalAlpha[base + k + 1];
+              evalAcc[k] += c0 * u0; evalAcc[k + 1] += c0 * u1;
+              acc1[k] += c1 * u0; acc1[k + 1] += c1 * u1;
+              acc2[k] += c2 * u0; acc2[k + 1] += c2 * u1;
+              acc3[k] += c3 * u0; acc3[k + 1] += c3 * u1;
+            }
+            if (k < activeLen) {
+              const ak = evalAlpha[base + k];
+              evalAcc[k] += c0 * ak; acc1[k] += c1 * ak; acc2[k] += c2 * ak; acc3[k] += c3 * ak;
+            }
+          }
+          finishCell(cellIdx, lonScaled, m0, evalAcc);
+          finishCell(cellIdx + 1, lon1, m1, acc1);
+          finishCell(cellIdx + 2, lon2, m2, acc2);
+          finishCell(cellIdx + 3, lon3, m3, acc3);
+          c += 3;
+          continue;
+        }
+        for (let ri = 0; ri < rc; ri++) {
+          const i = rowIdx[ri];
           const dx = lonScaled - sLonsScaled[i];
           const distSq = dx * dx + sDySq[i];
-          subDistSq[i] = distSq;
           if (distSq < minDistSq) minDistSq = distSq;
           if (distSq >= rangeSq) continue;
-          let cov: number;
-          if (distSq <= 1e-18) {
-            cov = subTotalSill;
-          } else {
-            const u = Math.sqrt(distSq) * invRange;
-            cov = 1 - 1.5 * u + 0.5 * u * u * u;
-          }
-          const base = i * kCount;
-          if (sActive) {
-            for (let aIdx = 0; aIdx < activeLen; aIdx++) {
-              const k = sActive[aIdx];
-              acc[k] += cov * sAlpha[base + k];
-            }
-          } else {
-            let k = 0;
-            const kLim4 = kCount - 3;
-            for (; k < kLim4; k += 4) {
-              acc[k] += cov * sAlpha[base + k];
-              acc[k + 1] += cov * sAlpha[base + k + 1];
-              acc[k + 2] += cov * sAlpha[base + k + 2];
-              acc[k + 3] += cov * sAlpha[base + k + 3];
-            }
-            for (; k < kCount; k++) {
-              acc[k] += cov * sAlpha[base + k];
-            }
-          }
+          const cov = covOf(distSq);
+          const base = i * activeLen;
+          for (let k = 0; k < activeLen; k++) evalAcc[k] += cov * evalAlpha[base + k];
         }
       } else {
         for (let i = 0; i < sn; i++) {
@@ -2917,118 +3119,19 @@ export function solveMultiChannelKrigingGrids(
           subDistSq[i] = distSq;
           if (distSq < minDistSq) minDistSq = distSq;
           if (distSq >= rangeSq) continue;
-          let cov: number;
-          if (distSq <= 1e-18) {
-            cov = subTotalSill;
-          } else {
-            const u = Math.sqrt(distSq) * invRange;
-            cov = 1 - 1.5 * u + 0.5 * u * u * u;
+          const cov = covOf(distSq);
+          const base = i * activeLen;
+          let k = 0;
+          for (; k < evalLim4; k += 4) {
+            evalAcc[k] += cov * evalAlpha[base + k];
+            evalAcc[k + 1] += cov * evalAlpha[base + k + 1];
+            evalAcc[k + 2] += cov * evalAlpha[base + k + 2];
+            evalAcc[k + 3] += cov * evalAlpha[base + k + 3];
           }
-          const base = i * kCount;
-          if (sActive) {
-            for (let aIdx = 0; aIdx < activeLen; aIdx++) {
-              const k = sActive[aIdx];
-              acc[k] += cov * sAlpha[base + k];
-            }
-          } else {
-            let k = 0;
-            const kLim4 = kCount - 3;
-            for (; k < kLim4; k += 4) {
-              acc[k] += cov * sAlpha[base + k];
-              acc[k + 1] += cov * sAlpha[base + k + 1];
-              acc[k + 2] += cov * sAlpha[base + k + 2];
-              acc[k + 3] += cov * sAlpha[base + k + 3];
-            }
-            for (; k < kCount; k++) {
-              acc[k] += cov * sAlpha[base + k];
-            }
-          }
+          for (; k < activeLen; k++) evalAcc[k] += cov * evalAlpha[base + k];
         }
       }
-
-      const cellBlendStart =
-        useAtlanticBarrier && cellAtlSide === 1 ? atlBlendStart : blendStart;
-      const cellBlendEnd =
-        useAtlanticBarrier && cellAtlSide === 1 ? atlBlendEnd : blendEnd;
-      const cellBlendStartSq = cellBlendStart * cellBlendStart;
-
-      if (minDistSq > cellBlendStartSq) {
-        const minDist = Math.sqrt(minDistSq);
-        const idwBlend = smoothstep01(cellBlendStart, cellBlendEnd, minDist);
-        if (idwBlend > 0) {
-          const knnLim = Math.min(sn, knnMaxCap);
-          idwAcc.fill(0);
-          let filled = 0;
-          let worstPos = 0;
-          let worstVal = -1;
-          for (let i = 0; i < sn; i++) {
-            const dSq = subDistSq[i];
-            if (filled < knnLim) {
-              knnIdx[filled] = i;
-              knnDistSq[filled] = dSq;
-              if (dSq > worstVal) {
-                worstVal = dSq;
-                worstPos = filled;
-              }
-              filled += 1;
-            } else if (dSq < worstVal) {
-              knnIdx[worstPos] = i;
-              knnDistSq[worstPos] = dSq;
-              worstVal = knnDistSq[0];
-              worstPos = 0;
-              for (let mIdx = 1; mIdx < knnLim; mIdx++) {
-                if (knnDistSq[mIdx] > worstVal) {
-                  worstVal = knnDistSq[mIdx];
-                  worstPos = mIdx;
-                }
-              }
-            }
-          }
-          let wSum = 0;
-          let exactIdx = -1;
-          for (let mIdx = 0; mIdx < filled; mIdx++) {
-            const dSq = knnDistSq[mIdx];
-            if (dSq <= 1e-18) {
-              exactIdx = knnIdx[mIdx];
-              break;
-            }
-            const w = 1 / (dSq * dSq + 1e-12);
-            wSum += w;
-            const base = knnIdx[mIdx] * kCount;
-            for (let k = 0; k < kCount; k++) {
-              idwAcc[k] += w * sFlatVals[base + k];
-            }
-          }
-          if (exactIdx >= 0) {
-            const base = exactIdx * kCount;
-            for (let k = 0; k < kCount; k++) idwAcc[k] = sFlatVals[base + k];
-          } else if (wSum > 0) {
-            const invW = 1 / wSum;
-            for (let k = 0; k < kCount; k++) idwAcc[k] *= invW;
-          }
-          const krigBlend = 1 - idwBlend;
-          for (let k = 0; k < kCount; k++) {
-            const safeAcc = Number.isFinite(acc[k]) ? acc[k] : 0.5 * (sLo[k] + sHi[k]);
-            const safeIdw = Number.isFinite(idwAcc[k]) ? idwAcc[k] : 0.5 * (sLo[k] + sHi[k]);
-            const krigVal = Math.min(sHi[k], Math.max(sLo[k], safeAcc));
-            const blended = krigBlend * krigVal + idwBlend * safeIdw;
-            const safeBlended = Number.isFinite(blended) ? blended : krigVal;
-            const clamped = Math.min(sHi[k], Math.max(sLo[k], safeBlended));
-            channelGrids[k][cellIdx] = clamped;
-            if (clamped < minVals[k]) minVals[k] = clamped;
-            if (clamped > maxVals[k]) maxVals[k] = clamped;
-          }
-          continue;
-        }
-      }
-
-      for (let k = 0; k < kCount; k++) {
-        const safe = Number.isFinite(acc[k]) ? acc[k] : 0.5 * (sLo[k] + sHi[k]);
-        const clamped = Math.min(sHi[k], Math.max(sLo[k], safe));
-        channelGrids[k][cellIdx] = clamped;
-        if (clamped < minVals[k]) minVals[k] = clamped;
-        if (clamped > maxVals[k]) maxVals[k] = clamped;
-      }
+      finishCell(cellIdx, lonScaled, minDistSq, evalAcc);
     }
   }
 
@@ -3233,7 +3336,6 @@ export function filterModernSurfaceAnchors<T extends ModernSurfaceFilterAnchor>(
     const aLat = a.lat;
     const aLon = a.lon;
 
-    // Rule 1: Proximity suppression within 1.0 deg of any multi-sample average in same macroGroup/country
     const aCountry = normalizeBaseCountry(a.country);
     const aGroup = (a.macroGroup ?? a.parentGroup ?? a.group ?? a.groupLabel ?? '').toLowerCase();
     let suppressed = false;
@@ -3263,7 +3365,6 @@ export function filterModernSurfaceAnchors<T extends ModernSurfaceFilterAnchor>(
     }
     if (suppressed) continue;
 
-    // Rule 2: Geographic-neighbor K=6 robust MAD screen via exact latitude-sorted outward scan
     if (nbLen >= neighborK) {
       let loIdx = 0;
       let hiIdx = nbLen;

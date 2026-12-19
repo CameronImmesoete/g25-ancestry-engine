@@ -1751,7 +1751,7 @@ const MODERN_PREFIX_CLOSED_SUBGROUP = {
   'Kom': 'Tibeto-Burman & Austroasiatic South Asia', 'Tripuri': 'Tibeto-Burman & Austroasiatic South Asia',
   'Khasi': 'Tibeto-Burman & Austroasiatic South Asia', 'Garo': 'Tibeto-Burman & Austroasiatic South Asia',
   // East Asia & Steppe & Siberia
-  'Hui': 'Northern Sinitic', 'Dungan': 'Northern Sinitic', 'Tujia': 'Northern Sinitic', 'Bai': 'Northern Sinitic',
+  'Hui': 'Sino-Muslim (Hui & Dungan)', 'Dungan': 'Sino-Muslim (Hui & Dungan)', 'Tujia': 'Tibetic & Qiangic', 'Bai': 'Tibetic & Qiangic',
   'She': 'Southern Sinitic',
   'Japanese': 'Japonic', 'Japanese-Brazilian': 'Japonic', 'Korean': 'Koreanic',
   'Tibetan': 'Tibetic & Qiangic', 'Sherpa': 'Tibetic & Qiangic', 'Qiang': 'Tibetic & Qiangic',
@@ -1782,13 +1782,13 @@ const MODERN_PREFIX_CLOSED_SUBGROUP = {
   'Temuan': 'Austroasiatic (Mainland SEA)', 'Seletar': 'Austroasiatic (Mainland SEA)', 'Mah': 'Austroasiatic (Mainland SEA)',
   'Cheq': 'Austroasiatic (Mainland SEA)', 'Batek': 'Austroasiatic (Mainland SEA)', 'Jehai': 'Austroasiatic (Mainland SEA)',
   'Kintaq': 'Austroasiatic (Mainland SEA)', 'Maniq': 'Austroasiatic (Mainland SEA)', 'Mendriq': 'Austroasiatic (Mainland SEA)', 'Nicobarese': 'Austroasiatic (Mainland SEA)',
-  'Thai': 'Kra-Dai & Hmong-Mien', 'Tai': 'Kra-Dai & Hmong-Mien', 'Lao': 'Kra-Dai & Hmong-Mien', 'Dai': 'Kra-Dai & Hmong-Mien',
+  'Thai': 'Tai-Kadai (Mainland SEA)', 'Tai': 'Tai-Kadai (Mainland SEA)', 'Lao': 'Tai-Kadai (Mainland SEA)', 'Dai': 'Tai-Kadai (Mainland SEA)',
   'Zhuang': 'Kra-Dai & Hmong-Mien', 'Bouyei': 'Kra-Dai & Hmong-Mien', 'Dong': 'Kra-Dai & Hmong-Mien', 'Sui': 'Kra-Dai & Hmong-Mien',
   'Gelao': 'Kra-Dai & Hmong-Mien', 'Maonan': 'Kra-Dai & Hmong-Mien', 'Mulam': 'Kra-Dai & Hmong-Mien', 'Mulao': 'Kra-Dai & Hmong-Mien',
   'Li': 'Kra-Dai & Hmong-Mien', 'Miao': 'Kra-Dai & Hmong-Mien', 'Hmong': 'Kra-Dai & Hmong-Mien', 'Yao': 'Kra-Dai & Hmong-Mien',
-  'Bunu': 'Kra-Dai & Hmong-Mien', 'Bamar': 'Kra-Dai & Hmong-Mien', 'Karen': 'Kra-Dai & Hmong-Mien', 'Hani': 'Kra-Dai & Hmong-Mien',
-  'Lahu': 'Kra-Dai & Hmong-Mien', 'Jingpo': 'Kra-Dai & Hmong-Mien', 'Achang': 'Kra-Dai & Hmong-Mien', 'Akha': 'Kra-Dai & Hmong-Mien',
-  'Rakhine': 'Kra-Dai & Hmong-Mien', 'Chin': 'Kra-Dai & Hmong-Mien', 'Moken': 'Kra-Dai & Hmong-Mien',
+  'Bunu': 'Kra-Dai & Hmong-Mien', 'Bamar': 'Tibeto-Burman (Mainland SEA)', 'Karen': 'Tibeto-Burman (Mainland SEA)', 'Hani': 'Tibeto-Burman (Mainland SEA)',
+  'Lahu': 'Tibeto-Burman (Mainland SEA)', 'Jingpo': 'Tibeto-Burman (Mainland SEA)', 'Achang': 'Tibeto-Burman (Mainland SEA)', 'Akha': 'Tibeto-Burman (Mainland SEA)',
+  'Rakhine': 'Tibeto-Burman (Mainland SEA)', 'Chin': 'Tibeto-Burman (Mainland SEA)', 'Moken': 'Austronesian (Taiwan & Island SEA)',
   'Ami': 'Austronesian (Taiwan & Island SEA)', 'Atayal': 'Austronesian (Taiwan & Island SEA)', 'Formosan': 'Austronesian (Taiwan & Island SEA)',
   'Yami': 'Austronesian (Taiwan & Island SEA)', 'Filipino': 'Austronesian (Taiwan & Island SEA)', 'Tagalog': 'Austronesian (Taiwan & Island SEA)',
   'Ilocano': 'Austronesian (Taiwan & Island SEA)', 'Igorot': 'Austronesian (Taiwan & Island SEA)', 'Visayan': 'Austronesian (Taiwan & Island SEA)',
@@ -2314,7 +2314,41 @@ function classifyNonEuropeanAncient(rawKey, epoch, geoArea, country) {
   return pickRegionalPreset('southeast_asia', epoch, 'Oceanian & Lapita Ancient', 'Late Pacific & Melanesian');
 }
 
-function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentroids, coords, lat) {
+function classifyIronAgeIberianSubgroup(lower, country, lat, lon) {
+  if (/celtiberian|cantabri|portugal_centro_roman|spain_ia_celt|spain_lia_i19987|spain_lia_i19990|spain_lia_i19991/i.test(lower)) {
+    return ['Continental Celtic', 'Celtiberian'];
+  }
+  if (country === 'Spain' || country === 'Portugal') {
+    if (
+      /basque|vascon|navarr|la_?hoya|alava/i.test(lower) ||
+      (Number.isFinite(lat) && Number.isFinite(lon) && lat >= 42.3 && lon >= -3.5 && lon <= -0.5)
+    ) {
+      return ['Iberian', 'Aquitanian (Vasconic)'];
+    }
+    if (
+      /turdetan|tartess|andalus|cadiz|sevill|huelva|malaga|baetica/i.test(lower) ||
+      (Number.isFinite(lat) && Number.isFinite(lon) && lat < 38.2 && lon < -3.0)
+    ) {
+      return ['Iberian', 'Turdetani (Tartessian)'];
+    }
+  }
+  return ['Iberian', 'Mediterranean Iberian'];
+}
+
+function classifyMigrationItalicSubgroup(lower, lat) {
+  if (/pesaro/i.test(lower) || (/marche/i.test(lower) && /central_med|byzantine/i.test(lower))) {
+    return 'Southern & Imperial Italic (Suburbicaria)';
+  }
+  if (
+    (Number.isFinite(lat) && lat >= 43.5) ||
+    /north_adriatic|italy_lateantiquity_sitemean/i.test(lower)
+  ) {
+    return 'Northern Italic (Cisalpine / Annonaria)';
+  }
+  return 'Southern & Imperial Italic (Suburbicaria)';
+}
+
+function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentroids, coords, lat, lon) {
   const lower = rawKey.toLowerCase();
 
   // Promote all non-European cohorts directly into their native regional WorldScopeId & regional preset.
@@ -2373,8 +2407,8 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
       if (/italic|nuragic|sicani/i.test(prof)) return pick('Italic & Nuragic BA', 'Italic & Nuragic BA');
       if (/balkan|carpathian/i.test(prof)) return pick('Balkan & Carpathian BA', 'Carpathian-Balkan BA');
     }
-    if (/funnelbeaker|\(trb\)|_trb/i.test(lower)) return pick('Funnelbeaker (TRB)', 'Funnelbeaker (TRB)');
-    if (/globular_amphora/i.test(lower)) return pick('Globular Amphora', 'Globular Amphora');
+    if (/funnelbeaker|\(trb\)|_trb/i.test(lower)) return null;
+    if (/globular_amphora/i.test(lower)) return null;
     if (/single_grave|battle_axe/i.test(lower)) return pick('Corded Ware', 'Single Grave / Battle Axe');
     if (/corded_ware|fatyanovo/i.test(lower)) return pick('Corded Ware', 'Corded Ware (Central)');
     if (/bell_beaker/i.test(lower)) {
@@ -2442,7 +2476,10 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
       if (/baltic/i.test(prof)) return pick('Baltic', 'Baltic Iron Age');
       if (/uralic|finnic/i.test(prof)) return pick('Finnic', 'Finnic / Uralic IA');
       if (/steppe_iranic|sarmatian|scythian|steppe/i.test(prof)) return pick('Steppe Iranic', 'Sarmatian');
-      if (/iberian|catalonia_ia|west_med/i.test(prof)) return pick('Iberian', 'Iberian');
+      if (/iberian|catalonia_ia|west_med/i.test(prof)) {
+        const [ibP, ibS] = classifyIronAgeIberianSubgroup(lower, country, lat, lon);
+        return pick(ibP, ibS);
+      }
       if (/central_med/i.test(prof)) return pick('Italic', 'Sicani & Insular Italic');
       if (/paleo-balkan|balkan|north_adriatic|illyrian|thracian/i.test(prof)) {
         if (/thrac/i.test(prof) || country === 'Bulgaria') return pick('Paleo-Balkan', 'Thracian');
@@ -2461,9 +2498,16 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
       }
       if (/northwest_euro|western_euro|central_euro|gallic|alpine|celtic|insular/i.test(prof)) {
         if (geoArea === 'nordic' || geoArea === 'nw_europe') return pick('Germanic', 'West Germanic (Weser-Rhine)');
-        if (geoArea === 'british_isles') return pick('Celtic', 'Insular Celtic (Brittonic)');
-        if (geoArea === 'west_europe') return pick('Celtic', 'Gaulish (La Tene)');
-        return pick('Celtic', 'Hallstatt & Central Celtic');
+        if (geoArea === 'british_isles') {
+          return pick(
+            'Insular Celtic',
+            country === 'Ireland' || country === 'Scotland'
+              ? 'Gaelic & Pictish (Scotland & Ireland)'
+              : 'Brythonic (Britain & Wales)',
+          );
+        }
+        if (geoArea === 'west_europe') return pick('Continental Celtic', 'Gaulish (La Tene)');
+        return pick('Continental Celtic', 'Hallstatt & Central Celtic');
       }
     }
     if (/lusatian/i.test(lower)) return pick('Lusatian', 'Lusatian (Early IA)');
@@ -2480,18 +2524,30 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
     if (/etruscan/i.test(lower)) return pick('Italic', 'Etruscan');
     if (/sicani|sicily|sardinia|nuragic/i.test(lower) && geoArea === 'italy') return pick('Italic', 'Sicani & Insular Italic');
     if (geoArea === 'italy') return pick('Italic', 'Latin & Italic');
-    if (/celtiberian/i.test(lower)) return pick('Celtic', 'Celtiberian');
-    if (geoArea === 'iberia') return pick('Iberian', 'Iberian');
+    if (/celtiberian|cantabri|portugal_centro_roman|spain_ia_celt|spain_lia_i19987|spain_lia_i19990|spain_lia_i19991/i.test(lower)) {
+      return pick('Continental Celtic', 'Celtiberian');
+    }
+    if (geoArea === 'iberia') {
+      const [ibP, ibS] = classifyIronAgeIberianSubgroup(lower, country, lat, lon);
+      return pick(ibP, ibS);
+    }
     if (/wielbark|przeworsk/i.test(lower)) return pick('Germanic', 'East Germanic');
     if (geoArea === 'nordic') return pick('Germanic', 'North Germanic');
     if (geoArea === 'nw_europe') return pick('Germanic', 'West Germanic (Weser-Rhine)');
-    if (geoArea === 'british_isles') return pick('Celtic', 'Insular Celtic (Brittonic)');
-    if (geoArea === 'west_europe') return pick('Celtic', 'Gaulish (La Tene)');
+    if (geoArea === 'british_isles') {
+      return pick(
+        'Insular Celtic',
+        country === 'Ireland' || country === 'Scotland'
+          ? 'Gaelic & Pictish (Scotland & Ireland)'
+          : 'Brythonic (Britain & Wales)',
+      );
+    }
+    if (geoArea === 'west_europe') return pick('Continental Celtic', 'Gaulish (La Tene)');
     if (/hallstatt|la_tene/i.test(lower) || geoArea === 'alpine' || geoArea === 'central_europe') {
-      return pick('Celtic', 'Hallstatt & Central Celtic');
+      return pick('Continental Celtic', 'Hallstatt & Central Celtic');
     }
     if (geoArea === 'germanic_central') {
-      if (/hallstatt|la_tene|celtic/i.test(lower)) return pick('Celtic', 'Hallstatt & Central Celtic');
+      if (/hallstatt|la_tene|celtic/i.test(lower)) return pick('Continental Celtic', 'Hallstatt & Central Celtic');
       return pick('Germanic', 'West Germanic (Elbe)');
     }
     if (geoArea === 'baltic_finnic') {
@@ -2499,8 +2555,8 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
       return pick('Baltic', 'Baltic Iron Age');
     }
     if (geoArea === 'east_europe' || geoArea === 'central_east_europe') {
+      if (/ryazanoka|tarandgraves|ivanovo_ia|semiluk|finnic|uralic/i.test(lower)) return pick('Finnic', 'Finnic / Uralic IA');
       if (/balto-slavic|slav/i.test(lower)) return pick('Slavic', 'Early Slavic');
-      if (/finnic|uralic/i.test(lower)) return pick('Finnic', 'Finnic / Uralic IA');
       return pick('Slavic', 'Early Slavic');
     }
     if (geoArea === 'balkans' || geoArea === 'carpathian') {
@@ -2521,23 +2577,35 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
         return pick('Avar & Steppe', 'Avar Steppe');
       }
       if (/balto-slavic|slavic/i.test(prof)) {
-        return pick('Slavic', 'Early Slavic');
+        return pick(
+          'Slavic',
+          geoArea === 'east_europe'
+            ? 'Eastern Early Slavic (Antes)'
+            : geoArea === 'balkans' || geoArea === 'carpathian' || country === 'Austria'
+              ? 'Southern Early Slavic (Sclaveni)'
+              : 'Western Early Slavic (Venethi)',
+        );
       }
       if (/finnic|uralic/i.test(prof)) {
-        return pick('Finnic', 'Finnic / Uralic IA');
+        return pick(
+          'Finnic',
+          /mazunin|kushnarenkovo|nevolino|perm|volga|udmurt|bashkir|mordov/i.test(lower)
+            ? 'Volga-Uralic & Proto-Ugric (Mazunino / Kushnarenkovo)'
+            : 'Baltic-Finnic & Saami (Levanluhta)',
+        );
       }
       if (/east_med|anatolian|levantine|mesopotamian/i.test(prof)) {
-        return pick('Late Antique Roman & Med', 'Byzantine Anatolian');
+        return pick('Late Antique Anatolia', 'Byzantine Anatolia');
       }
       if (/alpine/i.test(prof)) {
-        return pick('Late Antique Roman & Med', 'Alpine Roman');
+        return pick('Italic Roman', 'Alpine Roman');
       }
       if (/central_med|west_med|north_adriatic|italic|iberian/i.test(prof)) {
-        if (geoArea === 'iberia') return pick('Iberian', 'Iberian');
-        return pick('Late Antique Roman & Med', 'Italic Roman');
+        if (geoArea === 'iberia') return pick('Iberian', 'Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)');
+        return pick('Italic Roman', classifyMigrationItalicSubgroup(`${lower} ${prof}`, lat));
       }
       if (/paleo-balkan|balkan|carpathian_basin/i.test(prof)) {
-        return pick('Late Antique Roman & Med', 'Balkan Roman');
+        return pick('Balkan & Daco-Roman', 'Balkan Roman');
       }
       if (/norse|scandinavian|northern_euro|northwest_euro|western_euro|central_euro|germanic|gallic/i.test(prof)) {
         if (geoArea === 'nordic') return pick('Germanic', 'North Germanic');
@@ -2556,8 +2624,17 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
     if (/avar|hun|steppe|east_asian-mixed|sarmatian/i.test(lower) || geoArea === 'steppe_west') {
       return pick('Avar & Steppe', 'Avar Steppe');
     }
-    if (geoArea === 'anatolia' || /byzantine/i.test(lower)) return pick('Late Antique Roman & Med', 'Byzantine Anatolian');
-    if (/early_slav|balto-slavic|slavic_profile|south_slavic/i.test(lower)) return pick('Slavic', 'Early Slavic');
+    if (geoArea === 'anatolia' || /byzantine/i.test(lower)) return pick('Late Antique Anatolia', 'Byzantine Anatolia');
+    if (/early_slav|balto-slavic|slavic_profile|south_slavic/i.test(lower)) {
+      return pick(
+        'Slavic',
+        geoArea === 'east_europe'
+          ? 'Eastern Early Slavic (Antes)'
+          : geoArea === 'balkans' || geoArea === 'carpathian' || country === 'Austria'
+            ? 'Southern Early Slavic (Sclaveni)'
+            : 'Western Early Slavic (Venethi)',
+      );
+    }
     if (/ostrogoth|gepid|visigoth/i.test(lower)) return pick('Germanic', 'East Germanic');
     if (/anglo-saxon|frisian|saxon/i.test(lower)) return pick('Germanic', 'West Germanic (North Sea)');
     if (/lombard|langobard|thuringian|alemannic|bavarian|bajuwar/i.test(lower)) {
@@ -2569,23 +2646,49 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
     if (geoArea === 'nordic') return pick('Germanic', 'North Germanic');
     if (geoArea === 'british_isles') {
       if (/pict|sub-roman|briton|celtic|insular/i.test(lower) || country === 'Scotland' || country === 'Ireland' || country === 'Wales') {
-        return pick('Celtic', 'Insular Celtic (Brittonic)');
+        return pick(
+          'Insular Celtic',
+          country === 'Ireland' || country === 'Scotland'
+            ? 'Gaelic & Pictish (Scotland & Ireland)'
+            : 'Brythonic (Britain & Wales)',
+        );
       }
       return pick('Germanic', 'West Germanic (North Sea)');
     }
     if (geoArea === 'germanic_central') return pick('Germanic', 'West Germanic (Elbe)');
-    if (geoArea === 'alpine') return pick('Late Antique Roman & Med', 'Alpine Roman');
-    if (geoArea === 'italy') return pick('Late Antique Roman & Med', 'Italic Roman');
-    if (geoArea === 'iberia') return pick('Iberian', 'Iberian');
+    if (geoArea === 'alpine') return pick('Italic Roman', 'Alpine Roman');
+    if (geoArea === 'italy') {
+      return pick('Italic Roman', classifyMigrationItalicSubgroup(lower, lat));
+    }
+    if (geoArea === 'iberia') {
+      return pick(
+        'Iberian',
+        /basque|vascon|navarr|cantabr|astur|galic|burgos/i.test(lower)
+          ? 'Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)'
+          : /catal|valenc|aragon|balear/i.test(lower)
+            ? 'Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)'
+            : 'Southern & Atlantic Hispano-Roman (Baetica / Lusitania)',
+      );
+    }
     if (geoArea === 'baltic_finnic') {
-      if (country === 'Finland' || /finnic|uralic/i.test(lower)) return pick('Finnic', 'Finnic / Uralic IA');
+      if (country === 'Finland' || /finnic|uralic/i.test(lower)) {
+        return pick(
+          'Finnic',
+          /mazunin|kushnarenkovo|nevolino|perm|volga|udmurt|bashkir|mordov/i.test(lower)
+            ? 'Volga-Uralic & Proto-Ugric (Mazunino / Kushnarenkovo)'
+            : 'Baltic-Finnic & Saami (Levanluhta)',
+        );
+      }
       return pick('Baltic', 'Baltic Iron Age');
     }
     if (geoArea === 'balkans' || geoArea === 'aegean' || geoArea === 'carpathian') {
-      return pick('Late Antique Roman & Med', 'Balkan Roman');
+      return pick('Balkan & Daco-Roman', 'Balkan Roman');
     }
     if (geoArea === 'east_europe' || geoArea === 'central_east_europe' || geoArea === 'central_europe') {
-      return pick('Slavic', 'Early Slavic');
+      return pick(
+        'Slavic',
+        geoArea === 'east_europe' ? 'Eastern Early Slavic (Antes)' : 'Western Early Slavic (Venethi)',
+      );
     }
   }
 
@@ -2597,7 +2700,7 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
         return pick('Medieval Steppe / Magyar', 'Early Magyar Conquerors');
       }
       if (/east_med|anatolian|byzantine|levantine/i.test(prof)) {
-        return pick('Medieval Anatolian', 'Medieval Byzantine');
+        return pick('Medieval Byzantine & Greek', 'Medieval Byzantine');
       }
       if (/balto-slavic|slavic/i.test(prof)) {
         if (geoArea === 'balkans') return pick('Medieval Slavic & Rus', 'Medieval South Slavic');
@@ -2635,7 +2738,7 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
       return pick('Medieval Steppe / Magyar', 'Early Magyar Conquerors');
     }
     if (/ashkenazi|sephardic|jew/i.test(lower)) return pick('Medieval Iberian & Med', 'Medieval Ashkenazi & Sephardic');
-    if (geoArea === 'anatolia' || /byzantine/i.test(lower)) return pick('Medieval Anatolian', 'Medieval Byzantine');
+    if (geoArea === 'anatolia' || /byzantine/i.test(lower)) return pick('Medieval Byzantine & Greek', 'Medieval Byzantine');
     if (geoArea === 'nordic') {
       if (country === 'Denmark') return pick('Viking / Norse', 'Medieval Danish');
       if (country === 'Sweden') return pick('Viking / Norse', 'Viking Swedish');
@@ -2648,11 +2751,14 @@ function classifyAncientTaxonomy(rawKey, epoch, geoArea, country, coreGroupCentr
     }
     if (geoArea === 'nw_europe' || geoArea === 'west_europe' || geoArea === 'germanic_central' || geoArea === 'alpine') {
       if (/slav|elbe_slav/i.test(lower)) return pick('Medieval Slavic & Rus', 'Medieval West Slavic');
-      if (/saxon|frisian/i.test(lower)) return pick('Germanic', 'West Germanic (North Sea)');
+      if (/saxon|frisian/i.test(lower)) return pick('Medieval Western Euro', 'Medieval German');
       return pick('Medieval Western Euro', 'Medieval Low Countries');
     }
     if (geoArea === 'iberia') return pick('Medieval Iberian & Med', 'Medieval Iberian');
-    if (geoArea === 'italy' || geoArea === 'aegean' || country === 'Albania') {
+    if (country === 'Albania' || country === 'Romania') {
+      return pick('Medieval Iberian & Med', 'Medieval Balkan Romance & Illyrian-Descended');
+    }
+    if (geoArea === 'italy' || geoArea === 'aegean') {
       return pick('Medieval Iberian & Med', 'Medieval Italian & Sicilian');
     }
     if (geoArea === 'baltic_finnic') {
@@ -3059,7 +3165,11 @@ function main() {
       continue;
     }
 
-    const tax = classifyAncientTaxonomy(row.rawKey, epoch, geo.geoArea, geo.country, coreSubCentroids, row.coords, geo.lat);
+    const tax = classifyAncientTaxonomy(row.rawKey, epoch, geo.geoArea, geo.country, coreSubCentroids, row.coords, geo.lat, geo.lon);
+    if (!tax) {
+      rejectedQuality += 1;
+      continue;
+    }
     const citationId = resolveAncientCitation(row.rawKey, epoch, geo.country, geo.geoArea);
     if (!Object.hasOwn(G25_CITATIONS, citationId)) {
       throw new Error(`Unverified citationId "${citationId}" for ${row.rawKey}`);
