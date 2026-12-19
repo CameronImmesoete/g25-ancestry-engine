@@ -15,6 +15,7 @@ import {
   isAlternativeModernComposite,
 } from './alternativeModernEras.js';
 import { ANCIENT_COHORTS, MODERN_POPULATIONS } from './datasets.js';
+import { decodeUtf8Bytes, inflateRawBase64 } from './inflateRaw.js';
 import { filterModernSurfaceAnchors } from './kriging.js';
 import { cohortMatchesEpoch } from './solver.js';
 import {
@@ -62,173 +63,24 @@ interface TerritorySwatch {
  * Canonical WCAG AA (>= 4.5:1 vs #ffffff) and CIELAB Delta-E2000 >= 20 bordering-pair
  * territory palette shared across `territories.ts`, `advancedMaps.ts`, and downstream UI consumers.
  */
-export const CANONICAL_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
-  Germanic: { color: '#1d4ed8', ink: '#ffffff' },
-  'North Germanic': { color: '#1e40af', ink: '#ffffff' },
-  'West Germanic (North Sea)': { color: '#075985', ink: '#ffffff' },
-  'West Germanic (Weser-Rhine)': { color: '#0f766e', ink: '#ffffff' },
-  'West Germanic (Elbe)': { color: '#4338ca', ink: '#ffffff' },
-  'East Germanic': { color: '#0369a1', ink: '#ffffff' },
-  Celtic: { color: '#15803d', ink: '#ffffff' },
-  'Continental Celtic': { color: '#15803d', ink: '#ffffff' },
-  'Insular Celtic': { color: '#047857', ink: '#ffffff' },
-  'Gaulish (La Tene)': { color: '#15803d', ink: '#ffffff' },
-  'Hallstatt & Central Celtic': { color: '#166534', ink: '#ffffff' },
-  'Insular Celtic (Brittonic)': { color: '#4d7c0f', ink: '#ffffff' },
-  'Brythonic (Britain & Wales)': { color: '#4d7c0f', ink: '#ffffff' },
-  Brittonic: { color: '#4d7c0f', ink: '#ffffff' },
-  'Brittonic (Welsh, Cornish & Breton)': { color: '#4d7c0f', ink: '#ffffff' },
-  Gaelic: { color: '#065f46', ink: '#ffffff' },
-  'Gaelic (Irish & Scottish)': { color: '#065f46', ink: '#ffffff' },
-  'Gaelic & Pictish (Scotland & Ireland)': { color: '#065f46', ink: '#ffffff' },
-  Celtiberian: { color: '#907000', ink: '#ffffff' },
-  'Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
-  'Northern Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
-  'Southern Gallo-Romance (Narbonensis / Aquitania)': { color: '#c026d3', ink: '#ffffff' },
-  'Italic Roman': { color: '#b45309', ink: '#ffffff' },
-  'Northern Italic (Cisalpine / Annonaria)': { color: '#381828', ink: '#ffffff' },
-  'Southern & Imperial Italic (Suburbicaria)': { color: '#787800', ink: '#ffffff' },
-  'Alpine Roman': { color: '#92400e', ink: '#ffffff' },
-  'Balkan & Daco-Roman': { color: '#7e22ce', ink: '#ffffff' },
-  'Balkan Roman': { color: '#7e22ce', ink: '#ffffff' },
-  'Daco-Roman & Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
-  'Late Antique Anatolia': { color: '#9f1239', ink: '#ffffff' },
-  'Byzantine Anatolia': { color: '#9f1239', ink: '#ffffff' },
-  'Byzantine Anatolian': { color: '#9f1239', ink: '#ffffff' },
-  'Anatolian IA': { color: '#9f1239', ink: '#ffffff' },
-  'Anatolian IA & Hellenistic': { color: '#9f1239', ink: '#ffffff' },
-  'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
-  Italic: { color: '#b45309', ink: '#ffffff' },
-  'Latin & Italic': { color: '#b45309', ink: '#ffffff' },
-  Etruscan: { color: '#92400e', ink: '#ffffff' },
-  'Sicani & Insular Italic': { color: '#c2410c', ink: '#ffffff' },
-  Hellenic: { color: '#be123c', ink: '#ffffff' },
-  'Classical & Hellenistic Greek': { color: '#be123c', ink: '#ffffff' },
-  'Paleo-Balkan': { color: '#7e22ce', ink: '#ffffff' },
-  Illyrian: { color: '#7e22ce', ink: '#ffffff' },
-  Thracian: { color: '#9333ea', ink: '#ffffff' },
-  'Dacian / North Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
-  Iberian: { color: '#a16207', ink: '#ffffff' },
-  'Aquitanian (Vasconic)': { color: '#a000f8', ink: '#ffffff' },
-  'Turdetani (Tartessian)': { color: '#9f1239', ink: '#ffffff' },
-  'Mediterranean Iberian': { color: '#706870', ink: '#ffffff' },
-  'Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)': { color: '#854d0e', ink: '#ffffff' },
-  'Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)': { color: '#a16207', ink: '#ffffff' },
-  'Southern & Atlantic Hispano-Roman (Baetica / Lusitania)': { color: '#9a3412', ink: '#ffffff' },
-  Slavic: { color: '#b91c1c', ink: '#ffffff' },
-  'Early Slavic': { color: '#b91c1c', ink: '#ffffff' },
-  'Western Early Slavic (Venethi)': { color: '#303000', ink: '#ffffff' },
-  'Eastern Early Slavic (Antes)': { color: '#d80098', ink: '#ffffff' },
-  'Southern Early Slavic (Sclaveni)': { color: '#806878', ink: '#ffffff' },
-  'West Slavic': { color: '#b91c1c', ink: '#ffffff' },
-  'East Slavic': { color: '#7e22ce', ink: '#ffffff' },
-  'South Slavic': { color: '#0f766e', ink: '#ffffff' },
-  Baltic: { color: '#9f1239', ink: '#ffffff' },
-  'Baltic Iron Age': { color: '#9f1239', ink: '#ffffff' },
-  Finnic: { color: '#0e7490', ink: '#ffffff' },
-  'Finnic / Uralic IA': { color: '#0e7490', ink: '#ffffff' },
-  'Baltic-Finnic & Saami (Levanluhta)': { color: '#0e7490', ink: '#ffffff' },
-  'Volga-Uralic & Proto-Ugric (Mazunino / Kushnarenkovo)': { color: '#155e75', ink: '#ffffff' },
-  'Avar & Steppe': { color: '#334155', ink: '#ffffff' },
-  'Avar Steppe': { color: '#334155', ink: '#ffffff' },
-  'Steppe & Sarmatian-Alan': { color: '#6d28d9', ink: '#ffffff' },
-  'Sarmatian & Alan (Iranic Steppe)': { color: '#6d28d9', ink: '#ffffff' },
-  'Khazar & Turkic Steppe (Volga-Pontic)': { color: '#5b21b6', ink: '#ffffff' },
-  // Copper & Bronze Age cultures
-  'Funnelbeaker (TRB)': { color: '#0f766e', ink: '#ffffff' },
-  'Globular Amphora': { color: '#0e7490', ink: '#ffffff' },
-  'Corded Ware': { color: '#1d4ed8', ink: '#ffffff' },
-  'Bell Beaker': { color: '#b45309', ink: '#ffffff' },
-  'Yamnaya Steppe': { color: '#991b1b', ink: '#ffffff' },
-  'Unetice & Nordic BA': { color: '#1e3a8a', ink: '#ffffff' },
-  'Aegean BA': { color: '#be123c', ink: '#ffffff' },
-  // Medieval groups
-  'Viking / Norse': { color: '#1e40af', ink: '#ffffff' },
-  'Medieval Insular': { color: '#047857', ink: '#ffffff' },
-  'Medieval Scottish & Pictish': { color: '#047857', ink: '#ffffff' },
-  'Medieval Welsh & Breton': { color: '#065f46', ink: '#ffffff' },
-  'Medieval Western Euro': { color: '#0f766e', ink: '#ffffff' },
-  'Medieval French': { color: '#a21caf', ink: '#ffffff' },
-  'Medieval Central Euro': { color: '#4338ca', ink: '#ffffff' },
-  'Medieval Slavic & Rus': { color: '#b91c1c', ink: '#ffffff' },
-  'Medieval Iberian & Med': { color: '#b45309', ink: '#ffffff' },
-  'Medieval Balkan Romance & Albanian': { color: '#7e22ce', ink: '#ffffff' },
-  'Punic & Levantine': { color: '#484000', ink: '#ffffff' },
-  'Punic & Amazigh North Africa IA': { color: '#401038', ink: '#ffffff' },
-  'Byzantine Levant': { color: '#384028', ink: '#ffffff' },
-  'Medieval Balkan Romance & Illyrian-Descended': { color: '#403000', ink: '#ffffff' },
-  'Medieval Italic': { color: '#c2410c', ink: '#ffffff' },
-  'Medieval Balkan & Byzantine': { color: '#7e22ce', ink: '#ffffff' },
-  'Medieval Byzantine & Greek': { color: '#be123c', ink: '#ffffff' },
-  'Medieval Byzantine Greek': { color: '#be123c', ink: '#ffffff' },
-  'Medieval Baltic & Finnic': { color: '#0e7490', ink: '#ffffff' },
-  'Late Antique Egypt & Nile': { color: '#0e7490', ink: '#ffffff' },
-  'Medieval Egypt & Nile': { color: '#0e7490', ink: '#ffffff' },
-  'Late Antique South Asia': { color: '#b45309', ink: '#ffffff' },
-  'Late Antique South Asia (Swat Historical / Roopkund)': { color: '#b45309', ink: '#ffffff' },
-  'Medieval Japan': { color: '#be123c', ink: '#ffffff' },
-  'West & Central African Atlantic': { color: '#166534', ink: '#ffffff' },
-  'West-Central African Atlantic (Congo Basin)': { color: '#166534', ink: '#ffffff' },
-  'Medieval Southern African Forager (Late LSA)': { color: '#713f12', ink: '#ffffff' },
-  'South American Lowland & Cone': { color: '#c2410c', ink: '#ffffff' },
-  'Celtic & Insular': { color: '#15803d', ink: '#ffffff' },
-  Romance: { color: '#b45309', ink: '#ffffff' },
-  'Finno-Ugric & Uralic': { color: '#0e7490', ink: '#ffffff' },
-  'Hellenic & Paleo-Balkan': { color: '#7e22ce', ink: '#ffffff' },
-  'Anatolian & Turkic': { color: '#be123c', ink: '#ffffff' },
-  Caucasian: { color: '#334155', ink: '#ffffff' },
-  'Levantine & Mesopotamian': { color: '#a21caf', ink: '#ffffff' },
-  Arabian: { color: '#1e3a8a', ink: '#ffffff' },
-  'Iranic & Pamir': { color: '#0f766e', ink: '#ffffff' },
-  'Western Iranic & Kurdish': { color: '#0f766e', ink: '#ffffff' },
-  'Eastern Iranic & Pamir': { color: '#1d4ed8', ink: '#ffffff' },
-  'North African & Egyptian': { color: '#166534', ink: '#ffffff' },
-  'Egyptian & Coptic': { color: '#0e7490', ink: '#ffffff' },
-  'Maghrebi & Amazigh': { color: '#166534', ink: '#ffffff' },
-  'Indo-Aryan & Dardic': { color: '#b45309', ink: '#ffffff' },
-  'Northwest Indo-Aryan & Dardic': { color: '#b45309', ink: '#ffffff' },
-  'Gangetic & Eastern Indo-Aryan': { color: '#7e22ce', ink: '#ffffff' },
-  'Dravidian & Peninsular': { color: '#9f1239', ink: '#ffffff' },
-  'Himalayan & Munda': { color: '#0e7490', ink: '#ffffff' },
-  Sinitic: { color: '#1d4ed8', ink: '#ffffff' },
-  'Han & Warring States': { color: '#1d4ed8', ink: '#ffffff' },
-  'Yellow River LN-BA': { color: '#1d4ed8', ink: '#ffffff' },
-  'Japonic & Koreanic': { color: '#be123c', ink: '#ffffff' },
-  'Yayoi & Taiwan IA': { color: '#be123c', ink: '#ffffff' },
-  'Tibetic & Highland': { color: '#4f46e5', ink: '#ffffff' },
-  'Tibetan Plateau IA': { color: '#4f46e5', ink: '#ffffff' },
-  'Steppe Mongolic & Turkic': { color: '#0369a1', ink: '#ffffff' },
-  'Xiongnu & Eastern Steppe IA': { color: '#0369a1', ink: '#ffffff' },
-  'Siberian & Arctic': { color: '#334155', ink: '#ffffff' },
-  'Mainland Southeast Asian': { color: '#0f766e', ink: '#ffffff' },
-  'Austronesian & Island SEA': { color: '#0369a1', ink: '#ffffff' },
-  'Oceanian & Papuan': { color: '#6d28d9', ink: '#ffffff' },
-  'West African': { color: '#166534', ink: '#ffffff' },
-  'Central & Southern Bantu': { color: '#15803d', ink: '#ffffff' },
-  'East & Southern African Bantu IA': { color: '#15803d', ink: '#ffffff' },
-  'East African (Cushitic & Nilotic)': { color: '#9a3412', ink: '#ffffff' },
-  'East African Pastoralist & Cushitic': { color: '#9a3412', ink: '#ffffff' },
-  'Southern African Forager': { color: '#713f12', ink: '#ffffff' },
-  'Central & East African Forager': { color: '#14532d', ink: '#ffffff' },
-  'West & Central African Forager': { color: '#166534', ink: '#ffffff' },
-  'North American & Arctic': { color: '#4338ca', ink: '#ffffff' },
-  Mesoamerican: { color: '#15803d', ink: '#ffffff' },
-  'Andean & South American': { color: '#9f1239', ink: '#ffffff' },
-  'Andean Ancient': { color: '#9f1239', ink: '#ffffff' },
-  'Americas Post-1492 Admixed': { color: '#7c2d12', ink: '#ffffff' },
-  Vasconic: { color: '#854d0e', ink: '#ffffff' },
-  'East & Central Asian': { color: '#0369a1', ink: '#ffffff' },
-  'South Asian': { color: '#b45309', ink: '#ffffff' },
-  'North & Pan-African': { color: '#15803d', ink: '#ffffff' },
-  African: { color: '#15803d', ink: '#ffffff' },
-  'North & Sub-Saharan African': { color: '#15803d', ink: '#ffffff' }, // m60-allow: legacy fallback alias
-  'Sub-Saharan African': { color: '#15803d', ink: '#ffffff' }, // m60-allow: legacy fallback alias
-  'Indigenous Americas': { color: '#9f1239', ink: '#ffffff' },
-  'West Asian & Caucasus': { color: '#7e22ce', ink: '#ffffff' },
-  'West Asian & North African': { color: '#7e22ce', ink: '#ffffff' },
-  'Oceanian & Southeast Asian': { color: '#0f766e', ink: '#ffffff' },
-  European: { color: '#1d4ed8', ink: '#ffffff' },
-};
+const CANONICAL_GROUP_SWATCHES_MAX_INFLATED_BYTES = 16384 as const;
+const CANONICAL_GROUP_SWATCHES_Z64 = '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';
+function decodeCanonicalGroupSwatches(): Readonly<Record<string, TerritorySwatch>> {
+  const b = inflateRawBase64(CANONICAL_GROUP_SWATCHES_Z64, CANONICAL_GROUP_SWATCHES_MAX_INFLATED_BYTES);
+  const n = b[0] | (b[1] << 8);
+  const keys = decodeUtf8Bytes(b.subarray(2 + n * 4)).split('\n');
+  const out = Object.create(null) as Record<string, TerritorySwatch>;
+  const hx = (v: number): string => (v < 16 ? '0' : '') + v.toString(16);
+  for (let i = 0; i < n; i++) {
+    const o = 2 + i * 4;
+    out[keys[i]] = {
+      color: '#' + hx(b[o]) + hx(b[o + 1]) + hx(b[o + 2]),
+      ink: b[o + 3] === 1 ? '#010133' : '#ffffff',
+    };
+  }
+  return Object.freeze(out);
+}
+export const CANONICAL_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = decodeCanonicalGroupSwatches();
 
 const NAMED_GROUP_SWATCHES = CANONICAL_GROUP_SWATCHES;
 
@@ -437,6 +289,11 @@ export function computePeopleGroupTerritories(
       ? new Set(options.extraModern.map(m => m.id))
       : null;
   const coveredCountries2026 = new Set(modern2026Anchors.map(c => c.country.toLowerCase()));
+  const countryCompCount2026 = new Map<string, number>();
+  for (let i = 0; i < modern2026Anchors.length; i++) {
+    const cc = modern2026Anchors[i].country.toLowerCase();
+    countryCompCount2026.set(cc, (countryCompCount2026.get(cc) ?? 0) + 1);
+  }
   const modern =
     modern2026Anchors.length > 0
       ? modernSurfaceRaw.filter(m => {
@@ -464,12 +321,12 @@ export function computePeopleGroupTerritories(
             if (dSq <= 0.45 * 0.45) return false;
             if (isExtra && dSq <= 2.2 * 2.2) return false;
             const cCountry = comp.country.toLowerCase();
-            if (
-              normCountry.length > 0 &&
-              (normCountry === cCountry || cCountry.includes(normCountry)) &&
-              dSq <= 2.2 * 2.2
-            ) {
-              return false;
+            if (normCountry.length > 0 && (normCountry === cCountry || cCountry.includes(normCountry))) {
+              const suppressRadSq =
+                normCountry === cCountry && (countryCompCount2026.get(cCountry) ?? 0) === 1
+                  ? 6.0 * 6.0
+                  : 2.2 * 2.2;
+              if (dSq <= suppressRadSq) return false;
             }
           }
           return true;

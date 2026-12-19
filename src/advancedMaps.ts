@@ -1484,6 +1484,10 @@ export function computeRgbBlendMap(
       readonly coords: readonly number[];
     }
 
+    const activeKeySet = new Set(activeKeys);
+    const keepRgbAnchor = (item: AncientCohort | ModernPopulation): boolean =>
+      (item.subgroup !== undefined && activeKeySet.has(item.subgroup)) || !isMinorityDiasporaEnclave(item);
+
     let sites: AffinitySite[] = [];
     if (epoch === 'modern') {
       const scoped = maskEuropeanOutsideMena
@@ -1492,7 +1496,7 @@ export function computeRgbBlendMap(
           )
         : filterModernByScope(allModern, resolvedScope, true);
       const rawPool = maskEuropeanOutsideMena || scoped.length > 0 ? scoped : allModern;
-      const pool = filterModernSurfaceAnchors(rawPool);
+      const pool = filterModernSurfaceAnchors(rawPool).filter(keepRgbAnchor);
       for (let i = 0; i < pool.length; i++) {
         const m = pool[i];
         if (!Number.isFinite(m.lat) || !Number.isFinite(m.lon)) continue;
@@ -1536,10 +1540,11 @@ export function computeRgbBlendMap(
         : filterAncientByScope(allCohorts, resolvedScope, true).filter(c =>
             cohortMatchesEpoch(c, epoch),
           );
-      const pool =
+      const rawPool =
         maskEuropeanOutsideMena || scoped.length > 0
           ? scoped
           : allCohorts.filter(c => cohortMatchesEpoch(c, epoch));
+      const pool = rawPool.filter(keepRgbAnchor);
       for (let i = 0; i < pool.length; i++) {
         const c = pool[i];
         if (!Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
@@ -1650,6 +1655,11 @@ export function computeRgbBlendMap(
       };
     });
   } else {
+    const activeKeySet = new Set(activeKeys);
+    const keepRgbAnchor = (item: AncientCohort | ModernPopulation): boolean =>
+      (item.subgroup !== undefined && activeKeySet.has(item.subgroup)) || !isMinorityDiasporaEnclave(item);
+    const filterAncRgb = epoch !== 'modern' || sourceBasis !== 'modern';
+    const filterModRgb = epoch === 'modern' || sourceBasis === 'modern';
     const pies = computePiesWithSparseFallback(epoch, sourceBasis, safeRegion, {
       granularity,
       presetId: options.presetId,
@@ -1658,10 +1668,16 @@ export function computeRgbBlendMap(
       addedGroups: activeKeys,
       adcPenalty,
       knownGroupPinning: options.knownGroupPinning,
-      cohorts: baseCohorts,
-      populations: baseModern,
-      extraAncient: options.extraAncient,
-      extraModern: options.extraModern,
+      cohorts: filterAncRgb ? baseCohorts.filter(keepRgbAnchor) : baseCohorts,
+      populations: filterModRgb ? baseModern.filter(keepRgbAnchor) : baseModern,
+      extraAncient:
+        filterAncRgb && options.extraAncient
+          ? options.extraAncient.filter(keepRgbAnchor)
+          : options.extraAncient,
+      extraModern:
+        filterModRgb && options.extraModern
+          ? options.extraModern.filter(keepRgbAnchor)
+          : options.extraModern,
     });
 
     rawPoints = pies.map(p => {
@@ -1850,6 +1866,11 @@ export function computeHybridTerritoryMap(
         (m as { readonly alternativeEra?: string }).alternativeEra === 'modern_2026',
     );
     const coveredCountries2026 = new Set(comps2026.map(c => c.country.toLowerCase()));
+    const countryCompCount2026 = new Map<string, number>();
+    for (let j = 0; j < comps2026.length; j++) {
+      const ck = comps2026[j].country.toLowerCase();
+      countryCompCount2026.set(ck, (countryCompCount2026.get(ck) ?? 0) + 1);
+    }
     const isSuppressedBy2026 = (m: ModernPopulation, isExtra: boolean): boolean => {
       if (isAlternativeModernComposite(m)) return false;
       const mRec = m as { readonly isConstituentStratum?: boolean };
@@ -1874,10 +1895,14 @@ export function computeHybridTerritoryMap(
         if (dSq <= 0.45 * 0.45) return true;
         if (isExtra && dSq <= 2.2 * 2.2) return true;
         const cCountry = comp.country.toLowerCase();
+        const singleCountryRadiusSq =
+          normCountry === cCountry && (countryCompCount2026.get(cCountry) ?? 0) === 1
+            ? 6.0 * 6.0
+            : 2.2 * 2.2;
         if (
           normCountry.length > 0 &&
           (normCountry === cCountry || cCountry.includes(normCountry)) &&
-          dSq <= 2.2 * 2.2
+          dSq <= singleCountryRadiusSq
         ) {
           return true;
         }
@@ -2052,7 +2077,7 @@ export function computeHybridTerritoryMap(
       : epoch === 'modern' || safeRegion !== 'world'
         ? 0.015
         : undefined,
-    safeRegion === 'world' && epoch !== 'modern' ? undefined : 240,
+    safeRegion === 'world' ? undefined : 240,
   );
   const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
   const landMask: Uint8Array = solvedMulti.landMask;
@@ -2193,52 +2218,40 @@ export function computeHybridTerritoryMap(
 
     if (top1Idx < 0) continue;
     let forceParentHybrid = false;
-    let parentPromoted = false;
-    let parentLeadGap = top1Val - (top2Idx >= 0 ? Math.max(0, top2Val) : 0);
+    // H5-A-02: Preserve primaryShare >= secondaryShare on every cell and never paint a losing
+    // subgroup solid over a higher-share winner. When a rival parent's split sibling subgroups
+    // rival or exceed top1's parent, promote the cell into a striped hybrid pairing top1 with
+    // the rival parent's leading subgroup instead of inverting primary and secondary.
     if (parentTotals && parentBestIdx && parentBestVal) {
-      let bestP = -1;
-      let bestPSum = -1;
-      let secondP = -1;
-      let secondPSum = -1;
+      const top1P = parentIdxByGroup[top1Idx];
+      let rivalP = -1;
+      let rivalPSum = -1;
       for (let p = 0; p < parentTotals.length; p++) {
+        if (p === top1P) continue;
         const ps = parentTotals[p];
-        if (ps > bestPSum) {
-          secondPSum = bestPSum;
-          secondP = bestP;
-          bestPSum = ps;
-          bestP = p;
-        } else if (ps > secondPSum) {
-          secondPSum = ps;
-          secondP = p;
+        if (ps > rivalPSum) {
+          rivalPSum = ps;
+          rivalP = p;
         }
       }
-      if (bestP >= 0 && parentIdxByGroup[top1Idx] !== bestP) {
-        const leadIdx = parentBestIdx[bestP];
-        const leadVal = parentBestVal[bestP];
-        if (leadIdx >= 0 && leadVal >= 0.14 && (bestPSum >= top1Val + 0.03 || leadVal >= top1Val - 0.1)) {
-          const prevIdx = top1Idx;
-          const prevVal = top1Val;
-          top1Idx = leadIdx;
-          top1Val = leadVal;
-          top2Idx = prevIdx;
-          top2Val = prevVal;
-          parentPromoted = true;
-          parentLeadGap = bestPSum - parentTotals[parentIdxByGroup[prevIdx]];
-          if (prevVal >= minSecondaryShare && parentLeadGap < maxLeadGap) {
-            forceParentHybrid = true;
-          }
-        }
-      } else if (
-        secondP >= 0 &&
-        secondP !== parentIdxByGroup[top1Idx] &&
-        secondPSum >= minSecondaryShare &&
-        bestPSum - secondPSum < maxLeadGap
+      if (
+        maxLeadGap > 0 &&
+        rivalP >= 0 &&
+        top1Val < 0.65 &&
+        rivalPSum >= minSecondaryShare &&
+        parentTotals[top1P] - rivalPSum < maxLeadGap
       ) {
-        const altIdx = parentBestIdx[secondP];
-        const altVal = parentBestVal[secondP];
-        if (altIdx >= 0 && altVal >= minSecondaryShare && parentIdxByGroup[top2Idx] === parentIdxByGroup[top1Idx]) {
-          top2Idx = altIdx;
-          top2Val = altVal;
+        const altIdx = parentBestIdx[rivalP];
+        const altVal = parentBestVal[rivalP];
+        if (altIdx >= 0 && altVal >= 0.14 && altIdx !== top1Idx) {
+          if (
+            top2Idx < 0 ||
+            parentIdxByGroup[top2Idx] === top1P ||
+            altVal >= top2Val - 0.08
+          ) {
+            top2Idx = altIdx;
+            top2Val = altVal;
+          }
           forceParentHybrid = true;
         }
       }
@@ -2247,7 +2260,7 @@ export function computeHybridTerritoryMap(
     const s2 = top2Idx >= 0 ? Math.max(0, top2Val) : 0;
     const classicHybrid =
       forceParentHybrid ||
-      (s2 >= minSecondaryShare && (parentPromoted ? parentLeadGap : top1Val - s2) < maxLeadGap);
+      (s2 >= minSecondaryShare && top1Val - s2 < maxLeadGap);
     const pluralityHybrid =
       pluralityMaxPrimaryShare > 0 &&
       ((top1Val < pluralityMaxPrimaryShare && s2 >= pluralityMinSecondaryShare) ||

@@ -1,0 +1,34 @@
+---
+title: v2.3.2 Cycle 5 Probe Alpha Territory, Kriging, Pincer, and Taxonomy Fixes
+audience: both
+last_reviewed: 2026-12-19
+review_cadence_days: 90
+owner: CameronImmesoete
+---
+
+# v2.3.2 Cycle 5 Probe Alpha Fixes (`H5-A-01` through `H5-A-12`)
+
+## Summary
+
+`open-human-genetics-engine v2.3.2` resolves all 12 verified Cycle 5 Probe Alpha findings (`H5-A-01` through `H5-A-12`: 5 P0, 6 P1, and 1 P2 regressions) introduced alongside `v2.3.0`, preserves every live-site fix and all 8 original `tests/territoryPlausibilityAudit.test.mjs` gates (`G1` through `G8`), adds permanent fail-closed regression gate `G9`, and keeps the 59 core compiled `dist/*.js` modules strictly below `2,875,391 B` (`0 B` eager root First-Load JS regression).
+
+## Finding-by-Finding Resolution
+
+1. **`H5-A-01` (P0, `src/kriging.ts`):** Added Stage-1.5 exact co-located weighted pre-merge (`<= 0.05 deg`, channel-agnostic) before Stage-2 dominant-channel bucketing, folded jittered and minority sub-buckets (`dist < 0.25 deg` or minority weight `< 0.35x` lead) back into their parent cluster, and made exact-point and far-field KNN IDW weighting tie-inclusive. Restores Rome `migration x modern` `Italo-Romance & Sardinian` (`51:9` weighted majority instead of `53.2%` `Hellenic`), preserves `162:1` / `30:1` co-located cluster weights across Europe, and removes `19.3%` far-field IDW asymmetry.
+2. **`H5-A-02` (P0, `src/advancedMaps.ts`):** Rewrote the parent-coherent subgroup dominance guard in `computeHybridTerritoryMap` so `primaryIdx` never flips below a higher-share subgroup (`primaryShare >= secondaryShare` everywhere, zero solid losing-subgroup cells hiding a higher-share winner). Keeps Athens `Late Antique Greek` over `Daco-Roman & Paleo-Balkan` and renders `Baltic Iron Age` / `Western Early Slavic (Venethi)` cleanly without solid inversion.
+3. **`H5-A-03` (P0) & `H5-A-06` (P1, `src/solver.ts`):** Replaced the blunt `adcPenalty >= 0.25` distance cutoff with a shared two-sided opposing-vector convex-hull pincer guard (`detectTwoSidedPincerPrune` and `acceptPrunedPincerSolution`) applied consistently across both `computeMapAncestryPies` and `fitAdmixture`, abstaining on composites, diaspora, and admixed targets (`xmod_afrikaner`, `Ashkenazi`, `Sephardic`, `Andalusian`), preserving `11%` to `15%` synthetic multi-continental ancestry, eliminating `14.1%` induced `Thracian` on `mod_hungarian`, and driving Polish/Ukrainian Iron Age `Thracian` and `Hellenic` to `<= 5%` (`0%` on centroid panels and map pies).
+4. **`H5-A-04` (P0, `src/shardEuropeMigration.ts`, `src/datasets.ts`):** Reclassified Steppe/Finnic outliers (`a17_mig_eu_872`, `a17_mig_eu_870`, `a17_mig_eu_869`, `a17_mig_eu_873` to `Sarmatian & Alan (Iranic Steppe)`; `a17_mig_eu_864` to `Volga-Uralic & Proto-Ugric`) and shifted authentic Eastern Slavic cohorts (`mig_sla_pl_grodek`, `a17_mig_eu_847`, `a17_mig_eu_850`, `a17_mig_eu_822`) into `Eastern Early Slavic (Antes)` (bringing `Antes` to `10` cohorts at `d = 0.0175` from `mod_ukrainian`). Moved 26 Early Medieval Croatian/Hungarian/Slovakian Slavic-profile cohorts to `Southern Early Slavic (Sclaveni)` (and 2 to `Balkan Roman`) and reclassified all 55 active (56 total) non-Italian `Northern Italic` cohorts into `Balkan Roman` or `Alpine Roman`, leaving `Northern Italic (Cisalpine / Annonaria)` 100% inside Italy and keeping Milan on `Northern Italic`.
+5. **`H5-A-05` (P0, `src/solver.ts`, `src/advancedMaps.ts`):** Added the `Central Asian Turkic` / `Steppe Mongolic & Turkic` periphery bridge on `mena` and `mediterranean(mena)` `includePeriphery: true` `modern` source surfaces, extended `modern_2026` single-composite country suppression to `6.0 deg` (`m2026_uz_central_asia`), and enabled the Panama trans-Isthmus restriction (`restrictSouthAmericaNorthOfPanama` + `TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS`) on Americas `ancient x modern` maps so Uzbekistan has zero `Tibeto-Burman` / `Gangetic` hijack and California/Utah/Idaho have zero `Amazonian & Southern Cone` bleed.
+6. **`H5-A-07` (P1) & `H5-A-12` (P2, `src/knownGroupPinning.ts`, `src/worldScopes.ts`, `src/shardEuropeModern.ts`, `src/kriging.ts`):** Geocoded Skopje and Kumanovo modern Macedonian cohorts (`xmod_macedonian_skopje`, `m17_north_macedoni_eu_673`, `m17_north_macedoni_eu_675`, `xmod_macedonian_northeast`), quarantined the North Macedonia Albanian minority enclave (`country === 'North Macedonia' && subgroup === 'Albanian'`) from majority fills while keeping Albania and Kosovo intact, added `East Germanic` (Bulgaria/Romania) and `Medieval East Slavic` (Moldova/Romania) modern pins plus `modern_self = 0.85` to eliminate `mediterranean` `"Albanian"` halos in NE Bulgaria and Moldova and `"Tibeto-Burman"` in Transylvania, added `southern_balkan_slavic` (`Sclaveni` floor `0.35`, lowering `mod_macedonian` Migration fit error from `0.0321` to `0.0089`), and guarded `n = 0` Kriging against `NaN` land cells.
+7. **`H5-A-08` (P1, `src/shardEuropeIronAge.ts`, `src/knownGroupPinning.ts`, `src/corpusShards.ts`):** Removed 3 exact duplicate AADR rows (`a17_iro_eu_1003` `I12171`, `a17_iro_eu_1004` `I3758`, `a17_iro_eu_1083`) while preserving explicit `idSpec` identifiers on all subsequent rows (updating combined core-epoch corpus counts to `11,978` cohorts / `70,391` individuals), and added `iberian_north_atlantic` so Porto and Northern/Central Portugal pin to `Celtiberian` instead of `Turdetani (Tartessian)`.
+8. **`H5-A-09` (P1, `src/advancedMaps.ts`):** Applied `isMinorityDiasporaEnclave` filtering in both `affinity` and `admixture` paths of Mode 07 `computeRgbBlendMap` so excluded Erfurt burials no longer dilute Central Germany `totalWeight` (`0.558` restored to `>= 0.72`).
+9. **`H5-A-10` (P1, `src/territories.ts`):** Synced all `449` `CANONICAL_GROUP_SWATCHES` entries via binary raw-DEFLATE encoding (`CANONICAL_GROUP_SWATCHES_Z64`, `0` hex duplicates, `L* >= 22`, WCAG AA `>= 4.5:1`, `CIELAB Delta-E2000 >= 20` across bordering pairs, CVD-safe separation).
+10. **`H5-A-11` (P1, `src/kriging.ts`, `src/solver.ts`, `src/advancedMaps.ts`):** Added 4-cell horizontally blocked `useSphereChord` grid evaluation with row `z`-prefiltering, zero-allocation `excludedMask` in `solveCentroidSimplex`, and default `180`-anchor World capping, cutting cold `200x120` World subgroup Hybrid latency from `868 ms` to `~443 ms` and cold Europe `periph=true` to `~250-320 ms`.
+
+## Verification Gates
+
+- `npm run check:all` (`lint`, `typecheck`, `build`, `test:coverage >= 85%`, `check:policy`, `check:leaks`)
+- `tests/territoryPlausibilityAudit.test.mjs` (`G1` through `G9`) and `tests/mapMatrixAudit.test.mjs`
+- `node --disallow-code-generation-from-strings` across `dist/index.js` and all lazy subpaths
+- `prior59` raw compiled JS budget `<= 2,875,391 B` (packed `WORLD_SCOPES_Z64` in `src/worldScopes.ts` and `MTDNA_SPECS_Z64` in `src/mtdna.ts`, keeping `59` prior modules at `2,872,487 B`)
+- `gitleaks protect --staged --no-banner`

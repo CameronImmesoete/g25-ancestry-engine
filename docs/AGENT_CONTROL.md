@@ -1,7 +1,7 @@
 ---
 title: Agent Control, CLI, and Local MCP Server Guide
 audience: both
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-19
 review_cadence_days: 90
 owner: CameronImmesoete
 ---
@@ -10,7 +10,7 @@ owner: CameronImmesoete
 
 `open-human-genetics-engine` (formerly `g25-ancestry-engine`) exposes three local-first control surfaces for operators, researchers, and AI coding agents:
 
-1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `open-human-genetics`, backwards-compatible alias `g25-engine`):** deterministic command-line access (`31` commands, sharing `bin/shard-loader.mjs` and `bin/path-jail.mjs`, with `--allowed-root` / dual `OHGE_ALLOWED_ROOT` or `G25_ALLOWED_ROOT` Windows-safe `fs.realpathSync.native` path jail, `--scope <worldScope>` across all `8` World Scopes, `--era indigenous|modern_1900|modern_2026`, `--include-periphery`, `'ancestral'` Y-DNA granularity, `demographics`, `mtdna`, `prehistoric-atlas`, `rsid-explorer`, `open-basis-pane`, `frame-migration`, `sex-biased-mobility`, `phylotree-audit`, `identifiability`, `chronology`, `duo-phase`, `atlas`, `trait-map`, and lazy `--extended` viewport-aware regional and Europe epoch sub-shard loading across `11,981` combined folded cohorts and `70,396` core-epoch individuals).
+1. **Zero-Dependency Node CLI (`bin/g25-cli.mjs` / `open-human-genetics`, backwards-compatible alias `g25-engine`):** deterministic command-line access (`31` commands, sharing `bin/shard-loader.mjs` and `bin/path-jail.mjs`, with `--allowed-root` / dual `OHGE_ALLOWED_ROOT` or `G25_ALLOWED_ROOT` Windows-safe `fs.realpathSync.native` path jail, `--scope <worldScope>` across all `8` World Scopes, `--era indigenous|modern_1900|modern_2026`, `--include-periphery`, `'ancestral'` Y-DNA granularity, `demographics`, `mtdna`, `prehistoric-atlas`, `rsid-explorer`, `open-basis-pane`, `frame-migration`, `sex-biased-mobility`, `phylotree-audit`, `identifiability`, `chronology`, `duo-phase`, `atlas`, `trait-map`, and lazy `--extended` viewport-aware regional and Europe epoch sub-shard loading across `11,978` combined folded cohorts and `70,391` core-epoch individuals).
 2. **Zero-Dependency Local STDIO MCP Server (`bin/g25-mcp.mjs` / `ohge-mcp`, backwards-compatible alias `g25-mcp`):** JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing `25` typed tools over STDIO (supporting both strictly `O(N)` chunked NDJSON and multi-header `Content-Length:` framing rejecting duplicate headers with `-32600` and preserving exact `MAX_RPC_FRAME_BYTES` bodies across header overhead, `MAX_PENDING_REQUESTS = 64` `stdin.pause()`/`resume()` backpressure, fail-closed dual `OHGE_ALLOWED_ROOT` / `G25_ALLOWED_ROOT` native realpath path jail rejecting unset roots or external paths with `PATH_OUTSIDE_ALLOWED_ROOT` and single-fd `O_NOFOLLOW` bounded file reads, `ohge_modern_demographics`, `ohge_mtdna`, `ohge_prehistoric_atlas`, `ohge_rsid_explorer`, `ohge_open_basis_pane`, `ohge_frame_migration`, `ohge_sex_biased_mobility`, `ohge_phylotree_audit` plus transparent `g25_*` / `ohge_*` alias resolution, and lazy shard/baseline loading) with zero external npm dependencies.
 3. **Browser Agent Mode (`immesoete.cam/tools/g25/`):** structured in-tab control via `window.__G25_AGENT__`, WebMCP (`navigator.modelContext`), and a client-side Bring Your Own Key (BYOK) agent console running on the visitor's own credentials.
 
@@ -195,7 +195,7 @@ All `25` tools support transparent `ohge_*` and `g25_*` alias resolution so lega
 
 | Tool | Purpose |
 |---|---|
-| `g25_catalog` | Query world scopes, epochs, comparison groups, Y-DNA keys, `180` traits, `15` Trait Maps, modern populations, or verified historical figures (`scope` filters any World Scope; `includePeriphery: true` expands adjacent groups/clades; `extended: true` loads only the matching regional or Europe epoch sub-shard or the full `11,981`-cohort corpus lazily) |
+| `g25_catalog` | Query world scopes, epochs, comparison groups, Y-DNA keys, `180` traits, `15` Trait Maps, modern populations, or verified historical figures (`scope` filters any World Scope; `includePeriphery: true` expands adjacent groups/clades; `extended: true` loads only the matching regional or Europe epoch sub-shard or the full `11,978`-cohort corpus lazily) |
 | `g25_admixture` | Run 16-run simplex admixture modeling with custom group edits, `includePeriphery`, and ADC |
 | `g25_ghost` | Subtract one fitted group and re-model residual ghost coordinates |
 | `g25_closest` | Rank closest modern and/or ancient populations with optional query filter and `extended: true` |
