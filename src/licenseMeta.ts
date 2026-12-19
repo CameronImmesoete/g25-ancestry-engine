@@ -39,7 +39,15 @@ export type SupplementaryDatasetId =
   | 'historicalFiguresExtended'
   | 'traitsCatalog';
 
-export type DatasetId = CanonicalDatasetId | SupplementaryDatasetId;
+export type M64DatasetId =
+  | 'm64OhgeFormatCodec'
+  | 'm64TrackACalibratedG25'
+  | 'm64TrackBAadrCore'
+  | 'm64TrackBPoseidonAndPrimaryCcBy'
+  | 'm64EarlyModernCorpus'
+  | 'm64PrehistoricExpansion';
+
+export type DatasetId = CanonicalDatasetId | SupplementaryDatasetId | M64DatasetId;
 
 export interface DatasetLicenseMeta {
   readonly datasetId: DatasetId;
@@ -121,259 +129,279 @@ export function assertCommercialSafeLicenseMeta(meta: DatasetLicenseMeta): void 
   }
 }
 
+const ENGINE_REPO_URL = 'https://github.com/CameronImmesoete/open-human-genetics-engine';
+const AADR_DOI_URL = 'https://doi.org/10.7910/DVN/FFIDCW';
+const ENGINE_VER = '2.4.0';
+
+function mk(
+  datasetId: DatasetId,
+  title: string,
+  spdx: CommercialSafeSpdxId,
+  attribution: string,
+  sourceUrl: string,
+  version: string,
+  primaryDois: readonly string[],
+  subpaths: readonly string[],
+): DatasetLicenseMeta {
+  return Object.freeze({
+    datasetId,
+    title,
+    spdx,
+    commercialSafe: true,
+    attribution,
+    sourceUrl,
+    version,
+    primaryDois: Object.freeze(primaryDois),
+    subpaths: Object.freeze(subpaths),
+  });
+}
+
+export const M64_LICENSE_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
+  mk(
+    'm64OhgeFormatCodec',
+    'Zero-Dependency .ohge v1 Binary Shard Format Codec, Sync SHA-256 Verifier, & Integrity Manifest',
+    'Apache-2.0',
+    'open-human-genetics-engine (Cam Immesoete, Apache-2.0 with NOTICE) .ohge v1 pure-TypeScript binary shard format and loader',
+    ENGINE_REPO_URL,
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW', '10.1038/s41597-024-03031-7'],
+    [
+      './ohge-decode',
+      './ohgeDecode',
+      './ohge-crypto',
+      './ohgeCrypto',
+      './m64-manifest',
+      './m64Manifest',
+      './m64-citations',
+      './m64Citations',
+      './m64-loader',
+      './m64Loader',
+      './m64-shards/manifest',
+      './m64-shards/citations',
+      './m64-shards/loader',
+    ],
+  ),
+  mk(
+    'm64TrackACalibratedG25',
+    'M64 Wave A + Wave B Track A Net-New Calibrated 25D Global25 Pooled Shards (3,141 Cohorts, 8,022 Individuals)',
+    'CC-BY-4.0',
+    'Harvard Reich Lab AADR v66.p1 (CC0-1.0) + Poseidon Community Archive (CC-BY-4.0) + peer-reviewed official calibrated G25 reference cohorts across 289 verified DOIs (CC-BY-4.0 pooled dominance)',
+    AADR_DOI_URL,
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW', '10.1038/s41597-024-03031-7', '10.1038/s41586-023-06865-0'],
+    ['./m64-shards/track-a-g25-pooled/*', './shards/m64/track-a-g25-pooled/*'],
+  ),
+  mk(
+    'm64TrackBAadrCore',
+    'M64 Wave A + Wave B Track B Open-Basis AADR v66.p1 & IGSR 1000G NYGC Verified Burials (CC0-1.0 Core)',
+    'CC0-1.0',
+    'Harvard Reich Lab Allen Ancient DNA Resource (AADR) v66.p1 (CC0-1.0) + IGSR 1000 Genomes NYGC 3202 high-coverage WGS panel (CC0-1.0)',
+    AADR_DOI_URL,
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW', '10.1038/s41597-024-03031-7', '10.1016/j.cell.2022.08.004'],
+    ['./m64-shards/track-b-aadr-core/*', './shards/m64/track-b-aadr-core/*'],
+  ),
+  mk(
+    'm64TrackBPoseidonAndPrimaryCcBy',
+    'M64 Track B Pooled Shards: AADR + Poseidon Community Archive, GenomeAsia100K Public, & 2025-2026 CC-BY-4.0 Primary Studies',
+    'CC-BY-4.0',
+    'Poseidon Community Archive (MPI-EVA Leipzig, CC-BY-4.0), GenomeAsia100K Public (CC-BY-4.0), AADR v66.p1 (CC0-1.0), and open-access 2025-2026 CC-BY-4.0 primary studies across 339 verified DOIs (CC-BY-4.0 pooled dominance)',
+    'https://www.poseidon-adna.org/',
+    ENGINE_VER,
+    ['10.1038/s41586-019-1793-z', '10.1038/s41559-025-02710-x'],
+    ['./m64-shards/track-b-pane-pooled-meta/*', './shards/m64/track-b-pane-pooled-meta/*'],
+  ),
+  mk(
+    'm64EarlyModernCorpus',
+    'M64 Dedicated Early Modern Epoch (1500 to 1850 CE) Archaeogenetic Expansion (137 Track A / 189 Track B Pooled Cohorts)',
+    'CC-BY-4.0',
+    'AADR v66.p1 (CC0-1.0) + Poseidon Community Archive (CC-BY-4.0) + peer-reviewed Early Modern archaeogenetic studies with M66 traveler quarantine',
+    AADR_DOI_URL,
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW', '10.1038/s41467-019-11357-9'],
+    [
+      './m64-shards/track-a-g25-pooled/early_modern/*',
+      './m64-shards/track-b-pane-pooled-meta/early_modern/*',
+      './shards/m64/track-a-g25-pooled/early_modern/*',
+      './shards/m64/track-b-pane-pooled-meta/early_modern/*',
+    ],
+  ),
+  mk(
+    'm64PrehistoricExpansion',
+    'M64 Prehistoric (< 3000 BCE) Upper Paleolithic, Mesolithic, & Neolithic Expansion (722 Track A / 1,388 Track B Pooled Cohorts)',
+    'CC-BY-4.0',
+    'AADR v66.p1 (CC0-1.0) + Poseidon Community Archive (CC-BY-4.0) + peer-reviewed prehistoric ancient DNA cohorts with M26 horizon tags',
+    AADR_DOI_URL,
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW', '10.1038/s41597-024-03031-7', '10.1038/nature14317'],
+    [
+      './m64-shards/track-a-g25-pooled/prehistoric/*',
+      './m64-shards/track-b-pane-pooled-meta/prehistoric/*',
+      './shards/m64/track-a-g25-pooled/prehistoric/*',
+      './shards/m64/track-b-pane-pooled-meta/prehistoric/*',
+    ],
+  ),
+]);
+
 const REGISTRY_ENTRIES: readonly DatasetLicenseMeta[] = Object.freeze([
-  Object.freeze({
-    datasetId: 'datasets',
-    title: 'Core Global25 Reference Datasets and Model Presets (511 Ancient, 190 Modern, 35 Presets)',
-    spdx: 'Apache-2.0',
-    commercialSafe: true,
-    attribution:
-      'open-human-genetics-engine (Cam Immesoete, Apache-2.0 with NOTICE) curating Harvard Reich Lab AADR v66.p1 (CC0-1.0) and MAKEDONAS-G25 public coordinate snapshots',
-    sourceUrl: 'https://doi.org/10.7910/DVN/FFIDCW',
-    version: '2.3.2',
-    primaryDois: Object.freeze([
-      '10.7910/DVN/FFIDCW',
-      '10.1038/s41597-024-03031-7',
-      '10.1038/nature14317',
-    ]),
-    subpaths: Object.freeze([
-      './datasets',
-      './citations',
-      './manifest',
-      './worldScopes',
-      './haplogroups',
-      './gedmatch',
-      './knownGroupPinning',
-      './license-meta',
-      './licenseMeta',
-    ]),
-  }),
-  Object.freeze({
-    datasetId: 'extendedCorpus',
-    title: 'Regional Sharded Global25 & AADR v66.p1 Extended Corpus (14 RFC-1951 Leaf Shards, 11,978 Cohorts)',
-    spdx: 'CC-BY-4.0',
-    commercialSafe: true,
-    attribution:
-      'Allen Ancient DNA Resource (AADR) v66.p1 (Harvard Reich Lab, CC0-1.0) + Poseidon Community Archive (MPI-EVA Leipzig, CC-BY-4.0) + peer-reviewed 2020-2026 published studies',
-    sourceUrl: 'https://www.poseidon-adna.org/',
-    version: '2.3.2',
-    primaryDois: Object.freeze([
-      '10.7910/DVN/FFIDCW',
-      '10.1038/s41597-024-03031-7',
-      '10.1038/s41586-023-06865-0',
-    ]),
-    subpaths: Object.freeze([
-      './extendedCorpus',
-      './corpusShards',
-      './shardEurope',
-      './shardEuropeCopperBronze',
-      './shardEuropeIronAge',
-      './shardEuropeMigration',
-      './shardEuropeMedieval',
-      './shardEuropeModern',
-      './shardMena',
-      './shardMenaAncient',
-      './shardMenaModern',
-      './shardSouthAsia',
-      './shardSouthAsiaAncient',
-      './shardSouthAsiaModern',
-      './shardEastAsia',
-      './shardEastAsiaAncient',
-      './shardEastAsiaModern',
-      './shardSoutheastAsia',
-      './shardSubSaharanAfrica',
-      './shardAfrica',
+  mk(
+    'datasets',
+    'Core Global25 Reference Datasets and Model Presets (511 Ancient, 190 Modern, 35 Presets)',
+    'Apache-2.0',
+    'open-human-genetics-engine (Cam Immesoete, Apache-2.0 with NOTICE) curating Harvard Reich Lab AADR v66.p1 (CC0-1.0) and MAKEDONAS-G25 public coordinate snapshots',
+    AADR_DOI_URL,
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW', '10.1038/s41597-024-03031-7', '10.1038/nature14317'],
+    ['./datasets', './citations', './manifest', './worldScopes', './haplogroups', './gedmatch', './knownGroupPinning', './license-meta', './licenseMeta'],
+  ),
+  mk(
+    'extendedCorpus',
+    'Regional Sharded Global25 & AADR v66.p1 Extended Corpus (14 RFC-1951 Leaf Shards, 11,978 Cohorts)',
+    'CC-BY-4.0',
+    'Allen Ancient DNA Resource (AADR) v66.p1 (Harvard Reich Lab, CC0-1.0) + Poseidon Community Archive (MPI-EVA Leipzig, CC-BY-4.0) + peer-reviewed 2020-2026 published studies',
+    'https://www.poseidon-adna.org/',
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW', '10.1038/s41597-024-03031-7', '10.1038/s41586-023-06865-0'],
+    [
+      './extendedCorpus', './corpusShards', './shardEurope', './shardEuropeCopperBronze',
+      './shardEuropeIronAge', './shardEuropeMigration', './shardEuropeMedieval', './shardEuropeModern',
+      './shardMena', './shardMenaAncient', './shardMenaModern', './shardSouthAsia',
+      './shardSouthAsiaAncient', './shardSouthAsiaModern', './shardEastAsia', './shardEastAsiaAncient',
+      './shardEastAsiaModern', './shardSoutheastAsia', './shardSubSaharanAfrica', './shardAfrica',
       './shardAmericas',
-    ]),
-  }),
-  Object.freeze({
-    datasetId: 'mtdnaBaselines',
-    title: 'Maternal mtDNA Ancient Burials & Modern Regional Baselines (10,758 PASS Burials + 44 Modern Profiles)',
-    spdx: 'CC0-1.0',
-    commercialSafe: true,
-    attribution:
-      'Allen Ancient DNA Resource (AADR) v66.p1 PASS ancient mitochondrial haplogroup calls (CC0-1.0) paired with published peer-reviewed regional mtDNA baseline frequencies',
-    sourceUrl: 'https://doi.org/10.7910/DVN/FFIDCW',
-    version: '2.3.2',
-    primaryDois: Object.freeze([
-      '10.7910/DVN/FFIDCW',
-      '10.1002/humu.20921',
-      '10.1016/j.fsigss.2015.09.155',
-    ]),
-    subpaths: Object.freeze(['./mtdna-baselines', './mtdnaBaselines', './mtdna']),
-  }),
-  Object.freeze({
-    datasetId: 'prehistoricAtlas',
-    title: 'Radiocarbon-Dated Prehistoric Archaeogenetic Atlas Shard (5500 to 1000 BCE, 6 Slices, 1,326 Cohorts)',
-    spdx: 'CC-BY-4.0',
-    commercialSafe: true,
-    attribution:
-      'Allen Ancient DNA Resource (AADR) v66.p1 (CC0-1.0) + Poseidon Community Archive (MPI-EVA Leipzig, CC-BY-4.0) + curated peer-reviewed prehistoric studies',
-    sourceUrl: 'https://doi.org/10.7910/DVN/FFIDCW',
-    version: '2.3.2',
-    primaryDois: Object.freeze([
-      '10.7910/DVN/FFIDCW',
-      '10.1038/s41597-024-03031-7',
-      '10.1038/nature14317',
-    ]),
-    subpaths: Object.freeze([
-      './prehistoric-atlas',
-      './prehistoric-atlas-decode',
-      './prehistoric-atlas-shard',
-    ]),
-  }),
-  Object.freeze({
-    datasetId: 'rsidExplorer',
-    title: 'Clean-Room GRCh37 Local rsID Explorer & Non-Clinical Allowlist Catalog (194 SNPs, 171 DOIs)',
-    spdx: 'Apache-2.0',
-    commercialSafe: true,
-    attribution:
-      'Clean-room annotations authored in open-human-genetics-engine (Cam Immesoete, Apache-2.0) citing 171 Crossref-verified peer-reviewed DOIs, Ensembl GRCh37, 1000 Genomes Phase 3, and gnomAD',
-    sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.3.2',
-    primaryDois: Object.freeze([
-      '10.1038/nature15393',
-      '10.1038/s41586-020-2308-7',
-    ]),
-    subpaths: Object.freeze([
-      './rsid-explorer',
-      './rsidExplorer',
-      './rsid-explorer-shard',
-      './rsid-explorer-types',
-      './rsid-explorer/non-clinical',
-      './rsidExplorerNonClinical',
-    ]),
-  }),
-  Object.freeze({
-    datasetId: 'phylotreeAuditor',
-    title: 'MIT-Licensed PhyloTree 17.3 rCRS Mitochondrial Backbone, Weights, and HaploGrep 3 Indel Rules',
-    spdx: 'MIT',
-    commercialSafe: true,
-    attribution:
-      'genepi/phylotree-rcrs-17 tag 17.3 (MIT License, Copyright (c) 2022 Institute of Genetic Epidemiology, Medical University of Innsbruck); van Oven & Kayser 2009; van Oven 2015; Schonherr et al. 2023',
-    sourceUrl: 'https://github.com/genepi/phylotree-rcrs-17',
-    version: '17.3',
-    primaryDois: Object.freeze([
-      '10.1038/13779',
-      '10.1002/humu.20921',
-      '10.1016/j.fsigss.2015.09.155',
-      '10.1093/nar/gkad284',
-    ]),
-    subpaths: Object.freeze([
-      './phylotree-auditor',
-      './phylotreeAuditor',
-      './phylotree-auditor-shard',
-      './phylotreeAuditorShard',
-    ]),
-  }),
-  Object.freeze({
-    datasetId: 'openBasisPane',
-    title: 'Open-Basis smartpca / PANE K=2..25 Stability and M-SNP Floor Constants',
-    spdx: 'Apache-2.0',
-    commercialSafe: true,
-    attribution:
-      'open-human-genetics-engine (Cam Immesoete, Apache-2.0) implementing PANE and EIGENSOFT smartpca open-basis projection methodology',
-    sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.3.2',
-    primaryDois: Object.freeze([
-      '10.1186/s13059-025-03491-z',
-      '10.1371/journal.pgen.0020190',
-      '10.1038/ng1847',
-    ]),
-    subpaths: Object.freeze(['./open-basis-pane', './openBasisPane']),
-  }),
-  Object.freeze({
-    datasetId: 'frameMigration',
-    title: 'FRAME-Lite Directed Asymmetric Structured-Coalescent Migration Estimator',
-    spdx: 'Apache-2.0',
-    commercialSafe: true,
-    attribution:
-      'open-human-genetics-engine (Cam Immesoete, Apache-2.0) implementing structured-coalescent asymmetric migration methodology (Shen & Novembre 2026; Marcus et al. 2021)',
-    sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.3.2',
-    primaryDois: Object.freeze([
-      '10.1038/s41467-026-74129-2',
-      '10.7554/eLife.61927',
-    ]),
-    subpaths: Object.freeze(['./frame-migration', './frameMigration']),
-  }),
-  Object.freeze({
-    datasetId: 'sexBiasedMobility',
-    title: 'Macro F_ST^Y vs F_ST^mt Patrilocality / Matrilocality Uniparental Mobility Analyzer',
-    spdx: 'Apache-2.0',
-    commercialSafe: true,
-    attribution:
-      'open-human-genetics-engine (Cam Immesoete, Apache-2.0) implementing Weir-Cockerham / Hudson F_ST uniparental sex-biased mobility inference',
-    sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.3.2',
-    primaryDois: Object.freeze([
-      '10.1098/rspb.2025.0815',
-      '10.1017/ehs.2026.10046',
-      '10.1038/s41586-024-08409-6',
-      '10.1038/3088',
-    ]),
-    subpaths: Object.freeze(['./sex-biased-mobility', './sexBiasedMobility']),
-  }),
-  Object.freeze({
-    datasetId: 'worldGeo',
-    title: 'Natural Earth 1:50m Physical Land Polygons & Biogeographic Barrier Masks',
-    spdx: 'CC0-1.0',
-    commercialSafe: true,
-    attribution:
-      'Natural Earth 1:50m Physical Vectors (Public Domain / CC0-1.0), Delta-ZigZag Varint compressed in open-human-genetics-engine',
-    sourceUrl: 'https://www.naturalearthdata.com/',
-    version: '5.1.2',
-    primaryDois: Object.freeze([]),
-    subpaths: Object.freeze(['./worldGeo', './naturalOverlays']),
-  }),
-  Object.freeze({
-    datasetId: 'epochDensity',
-    title: 'HYDE 3.3 Historical Epoch Population Density Grids',
-    spdx: 'CC-BY-4.0',
-    commercialSafe: true,
-    attribution:
-      'HYDE 3.3 Historical Database of the Global Environment (Klein Goldewijk et al., Utrecht University / PBL, CC-BY-4.0)',
-    sourceUrl: 'https://doi.org/10.5194/essd-9-927-2017',
-    version: '3.3',
-    primaryDois: Object.freeze(['10.5194/essd-9-927-2017']),
-    subpaths: Object.freeze(['./epochDensity']),
-  }),
-  Object.freeze({
-    datasetId: 'alternativeModernEras',
-    title: 'Simulated 1900 CE & 2026 CE Total-Resident Demographic Composites (62 Statistical Sources)',
-    spdx: 'Apache-2.0',
-    commercialSafe: true,
-    attribution:
-      'open-human-genetics-engine (Cam Immesoete, Apache-2.0) weighting published reference cohorts to public national census and UN demographic records',
-    sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.3.2',
-    primaryDois: Object.freeze(['10.7910/DVN/FFIDCW']),
-    subpaths: Object.freeze(['./alternativeModernEras']),
-  }),
-  Object.freeze({
-    datasetId: 'historicalFiguresExtended',
-    title: 'Curated Famous Historical Figures Dataset (14 Core + 353 Lazy Figures)',
-    spdx: 'Apache-2.0',
-    commercialSafe: true,
-    attribution:
-      'open-human-genetics-engine (Cam Immesoete, Apache-2.0) citing peer-reviewed ancient DNA studies and historical biographical metadata',
-    sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.3.2',
-    primaryDois: Object.freeze(['10.7910/DVN/FFIDCW', '10.1038/s41586-020-2688-8']),
-    subpaths: Object.freeze(['./historicalFigures', './historicalFiguresExtended']),
-  }),
-  Object.freeze({
-    datasetId: 'traitsCatalog',
-    title: 'GRCh37 Local Microarray AIM Panel (93), Y-SNP Panel (28), and Cited Traits Catalog (180)',
-    spdx: 'Apache-2.0',
-    commercialSafe: true,
-    attribution:
-      'open-human-genetics-engine (Cam Immesoete, Apache-2.0) curated from 82+ Crossref-verified peer-reviewed GWAS and evolutionary genomics DOIs',
-    sourceUrl: 'https://github.com/CameronImmesoete/open-human-genetics-engine',
-    version: '2.3.2',
-    primaryDois: Object.freeze(['10.1038/nature15393', '10.1038/s41586-020-2308-7']),
-    subpaths: Object.freeze(['./traitsCatalog', './traitCitations', './traitMaps', './genome', './parsers']),
-  }),
+    ],
+  ),
+  mk(
+    'mtdnaBaselines',
+    'Maternal mtDNA Ancient Burials & Modern Regional Baselines (10,758 PASS Burials + 44 Modern Profiles)',
+    'CC0-1.0',
+    'Allen Ancient DNA Resource (AADR) v66.p1 PASS ancient mitochondrial haplogroup calls (CC0-1.0) paired with published peer-reviewed regional mtDNA baseline frequencies',
+    AADR_DOI_URL,
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW', '10.1002/humu.20921', '10.1016/j.fsigss.2015.09.155'],
+    ['./mtdna-baselines', './mtdnaBaselines', './mtdna'],
+  ),
+  mk(
+    'prehistoricAtlas',
+    'Radiocarbon-Dated Prehistoric Archaeogenetic Atlas Shard (5500 to 1000 BCE, 6 Slices, 1,326 Cohorts)',
+    'CC-BY-4.0',
+    'Allen Ancient DNA Resource (AADR) v66.p1 (CC0-1.0) + Poseidon Community Archive (MPI-EVA Leipzig, CC-BY-4.0) + curated peer-reviewed prehistoric studies',
+    AADR_DOI_URL,
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW', '10.1038/s41597-024-03031-7', '10.1038/nature14317'],
+    ['./prehistoric-atlas', './prehistoric-atlas-decode', './prehistoric-atlas-shard'],
+  ),
+  mk(
+    'rsidExplorer',
+    'Clean-Room GRCh37 Local rsID Explorer & Non-Clinical Allowlist Catalog (194 SNPs, 171 DOIs)',
+    'Apache-2.0',
+    'Clean-room annotations authored in open-human-genetics-engine (Cam Immesoete, Apache-2.0) citing 171 Crossref-verified peer-reviewed DOIs, Ensembl GRCh37, 1000 Genomes Phase 3, and gnomAD',
+    ENGINE_REPO_URL,
+    ENGINE_VER,
+    ['10.1038/nature15393', '10.1038/s41586-020-2308-7'],
+    ['./rsid-explorer', './rsidExplorer', './rsid-explorer-shard', './rsid-explorer-types', './rsid-explorer/non-clinical', './rsidExplorerNonClinical'],
+  ),
+  mk(
+    'phylotreeAuditor',
+    'MIT-Licensed PhyloTree 17.3 rCRS Mitochondrial Backbone, Weights, and HaploGrep 3 Indel Rules',
+    'MIT',
+    'genepi/phylotree-rcrs-17 tag 17.3 (MIT License, Copyright (c) 2022 Institute of Genetic Epidemiology, Medical University of Innsbruck); van Oven & Kayser 2009; van Oven 2015; Schonherr et al. 2023',
+    'https://github.com/genepi/phylotree-rcrs-17',
+    '17.3',
+    ['10.1038/13779', '10.1002/humu.20921', '10.1016/j.fsigss.2015.09.155', '10.1093/nar/gkad284'],
+    ['./phylotree-auditor', './phylotreeAuditor', './phylotree-auditor-shard', './phylotreeAuditorShard'],
+  ),
+  mk(
+    'openBasisPane',
+    'Open-Basis smartpca / PANE K=2..25 Stability and M-SNP Floor Constants',
+    'Apache-2.0',
+    'open-human-genetics-engine (Cam Immesoete, Apache-2.0) implementing PANE and EIGENSOFT smartpca open-basis projection methodology',
+    ENGINE_REPO_URL,
+    ENGINE_VER,
+    ['10.1186/s13059-025-03491-z', '10.1371/journal.pgen.0020190', '10.1038/ng1847'],
+    ['./open-basis-pane', './openBasisPane'],
+  ),
+  mk(
+    'frameMigration',
+    'FRAME-Lite Directed Asymmetric Structured-Coalescent Migration Estimator',
+    'Apache-2.0',
+    'open-human-genetics-engine (Cam Immesoete, Apache-2.0) implementing structured-coalescent asymmetric migration methodology (Shen & Novembre 2026; Marcus et al. 2021)',
+    ENGINE_REPO_URL,
+    ENGINE_VER,
+    ['10.1038/s41467-026-74129-2', '10.7554/eLife.61927'],
+    ['./frame-migration', './frameMigration'],
+  ),
+  mk(
+    'sexBiasedMobility',
+    'Macro F_ST^Y vs F_ST^mt Patrilocality / Matrilocality Uniparental Mobility Analyzer',
+    'Apache-2.0',
+    'open-human-genetics-engine (Cam Immesoete, Apache-2.0) implementing Weir-Cockerham / Hudson F_ST uniparental sex-biased mobility inference',
+    ENGINE_REPO_URL,
+    ENGINE_VER,
+    ['10.1098/rspb.2025.0815', '10.1017/ehs.2026.10046', '10.1038/s41586-024-08409-6', '10.1038/3088'],
+    ['./sex-biased-mobility', './sexBiasedMobility'],
+  ),
+  mk(
+    'worldGeo',
+    'Natural Earth 1:50m Physical Land Polygons & Biogeographic Barrier Masks',
+    'CC0-1.0',
+    'Natural Earth 1:50m Physical Vectors (Public Domain / CC0-1.0), Delta-ZigZag Varint compressed in open-human-genetics-engine',
+    'https://www.naturalearthdata.com/',
+    '5.1.2',
+    [],
+    ['./worldGeo', './naturalOverlays'],
+  ),
+  mk(
+    'epochDensity',
+    'HYDE 3.3 Historical Epoch Population Density Grids',
+    'CC-BY-4.0',
+    'HYDE 3.3 Historical Database of the Global Environment (Klein Goldewijk et al., Utrecht University / PBL, CC-BY-4.0)',
+    'https://doi.org/10.5194/essd-9-927-2017',
+    '3.3',
+    ['10.5194/essd-9-927-2017'],
+    ['./epochDensity'],
+  ),
+  mk(
+    'alternativeModernEras',
+    'Simulated 1900 CE & 2026 CE Total-Resident Demographic Composites (62 Statistical Sources)',
+    'Apache-2.0',
+    'open-human-genetics-engine (Cam Immesoete, Apache-2.0) weighting published reference cohorts to public national census and UN demographic records',
+    ENGINE_REPO_URL,
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW'],
+    ['./alternativeModernEras'],
+  ),
+  mk(
+    'historicalFiguresExtended',
+    'Curated Famous Historical Figures Dataset (14 Core + 353 Lazy Figures)',
+    'Apache-2.0',
+    'open-human-genetics-engine (Cam Immesoete, Apache-2.0) citing peer-reviewed ancient DNA studies and historical biographical metadata',
+    ENGINE_REPO_URL,
+    ENGINE_VER,
+    ['10.7910/DVN/FFIDCW', '10.1038/s41586-020-2688-8'],
+    ['./historicalFigures', './historicalFiguresExtended'],
+  ),
+  mk(
+    'traitsCatalog',
+    'GRCh37 Local Microarray AIM Panel (93), Y-SNP Panel (28), and Cited Traits Catalog (180)',
+    'Apache-2.0',
+    'open-human-genetics-engine (Cam Immesoete, Apache-2.0) curated from 82+ Crossref-verified peer-reviewed GWAS and evolutionary genomics DOIs',
+    ENGINE_REPO_URL,
+    ENGINE_VER,
+    ['10.1038/nature15393', '10.1038/s41586-020-2308-7'],
+    ['./traitsCatalog', './traitCitations', './traitMaps', './genome', './parsers'],
+  ),
+  ...M64_LICENSE_ENTRIES,
+]);
+
+/** The 6 M64 v2.4.0 dataset keys registered for .ohge v1 shards and codec provenance. */
+export const M64_DATASET_IDS: readonly M64DatasetId[] = Object.freeze([
+  'm64OhgeFormatCodec',
+  'm64TrackACalibratedG25',
+  'm64TrackBAadrCore',
+  'm64TrackBPoseidonAndPrimaryCcBy',
+  'm64EarlyModernCorpus',
+  'm64PrehistoricExpansion',
 ]);
 
 /** Canonical null-prototype registry mapping every dataset/shard ID to its `DatasetLicenseMeta`. */
@@ -418,5 +446,20 @@ export function getDatasetLicenseMetaBySubpath(subpath: string): DatasetLicenseM
       return REGISTRY_ENTRIES[i];
     }
   }
-  return undefined;
+  if (subpath.includes('..') || subpath.includes('\\')) return undefined;
+  let best: DatasetLicenseMeta | undefined;
+  let bestLen = -1;
+  for (let i = 0; i < REGISTRY_ENTRIES.length; i++) {
+    const sps = REGISTRY_ENTRIES[i].subpaths;
+    for (let j = 0; j < sps.length; j++) {
+      if (sps[j].endsWith('/*')) {
+        const prefix = sps[j].slice(0, -1);
+        if (subpath.startsWith(prefix) && subpath.length > prefix.length && prefix.length > bestLen) {
+          bestLen = prefix.length;
+          best = REGISTRY_ENTRIES[i];
+        }
+      }
+    }
+  }
+  return best;
 }

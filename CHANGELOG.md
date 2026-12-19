@@ -2,6 +2,26 @@
 
 All notable changes to `open-human-genetics-engine` (formerly `g25-ancestry-engine`) are documented in this file.
 
+## [2.4.0] - 2026-12-19
+
+### Added
+
+- **Zero-Dependency `.ohge` v1 Binary Shard Codec & Pure-TS Integrity Verifiers (`src/ohgeCrypto.ts`, `src/ohgeDecode.ts`, `src/vectorCodec.ts`, `src/shardDecode.ts`, `./ohge-decode`, `./ohge-crypto`):**
+  - Generalized `decodeDeltaZigZagVectors(bytes, byteOffset, count, dims, scale)` in `src/vectorCodec.ts` (reused by `src/shardDecode.ts` and `src/ohgeDecode.ts` at near-zero net `prior59` byte cost).
+  - Implemented pure-TypeScript zero-dependency IEEE 802.3 CRC-32 (`crc32Bytes`) and FIPS 180-4 SHA-256 (`sha256BytesSync` + WebCrypto `verifyOhgeFileSha256` async fast-path with automatic non-HTTPS pure-TS fallback) in `src/ohgeCrypto.ts`.
+  - Implemented the 7-layer fail-closed `.ohge` v1 decoder in `src/ohgeDecode.ts` enforcing magic `"OHGE"`, `formatVersion = 1`, zeroed reserved header bits (`0xFFC0`), forbidden vector-plane flags when `vectorDims = 0` (`H6-A-09`), zeroed trailing sparse vector bitmap padding bits with `M <= rowCount` (`H6-A-09`), pre-inflate IEEE CRC-32 verification, bounded `maxOutputLength` (`2 MiB` pooled / `4 MiB` individual), mandatory synchronous SHA-256 inner-frame verification on every decode path, recursive prototype-pollution key rejection (`__proto__`, `constructor`, `prototype`), fail-closed opposite-sign BCE/CE date rejection (`H6-A-04`), expanded haplogroup placeholder rejection (`H6-A-09`, `H6-A-13`), commercial-safe SPDX allowlist enforcement, zero embargoed DOIs, closed 4-value `g25Source` enum, and `paneBasisSha256` cross-shard parity (`assertMatchingPaneBasis`, `H6-A-10`).
+- **M64 10x Multi-Epoch & All-Region Well-Cited Sample Expansion (`scripts/build-m64-ohge-shards.mjs`, `shards/m64/`, `src/m64Manifest.ts`, `src/m64Citations.ts`, `src/m64Loader.ts`, `./m64-manifest`, `./m64-citations`, `./m64-loader`, `./m64-shards/*`):**
+  - Compiled `94` Tier 1B pooled `.ohge` v1 binary shards under `shards/m64/` (`804,354 B` total raw `.ohge <= 950 KB`, `93,291 B` combined lazy M64 JS `<= 110 KB`, `0 B` eager root FLJS regression, `prior59` at `2,873,101 B <= 2,875,391 B`):
+    - **Track A (`official_g25_25d`, `46` shards, `339,623 B`):** `+3,141` net-new outlier-split pooled cohorts across `+8,022` official calibrated 25D G25 individuals (`78,525` coordinates verified at max Int16 quantization error `5.0e-5`, `0` bit mismatches, `289` live-verified primary DOIs, `0` legacy `v2.3.2` ID overlap).
+    - **Track B (`metadata_only` Stage 1, `48` shards, `464,731 B`):** `7,393` outlier-split pooled cohorts across `24,447` verified open-license burials (`n_eff = 22,632.13`, `339` live-verified primary DOIs) spanning all `7` epochs (`prehistoric`, `copper_bronze`, `iron_age`, `migration`, `medieval`, `early_modern`, `modern`) and all `7` world regions.
+  - Added lazy `M64_CITATIONS` (`src/m64Citations.ts`, `348` live-verified primary DOIs including `+62` net-new DOIs beyond `v2.3.2`, zero embargoed DOIs, zero empty records, zero orphans against the `94` compiled shards) while preserving bit-exact `G25_CITATIONS` (`380` core entries, `0 B` eager root FLJS delta).
+  - Added pure browser/Worker/Node SRI loader `src/m64Loader.ts` (`decodeM64ShardBytes`, `loadM64ShardWithReader`, `loadM64MultiShardPane`).
+- **Open-Basis PANE Scaling, M64 SPDX Provenance, CLI/MCP Inspection, & Adversarial Test Suite (`src/openBasisPane.ts`, `src/licenseMeta.ts`, `bin/g25-cli.mjs`, `bin/g25-mcp.mjs`, `tests/ohgeV1AndM64.test.mjs`):**
+  - Raised `OPEN_BASIS_PANE_CONSTANTS.maxOpenPcaSamples` to `50_000`, exposed canonical `open_pane_16d` normalization metadata (`unit_sum_rms_normalized`, `16D`, `scale = 10_000`, `maxAbsCoord = 3.2767`), and added `unit_sum_rms_normalized` scaling in `parseSmartpcaEvec` (`H6-A-10`, keeping Studio 11 lazy JS at `119,950 B <= 120,000 B`).
+  - Extended `DatasetId` with `M64DatasetId` (`6` entries in `M64_LICENSE_ENTRIES`, `100%` `commercialSafe: true`, longest-prefix wildcard `./m64-shards/*` and `./shards/m64/*` subpath lookup honoring `CC-BY-4.0` pooled dominance, keeping `v2.2` lazy JS at `83,062 B <= 85,000 B`, `H6-A-14`).
+  - Wired read-only `m64-shards` CLI command (`32` commands) and `ohge_m64_shards` / `g25_m64_shards` MCP tool (`26` tools) plus `catalog` / `g25_catalog` `m64_shards` support.
+  - Added `tests/ohgeV1AndM64.test.mjs` enforcing all `16+` adversarial fail-closed `.ohge` v1 security cases, full `94`-shard SHA-256 SRI decode verification, zero `M60`/QC/quarantine/license-downgrade leaks, and CLI/MCP parity.
+
 ## [2.3.2] - 2026-12-19
 
 ### Fixed

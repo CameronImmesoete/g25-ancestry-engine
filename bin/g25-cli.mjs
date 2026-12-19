@@ -19,6 +19,9 @@ import {
   loadExtendedCorpusForRegion,
   loadFrameMigrationModule,
   loadLicenseMetaModule,
+  loadM64CitationsModule,
+  loadM64ManifestModule,
+  loadM64ShardFromDisk,
   loadNonClinicalRsidModule,
   loadOpenBasisPaneModule,
   loadPhylotreeAuditorModule,
@@ -133,13 +136,33 @@ const VALID_RSID_DOMAINS = new Set([
 ]);
 const VALID_RSID_TIERS = new Set(['all', 'Tier A', 'Tier B', 'Tier C']);
 const VALID_RSID_SORTS = new Set(['notable_first', 'evidence_tier', 'chrom_pos', 'gene_alpha']);
-const VALID_SCALE_MODES = new Set(['none', 'unit_sum', 'sqrt_eval']);
+const VALID_SCALE_MODES = new Set(['none', 'unit_sum', 'sqrt_eval', 'unit_sum_rms_normalized']);
 const VALID_FRAME_SOURCES = new Set(['prehistoric', 'ancient', 'modern']);
 const VALID_FRAME_GROUP_BY = new Set(['horizon', 'parentGroup', 'subgroup', 'country']);
 const VALID_MOBILITY_SOURCES = new Set(['prehistoric', 'corpus']);
 const VALID_MOBILITY_GROUP_BY = new Set(['slice', 'horizon']);
 const VALID_FST_ESTIMATORS = new Set(['weir_cockerham', 'hudson']);
 const VALID_PHYLOTREE_RANGES = new Set(['full', 'hvr1', 'hvr1_hvr2']);
+const VALID_M64_MODES = new Set(['manifest', 'shard', 'citations']);
+const VALID_M64_TRACKS = new Set(['track_a', 'track_b']);
+const VALID_M64_EPOCHS = new Set([
+  'prehistoric',
+  'copper_bronze',
+  'iron_age',
+  'migration',
+  'medieval',
+  'early_modern',
+  'modern',
+]);
+const VALID_M64_SCOPES = new Set([
+  'europe',
+  'mena',
+  'south_asia',
+  'east_asia',
+  'southeast_asia',
+  'sub_saharan_africa',
+  'americas',
+]);
 
 const BOOLEAN_FLAGS = new Set([
   'json',
@@ -151,6 +174,7 @@ const BOOLEAN_FLAGS = new Set([
   'include-prehistoric',
   'include-periphery',
   'include-strata',
+  'include-quarantined',
   'catalog-only',
   'non-clinical',
   'unlock-sensitive',
@@ -387,6 +411,15 @@ const COMMAND_ALLOWED_FLAGS = Object.freeze({
     'sample-id',
     'range',
     'max-candidates',
+  ]),
+  'm64-shards': new Set([
+    'mode',
+    'track',
+    'epoch',
+    'scope',
+    'query',
+    'limit',
+    'include-quarantined',
   ]),
 });
 
@@ -849,6 +882,7 @@ function buildUsageText() {
     '  frame-migration                   Run lazy FRAME-Lite (d<=12) directed structured-coalescent asymmetric migration estimator ([--source prehistoric|ancient|modern] [--slice ...] [--epoch ...] [--max-demes 8])',
     '  sex-biased-mobility               Run lazy macro F_ST^Y vs F_ST^mt patrilocality/matrilocality & m_f/m_m lab ([--source prehistoric|corpus] [--slice ...] [--epoch ...] [--estimator weir_cockerham|hudson])',
     '  phylotree-audit                   Run lazy MIT PhyloTree 17.3 rCRS Kulczynski & back-mutation/aDNA-damage auditor (--variants "<list>" | --file <genome> | --demo <p> [--range full|hvr1|hvr1_hvr2])',
+    '  m64-shards                        Inspect lazy M64 .ohge v1 Tier 1B pooled shards, SHA-256 SRI manifest, and 348 verified DOIs ([--mode manifest|shard|citations] [--track track_a|track_b] [--epoch ...] [--scope ...] [--query ...] [--limit 25])',
     '',
     'Global flags:',
     '  --json                            Emit structured JSON output',
@@ -907,9 +941,16 @@ async function cmdListEpochs(flags = {}) {
 async function cmdCatalog(flags) {
   const kind = validateEnum(
     flags.kind ?? 'epochs',
-    new Set(['scopes', 'epochs', 'groups', 'trait_maps', 'modern_populations', 'ancient_cohorts', 'stats', 'license_meta', 'license-meta']),
+    new Set(['scopes', 'epochs', 'groups', 'trait_maps', 'modern_populations', 'ancient_cohorts', 'stats', 'license_meta', 'license-meta', 'm64_shards', 'm64-shards']),
     '--kind',
   );
+  if (kind === 'm64_shards' || kind === 'm64-shards') {
+    const m64 = await loadM64ManifestModule();
+    return {
+      data: { kind: 'm64_shards', manifest: m64.M64_SHARD_MANIFEST },
+      text: `M64 .ohge v1 Tier 1B shards (${m64.M64_SHARD_MANIFEST.totalShards} shards, ${m64.M64_SHARD_MANIFEST.totalOhgeBytes} B raw): Track A ${m64.M64_SHARD_MANIFEST.trackA.totalRows} pooled (${m64.M64_SHARD_MANIFEST.trackA.totalIndividuals} ind.), Track B ${m64.M64_SHARD_MANIFEST.trackB.totalRows} pooled (${m64.M64_SHARD_MANIFEST.trackB.totalIndividuals} burials), ${m64.M64_SHARD_MANIFEST.combinedUniqueDois} verified DOIs.`,
+    };
+  }
   if (kind === 'license_meta' || kind === 'license-meta') {
     const lm = await loadLicenseMetaModule();
     const rawQ = typeof flags.query === 'string' ? flags.query.trim().toLowerCase() : '';
@@ -3570,6 +3611,75 @@ async function cmdPhylotreeAudit(flags) {
   };
 }
 
+async function cmdM64Shards(flags) {
+  const mode = validateEnum(flags.mode ?? 'manifest', VALID_M64_MODES, '--mode');
+  const query = typeof flags.query === 'string' ? flags.query.trim() : '';
+  if (query.length > 200) throw new CliError('--query must be <= 200 characters.', 'INVALID_ARG');
+  const qLower = query.toLowerCase();
+  const limit = parsePositiveInt(flags.limit, 25, 1, 250, '--limit');
+
+  if (mode === 'citations') {
+    const citMod = await loadM64CitationsModule();
+    const all = Object.values(citMod.M64_CITATIONS);
+    const filtered = qLower
+      ? all.filter(c => `${c.doi} ${c.authors} ${c.title} ${c.journal} ${c.year}`.toLowerCase().includes(qLower))
+      : all;
+    const items = filtered.slice(0, limit);
+    return {
+      data: { mode: 'citations', totalCitations: all.length, matchedCount: filtered.length, returnedCount: items.length, citations: items },
+      text: `M64 verified primary DOIs: ${filtered.length}/${all.length} matched (showing ${items.length}).`,
+    };
+  }
+
+  const m64 = await loadM64ManifestModule();
+  const track = flags.track !== undefined ? validateEnum(flags.track, VALID_M64_TRACKS, '--track') : undefined;
+  const epoch = flags.epoch !== undefined ? validateEnum(flags.epoch, VALID_M64_EPOCHS, '--epoch') : undefined;
+  const scope = flags.scope !== undefined ? validateEnum(flags.scope, VALID_M64_SCOPES, '--scope') : undefined;
+
+  if (mode === 'shard') {
+    if (!track || !epoch || !scope) {
+      throw new CliError('mode="shard" requires --track, --epoch, and --scope.', 'MISSING_ARG');
+    }
+    const decoded = await loadM64ShardFromDisk(track, epoch, scope);
+    const includeQuarantined = Boolean(flags['include-quarantined']);
+    let rows = includeQuarantined ? decoded.pooledRows : decoded.pooledRows.filter(r => !r.excludeFromKde);
+    if (qLower) {
+      rows = rows.filter(r => `${r.id} ${r.display} ${r.country} ${r.site} ${r.groupId} ${r.primaryDoi}`.toLowerCase().includes(qLower));
+    }
+    const sliced = rows.slice(0, limit);
+    return {
+      data: {
+        mode: 'shard',
+        header: decoded.header,
+        totalRowsInShard: decoded.pooledRows.length,
+        matchedCount: rows.length,
+        returnedCount: sliced.length,
+        uniqueDois: decoded.uniqueDois,
+        rows: sliced,
+      },
+      text: `M64 .ohge shard (${track}/${epoch}/${scope}): ${decoded.pooledRows.length} rows (${rows.length} matched, showing ${sliced.length}, ${decoded.uniqueDois.length} DOIs).`,
+    };
+  }
+
+  const shards = m64.listM64Shards({ track, epoch, worldScope: scope });
+  const matched = qLower ? shards.filter(s => `${s.shardPath} ${s.epoch} ${s.worldScope}`.toLowerCase().includes(qLower)) : shards;
+  return {
+    data: {
+      mode: 'manifest',
+      version: m64.M64_SHARD_MANIFEST.version,
+      deliveryTier: m64.M64_SHARD_MANIFEST.deliveryTier,
+      totalShards: m64.M64_SHARD_MANIFEST.totalShards,
+      totalOhgeBytes: m64.M64_SHARD_MANIFEST.totalOhgeBytes,
+      combinedUniqueDois: m64.M64_SHARD_MANIFEST.combinedUniqueDois,
+      trackA: m64.M64_SHARD_MANIFEST.trackA,
+      trackB: m64.M64_SHARD_MANIFEST.trackB,
+      matchedShards: matched.length,
+      shards: matched.slice(0, limit),
+    },
+    text: `M64 .ohge v1 manifest (${m64.M64_SHARD_MANIFEST.totalShards} shards, ${m64.M64_SHARD_MANIFEST.totalOhgeBytes} B): ${matched.length} matched.`,
+  };
+}
+
 /**
  * Pure reusable CLI runner. Never calls process.exit or writes directly to process.stdout/stderr,
  * returning { exitCode, stdout, stderr, data } so tests can invoke it directly.
@@ -3627,6 +3737,7 @@ export async function runCli(argv = []) {
           'frame-migration',
           'sex-biased-mobility',
           'phylotree-audit',
+          'm64-shards',
         ],
       };
       return {
@@ -3730,6 +3841,9 @@ export async function runCli(argv = []) {
         break;
       case 'phylotree-audit':
         result = await cmdPhylotreeAudit(flags);
+        break;
+      case 'm64-shards':
+        result = await cmdM64Shards(flags);
         break;
       default:
         throw new CliError(

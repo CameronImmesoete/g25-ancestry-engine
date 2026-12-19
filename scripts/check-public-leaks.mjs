@@ -11,7 +11,7 @@ const ALLOWED_EMAIL_DOMAINS = new Set(['noreply.github.com', 'users.noreply.gith
 const PUBLIC_NPM_REGISTRY_PREFIX = 'https://registry.npmjs.org/';
 const LOCKFILE_BASENAMES = new Set(['package-lock.json']);
 const SKIP_BINARY_EXTENSIONS = new Set([
-  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.woff', '.woff2', '.pdf', '.zip', '.gz', '.wasm',
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.woff', '.woff2', '.pdf', '.zip', '.gz', '.wasm', '.ohge',
 ]);
 
 const TEXT_RULES = [

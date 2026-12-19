@@ -1,4 +1,9 @@
-import { G25_BYTES_PER_VECTOR, G25_INT16_SCALE, decodeG25VectorsFromBase64 } from './vectorCodec.js';
+import {
+  G25_BYTES_PER_VECTOR,
+  G25_INT16_SCALE,
+  decodeDeltaZigZagVectors,
+  decodeG25VectorsFromBase64,
+} from './vectorCodec.js';
 import { decodeUtf8Bytes, inflateRawBase64 } from './inflateRaw.js';
 import { G25_DIMENSIONS } from './types.js';
 import type {
@@ -209,41 +214,13 @@ export function decodeDeltaZigZagG25Vectors(
   byteOffset: number,
   count: number,
 ): G25Vector[] {
-  if (!Number.isInteger(count) || count < 0) {
-    throw new RangeError(`Invalid compressed shard vector count: ${count}`);
-  }
-  const needed = count * G25_BYTES_PER_VECTOR;
-  if (!Number.isInteger(byteOffset) || byteOffset < 0 || byteOffset + needed > bytes.length) {
-    throw new RangeError(
-      `Compressed shard vector buffer truncated (offset=${byteOffset}, need=${needed}, len=${bytes.length})`,
-    );
-  }
-  if (count === 0) return [];
-
-  const vecs: number[][] = new Array(count);
-  for (let i = 0; i < count; i++) {
-    vecs[i] = new Array<number>(G25_DIMENSIONS);
-  }
-
-  const planeBytes = count * G25_DIMENSIONS;
-  const hiBase = byteOffset;
-  const loBase = byteOffset + planeBytes;
-  let pos = 0;
-
-  for (let k = 0; k < G25_DIMENSIONS; k++) {
-    let prev = 0;
-    for (let i = 0; i < count; i++) {
-      const zz = (bytes[hiBase + pos] << 8) | bytes[loBase + pos];
-      pos++;
-      const diff = (zz >>> 1) ^ -(zz & 1);
-      let q = (prev + diff) & 0xffff;
-      if (q >= 0x8000) q -= 0x10000;
-      prev = q;
-      vecs[i][k] = q / G25_INT16_SCALE;
-    }
-  }
-
-  return vecs as unknown as G25Vector[];
+  return decodeDeltaZigZagVectors(
+    bytes,
+    byteOffset,
+    count,
+    G25_DIMENSIONS,
+    G25_INT16_SCALE,
+  ) as unknown as G25Vector[];
 }
 
 function decodeModernShardRows(

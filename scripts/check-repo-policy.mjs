@@ -120,12 +120,14 @@ const M60_FORBIDDEN_PROSE_RULES = [
 // Files exempt from plaintext user-facing prose scan (verbatim bibliographies, inbound parsers, upstream AADR raw-key ETL mappers, and rule definitions).
 const M60_EXEMPT_FILES = new Set([
   'src/citations.ts',
+  'src/m64Citations.ts',
   'src/traitCitations.ts',
   'src/gedmatch.ts',
   'scripts/check-repo-policy.mjs',
   'scripts/build-rsid-explorer-shard.mjs',
   'scripts/build-aadr-v17-corpus.mjs',
   'scripts/build-extended-corpus.mjs',
+  'scripts/build-m64-ohge-shards.mjs',
   'scripts/audit-corpus-anomalies.mjs',
 ]);
 
