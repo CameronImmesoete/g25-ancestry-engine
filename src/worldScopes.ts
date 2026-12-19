@@ -12,6 +12,7 @@ import type {
   WorldScopeMeta,
 } from './types.js';
 import { MODERN_POPULATIONS } from './datasets.js';
+import { decodeUtf8Bytes, inflateRawBase64 } from './inflateRaw.js';
 
 /**
  * Dual-lineage metadata for the Migration Period Gallic & Gallo-Roman parent group.
@@ -70,133 +71,33 @@ export function isMinorityDiasporaEnclave(item: {
   if (item.subgroup === 'Sino-Muslim (Hui & Dungan)' && (item.lon < 101 || item.lon > 107.5 || item.lat < 34.8 || item.lat > 39.5)) {
     return true;
   }
-  return (item.id === 'xmod_afrikaner' && item.lat < 0) || (item.country === 'Turkey' && item.subgroup === 'Hellenic (Greek & Aegean)');
+  return (
+    (item.id === 'xmod_afrikaner' && item.lat < 0) ||
+    (item.country === 'Turkey' && item.subgroup === 'Hellenic (Greek & Aegean)') ||
+    (item.country === 'North Macedonia' && item.subgroup === 'Albanian')
+  );
 }
 
+const WORLD_SCOPES_MAX_INFLATED_BYTES = 20480 as const;
+const WORLD_SCOPES_Z64 = '7Vtfb9w2Ev8qhB6MDaDt4g73cvu2dlzbtTfxxW5yRREsZiVaYiyRKinZXQf57gf+FSWRst327vrQp1jDGXKGnN/McLj5mjQsWf+cnGFeAyVZkiYnuGpJho7QBRVdBTxJkw+sBprhJE0+gsiY5rup4EH9cQxSIEmT7wmlbPljwZX4jxwqRT7HVYWpol1DhdnyGKp7oEmabCi0rCJA0RG67fi9Xh+6DARRDFf4AWhLKEZHaIsFa1gLtR7acNjrvy442NlrItV9x3hbos0dJ5ma+rQ4NK3hpTlbbvhB0d8Cz9WSbzk8kFzrcY0pcYafkxoq0NzbjuYg7SaUaHt/gIbplS8Zx2b7bske6/07J0VZAc2lTIubBqMtowWr1KAz94bsMddLb3imJ94CoVIS3bCuLTGIFm3Mjmw60XJGsdAiF0LznW6SNHmfSSW0FdB0iv8TlsJ6K9Th0pZDhY7M1JyiY6Btl6TJKfScaHHSiZJoO96RirUkeyOVtUKW73vGocB8MPNgop7BnEqN7bH05mLBwNCVV+RYMajVnIQc0X8KdM1Eu/zbP/75d7TJa/IrzpPPaSKaZP3VLGP9GS1uMqA5ofBAgL5J1r6nK9ZHuUE9uxa/wTDiPWHKD2kLFfo0FOkt31QNoXgkKbdjKcUh86VOqz1evs8xH7GfAZYesrjgRJRyEzLWtkSUki0AzWNO2lZ54eITrkSZohPGqRY95rhlNCJ4BlXFlgbZaPE9xzSTQp8kXUv1sL/YY+6Y4yNyTRC/dEMWGzPQQg/Kqb04ctFC5c9wI1Ep3XgwidxF6XhOYfWHdvYtq3L2ACOd1SmZILXuo5XyzilZ+9qUroMbWlyRtuzsglfQWndywU//sZQxUO30DUBNknU0KHa0AIX7xTVQyqiZL8L+kVUFLM3nCyY9Qi+UsLF5ccYxvpc+jAusVZmJ29UezAk9z2Qignd482IuJ6gQKcpkHc4TE0Z0hE4ODSesjYo8Yb4H8gUokcw20ViGiJR2jZ57cQm8fcCVDdo1tofnpy4dSHrKOpzYkvVckvsBP0rD3hIQDeMwz+wPvUrQ/5QWCXHgWuXn82+fL+X2uZwswSdP3OXmy47n+jAn6dp6x2ggxGkSuTw81rTqyGaS/RaKkuO9POtNDU+kKNHiGPO9jrkzgn1iCNUL60gVcQa0MKnfmeQYo1I6jqHFacdZI/OePbM3UZG+XFlo37ygpni54QRdAb3X7hgta1SNwpbHncw6cndUUSF9U6pv0q4g8khDFdCG5lADxQKjxXtaKH8DDo9K5ZCA2k+5H7Z2WntVlKspgoOEsuW2ExWp0eK8k0f5VgY5Zd+kEkvW4ZrM/bl+rmb7FwFaKMZgHTco4GjRCa1uvLqztcFmGGdeVg/qyGgJyuBprTg8u0VfOp5u5B7NlJK3QJaXkAN5ldQlh+VbkAdxXjNaLLcE02fWGXjba9YaFLuLWyCPo6JXys9VxLoMVsGrAs2SrIN1spoFVEzf7BknBaFQRXivWXVw621JZlePsPslOFq8IwXmsh4smNQ+Wp+rOkXX5uu5sn1EmOXdQgUFiANa+Ju2VMNv5kXPGaeI3RlVB/eD07YkTOCaqEvC+kUXCfPn+LZwDaJl8hhE+8KJbqBUmThF77q9CYJdroOTTEcvnWZ8sbksGREadPE7j2GS6cjsnB1bv+SqZEc+AKF3jEtP6OWfvU+FyGhxDvkTqPKT5vCI37xkpsnN7BhzQgvt0S+7tqlyipP9Hiuh4I1O1Vfxqx08MYMct3UnTBVIv+lCuJ4b/JYmjZC3RXfxWidYJeBQA8Qb6ytYR3JXGY/m7hGOYu4JHiVYkXvjsRLZYwmUq+ukxhQGbRRHilZzjsMWcI4wqckMPVo89ZLByknIE9xJveJtlxHXtKAYMfR1g0welhpI9EOGQIIfMkST9IhtkpSH49H8ZszweeO5LMA8zTUBpkF+WSei2+8ElMCB7kBR55pCEf7nA2pEMBoTn1UsGLkiUrGItU5MSBLjntNgJBZthkxzgcfxfUuTR5Gsf/6akNzHbQV7LIsLXfNLDdtKIlNGVVEy3l4NGJI0yfEddFX7AReEDUKAGbjmWOD2ol8F6I5wRndQSK7GDEtlggyFiYO7TAW/Xab7VVq0JDIrk2zX8v0ue9zt90ma7FU02tU4Jy3mHKiaUe5/xpoG892eM/qEd07TmhQcWsLorsGcsNwbwTnBD1BZyuc0wQ3Lyute66/DWZN1bBVnU3gjnBIyUD2rkIpmQ92+pUnNcszpNXBM2/c8l474/2mgf3bHfwu8cOdbs3yX4x0lidJ1h2lRyau3/rrjO5LfmQ/S7tpOmI+GeWwF3zW40kuIjJPGbJq1M0XazNQ2dVJkTUtNGy1F2rAUeXalSEY0a9HKtwdlTPq+QJBxJoS84jeYr47VCafogjOKNgVO0dYeXIq25nj0tFt1Mkij5rvkW2qAZ1KShd329N0mNa2ZTsiD4qqaGEBPMgWAZ6aawk4ORCE3HlTfQ482xN5BLcH64otQEZzYw8REER8P0/U9GPiqxEDwv37PmQFAhffqEmB9G3OjgvxqTWfR4KNv/MjPmnGWZe5TQJeTKQ6cqanJE9L//J5fJ1LkzE0H1qbIGJvqnpe8+FTQYuhSZ5t2aNO2WrlO1ggid6zjCGhGMG0R5iB8GEgP9kAwqJksFPpej4pXuQoGAxx43aApGgZzTjHRD0eREWbxqM6LPZrvpD75VVAJreEhJayYj5eIQh5qQrrFsPO7XyZnwNB09AvsbT4oui8gtTWfe0wLqOyX9NBA2Feuga4xJ02J+QEtLj6evEnR8XZzkiJbKF8db1J08wgt+ghVhQ9eyL6CFqMNbckvHUZO99UZ0FxWbyZ8mz0yODJdTevyDRCOc/RI9JDZrBS5LTKTyM1AeoslNErGhYcCvzZ2ZZityZ0pR8hU9ZOCzLKGajJv6kBZZkfjdVmIoyc6J+1Jvtt51FfBILCAX0OFdPJBEFbGw0BArxgE/usv6zMQKV3A/wKNnznulQIWHVIFL1PIRS0fPMF9OUXOT7iq2CP6QB4wR1eMFqIEujrlFWlZl6Jz2fE/UBDtIUW3JccYXRJa5KwW2vYU/QQHRlaX7K6j6AepXIputR592vg3YbSg3Urvg3FjDQi3DQZI45QQQsTwqoqOkLlrTpLD6WYwGMwP87gYsszniYCvxsVHI5OcEXDMyYhJra9IKPNwims7SSzPAitmRAxdf9iPSmZQ9EBwS6Hu0dOWYDPLHalIQyhzMHsYFGi2W65rrprZhXwsORMGjx4pci8Z2uMHDw5qVL4bnAPdY6oYjIG+2an64QNIY9EWZAwoSSvzVkNaQNeQkTu5ktftR2cd1HpBvTEr710ggLVQq8LibWMJA3Q56gRWobkC0JqwxeE1Ze0hNjtNYHQAtcCwB7fp6OsgN6O2D7tZCwbQm7fGh9+MYTEI/ll+jDWD4APj3R5sglM/nbq3n1VXHuzfUEvTzQfjrLa4/rVkAqbQlaavxg8fN2VXoyu4hzT8DITeYVaRtiTZypaS5oLTQopOSk6E+jmAevpJ9eZ5RWcf7DidrG1fTKZI9dp8Fp+yFC0wZZ2w/cDJPcmjj+EKkyEPpHYwCk3H4Dw7JOJovrv2xB5yjvYqoE2V8OAV0scHVVA3D0pTNWMA+t2/IZzx/Bqcc//S4azswFV2nEg3s99P0LAWZxYIbQl7EPehfDVSd+NYV2ccg3zeFYSulIry1yYpOqlACJKhLRxAua97VEMnmEOtUhDLSry6lTkN7rvVtiMig9UFzQBpq7XjH3N4IrJBsRo8p7lugeQxt6QpBIqK7ZW3WACcKQJabKoKfWK8ypH2bvFmjIMzKzpGwaMUC0JAr7arZVPDueUIBRGeYI931OMK3+RfUjP268wkqt8KqYhFHq4iHD60Yiw9uIIcf6Yu9l8/A//rZ+B/5M/AX/IkMu4OD/pjfStgcp0ZVEc2S0zC/onszS65CnxQIQW9cNytG+BEMIpEA5QSWiCoKiTwA6ZIxUukZxFIkLqrWqCYdaI6fJd8+ywDpIwr0xDoPQ/G3vU8lvADn8cQe+nzWIKPcd547KnNZxk9tA2GJo8a7iFmGOyH5PHjxuRJxZGnveBRbzuUQ+Is4S5xpFk9Ypk0EIaNxUDaijEE23ThTuGQIdzICHRzYu2M51nj7Y6Z9szzrDa/hTijV8XIfXru0vhykfnL5TMX5JeLeIaHJMbl++BOMi3fw8Ohkj54yQgP9yr6v4+QSLcxzL6Uyoiq/nU/VhhAJ7gD6j8A9Sx2pnTGsVWZ5j4mPcbxmlazEZffuB+KfA7q2Ws21cZtzGjSfhOC7jCZx5Tv658/f/v2Hw==';
+interface WorldScopesBundle {
+  readonly po: readonly ModernParentGroup[];
+  readonly sp: Readonly<Record<ModernSubgroup, ModernParentGroup>>;
+  readonly ps: Readonly<Record<ModernParentGroup, Exclude<WorldScopeId, 'global'>>>;
+  readonly ws: readonly WorldScopeMeta[];
+  readonly pr: Readonly<Record<string, Exclude<WorldScopeId, 'global'>>>;
+  readonly pe: Readonly<Record<WorldScopeId, readonly Exclude<WorldScopeId, 'global'>[]>>;
+}
+const WORLD_SCOPES_BUNDLE: WorldScopesBundle = JSON.parse(
+  decodeUtf8Bytes(inflateRawBase64(WORLD_SCOPES_Z64, WORLD_SCOPES_MAX_INFLATED_BYTES)),
+) as WorldScopesBundle;
+
 /** Canonical ordered list of all strict closed-union modern parent groups. */
-export const MODERN_PARENT_GROUP_ORDER: readonly ModernParentGroup[] = [
-  // Europe (8)
-  'Germanic',
-  'Celtic & Insular',
-  'Romance',
-  'Vasconic',
-  'Slavic',
-  'Baltic',
-  'Finno-Ugric & Uralic',
-  'Hellenic & Paleo-Balkan',
-  // MENA (6)
-  'Anatolian & Turkic',
-  'Caucasian',
-  'Levantine & Mesopotamian',
-  'Arabian',
-  'Iranic & Pamir',
-  'North African & Egyptian',
-  // South Asia (3)
-  'Indo-Aryan & Dardic',
-  'Dravidian & Peninsular',
-  'Himalayan & Munda',
-  // East Asia & Steppe (5)
-  'Sinitic',
-  'Japonic & Koreanic',
-  'Tibetic & Highland',
-  'Steppe Mongolic & Turkic',
-  'Siberian & Arctic',
-  // Southeast Asia & Oceania (3)
-  'Mainland Southeast Asian',
-  'Austronesian & Island SEA',
-  'Oceanian & Papuan',
-  // Africa (5)
-  'West African',
-  'Central & Southern Bantu',
-  'East African (Cushitic & Nilotic)',
-  'Southern African Forager',
-  'Central & East African Forager',
-  // Americas (4)
-  'North American & Arctic',
-  'Mesoamerican',
-  'Andean & South American',
-  'Americas Post-1492 Admixed',
-];
+export const MODERN_PARENT_GROUP_ORDER: readonly ModernParentGroup[] = WORLD_SCOPES_BUNDLE.po;
 
 /** Canonical mapping from every strict closed-union ModernSubgroup to its parent group. */
-export const MODERN_SUBGROUP_TO_PARENT: Readonly<Record<ModernSubgroup, ModernParentGroup>> = {
-  'North Germanic (Scandinavian)': 'Germanic',
-  'Northwest Germanic (North Sea)': 'Germanic',
-  'Continental West Germanic (Central & Alpine)': 'Germanic',
-  'East-Contact Germanic (Elbe-Oder)': 'Germanic',
-  'Gaelic (Irish & Scottish)': 'Celtic & Insular',
-  'Brittonic (Welsh, Cornish & Breton)': 'Celtic & Insular',
-  'Gallo-Romance (French & Walloon)': 'Romance',
-  'Ibero-Romance': 'Romance',
-  'Ibero-Romance & Basque': 'Romance',
-  'Vasconic (Basque)': 'Vasconic',
-  'Italo-Romance & Sardinian': 'Romance',
-  'Eastern Romance (Romanian & Moldovan)': 'Romance',
-  'West Slavic': 'Slavic',
-  'East Slavic': 'Slavic',
-  'South Slavic': 'Slavic',
-  'Baltic (Lithuanian & Latvian)': 'Baltic',
-  'Baltic-Finnic & Saami': 'Finno-Ugric & Uralic',
-  'Hungarian (Pannonian)': 'Finno-Ugric & Uralic',
-  'Volga-Uralic': 'Finno-Ugric & Uralic',
-  'Hungarian & Volga-Uralic': 'Finno-Ugric & Uralic',
-  'Hellenic (Greek & Aegean)': 'Hellenic & Paleo-Balkan',
-  'Albanian': 'Hellenic & Paleo-Balkan',
-  'Albanian & Eastern Romance': 'Hellenic & Paleo-Balkan',
-  'Anatolian Turkish': 'Anatolian & Turkic',
-  'Anatolian Turkish & Cypriot': 'Anatolian & Turkic', // m60-allow: legacy fallback alias
-  'Azerbaijani & Caucasian Turkic': 'Anatolian & Turkic',
-  'South Caucasian (Kartvelian & Armenian)': 'Caucasian',
-  'North Caucasian': 'Caucasian',
-  'Levantine': 'Levantine & Mesopotamian',
-  'Jewish Diaspora': 'Levantine & Mesopotamian',
-  'Levantine & Jewish Diaspora': 'Levantine & Mesopotamian', // m60-allow: legacy fallback alias
-  'Mesopotamian & Assyrian': 'Levantine & Mesopotamian',
-  'Arabian Peninsula': 'Arabian',
-  'Western Iranic & Kurdish': 'Iranic & Pamir',
-  'Eastern Iranic & Pamir': 'Iranic & Pamir',
-  'Egyptian & Coptic': 'North African & Egyptian',
-  'Maghrebi & Amazigh (Berber)': 'North African & Egyptian',
-  'Northwest Indo-Aryan & Dardic': 'Indo-Aryan & Dardic',
-  'Gangetic & Eastern Indo-Aryan': 'Indo-Aryan & Dardic',
-  'Romani (European Diaspora)': 'Indo-Aryan & Dardic',
-  'Dravidian (South Indian & Sri Lankan)': 'Dravidian & Peninsular',
-  'Tibeto-Burman & Austroasiatic South Asia': 'Himalayan & Munda',
-  'Andamanese (Onge & Jarawa)': 'Himalayan & Munda',
-  'Northern Sinitic': 'Sinitic',
-  'Southern Sinitic': 'Sinitic',
-  'Sino-Muslim (Hui & Dungan)': 'Sinitic',
-  'Japonic': 'Japonic & Koreanic',
-  'Koreanic': 'Japonic & Koreanic',
-  'Tibetic & Qiangic': 'Tibetic & Highland',
-  'Mongolic & Tungusic': 'Steppe Mongolic & Turkic',
-  'Central Asian Turkic': 'Steppe Mongolic & Turkic',
-  'Siberian & Paleo-Siberian': 'Siberian & Arctic',
-  'Austroasiatic (Mainland SEA)': 'Mainland Southeast Asian',
-  'Tai-Kadai (Mainland SEA)': 'Mainland Southeast Asian',
-  'Kra-Dai & Hmong-Mien': 'Mainland Southeast Asian',
-  'Tibeto-Burman (Mainland SEA)': 'Mainland Southeast Asian',
-  'Austronesian (Taiwan & Island SEA)': 'Austronesian & Island SEA',
-  'Papuan & Melanesian': 'Oceanian & Papuan',
-  'Australian Aboriginal': 'Oceanian & Papuan',
-  'Polynesian & Micronesian': 'Oceanian & Papuan',
-  'West African (Niger-Congo)': 'West African',
-  'Central & East Bantu': 'Central & Southern Bantu',
-  'Southern Bantu': 'Central & Southern Bantu',
-  'Malagasy (Austronesian-Bantu)': 'Central & Southern Bantu',
-  'Horn of Africa (Cushitic & Ethiosemitic)': 'East African (Cushitic & Nilotic)',
-  'Nilotic & East African Pastoralist': 'East African (Cushitic & Nilotic)',
-  'Sahelian, Nubian & Sudanese Arab': 'East African (Cushitic & Nilotic)',
-  'Southern African Khoisan': 'Southern African Forager',
-  'Khoisan & Central Forager': 'Southern African Forager',
-  'Central African Rainforest Forager': 'Central & East African Forager',
-  'East African Forager (Hadza & Sandawe)': 'Central & East African Forager',
-  'North American & Beringian': 'North American & Arctic',
-  'Mesoamerican & Caribbean': 'Mesoamerican',
-  'Andean': 'Andean & South American',
-  'Amazonian & Southern Cone': 'Andean & South American',
-  'Americas Post-1492 Admixed': 'Americas Post-1492 Admixed',
-};
+export const MODERN_SUBGROUP_TO_PARENT: Readonly<Record<ModernSubgroup, ModernParentGroup>> =
+  WORLD_SCOPES_BUNDLE.sp;
 
 /** Canonical ordered list of all strict closed-union modern subgroups. */
 export const MODERN_SUBGROUP_ORDER: readonly ModernSubgroup[] = Object.keys(
@@ -204,265 +105,11 @@ export const MODERN_SUBGROUP_ORDER: readonly ModernSubgroup[] = Object.keys(
 ) as readonly ModernSubgroup[];
 
 /** Canonical mapping from every strict closed-union ModernParentGroup to its primary WorldScopeId. */
-export const MODERN_PARENT_TO_SCOPE: Readonly<Record<ModernParentGroup, Exclude<WorldScopeId, 'global'>>> = {
-  'Germanic': 'europe',
-  'Celtic & Insular': 'europe',
-  'Romance': 'europe',
-  'Vasconic': 'europe',
-  'Slavic': 'europe',
-  'Baltic': 'europe',
-  'Finno-Ugric & Uralic': 'europe',
-  'Hellenic & Paleo-Balkan': 'europe',
-  'Anatolian & Turkic': 'mena',
-  'Caucasian': 'mena',
-  'Levantine & Mesopotamian': 'mena',
-  'Arabian': 'mena',
-  'Iranic & Pamir': 'mena',
-  'North African & Egyptian': 'mena',
-  'Indo-Aryan & Dardic': 'south_asia',
-  'Dravidian & Peninsular': 'south_asia',
-  'Himalayan & Munda': 'south_asia',
-  'Sinitic': 'east_asia',
-  'Japonic & Koreanic': 'east_asia',
-  'Tibetic & Highland': 'east_asia',
-  'Steppe Mongolic & Turkic': 'east_asia',
-  'Siberian & Arctic': 'east_asia',
-  'Mainland Southeast Asian': 'southeast_asia',
-  'Austronesian & Island SEA': 'southeast_asia',
-  'Oceanian & Papuan': 'southeast_asia',
-  'West African': 'sub_saharan_africa',
-  'Central & Southern Bantu': 'sub_saharan_africa',
-  'East African (Cushitic & Nilotic)': 'sub_saharan_africa',
-  'Southern African Forager': 'sub_saharan_africa',
-  'Central & East African Forager': 'sub_saharan_africa',
-  'North American & Arctic': 'americas',
-  'Mesoamerican': 'americas',
-  'Andean & South American': 'americas',
-  'Americas Post-1492 Admixed': 'americas',
-};
+export const MODERN_PARENT_TO_SCOPE: Readonly<Record<ModernParentGroup, Exclude<WorldScopeId, 'global'>>> =
+  WORLD_SCOPES_BUNDLE.ps;
 
 /** Ordered metadata for all 8 first-class World Scopes (7 world regions + Global). */
-export const WORLD_SCOPES: readonly WorldScopeMeta[] = [
-  {
-    id: 'europe',
-    label: 'Europe & Atlantic',
-    shortLabel: 'Europe',
-    defaultRegion: 'europe',
-    defaultPresetId: 'european_iron_age',
-    presetIds: [
-      'european_iron_age',
-      'germanic_celtic_contact',
-      'prehistoric_trb_cw_bb',
-      'balkan_mediterranean_ia',
-      'copper_bronze_europe',
-      'migration_period_europe',
-      'medieval_europe',
-    ],
-    epochPresetIds: {
-      copper_bronze: 'copper_bronze_europe',
-      iron_age: 'european_iron_age',
-      migration: 'migration_period_europe',
-      medieval: 'medieval_europe',
-    },
-    modernParentOrder: [
-      'Germanic',
-      'Celtic & Insular',
-      'Romance',
-      'Vasconic',
-      'Slavic',
-      'Baltic',
-      'Finno-Ugric & Uralic',
-      'Hellenic & Paleo-Balkan',
-    ],
-    defaultTargetIds: ['mod_de_ni', 'mod_english', 'mod_fr_idf', 'mod_it_tus', 'mod_polish', 'mod_gr_pel'],
-    description:
-      'Germanic, Celtic, Romance, Vasconic, Slavic, Baltic, Finno-Ugric, and Hellenic/Paleo-Balkan cohorts across Copper/Bronze, Iron Age, Migration, Medieval, and Modern Europe.',
-  },
-  {
-    id: 'mena',
-    label: 'MENA, Caucasus & Iran',
-    shortLabel: 'MENA',
-    defaultRegion: 'mena',
-    defaultPresetId: 'mena_iron_age',
-    presetIds: ['mena_iron_age', 'mena_copper_bronze', 'mena_migration', 'mena_medieval'],
-    epochPresetIds: {
-      copper_bronze: 'mena_copper_bronze',
-      iron_age: 'mena_iron_age',
-      migration: 'mena_migration',
-      medieval: 'mena_medieval',
-    },
-    modernParentOrder: [
-      'Anatolian & Turkic',
-      'Caucasian',
-      'Levantine & Mesopotamian',
-      'Arabian',
-      'Iranic & Pamir',
-      'North African & Egyptian',
-    ],
-    defaultTargetIds: ['mod_lebanese', 'mod_persian', 'mod_turkish', 'mod_egyptian', 'mod_moroccan', 'mod_saudi'],
-    description:
-      'Anatolian, South and North Caucasus, Levantine, Mesopotamian, Arabian, Iranian Plateau, Egyptian, and Amazigh/Maghrebi cohorts across four ancient eras and Modern MENA.',
-  },
-  {
-    id: 'south_asia',
-    label: 'South Asia & Indus',
-    shortLabel: 'South Asia',
-    defaultRegion: 'south_asia',
-    defaultPresetId: 'south_asia_iron_age',
-    presetIds: ['south_asia_iron_age', 'south_asia_bronze', 'south_asia_migration', 'south_asia_medieval'],
-    epochPresetIds: {
-      copper_bronze: 'south_asia_bronze',
-      iron_age: 'south_asia_iron_age',
-      migration: 'south_asia_migration',
-      medieval: 'south_asia_medieval',
-    },
-    modernParentOrder: ['Indo-Aryan & Dardic', 'Dravidian & Peninsular', 'Himalayan & Munda'],
-    defaultTargetIds: ['mod_punjabi', 'mod_gujarati', 'mod_bengali', 'mod_tamil'],
-    description:
-      'Indus Periphery (IVC), BMAC, Steppe MLBA, Swat Valley Iron Age, Late Antique Himalayan/Gandhara, and Medieval North Indian cohorts paired with Indo-Aryan, Dravidian, and Munda modern anchors.',
-  },
-  {
-    id: 'east_asia',
-    label: 'East Asia, Steppe & Siberia',
-    shortLabel: 'East Asia',
-    defaultRegion: 'east_asia',
-    defaultPresetId: 'east_asia_iron_age',
-    presetIds: ['east_asia_iron_age', 'east_asia_bronze', 'east_asia_migration', 'east_asia_medieval'],
-    epochPresetIds: {
-      copper_bronze: 'east_asia_bronze',
-      iron_age: 'east_asia_iron_age',
-      migration: 'east_asia_migration',
-      medieval: 'east_asia_medieval',
-    },
-    modernParentOrder: [
-      'Sinitic',
-      'Japonic & Koreanic',
-      'Tibetic & Highland',
-      'Steppe Mongolic & Turkic',
-      'Siberian & Arctic',
-    ],
-    defaultTargetIds: ['mod_han', 'mod_japanese', 'mod_korean', 'mod_tibetan', 'mod_mongol', 'mod_kazakh'],
-    description:
-      'Yellow River Longshan/Erlitou, Han Dynasty, Three Kingdoms Korea, Yayoi/Kofun Japan, Tibetan Plateau, Xiongnu/Mongol Steppe, and Siberian cohorts.',
-  },
-  {
-    id: 'southeast_asia',
-    label: 'Southeast Asia & Oceania',
-    shortLabel: 'SEA & Oceania',
-    defaultRegion: 'southeast_asia',
-    defaultPresetId: 'southeast_asia_iron_age',
-    presetIds: [
-      'southeast_asia_bronze',
-      'southeast_asia_iron_age',
-      'southeast_asia_migration',
-      'southeast_asia_medieval',
-      'southeast_asia_ancient',
-    ],
-    epochPresetIds: {
-      copper_bronze: 'southeast_asia_bronze',
-      iron_age: 'southeast_asia_iron_age',
-      migration: 'southeast_asia_migration',
-      medieval: 'southeast_asia_medieval',
-    },
-    modernParentOrder: ['Mainland Southeast Asian', 'Austronesian & Island SEA', 'Oceanian & Papuan'],
-    defaultTargetIds: ['mod_vietnamese', 'mod_thai', 'mod_filipino', 'mod_javanese', 'mod_papuan', 'mod_samoan'],
-    description:
-      'Mainland Austroasiatic, Tai-Kadai, and Tibeto-Burman, Taiwan Hanben and Island Austronesian, Wallacean Majapahit, Lapita Pacific, Micronesian Guam, and Papuan/Polynesian cohorts.',
-  },
-  {
-    id: 'sub_saharan_africa',
-    label: 'Africa',
-    shortLabel: 'Africa',
-    defaultRegion: 'sub_saharan_africa',
-    defaultPresetId: 'sub_saharan_africa_iron_age',
-    presetIds: [
-      'sub_saharan_africa_bronze',
-      'sub_saharan_africa_iron_age',
-      'sub_saharan_africa_migration',
-      'sub_saharan_africa_medieval',
-      'sub_saharan_africa_ancient',
-    ],
-    epochPresetIds: {
-      copper_bronze: 'sub_saharan_africa_bronze',
-      iron_age: 'sub_saharan_africa_iron_age',
-      migration: 'sub_saharan_africa_migration',
-      medieval: 'sub_saharan_africa_medieval',
-    },
-    modernParentOrder: [
-      'West African',
-      'Central & Southern Bantu',
-      'East African (Cushitic & Nilotic)',
-      'Southern African Forager',
-      'Central & East African Forager',
-    ],
-    defaultTargetIds: ['mod_yoruba', 'mod_mandinka', 'mod_luhya', 'mod_amhara', 'mod_oromo', 'mod_xhosa'],
-    description:
-      'West/Central African Shum Laka, East African Pastoral Neolithic/Iron Age and Mota, Christian Nubia, Bantu Iron Age, and Southern/Central African Forager cohorts.',
-  },
-  {
-    id: 'americas',
-    label: 'Indigenous Americas',
-    shortLabel: 'Americas',
-    defaultRegion: 'americas',
-    defaultPresetId: 'americas_iron_age',
-    presetIds: [
-      'americas_bronze',
-      'americas_iron_age',
-      'americas_migration',
-      'americas_medieval',
-      'americas_ancient',
-    ],
-    epochPresetIds: {
-      copper_bronze: 'americas_bronze',
-      iron_age: 'americas_iron_age',
-      migration: 'americas_migration',
-      medieval: 'americas_medieval',
-    },
-    modernParentOrder: [
-      'North American & Arctic',
-      'Mesoamerican',
-      'Andean & South American',
-    ],
-    defaultTargetIds: ['mod_maya', 'mod_quechua', 'mod_karitiana', 'mod_zapotec', 'mod_athabaskan'],
-    description:
-      'North American Athabaskan/Great Basin/Southwest, Classic Maya and Caribbean Ceramic, Moche/Tiwanaku/Muisca/Inca Andean, and Brazilian/Southern Cone ancient and modern cohorts.',
-  },
-  {
-    id: 'global',
-    label: 'Global (All World Regions)',
-    shortLabel: 'Global',
-    defaultRegion: 'world',
-    defaultPresetId: 'global_macro_ancient',
-    presetIds: [
-      'global_macro_ancient',
-      'european_iron_age',
-      'mena_iron_age',
-      'south_asia_iron_age',
-      'east_asia_iron_age',
-      'southeast_asia_ancient',
-      'sub_saharan_africa_ancient',
-      'americas_ancient',
-    ],
-    epochPresetIds: {
-      copper_bronze: 'global_macro_ancient',
-      iron_age: 'global_macro_ancient',
-      migration: 'global_macro_ancient',
-      medieval: 'global_macro_ancient',
-    },
-    modernParentOrder: MODERN_PARENT_GROUP_ORDER,
-    defaultTargetIds: [
-      'mod_de_ni',
-      'mod_lebanese',
-      'mod_punjabi',
-      'mod_han',
-      'mod_vietnamese',
-      'mod_yoruba',
-      'mod_quechua',
-    ],
-    description:
-      'Cross-regional macro ancient and modern comparison spanning all seven world regions simultaneously.',
-  },
-];
+export const WORLD_SCOPES: readonly WorldScopeMeta[] = WORLD_SCOPES_BUNDLE.ws;
 
 /** Fast own-property lookup map from WorldScopeId to WorldScopeMeta. */
 export const WORLD_SCOPE_BY_ID: Readonly<Record<WorldScopeId, WorldScopeMeta>> = Object.fromEntries(
@@ -493,42 +140,7 @@ export function inferModernWorldScope(pop: ModernPopulation): Exclude<WorldScope
     : 'europe';
 }
 
-const PRESET_TO_SCOPE: Readonly<Record<string, Exclude<WorldScopeId, 'global'>>> = {
-  european_iron_age: 'europe',
-  germanic_celtic_contact: 'europe',
-  prehistoric_trb_cw_bb: 'europe',
-  balkan_mediterranean_ia: 'europe',
-  copper_bronze_europe: 'europe',
-  migration_period_europe: 'europe',
-  medieval_europe: 'europe',
-  mena_copper_bronze: 'mena',
-  mena_iron_age: 'mena',
-  mena_migration: 'mena',
-  mena_medieval: 'mena',
-  south_asia_bronze: 'south_asia',
-  south_asia_iron_age: 'south_asia',
-  south_asia_migration: 'south_asia',
-  south_asia_medieval: 'south_asia',
-  east_asia_bronze: 'east_asia',
-  east_asia_iron_age: 'east_asia',
-  east_asia_migration: 'east_asia',
-  east_asia_medieval: 'east_asia',
-  southeast_asia_bronze: 'southeast_asia',
-  southeast_asia_iron_age: 'southeast_asia',
-  southeast_asia_migration: 'southeast_asia',
-  southeast_asia_medieval: 'southeast_asia',
-  southeast_asia_ancient: 'southeast_asia',
-  sub_saharan_africa_bronze: 'sub_saharan_africa',
-  sub_saharan_africa_iron_age: 'sub_saharan_africa',
-  sub_saharan_africa_migration: 'sub_saharan_africa',
-  sub_saharan_africa_medieval: 'sub_saharan_africa',
-  sub_saharan_africa_ancient: 'sub_saharan_africa',
-  americas_bronze: 'americas',
-  americas_iron_age: 'americas',
-  americas_migration: 'americas',
-  americas_medieval: 'americas',
-  americas_ancient: 'americas',
-};
+const PRESET_TO_SCOPE: Readonly<Record<string, Exclude<WorldScopeId, 'global'>>> = WORLD_SCOPES_BUNDLE.pr;
 
 /** Infer the canonical primary WorldScopeId of any AncientCohort. */
 export function inferAncientWorldScope(cohort: AncientCohort): Exclude<WorldScopeId, 'global'> {
@@ -567,16 +179,7 @@ export function inferAncientWorldScope(cohort: AncientCohort): Exclude<WorldScop
  */
 export const WORLD_SCOPE_PERIPHERIES: Readonly<
   Record<WorldScopeId, readonly Exclude<WorldScopeId, 'global'>[]>
-> = {
-  europe: ['mena'],
-  mena: ['europe', 'south_asia', 'sub_saharan_africa'],
-  south_asia: ['mena', 'east_asia', 'southeast_asia'],
-  east_asia: ['southeast_asia', 'south_asia', 'mena'],
-  southeast_asia: ['east_asia', 'south_asia'],
-  sub_saharan_africa: ['mena', 'southeast_asia'],
-  americas: ['east_asia', 'europe', 'sub_saharan_africa', 'southeast_asia'],
-  global: [],
-};
+> = WORLD_SCOPES_BUNDLE.pe;
 
 /** Return adjacent periphery regional scopes for a WorldScopeId. */
 export function getPeripheryScopes(

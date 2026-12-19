@@ -309,6 +309,193 @@ export interface AdmixtureFitResultWithSpread extends AdmixtureFitResult {
   readonly ensembleSpread?: readonly EnsembleGroupSpread[];
 }
 
+const PINCER_ADMIXED_OR_DIASPORA_RE =
+  /(?:[-+_]mixed\b|\bmixed\b|\bafrikaner\b|\bcape[-_ ]?coloured\b|\bafro[-_ ]|\bacadian\b|\b(?:ashkenazi|sephard(?:ic|im)?|mizrahi|jew(?:ish|s)?|roma(?:ni)?|sinti|kalderash|parsi)\b)/i;
+
+function isAdmixedOrDiasporaPincerTarget(
+  idDisplay: string,
+  subgroup?: string,
+  isDemographicComposite?: boolean,
+): boolean {
+  if (isDemographicComposite) return true;
+  if (
+    subgroup === 'Jewish Diaspora' ||
+    subgroup === 'Levantine & Jewish Diaspora' || // m60-allow: legacy fallback alias
+    subgroup === 'Romani (European Diaspora)' ||
+    subgroup === 'Medieval Ashkenazi & Sephardic'
+  ) {
+    return true;
+  }
+  return PINCER_ADMIXED_OR_DIASPORA_RE.test(idDisplay.replace(/_/g, ' '));
+}
+
+interface TwoSidedPincerCandidate {
+  readonly excludedMask: Uint8Array;
+  readonly activeExcludedMask: Uint8Array;
+  readonly keptIdx: readonly number[];
+  readonly activeKeptIdx: readonly number[];
+  readonly dists: Float64Array;
+  readonly partnerSet: ReadonlySet<number>;
+}
+
+function detectTwoSidedPincerPrune(
+  coordsFlat: Float64Array,
+  normSq: Float64Array,
+  groups: readonly string[],
+  weights: Float64Array,
+  target: G25Vector,
+  lowerBounds: Readonly<Record<string, number>> | undefined,
+  strictUnpinned: boolean,
+): TwoSidedPincerCandidate | null {
+  const k = groups.length;
+  if (k <= 4) return null;
+  let ySq = 0;
+  for (let d = 0; d < G25_DIMENSIONS; d++) ySq += target[d] * target[d];
+  let minDist = Infinity;
+  let localCount = 0;
+  let anyActiveFar = false;
+  const dists = new Float64Array(k);
+  const minFarFloor = strictUnpinned ? 0.145 : 0.13;
+  let anyDust = false;
+  for (let i = 0; i < k; i++) {
+    let dot = 0;
+    const off = i * G25_DIMENSIONS;
+    for (let d = 0; d < G25_DIMENSIONS; d++) dot += coordsFlat[off + d] * target[d];
+    const dist = Math.sqrt(Math.max(0, normSq[i] + ySq - 2 * dot));
+    dists[i] = dist;
+    if (dist < minDist) minDist = dist;
+    if (dist <= 0.095) localCount += 1;
+    if (weights[i] >= 0.005 && dist > minFarFloor && !(lowerBounds && (lowerBounds[groups[i]] ?? 0) > 0)) {
+      anyActiveFar = true;
+      if (weights[i] < 0.02 && dist >= 0.28) anyDust = true;
+    }
+  }
+  if (!anyActiveFar || minDist > 0.045 || (localCount < 4 && !anyDust)) return null;
+
+  const farCut = Math.max(minFarFloor, minDist * (strictUnpinned ? 4.8 : 4.3));
+  const partnerMinDist = Math.max(strictUnpinned ? 0.032 : 0.03, minDist * 1.35);
+  const partnerMinWeight = strictUnpinned ? 0.08 : 0.04;
+  const cosCut = strictUnpinned ? -0.78 : -0.65;
+
+  const excludedMask = new Uint8Array(k);
+  const partnerSet = new Set<number>();
+  let anyFlagged = false;
+  let minFlaggedDist = Infinity;
+  for (let j = 0; j < k; j++) {
+    if (weights[j] < 0.005 || dists[j] <= farCut) continue;
+    if (lowerBounds && (lowerBounds[groups[j]] ?? 0) > 0) continue;
+    if (weights[j] < 0.02 && dists[j] >= Math.max(0.28, minDist * 8)) {
+      excludedMask[j] = 1;
+      anyFlagged = true;
+      continue;
+    }
+    if (localCount < 4) continue;
+    const dj = dists[j];
+    const extremeRatio = dj >= Math.max(0.145, minDist * 4.5);
+    const offJ = j * G25_DIMENSIONS;
+    for (let p = 0; p < k; p++) {
+      if (p === j) continue;
+      const standardPartner = weights[p] >= partnerMinWeight && dists[p] >= partnerMinDist;
+      const dominantAnchor = extremeRatio && weights[p] >= 0.45 && dists[p] >= 0.015;
+      if (!standardPartner && !dominantAnchor) continue;
+      let dot = 0;
+      const offP = p * G25_DIMENSIONS;
+      for (let d = 0; d < G25_DIMENSIONS; d++) {
+        dot += (coordsFlat[offJ + d] - target[d]) * (coordsFlat[offP + d] - target[d]);
+      }
+      const denom = dj * dists[p];
+      const reqCos = standardPartner ? cosCut : -0.65;
+      if (denom > 1e-12 && dot / denom <= reqCos) {
+        excludedMask[j] = 1;
+        partnerSet.add(p);
+        anyFlagged = true;
+        if (dj < minFlaggedDist) minFlaggedDist = dj;
+        break;
+      }
+    }
+  }
+  if (!anyFlagged) return null;
+
+  const activeExcludedMask = new Uint8Array(excludedMask);
+  const activeKeptIdx: number[] = [];
+  for (let i = 0; i < k; i++) {
+    if (!activeExcludedMask[i]) activeKeptIdx.push(i);
+  }
+  const peerDistCut = Number.isFinite(minFlaggedDist) ? Math.max(farCut, minFlaggedDist - 0.025) : farCut;
+  const keptIdx: number[] = [];
+  for (let i = 0; i < k; i++) {
+    if (excludedMask[i]) continue;
+    const isPinned = lowerBounds !== undefined && (lowerBounds[groups[i]] ?? 0) > 0;
+    if (!isPinned && dists[i] > peerDistCut) {
+      let opp = false;
+      const offI = i * G25_DIMENSIONS;
+      const reqCos2 = dists[i] >= Math.max(0.145, minDist * 5.5) ? -0.65 : cosCut;
+      for (const p of partnerSet) {
+        let dot = 0;
+        const offP = p * G25_DIMENSIONS;
+        for (let d = 0; d < G25_DIMENSIONS; d++) {
+          dot += (coordsFlat[offI + d] - target[d]) * (coordsFlat[offP + d] - target[d]);
+        }
+        const denom = dists[i] * dists[p];
+        if (denom > 1e-12 && dot / denom <= reqCos2) {
+          opp = true;
+          break;
+        }
+      }
+      if (opp) {
+        excludedMask[i] = 1;
+        continue;
+      }
+    }
+    keptIdx.push(i);
+  }
+  if (keptIdx.length < 4 && activeKeptIdx.length < 4) return null;
+  if (keptIdx.length === k && activeKeptIdx.length === k) return null;
+  return { excludedMask, activeExcludedMask, keptIdx, activeKeptIdx, dists, partnerSet };
+}
+
+function acceptPrunedPincerSolution(
+  cand: TwoSidedPincerCandidate,
+  groups: readonly string[],
+  origWeights: Float64Array,
+  origDist: number,
+  prunedWeights: Float64Array,
+  prunedDist: number,
+  lowerBounds: Readonly<Record<string, number>> | undefined,
+  strictUnpinned: boolean,
+  fullIndexAligned = false,
+): boolean {
+  const regret = prunedDist - origDist;
+  const maxRegret = strictUnpinned
+    ? Math.min(0.0045, Math.max(0.0024, origDist * 0.36))
+    : Math.min(0.0045, Math.max(0.0032, origDist * 0.45));
+  if (regret > maxRegret) return false;
+
+  let minExcludedDist = Infinity;
+  let meanDistBefore = 0;
+  for (let i = 0; i < groups.length; i++) {
+    meanDistBefore += origWeights[i] * cand.dists[i];
+    if (cand.excludedMask[i] && origWeights[i] >= 0.005 && cand.dists[i] < minExcludedDist) {
+      minExcludedDist = cand.dists[i];
+    }
+  }
+  const spikeDistFloor = Number.isFinite(minExcludedDist) ? Math.max(0.13, minExcludedDist - 0.02) : 0.13;
+  let meanDistAfter = 0;
+
+  for (let s = 0; s < cand.keptIdx.length; s++) {
+    const orig = cand.keptIdx[s];
+    const wNew = prunedWeights[fullIndexAligned ? orig : s];
+    const wOld = origWeights[orig];
+    meanDistAfter += wNew * cand.dists[orig];
+    const isPinned = lowerBounds !== undefined && (lowerBounds[groups[orig]] ?? 0) > 0;
+    if (!isPinned && cand.dists[orig] >= spikeDistFloor && wNew - wOld > 0.08) {
+      return false;
+    }
+  }
+  if (strictUnpinned && cand.partnerSet.size > 0 && meanDistAfter > meanDistBefore + 0.002) return false;
+  return true;
+}
+
 /**
  * Solve deterministic G25 admixture proportions by averaging 16 seeded 500-slot simplex runs.
  * Identical inputs always yield bit-identical outputs.
@@ -321,6 +508,7 @@ export function fitAdmixture(
   orderedGroups?: readonly string[],
   options?: {
     readonly groupLowerBounds?: Readonly<Record<string, number>>;
+    readonly disablePincerGuard?: boolean;
   },
 ): AdmixtureFitResultWithSpread {
   if (sources.length === 0) {
@@ -476,6 +664,145 @@ export function fitAdmixture(
     ];
   } else {
     presentGroups = [...groupCounts.keys()];
+  }
+
+  // H5-A-06: Apply the shared two-sided convex-hull pincer guard to fitAdmixture at ADC >= 0.25
+  // (parity with computeMapAncestryPies) while abstaining on admixed/diaspora targets and
+  // re-hydrating full presentGroups shares and ensembleSpread entries.
+  if (
+    !options?.disablePincerGuard &&
+    effectiveAdc >= 0.25 &&
+    numGroups > 4 &&
+    !isAdmixedOrDiasporaPincerTarget(targetLabel)
+  ) {
+    const gNames = Array.from(groupIndexMap.keys());
+    const gCoordsFlat = new Float64Array(numGroups * G25_DIMENSIONS);
+    const gNormSq = new Float64Array(numGroups);
+    const gWeights = new Float64Array(numGroups);
+    const gCountsArr = new Float64Array(numGroups);
+    for (let i = 0; i < boundedSources.length; i++) {
+      const gi = sourceGroupIdx[i];
+      gCountsArr[gi] += 1;
+      gWeights[gi] += avgWeights[i];
+      const off = gi * G25_DIMENSIONS;
+      const sc = boundedSources[i].coords;
+      for (let d = 0; d < G25_DIMENSIONS; d++) gCoordsFlat[off + d] += sc[d];
+    }
+    for (let gi = 0; gi < numGroups; gi++) {
+      const invC = gCountsArr[gi] > 0 ? 1 / gCountsArr[gi] : 0;
+      const off = gi * G25_DIMENSIONS;
+      let nsq = 0;
+      for (let d = 0; d < G25_DIMENSIONS; d++) {
+        const v = gCoordsFlat[off + d] * invC;
+        gCoordsFlat[off + d] = v;
+        nsq += v * v;
+      }
+      gNormSq[gi] = nsq;
+    }
+    const strictUnpinned = !hasLowerBounds;
+    const cand = detectTwoSidedPincerPrune(
+      gCoordsFlat,
+      gNormSq,
+      gNames,
+      gWeights,
+      target,
+      options?.groupLowerBounds,
+      strictUnpinned,
+    );
+    if (cand) {
+      const tryPrunedMask = (
+        evalCand: TwoSidedPincerCandidate,
+      ): AdmixtureFitResultWithSpread | null => {
+        if (evalCand.keptIdx.length < 4 || evalCand.keptIdx.length >= numGroups) return null;
+        const keptGroupSet = new Set<string>(evalCand.keptIdx.map(idx => gNames[idx]));
+        const keptSources = boundedSources.filter(s => keptGroupSet.has(s.group));
+        if (keptSources.length < 4 || keptSources.length >= boundedSources.length) return null;
+        const prunedFit = fitAdmixture(
+          keptSources,
+          target,
+          targetLabel,
+          effectiveAdc as AdcPenalty,
+          orderedGroups,
+          {
+            groupLowerBounds: options?.groupLowerBounds,
+            disablePincerGuard: true,
+          },
+        );
+        const prunedShareMap = new Map<string, number>();
+        for (let i = 0; i < prunedFit.shares.length; i++) {
+          prunedShareMap.set(prunedFit.shares[i].group, prunedFit.shares[i].share);
+        }
+        const prunedWeightsByKept = new Float64Array(evalCand.keptIdx.length);
+        for (let s = 0; s < evalCand.keptIdx.length; s++) {
+          prunedWeightsByKept[s] = prunedShareMap.get(gNames[evalCand.keptIdx[s]]) ?? 0;
+        }
+        if (
+          !acceptPrunedPincerSolution(
+            evalCand,
+            gNames,
+            gWeights,
+            distance,
+            prunedWeightsByKept,
+            prunedFit.distance,
+            options?.groupLowerBounds,
+            strictUnpinned,
+          )
+        ) {
+          return null;
+        }
+        const spreadByGroup = new Map<string, EnsembleGroupSpread>();
+        if (prunedFit.ensembleSpread) {
+          for (let i = 0; i < prunedFit.ensembleSpread.length; i++) {
+            spreadByGroup.set(prunedFit.ensembleSpread[i].group, prunedFit.ensembleSpread[i]);
+          }
+        }
+        return {
+          ...prunedFit,
+          shares: presentGroups.map(group => ({
+            group,
+            share: prunedShareMap.get(group) ?? 0,
+            sampleCount: groupCounts.get(group) ?? 0,
+          })),
+          ensembleSpread: presentGroups.map(
+            group => spreadByGroup.get(group) ?? { group, mean: 0, min: 0, max: 0, std: 0 },
+          ),
+        };
+      };
+
+      const acceptedFull = tryPrunedMask(cand);
+      if (acceptedFull) return acceptedFull;
+
+      if (cand.activeKeptIdx.length > cand.keptIdx.length) {
+        const acceptedActive = tryPrunedMask({
+          ...cand,
+          excludedMask: cand.activeExcludedMask,
+          keptIdx: cand.activeKeptIdx,
+        });
+        if (acceptedActive) return acceptedActive;
+      }
+
+      if (numGroups - cand.activeKeptIdx.length > 1) {
+        const flagged: number[] = [];
+        for (let j = 0; j < numGroups; j++) {
+          if (cand.activeExcludedMask[j]) flagged.push(j);
+        }
+        flagged.sort((a, b) => gWeights[b] * cand.dists[b] - gWeights[a] * cand.dists[a]);
+        for (let f = 0; f < flagged.length; f++) {
+          const singleMask = new Uint8Array(numGroups);
+          singleMask[flagged[f]] = 1;
+          const singleKept: number[] = [];
+          for (let i = 0; i < numGroups; i++) {
+            if (i !== flagged[f]) singleKept.push(i);
+          }
+          const acceptedSingle = tryPrunedMask({
+            ...cand,
+            excludedMask: singleMask,
+            keptIdx: singleKept,
+          });
+          if (acceptedSingle) return acceptedSingle;
+        }
+      }
+    }
   }
 
   const shares: GroupShare[] = presentGroups.map(group => ({
@@ -852,9 +1179,22 @@ export function solveCentroidSimplex(
   targetCoords: G25Vector,
   adcPenalty: AdcPenalty = 0,
   lowerBounds?: Readonly<Record<string, number>> | Float64Array,
+  excludedMask?: Uint8Array,
 ): CentroidSimplexSolution {
   assertFiniteG25Vector(targetCoords, 'targetCoords');
   const effectiveAdc = assertValidAdcPenalty(adcPenalty);
+  if (excludedMask !== undefined) {
+    if (excludedMask.length < prepared.k) {
+      throw new RangeError(`excludedMask length (${excludedMask.length}) must be >= ${prepared.k}`);
+    }
+    let unmaskedCount = 0;
+    for (let i = 0; i < prepared.k; i++) {
+      if (!excludedMask[i]) unmaskedCount += 1;
+    }
+    if (prepared.k > 0 && unmaskedCount === 0) {
+      throw new RangeError('excludedMask cannot exclude all simplex sources');
+    }
+  }
   if (lowerBounds && prepared.k > 0) {
     const k = prepared.k;
     const floors = new Float64Array(k);
@@ -863,6 +1203,9 @@ export function solveCentroidSimplex(
       for (let i = 0; i < k && i < lowerBounds.length; i++) {
         const v = lowerBounds[i];
         if (Number.isFinite(v) && v > 0) {
+          if (excludedMask && excludedMask[i]) {
+            throw new RangeError(`lowerBounds conflicts with excludedMask at source index ${i}`);
+          }
           floors[i] = v;
           sumL += v;
         }
@@ -871,6 +1214,9 @@ export function solveCentroidSimplex(
       for (let i = 0; i < k; i++) {
         const v = lowerBounds[prepared.sources[i].group];
         if (Number.isFinite(v) && v > 0) {
+          if (excludedMask && excludedMask[i]) {
+            throw new RangeError(`lowerBounds conflicts with excludedMask for group ${prepared.sources[i].group}`);
+          }
           floors[i] = v;
           sumL += v;
         }
@@ -918,6 +1264,7 @@ export function solveCentroidSimplex(
         effectiveAdc as AdcPenalty,
         origPenVec,
         adcOffset,
+        excludedMask,
       );
       const weights = new Float64Array(k);
       let wSum = 0;
@@ -953,7 +1300,7 @@ export function solveCentroidSimplex(
       };
     }
   }
-  return solveCentroidSimplexCore(prepared, targetCoords, effectiveAdc as AdcPenalty);
+  return solveCentroidSimplexCore(prepared, targetCoords, effectiveAdc as AdcPenalty, undefined, 0, excludedMask);
 }
 
 function solveCentroidSimplexCore(
@@ -962,6 +1309,7 @@ function solveCentroidSimplexCore(
   adcPenalty: AdcPenalty = 0,
   overridePenVec?: Float64Array,
   adcOffset = 0,
+  excludedMask?: Uint8Array,
 ): CentroidSimplexSolution {
   const {
     k,
@@ -1057,7 +1405,7 @@ function solveCentroidSimplexCore(
     const effDot = hasAdc && adcOffset !== 0 ? dot - adcOffset * pi : dot;
     yDotA[i] = effDot;
     const fi = centeredNormSq[i] - 2 * effDot + penSq;
-    if (fi < bestVertexObj) {
+    if ((!excludedMask || !excludedMask[i]) && fi < bestVertexObj) {
       bestVertexObj = fi;
       bestV = i;
     }
@@ -1113,6 +1461,7 @@ function solveCentroidSimplexCore(
         let bestAddIdx = -1;
         let bestAddGrad = g0;
         for (let j = 0; j < k; j++) {
+          if (excludedMask && excludedMask[j]) continue;
           const gj =
             2 * (centeredGram[j * k + i0] - yDotA[j] + (hasAdc ? spCur * penVec[j] : 0));
           grad[j] = gj;
@@ -1282,6 +1631,7 @@ function solveCentroidSimplexCore(
         let bestAddIdx = -1;
         let bestAddGrad = Infinity;
         for (let j = 0; j < k; j++) {
+          if (excludedMask && excludedMask[j]) continue;
           const rowOff = j * k;
           let acc = 0;
           for (let a = 0; a < sCount; a++) {
@@ -1412,6 +1762,7 @@ function solveCentroidSimplexCore(
       let maxActiveIdx = -1;
 
       for (let i = 0; i < k; i++) {
+        if (excludedMask && excludedMask[i]) continue;
         const gi = 2 * (gw[i] - yDotA[i] + (hasAdc ? spCur * penVec[i] : 0));
         grad[i] = gi;
         const wi = wCur[i];
@@ -1545,6 +1896,7 @@ function solveCentroidSimplexCore(
   let finalGradDotW = 0;
   let finalMinGrad = Infinity;
   for (let i = 0; i < k; i++) {
+    if (excludedMask && excludedMask[i]) continue;
     const rowOff = i * k;
     let acc = 0;
     for (let a = 0; a < sCount; a++) {
@@ -1588,6 +1940,7 @@ function solveCentroidSimplexCore(
     finalGradDotW = 0;
     finalMinGrad = Infinity;
     for (let i = 0; i < k; i++) {
+      if (excludedMask && excludedMask[i]) continue;
       const rowOff = i * k;
       let acc = 0;
       for (let a = 0; a < sCount; a++) {
@@ -3039,6 +3392,22 @@ export function computeMapAncestryPies(
       effectiveAddedGroups = baseAdded;
     }
   }
+  // H5-A-05 & H5-A-07: Include Central Asian Turkic / Steppe bridge on MENA periphery modern maps
+  // so Uzbekistan (inside MENA bounds) and Steppe-shifted cohorts never hijack Tibeto-Burman or Gangetic.
+  if (
+    (safeRegion === 'mena' || (safeRegion === 'mediterranean' && resolvedScope === 'mena')) &&
+    includePeriphery &&
+    sourceBasis === 'modern'
+  ) {
+    const steppeGroup = granularity === 'subgroup' ? 'Central Asian Turkic' : 'Steppe Mongolic & Turkic';
+    if (!excludedSetForAdded.has(steppeGroup)) {
+      const baseAdded = effectiveAddedGroups ? [...effectiveAddedGroups] : [];
+      if (!baseAdded.includes(steppeGroup)) {
+        baseAdded.push(steppeGroup);
+      }
+      effectiveAddedGroups = baseAdded;
+    }
+  }
 
   const centroids = buildGroupCentroids(
     sourceBasis,
@@ -3060,16 +3429,18 @@ export function computeMapAncestryPies(
 
   let preparedNorthOfPanama: PreparedCentroidSimplex | null | undefined;
   let northOfPanamaGroups: readonly string[] | undefined;
+  const isSouthAmericanGroup = (g: string): boolean =>
+    TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(g) || TRANS_ISTHMUS_SOUTH_AMERICAN_MODERN_GROUPS.has(g);
   const getNorthOfPanamaPanel = (): {
     readonly preparedPanel: PreparedCentroidSimplex;
     readonly panelGroups: readonly string[];
   } | null => {
     if (preparedNorthOfPanama === undefined) {
-      const hasSaSource = centroids.some(c => TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(c.group));
+      const hasSaSource = centroids.some(c => isSouthAmericanGroup(c.group));
       if (!hasSaSource) {
         preparedNorthOfPanama = null;
       } else {
-        const filtered = centroids.filter(c => !TRANS_ISTHMUS_SOUTH_AMERICAN_GROUPS.has(c.group));
+        const filtered = centroids.filter(c => !isSouthAmericanGroup(c.group));
         if (filtered.length > 0) {
           preparedNorthOfPanama = prepareCentroidSimplex(filtered);
           northOfPanamaGroups = filtered.map(c => c.group);
@@ -3198,47 +3569,103 @@ export function computeMapAncestryPies(
       }
     }
     let solved = solveCentroidSimplex(activePrepared, target, adcPenalty, lowerBounds);
+    // H5-A-03 & H5-A-06: True two-sided opposing-vector pincer guard with relative regret cap,
+    // admixed/diaspora abstention, stricter unpinned thresholds, and far-corner spike rejection.
+    const hasPins = knownGroupPinning && appliedPins.length > 0;
     if (
-      adcPenalty >= 0.25 &&
-      knownGroupPinning &&
-      !pinDescriptor?.isDemographicComposite &&
-      activePrepared.k > 4
+      (hasPins || adcPenalty >= 0.25) &&
+      activePrepared.k > 4 &&
+      !isAdmixedOrDiasporaPincerTarget(
+        `${pinDescriptor?.id ?? ''} ${pinDescriptor?.display ?? ''}`,
+        pinDescriptor?.subgroup,
+        pinDescriptor?.isDemographicComposite,
+      )
     ) {
-      const k = activePrepared.k;
-      const flat = activePrepared.coordsFlat;
-      let ySq = 0;
-      for (let d = 0; d < G25_DIMENSIONS; d++) ySq += target[d] * target[d];
-      let minDist = Infinity;
-      let localCount = 0;
-      const dists = new Float64Array(k);
-      for (let i = 0; i < k; i++) {
-        let dot = 0;
-        const off = i * G25_DIMENSIONS;
-        for (let d = 0; d < G25_DIMENSIONS; d++) dot += flat[off + d] * target[d];
-        const dist = Math.sqrt(Math.max(0, activePrepared.normSq[i] + ySq - 2 * dot));
-        dists[i] = dist;
-        if (dist < minDist) minDist = dist;
-        if (dist <= 0.095) localCount += 1;
-      }
-      if (minDist <= 0.045 && localCount >= 4) {
-        const cut = Math.max(0.125, minDist * 4.5);
-        let hitFarCorner = false;
-        const keptIdx: number[] = [];
-        for (let i = 0; i < k; i++) {
-          const isPinned = lowerBounds !== undefined && (lowerBounds[activeGroups[i]] ?? 0) > 0;
-          if (dists[i] <= cut || isPinned) {
-            keptIdx.push(i);
-          } else if (solved.weights[i] >= 0.005) {
-            hitFarCorner = true;
+      const strictUnpinned = !hasPins;
+      const cand = detectTwoSidedPincerPrune(
+        activePrepared.coordsFlat,
+        activePrepared.normSq,
+        activeGroups,
+        solved.weights,
+        target,
+        lowerBounds,
+        strictUnpinned,
+      );
+      if (cand) {
+        let accepted = false;
+        if (cand.keptIdx.length >= 4 && cand.keptIdx.length < activePrepared.k) {
+          const prunedSol = solveCentroidSimplex(activePrepared, target, adcPenalty, lowerBounds, cand.excludedMask);
+          if (
+            acceptPrunedPincerSolution(
+              cand,
+              activeGroups,
+              solved.weights,
+              solved.distance,
+              prunedSol.weights,
+              prunedSol.distance,
+              lowerBounds,
+              strictUnpinned,
+              true,
+            )
+          ) {
+            solved = prunedSol;
+            accepted = true;
           }
         }
-        if (hitFarCorner && keptIdx.length >= 4) {
-          const sub = getSubPanel(keptIdx);
-          const prunedSol = solveCentroidSimplex(sub.preparedPanel, target, adcPenalty, lowerBounds);
-          if (prunedSol.distance - solved.distance <= 0.0045) {
-            solved = prunedSol;
-            activePrepared = sub.preparedPanel;
-            activeGroups = sub.panelGroups;
+        if (
+          !accepted &&
+          cand.activeKeptIdx.length > cand.keptIdx.length &&
+          cand.activeKeptIdx.length >= 4 &&
+          cand.activeKeptIdx.length < activePrepared.k
+        ) {
+          const activeSol = solveCentroidSimplex(activePrepared, target, adcPenalty, lowerBounds, cand.activeExcludedMask);
+          if (
+            acceptPrunedPincerSolution(
+              { ...cand, excludedMask: cand.activeExcludedMask, keptIdx: cand.activeKeptIdx },
+              activeGroups,
+              solved.weights,
+              solved.distance,
+              activeSol.weights,
+              activeSol.distance,
+              lowerBounds,
+              strictUnpinned,
+              true,
+            )
+          ) {
+            solved = activeSol;
+            accepted = true;
+          }
+        }
+        if (!accepted && activePrepared.k - cand.activeKeptIdx.length > 1) {
+          const flagged: number[] = [];
+          for (let j = 0; j < activePrepared.k; j++) {
+            if (cand.activeExcludedMask[j]) flagged.push(j);
+          }
+          flagged.sort((a, b) => solved.weights[b] * cand.dists[b] - solved.weights[a] * cand.dists[a]);
+          for (let f = 0; f < flagged.length; f++) {
+            const singleMask = new Uint8Array(activePrepared.k);
+            singleMask[flagged[f]] = 1;
+            const singleKept: number[] = [];
+            for (let i = 0; i < activePrepared.k; i++) {
+              if (i !== flagged[f]) singleKept.push(i);
+            }
+            const singleSol = solveCentroidSimplex(activePrepared, target, adcPenalty, lowerBounds, singleMask);
+            if (
+              acceptPrunedPincerSolution(
+                { ...cand, excludedMask: singleMask, keptIdx: singleKept },
+                activeGroups,
+                solved.weights,
+                solved.distance,
+                singleSol.weights,
+                singleSol.distance,
+                lowerBounds,
+                strictUnpinned,
+                true,
+              )
+            ) {
+              solved = singleSol;
+              break;
+            }
           }
         }
       }
@@ -3273,7 +3700,8 @@ export function computeMapAncestryPies(
       lat <= bounds.maxLat);
 
   const out: MapAncestryPiePoint[] = [];
-  const restrictSouthAmericaNorthOfPanama = knownGroupPinning && sourceBasis !== 'modern';
+  const restrictSouthAmericaNorthOfPanama =
+    knownGroupPinning && (sourceBasis !== 'modern' || mapEpoch !== 'modern');
   if (mapEpoch === 'modern') {
     const ensureModernLookup = (): Map<string, ModernPopulation> => {
       if (!modernById) {

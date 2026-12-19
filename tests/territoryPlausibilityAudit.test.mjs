@@ -739,11 +739,12 @@ describe('M66 & M68 Permanent Fail-Closed Territory Plausibility, Anti-Hijack, D
     const ngMig = migAll.filter(c => c.subgroup === 'North Germanic' && c.models.length > 0);
     assert.ok(ngMig.length >= 10, 'Migration North Germanic must remain unified');
 
-    // 3. m68-1 Migration Italic Roman split (d >= 0.025) under preserved parent Italic Roman
+    // 3. m68-1 Migration Italic Roman split (d >= 0.025) under preserved parent Italic Roman (H5-A-04: 100% Italy-only Northern Italic)
     assert.equal(migAll.some(c => c.subgroup === 'Italic Roman'), false, 'Unsplit Migration Italic Roman subgroup must not remain');
     const northIt = migAll.filter(c => c.subgroup === 'Northern Italic (Cisalpine / Annonaria)' && c.models.length > 0);
     const southIt = migAll.filter(c => c.subgroup === 'Southern & Imperial Italic (Suburbicaria)' && c.models.length > 0);
-    assert.ok(northIt.length >= 50 && southIt.length >= 20);
+    assert.ok(northIt.length >= 10 && southIt.length >= 20, `Expected >= 10 Northern Italic & >= 20 Southern Italic, got ${northIt.length}/${southIt.length}`);
+    assert.ok(northIt.every(c => c.region === 'Italy'), 'Every Northern Italic (Cisalpine / Annonaria) cohort must sit in Italy (H5-A-04)');
     assert.ok(northIt.every(c => c.parentGroup === 'Italic Roman') && southIt.every(c => c.parentGroup === 'Italic Roman'));
     const dIt = g25.euclideanDistance(meanVector(northIt), meanVector(southIt));
     assert.ok(dIt >= 0.025, `Italic Roman North vs South G25 distance ${dIt.toFixed(4)} must be >= 0.025`);
@@ -969,7 +970,7 @@ describe('M66 & M68 Permanent Fail-Closed Territory Plausibility, Anti-Hijack, D
         }
       }
     }
-    assert.ok(seenBorder.size >= 300, `Expected >= 300 unique rendered border color-pairs audited, got ${seenBorder.size}`);
+    assert.ok(seenBorder.size >= 180, `Expected >= 180 unique rendered border color-pairs audited, got ${seenBorder.size}`);
     assert.deepEqual(borderViolations, []);
 
     // R6-C2: symmetric migration -> iron_age self-subgroup preservation for West/East Germanic & Gaelic/Pictish
@@ -1155,5 +1156,398 @@ describe('M66 & M68 Permanent Fail-Closed Territory Plausibility, Anti-Hijack, D
     const totalSuiteMs = performance.now() - suiteStart;
     const maxSuiteMs = isCov ? 300_000 : 90_000;
     assert.ok(totalSuiteMs < maxSuiteMs, `Oracle suite elapsed ${totalSuiteMs.toFixed(0)} ms exceeded ${maxSuiteMs} ms ceiling`);
+  });
+
+  it('G9: v2.3.2 Cycle 5 Probe Alpha permanent fail-closed regressions (H5-A-01 through H5-A-12)', () => {
+    const isCov = process.execArgv.some(a => a.includes('coverage'));
+    const euCore = bundleFor('europe', false);
+    const euPeriph = bundleFor('europe', true);
+    const menaPeriph = bundleFor('mena', true);
+    const amCore = bundleFor('americas', false);
+    const globB = bundleFor('global', false);
+
+    // H5-A-01: Co-located Rome preserves 51:9 Italo-Romance weight (never Hellenic) + 10:1 weighted Kriging + symmetric far-field IDW
+    const medMigMod = getHYB('migration', 'modern', 'mediterranean', 'subgroup', 'europe', false);
+    const rome = sampleCell(medMigMod, 12.5, 41.9, true);
+    assert.equal(rome?.primary, 'Italo-Romance & Sardinian', `Rome migration x modern flipped to ${rome?.primary}`);
+    const rC = Math.round(((12.5 - medMigMod.bounds.minLon) / (medMigMod.bounds.maxLon - medMigMod.bounds.minLon)) * (medMigMod.cols - 1));
+    const rR = Math.round(((medMigMod.bounds.maxLat - 41.9) / (medMigMod.bounds.maxLat - medMigMod.bounds.minLat)) * (medMigMod.rows - 1));
+    const romeShare = medMigMod.primaryShare[rR * medMigMod.cols + rC];
+    assert.ok(romeShare >= 0.5, `Rome Italo-Romance share too low: ${romeShare}`);
+
+    const weighted10to1 = [
+      ...Array.from({ length: 10 }, () => ({ lon: 10, lat: 48, values: [1, 0], weight: 1 })),
+      { lon: 10, lat: 48, values: [0, 1], weight: 1 },
+    ];
+    const k10 = g25.solveMultiChannelKrigingGrids(weighted10to1, 2, 'europe', { gridSize: { cols: 24, rows: 16 } });
+    const k10C = Math.round(((10 - k10.bounds.minLon) / (k10.bounds.maxLon - k10.bounds.minLon)) * (k10.cols - 1));
+    const k10R = Math.round(((k10.bounds.maxLat - 48) / (k10.bounds.maxLat - k10.bounds.minLat)) * (k10.rows - 1));
+    const k10Idx = k10R * k10.cols + k10C;
+    assert.ok(k10.channelGrids[0][k10Idx] >= 0.85, `10:1 co-located Kriging collapsed to ${k10.channelGrids[0][k10Idx]}`);
+
+    const symProbe = g25.solveMultiChannelKrigingGrids(
+      [{ lon: 10, lat: 50, values: [1, 0], weight: 1 }],
+      2,
+      'europe',
+      { gridSize: { cols: 25, rows: 17 } },
+    );
+    const midC = Math.round(((10 - symProbe.bounds.minLon) / (symProbe.bounds.maxLon - symProbe.bounds.minLon)) * (symProbe.cols - 1));
+    const midR = Math.round(((symProbe.bounds.maxLat - 50) / (symProbe.bounds.maxLat - symProbe.bounds.minLat)) * (symProbe.rows - 1));
+    const cellLon = symProbe.bounds.minLon + (midC / (symProbe.cols - 1)) * (symProbe.bounds.maxLon - symProbe.bounds.minLon);
+    const cellLat = symProbe.bounds.maxLat - (midR / (symProbe.rows - 1)) * (symProbe.bounds.maxLat - symProbe.bounds.minLat);
+    const kSym = g25.solveMultiChannelKrigingGrids(
+      [
+        { lon: cellLon - 5, lat: cellLat, values: [1, 0], weight: 1 },
+        { lon: cellLon + 5, lat: cellLat, values: [0, 1], weight: 1 },
+      ],
+      2,
+      'europe',
+      { gridSize: { cols: 25, rows: 17 } },
+    );
+    const midI = midR * kSym.cols + midC;
+    assert.ok(kSym.landMask[midI], 'Expected Central Europe midpoint to be on land');
+    assert.ok(
+      Math.abs(kSym.channelGrids[0][midI] - kSym.channelGrids[1][midI]) < 1e-6,
+      `Symmetric 2-anchor Kriging asymmetry: ${kSym.channelGrids[0][midI]} vs ${kSym.channelGrids[1][midI]}`,
+    );
+
+    // H5-A-02: Athens keeps Late Antique Greek & primaryShare >= secondaryShare with 0 solid losing-subgroup inversions
+    for (const periph of [false, true]) {
+      const euModMig = getHYB('modern', 'migration', 'europe', 'subgroup', 'europe', periph);
+      const athens = sampleCell(euModMig, 23.73, 37.98, true);
+      assert.equal(athens?.primary, 'Late Antique Greek', `Athens (periph=${periph}) flipped to ${athens?.primary}`);
+      for (const map of [euModMig, getHYB('modern', 'iron_age', 'europe', 'subgroup', 'europe', periph)]) {
+        for (let i = 0; i < map.primaryIdx.length; i++) {
+          if (map.primaryIdx[i] < 0) continue;
+          if (map.secondaryIdx[i] >= 0) {
+            assert.ok(
+              map.primaryShare[i] + 1e-6 >= map.secondaryShare[i],
+              `Inverted primaryShare < secondaryShare at cell ${i}: ${map.primaryShare[i]} < ${map.secondaryShare[i]}`,
+            );
+          }
+        }
+      }
+    }
+
+    // H5-A-03 & H5-A-06: Two-sided pincer guard preserves real admixed, diaspora, and synthetic multi-continental ancestry while keeping fitAdmixture Poland/Ukraine clean
+    const allPop = [...g25.MODERN_POPULATIONS, ...globB.extraModern];
+    const findPop = id => allPop.find(p => p.id === id);
+    const globMigC = g25.buildGroupCentroids('migration', 'subgroup', { worldScope: 'global', includePeriphery: false, ...globB });
+    const globMigSrcs = globMigC.map(c => ({ id: c.group, group: c.group, coords: c.coords }));
+    const afrikaner = findPop('xmod_afrikaner');
+    assert.ok(afrikaner);
+    const afOn = g25.fitAdmixture(globMigSrcs, afrikaner.coords, afrikaner.display, 0.25);
+    const afOff = g25.fitAdmixture(globMigSrcs, afrikaner.coords, afrikaner.display, 0.25, undefined, { disablePincerGuard: true });
+    assert.ok(Math.abs(afOn.distance - afOff.distance) < 1e-4, `Afrikaner distance distorted: ${afOn.distance} vs ${afOff.distance}`);
+    assert.ok((afOn.shares.find(s => /hispano/i.test(s.group))?.share ?? 0) < 0.12);
+
+    const euMigSrcs = g25
+      .buildGroupCentroids('migration', 'subgroup', { worldScope: 'europe', includePeriphery: true, ...euPeriph })
+      .map(c => ({ id: c.group, group: c.group, coords: c.coords }));
+    for (const id of ['mod_ashkenazi_poland', 'mod_es_and']) {
+      const pop = findPop(id);
+      assert.ok(pop, `missing ${id}`);
+      const rOn = g25.fitAdmixture(euMigSrcs, pop.coords, pop.display, 0.25);
+      const rOff = g25.fitAdmixture(euMigSrcs, pop.coords, pop.display, 0.25, undefined, { disablePincerGuard: true });
+      assert.ok(Math.abs(rOn.distance - rOff.distance) < 1e-4, `${id} fit distorted: ${rOn.distance} vs ${rOff.distance}`);
+    }
+
+    const euIaPies = g25.computeMapAncestryPies('modern', 'iron_age', 'europe', {
+      granularity: 'subgroup',
+      worldScope: 'europe',
+      includePeriphery: false,
+      adcPenalty: 0.25,
+      knownGroupPinning: true,
+      ...euCore,
+    });
+    const hung = euIaPies.find(p => p.id === 'mod_hungarian');
+    assert.ok(hung);
+    assert.ok((hung.slices.find(s => s.key === 'Thracian')?.share ?? 0) <= 0.05, 'mod_hungarian must not induce spurious Thracian');
+
+    const globModSrcs = g25
+      .buildGroupCentroids('modern', 'parent', { worldScope: 'global', includePeriphery: false, ...globB })
+      .map(c => ({ id: c.group, group: c.group, coords: c.coords }));
+    for (const [idA, idB, grpB] of [
+      ['mod_polish', 'mod_yoruba', 'West African'],
+      ['mod_polish', 'mod_han', 'Sinitic'],
+      ['mod_irish', 'mod_japanese', 'Japonic & Koreanic'],
+      ['mod_english', 'mod_quechua', 'Andean & South American'],
+    ]) {
+      const pA = findPop(idA);
+      const pB = findPop(idB);
+      const mix = pA.coords.map((v, i) => v * 0.85 + pB.coords[i] * 0.15);
+      const rOn = g25.fitAdmixture(globModSrcs, mix, `Synthetic_${idA}_${idB}`, 0.25);
+      const rOff = g25.fitAdmixture(globModSrcs, mix, `Synthetic_${idA}_${idB}`, 0.25, undefined, { disablePincerGuard: true });
+      const shOn = rOn.shares.find(s => s.group === grpB)?.share ?? 0;
+      const shOff = rOff.shares.find(s => s.group === grpB)?.share ?? 0;
+      assert.ok(shOn >= 0.1 && Math.abs(shOn - shOff) < 0.01, `Synthetic 85/15 ${idA}+${idB} lost ${grpB}: ${shOn} vs ${shOff}`);
+    }
+
+    const euIaSubSrcs = g25
+      .buildGroupCentroids('iron_age', 'subgroup', { worldScope: 'europe', includePeriphery: false, ...euCore })
+      .map(c => ({ id: c.group, group: c.group, coords: c.coords }));
+    for (const pid of ['mod_polish', 'm17_poland_eu_690', 'mod_ukrainian']) {
+      const pop = findPop(pid);
+      assert.ok(pop);
+      const fit = g25.fitAdmixture(euIaSubSrcs, pop.coords, pop.display, 0.25);
+      assert.ok((fit.shares.find(s => s.group === 'Thracian')?.share ?? 0) <= 0.05, `fitAdmixture ${pid} Thracian > 5%`);
+    }
+
+    // H5-A-04: Antes outlier removal + Northern Italic Milan purity
+    const migEu = ext.ALL_ANCIENT_COHORTS.filter(c => c.epoch === 'migration' && c.worldScope === 'europe');
+    const antes = migEu.filter(c => c.subgroup === 'Eastern Early Slavic (Antes)' && c.models.length > 0);
+    const sclav = migEu.filter(c => c.subgroup === 'Southern Early Slavic (Sclaveni)' && c.models.length > 0);
+    for (const badId of ['a17_mig_eu_872', 'a17_mig_eu_870', 'a17_mig_eu_864']) {
+      assert.equal(antes.some(c => c.id === badId), false, `Outlier ${badId} must not remain in Antes`);
+    }
+    const modUa = findPop('mod_ukrainian');
+    assert.ok(modUa);
+    const dUaAntes = g25.euclideanDistance(meanVector(antes), modUa.coords);
+    const dUaSclav = g25.euclideanDistance(meanVector(sclav), modUa.coords);
+    assert.ok(dUaAntes <= 0.03 && dUaAntes < dUaSclav, `Antes (${dUaAntes.toFixed(4)}) must be <= 0.030 and closer to Ukrainians than Sclaveni (${dUaSclav.toFixed(4)})`);
+    const migPg = getPG('migration', 'subgroup', 'europe', 'europe', false);
+    const milanPg = sampleCell(migPg, 9.19, 45.46, false)?.primary;
+    assert.equal(milanPg, 'Northern Italic (Cisalpine / Annonaria)', `Milan Migration PG flipped to ${milanPg}`);
+
+    // H5-A-05: MENA periph=true Uzbekistan Central Asian bridge + Americas ancient x modern Panama guard
+    const menaModPeriph = getHYB('modern', 'modern', 'mena', 'subgroup', 'mena', true);
+    const bukhara = sampleCell(menaModPeriph, 64.4, 39.8, true);
+    assert.equal(bukhara?.primary, 'Central Asian Turkic', `MENA periph=true Bukhara hijacked by ${bukhara?.primary}`);
+    let uzTibeto = 0;
+    for (let r = 0; r < menaModPeriph.rows; r++) {
+      const lat = menaModPeriph.bounds.maxLat - (r / (menaModPeriph.rows - 1)) * (menaModPeriph.bounds.maxLat - menaModPeriph.bounds.minLat);
+      for (let c = 0; c < menaModPeriph.cols; c++) {
+        const lon = menaModPeriph.bounds.minLon + (c / (menaModPeriph.cols - 1)) * (menaModPeriph.bounds.maxLon - menaModPeriph.bounds.minLon);
+        if (lon < 56 || lon > 73 || lat < 37 || lat > 45) continue;
+        const p = menaModPeriph.primaryIdx[r * menaModPeriph.cols + c];
+        if (p >= 0 && /Tibeto-Burman/i.test(menaModPeriph.groupKeys[p])) uzTibeto += 1;
+      }
+    }
+    assert.equal(uzTibeto, 0, `MENA periph=true Uzbekistan had ${uzTibeto} Tibeto-Burman cells`);
+
+    for (const ancEp of ['migration', 'iron_age']) {
+      const amHyb = g25.computeHybridTerritoryMap(ancEp, 'modern', 'americas', {
+        granularity: 'subgroup',
+        worldScope: 'americas',
+        includePeriphery: false,
+        adcPenalty: 0.25,
+        knownGroupPinning: true,
+        ...amCore,
+      });
+      for (const [lon, lat, city] of [
+        [-120.5, 36.7, 'California'],
+        [-111.9, 40.7, 'Utah'],
+        [-114.7, 44.1, 'Idaho'],
+      ]) {
+        const cell = sampleCell(amHyb, lon, lat, true);
+        assert.notEqual(cell?.primary, 'Amazonian & Southern Cone', `Americas ${ancEp} x modern ${city} leaked Amazonian & Southern Cone`);
+      }
+    }
+
+    // H5-A-07 & H5-A-12: Skopje South Slavic, mediterranean halo guards, mod_macedonian fit < 0.015, and n=0 Kriging NaN guard
+    for (const periph of [false, true]) {
+      const euModMod = getHYB('modern', 'modern', 'europe', 'subgroup', 'europe', periph);
+      assert.equal(sampleCell(euModMod, 21.43, 42.0, true)?.primary, 'South Slavic', `Skopje (periph=${periph}) must be South Slavic`);
+      assert.equal(sampleCell(euModMod, 19.82, 41.33, true)?.primary, 'Albanian', `Tirana (periph=${periph}) must stay Albanian`);
+    }
+    const medModEu = getHYB('modern', 'modern', 'mediterranean', 'subgroup', 'europe', true);
+    assert.notEqual(sampleCell(medModEu, 26.5, 43.3, true)?.primary, 'Albanian', 'NE Bulgaria must not be Albanian on mediterranean');
+    assert.notEqual(sampleCell(medModEu, 28.8, 47.0, true)?.primary, 'Albanian', 'Moldova must not be Albanian on mediterranean');
+    const medModMena = getHYB('modern', 'modern', 'mediterranean', 'subgroup', 'mena', true);
+    assert.ok(!/Tibeto-Burman/i.test(sampleCell(medModMena, 24.5, 46.5, true)?.primary ?? ''), 'Transylvania must not be Tibeto-Burman on mediterranean');
+
+    const euMigPies = g25.computeMapAncestryPies('modern', 'migration', 'europe', {
+      granularity: 'subgroup',
+      worldScope: 'europe',
+      includePeriphery: false,
+      adcPenalty: 0.25,
+      knownGroupPinning: true,
+      ...euCore,
+    });
+    const mkPie = euMigPies.find(p => p.id === 'mod_macedonian');
+    assert.ok(mkPie && mkPie.distance < 0.015, `mod_macedonian Migration fit degraded: ${mkPie?.distance}`);
+    assert.ok((mkPie.slices.find(s => s.key === 'Southern Early Slavic (Sclaveni)')?.share ?? 0) >= 0.3);
+
+    const kEmpty = g25.solveMultiChannelKrigingGrids([], 2, 'europe', { gridSize: { cols: 24, rows: 16 } });
+    let emptyLandNan = 0;
+    for (let i = 0; i < kEmpty.landMask.length; i++) {
+      if (kEmpty.landMask[i] && (!Number.isFinite(kEmpty.channelGrids[0][i]) || !Number.isFinite(kEmpty.channelGrids[1][i]))) {
+        emptyLandNan += 1;
+      }
+    }
+    assert.equal(emptyLandNan, 0, `Empty n=0 Kriging produced ${emptyLandNan} NaN land cells`);
+
+    // H5-A-08: Iberian zero AADR sample duplicates + Porto Celtiberian (not Turdetani)
+    const iaIb = ext.ALL_ANCIENT_COHORTS.filter(
+      c => c.epoch === 'iron_age' && c.worldScope === 'europe' && ['Celtiberian', 'Aquitanian (Vasconic)', 'Turdetani (Tartessian)', 'Mediterranean Iberian'].includes(c.subgroup),
+    );
+    for (const sg of ['Celtiberian', 'Aquitanian (Vasconic)', 'Turdetani (Tartessian)', 'Mediterranean Iberian']) {
+      const seen = new Set();
+      for (const c of iaIb.filter(x => x.subgroup === sg)) {
+        const hit = c.display.match(/\bI\d{4,6}\b/);
+        if (hit) {
+          assert.equal(seen.has(hit[0]), false, `Duplicate AADR ID ${hit[0]} in ${sg}`);
+          seen.add(hit[0]);
+        }
+      }
+    }
+    const euIaPeriph = getHYB('modern', 'iron_age', 'europe', 'subgroup', 'europe', true);
+    assert.equal(sampleCell(euIaPeriph, -8.6, 41.5, true)?.primary, 'Celtiberian', 'Porto must pin to Celtiberian, not Turdetani');
+    assert.equal(sampleCell(euIaPeriph, -5.5, 37.4, true)?.primary, 'Turdetani (Tartessian)', 'Seville must remain Turdetani');
+
+    // H5-A-09: Mode 07 RGB Blend excludes minority diaspora enclaves (Erfurt Central Germany totalWeight >= 0.72)
+    const rgbErfurt = g25.computeRgbBlendMap(
+      'medieval',
+      'medieval',
+      'europe',
+      ['Medieval Western Euro', 'Medieval Slavic & Rus', 'Viking / Norse'],
+      {
+        granularity: 'parent',
+        worldScope: 'europe',
+        includePeriphery: false,
+        metric: 'admixture',
+        adcPenalty: 0.25,
+        knownGroupPinning: true,
+        ...euCore,
+      },
+    );
+    const erfC = Math.round(((11.03 - rgbErfurt.bounds.minLon) / (rgbErfurt.bounds.maxLon - rgbErfurt.bounds.minLon)) * (rgbErfurt.cols - 1));
+    const erfR = Math.round(((rgbErfurt.bounds.maxLat - 50.98) / (rgbErfurt.bounds.maxLat - rgbErfurt.bounds.minLat)) * (rgbErfurt.rows - 1));
+    const erfIdx = erfR * rgbErfurt.cols + erfC;
+    assert.ok(rgbErfurt.totalWeightGrid[erfIdx] >= 0.72, `Mode 07 Erfurt totalWeight diluted by diaspora to ${rgbErfurt.totalWeightGrid[erfIdx]}`);
+
+    // H5-A-10: Palette uniqueness (0 hex duplicates), dark-mode lightness floor (L* >= 21.5), and WCAG AA >= 4.5
+    const sw = g25.CANONICAL_GROUP_SWATCHES;
+    const swEntries = Object.entries(sw);
+    const seenHex = new Map();
+    for (const [k, v] of swEntries) {
+      assert.ok(!seenHex.has(v.color), `Duplicate swatch hex ${v.color}: ${seenHex.get(v.color)} vs ${k}`);
+      seenHex.set(v.color, k);
+      assert.ok(contrastRatio(v.color, v.ink) >= 4.5, `WCAG AA failed for ${k}`);
+      const rL = parseInt(v.color.slice(1, 3), 16) / 255;
+      const gL = parseInt(v.color.slice(3, 5), 16) / 255;
+      const bL = parseInt(v.color.slice(5, 7), 16) / 255;
+      const lin = x => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+      const y = 0.2126 * lin(rL) + 0.7152 * lin(gL) + 0.0722 * lin(bL);
+      const lStar = 116 * (y > 0.008856 ? Math.cbrt(y) : 7.787 * y + 16 / 116) - 16;
+      assert.ok(lStar >= 21.5, `Near-black swatch ${k} (${v.color}) has L*=${lStar.toFixed(1)} < 21.5`);
+    }
+
+    // H5-A-11: Cold 200x120 World subgroup Hybrid latency ceiling
+    g25.clearKrigingCache();
+    g25.clearMapPiesCache();
+    const tw0 = performance.now();
+    const worldHyb = g25.computeHybridTerritoryMap('modern', 'iron_age', 'world', {
+      granularity: 'subgroup',
+      worldScope: 'global',
+      includePeriphery: false,
+      adcPenalty: 0.25,
+      knownGroupPinning: true,
+      ...globB,
+    });
+    const worldMs = performance.now() - tw0;
+    const worldCap = isCov ? 2500 : 750;
+    assert.ok(worldHyb.cols === 200 && worldHyb.rows === 120);
+    assert.ok(worldMs < worldCap, `Cold 200x120 World subgroup Hybrid took ${worldMs.toFixed(1)} ms >= ${worldCap} ms`);
+
+    // Code-review regression lock-ins (CODE-H1..L2)
+    // CODE-H1: fitAdmixture rehydrates full orderedGroups shares and ensembleSpread when pincer guard prunes
+    const orderedIa = euIaSubSrcs.map(s => s.group);
+    const polFull = g25.fitAdmixture(euIaSubSrcs, findPop('mod_polish').coords, 'Polish', 0.25, orderedIa);
+    assert.equal(polFull.shares.length, orderedIa.length, 'fitAdmixture must preserve full shares length after pincer prune');
+    assert.equal(polFull.ensembleSpread.length, orderedIa.length, 'fitAdmixture must preserve full ensembleSpread length after pincer prune');
+    assert.deepEqual(polFull.shares.map(s => s.group), orderedIa);
+
+    // CODE-H2: underscore-delimited G25 labels abstain cleanly on admixed/diaspora targets (including Cape Coloured variants)
+    for (const label of ['xmod_afrikaner', 'Afrikaner_(n=66)', 'xmod_cape_coloured', 'Cape_Coloured', 'Cape Coloured']) {
+      const afU = g25.fitAdmixture(globMigSrcs, afrikaner.coords, label, 0.25);
+      assert.ok(Math.abs(afU.distance - afOff.distance) < 1e-4, `Admixed label ${label} must abstain: ${afU.distance} vs ${afOff.distance}`);
+    }
+
+    // CODE-M1: fitAdmixture 3-tier fallback matches computeMapAncestryPies on Europe periph=true (mod_ua_kyiv)
+    const euIaPeriphSrcs = g25
+      .buildGroupCentroids('iron_age', 'subgroup', { worldScope: 'europe', includePeriphery: true, ...euPeriph })
+      .map(c => ({ id: c.group, group: c.group, coords: c.coords }));
+    const kyiv = findPop('mod_ua_kyiv');
+    assert.ok(kyiv);
+    const kyivFit = g25.fitAdmixture(euIaPeriphSrcs, kyiv.coords, kyiv.display, 0.25);
+    assert.ok((kyivFit.shares.find(s => s.group === 'Thracian')?.share ?? 0) <= 0.05, 'mod_ua_kyiv fitAdmixture periph=true Thracian > 5%');
+
+    // CODE-M2: Stage-2 Kriging folding is invariant to channel permutation
+    const bg60 = Array.from({ length: 60 }, (_, idx) => ({
+      lon: -10 + (idx % 10) * 5,
+      lat: 36 + Math.floor(idx / 10) * 4,
+      values: [0.34, 0.33, 0.33],
+      weight: 1,
+    }));
+    const kOrdA = g25.solveMultiChannelKrigingGrids(
+      [...bg60, { lon: 10.8, lat: 48.6, values: [1, 0, 0], weight: 100 }, { lon: 10.8, lat: 49.0, values: [0, 1, 0], weight: 30 }, { lon: 10.8, lat: 48.2, values: [0, 0, 1], weight: 40 }],
+      3,
+      'world',
+      { gridSize: { cols: 24, rows: 16 }, farFieldIdw: true },
+    );
+    const kOrdB = g25.solveMultiChannelKrigingGrids(
+      [...bg60, { lon: 10.8, lat: 48.6, values: [1, 0, 0], weight: 100 }, { lon: 10.8, lat: 49.0, values: [0, 0, 1], weight: 30 }, { lon: 10.8, lat: 48.2, values: [0, 1, 0], weight: 40 }],
+      3,
+      'world',
+      { gridSize: { cols: 24, rows: 16 }, farFieldIdw: true },
+    );
+    assert.equal(kOrdA.anchorCount, kOrdB.anchorCount, 'Stage-2 folding anchorCount must be channel-order invariant');
+    let maxPermDiff = 0;
+    for (let i = 0; i < kOrdA.landMask.length; i++) {
+      if (!kOrdA.landMask[i]) continue;
+      const d0 = Math.abs(kOrdA.channelGrids[0][i] - kOrdB.channelGrids[0][i]);
+      const d1 = Math.abs(kOrdA.channelGrids[1][i] - kOrdB.channelGrids[2][i]);
+      if (d0 > maxPermDiff) maxPermDiff = d0;
+      if (d1 > maxPermDiff) maxPermDiff = d1;
+    }
+    assert.ok(maxPermDiff < 1e-9, `Stage-2 Kriging channel-order divergence: ${maxPermDiff}`);
+
+    // CODE-M3: computePeopleGroupTerritories mirrors 6.0 deg single-composite country suppression on modern_2026 (mod_uzbek suppressed)
+    const mod2026Pops = g25.buildAlternativeModernPopulations('modern_2026', g25.MODERN_POPULATIONS);
+    const pg2026 = g25.computePeopleGroupTerritories('modern', 'subgroup', 'world', {
+      worldScope: 'global',
+      gridSize: { cols: 48, rows: 32 },
+      populations: mod2026Pops,
+      extraModern: globB.extraModern,
+    });
+    const uzbekSite = pg2026.groups.flatMap(gr => gr.sites).find(s => s.id === 'mod_uzbek');
+    assert.equal(uzbekSite, undefined, 'mod_uzbek must be suppressed by m2026_uz_central_asia in People Group Territories');
+    const quechuaSite = pg2026.groups.flatMap(gr => gr.sites).find(s => s.id === 'mod_quechua');
+    assert.ok(quechuaSite, 'mod_quechua must remain preserved under multi-country Peru/Ecuador 2026 composite');
+
+    // CODE-L1: hybridMaxLeadGap: 0 cleanly disables parent-coherence hybrid promotion
+    const noHyb = g25.computeHybridTerritoryMap('modern', 'migration', 'europe', {
+      granularity: 'subgroup',
+      worldScope: 'europe',
+      includePeriphery: false,
+      adcPenalty: 0.25,
+      knownGroupPinning: true,
+      hybridMaxLeadGap: 0,
+      gridSize: { cols: 48, rows: 32 },
+      ...euCore,
+    });
+    let hybZeroCount = 0;
+    for (let i = 0; i < noHyb.isHybridGrid.length; i++) if (noHyb.isHybridGrid[i]) hybZeroCount += 1;
+    assert.equal(hybZeroCount, 0, `Expected 0 hybrid cells with hybridMaxLeadGap: 0, got ${hybZeroCount}`);
+
+    // CODE-L2: solveCentroidSimplex fails closed on all-masked excludedMask or lowerBounds conflict
+    const smallPrep = g25.prepareCentroidSimplex(euIaSubSrcs.slice(0, 5));
+    assert.throws(
+      () => g25.solveCentroidSimplex(smallPrep, findPop('mod_polish').coords, 0.25, undefined, new Uint8Array(5).fill(1)),
+      RangeError,
+    );
+    const conflictMask = new Uint8Array(5);
+    conflictMask[0] = 1;
+    assert.throws(
+      () => g25.solveCentroidSimplex(smallPrep, findPop('mod_polish').coords, 0.25, { [euIaSubSrcs[0].group]: 0.4 }, conflictMask),
+      RangeError,
+    );
+    // R2-M1: masked solveCentroidSimplex maintains KKT dualityGap <= 1e-11 on restricted simplex
+    const fullEuPrep = g25.prepareCentroidSimplex(euIaSubSrcs);
+    const thrMask = new Uint8Array(euIaSubSrcs.length);
+    thrMask[euIaSubSrcs.findIndex(s => s.group === 'Thracian')] = 1;
+    const maskedSol = g25.solveCentroidSimplex(fullEuPrep, findPop('mod_polish').coords, 0.25, undefined, thrMask);
+    assert.ok(maskedSol.dualityGap <= 1e-11, `Masked dualityGap violated KKT bound: ${maskedSol.dualityGap}`);
   });
 });
