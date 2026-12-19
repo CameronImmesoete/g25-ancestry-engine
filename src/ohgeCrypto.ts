@@ -176,17 +176,23 @@ interface SubtleCryptoLike {
   digest(algorithm: string, data: Uint8Array): Promise<ArrayBuffer>;
 }
 
-/** Async SHA-256 SRI verification using WebCrypto when available with pure-TS fallback for non-HTTPS contexts. */
+/** Async SHA-256 SRI verification using WebCrypto when available with pure-TS fallback for non-HTTPS or SharedArrayBuffer contexts. */
 export async function verifyOhgeFileSha256(
   fileBytes: Uint8Array,
   expectedSha256Hex: string,
 ): Promise<boolean> {
   const expected = hexToBytes32(expectedSha256Hex);
+  const isSharedBuffer =
+    typeof SharedArrayBuffer === 'function' && fileBytes.buffer instanceof SharedArrayBuffer;
   const g = globalThis as { readonly crypto?: { readonly subtle?: SubtleCryptoLike } };
-  const subtle = g.crypto?.subtle;
+  const subtle = !isSharedBuffer ? g.crypto?.subtle : undefined;
   if (subtle && typeof subtle.digest === 'function') {
-    const digest = new Uint8Array(await subtle.digest('SHA-256', fileBytes));
-    return constantTimeEqual32(digest, expected);
+    try {
+      const digest = new Uint8Array(await subtle.digest('SHA-256', fileBytes));
+      return constantTimeEqual32(digest, expected);
+    } catch {
+      return constantTimeEqual32(sha256BytesSync(fileBytes), expected);
+    }
   }
   return constantTimeEqual32(sha256BytesSync(fileBytes), expected);
 }

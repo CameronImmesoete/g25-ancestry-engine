@@ -79,7 +79,7 @@ Every command accepts `--json` for structured JSON output and returns exit code 
 | `frame-migration` | Run lazy `FRAME-Lite` (`2 <= d <= 12`) directed structured-coalescent asymmetric migration estimator | `--source prehistoric\|ancient\|modern`, `--slice`, `--epoch`, `--scope`, `--group-by`, `--max-demes`, `--bootstraps`, `--enforce-chronology` |
 | `sex-biased-mobility` | Run lazy macro `F_ST^Y` vs `F_ST^mt` patrilocality/matrilocality & `m_f/m_m` mobility lab | `--source prehistoric\|corpus`, `--slice`, `--epoch`, `--scope`, `--estimator weir_cockerham\|hudson`, `--min-site-n`, `--permutations` |
 | `phylotree-audit` | Run lazy MIT-licensed PhyloTree `17.3` rCRS Kulczynski & back-mutation/aDNA-damage auditor | `--variants` OR `--file` OR `--demo`, `--range full\|hvr1\|hvr1_hvr2`, `--max-candidates`, `--allowed-root` |
-| `m64-shards` | Inspect lazy M64 `.ohge` v1 Tier 1B pooled shards (`94`), SHA-256 SRI manifest, and `348` verified primary DOIs | `--mode manifest\|shard\|citations`, `--track track_a\|track_b`, `--epoch`, `--scope`, `--query`, `--include-quarantined`, `--limit` |
+| `m64-shards` | Inspect lazy M64 `.ohge` v1 Tier 1B pooled shards (`94`), SHA-256 SRI manifest, and `344` verified peer-reviewed primary DOIs | `--mode manifest\|shard\|citations`, `--track track_a\|track_b`, `--epoch`, `--scope`, `--query`, `--include-quarantined`, `--limit` |
 
 ### Admixture Modeling and Ghost Subtraction
 
@@ -221,7 +221,7 @@ All `26` tools support transparent `ohge_*` and `g25_*` alias resolution so lega
 | `ohge_frame_migration` | Lazy-loaded `FRAME-Lite` (`2 <= d <= 12`) directed structured-coalescent asymmetric migration estimator (`M[source -> sink] != M[sink -> source]`, asymmetry indices, identifiability status, bootstrap 95% CIs; `g25_frame_migration` alias supported) |
 | `ohge_sex_biased_mobility` | Lazy-loaded matched-resolution macro `F_ST^Y` vs `F_ST^mt` (Weir-Cockerham and Hudson), Nei `H_mt / H_Y`, Wright-Seielstad `m_f / m_m`, and permutation `p`-values + 95% CIs across M26-2 `S1..S5` and AADR corpora (`g25_sex_biased_mobility` alias supported) |
 | `ohge_phylotree_audit` | Lazy-loaded MIT-licensed PhyloTree `17.3` rCRS mitochondrial Kulczynski, hotspot/back-mutation, and ancient-DNA `C -> T` / `G -> A` cytosine deamination auditor on variant lists, demo profiles, or jailed `filePath` raw genomes (`g25_phylotree_audit` alias supported) |
-| `ohge_m64_shards` | Read-only lazy inspection of all `94` Tier 1B `.ohge` v1 M64 pooled shards (`manifest`, `shard`, `citations`), SHA-256 SRI integrity manifest, and `348` verified primary DOIs (`g25_m64_shards` alias supported) |
+| `ohge_m64_shards` | Read-only lazy inspection of all `94` Tier 1B `.ohge` v1 M64 pooled shards (`manifest`, `shard`, `citations`), SHA-256 SRI integrity manifest, and `344` verified peer-reviewed primary DOIs (`g25_m64_shards` alias supported) |
 
 Replace `/path/to/open-human-genetics-engine/bin/g25-mcp.mjs` below with the absolute path to your local clone after running `npm run build`. To enable local file reads in `g25_analyze_raw_genome`, `g25_duo_phase`, `ohge_rsid_explorer`, `ohge_open_basis_pane` (`evecFilePath`/`evalFilePath`), and `ohge_phylotree_audit` (`filePath`), set `OHGE_ALLOWED_ROOT` (or legacy `G25_ALLOWED_ROOT`) to your local directory (`g25-mcp.mjs` fails closed with `PATH_OUTSIDE_ALLOWED_ROOT` when neither variable is set; synthetic demo profiles, inline texts, and catalog browse work without setting it).
 

@@ -119,8 +119,8 @@ function buildSyntheticOhge({
   return new Uint8Array(Buffer.concat(parts));
 }
 
-describe('v2.4.0 Lazy .ohge v1 Architecture, 0 B Eager Root FLJS, Pure ESM, & Byte Budgets', () => {
-  it('enforces 0 B eager root FLJS, browser-ESM purity, subpath parity, and strict raw .ohge + JS byte budgets', () => {
+describe('v2.4.1 Lazy .ohge v1 Architecture, 0 B Eager Root FLJS, Pure ESM, & Byte Budgets', () => {
+  it('enforces 0 B eager root FLJS, browser-ESM purity, subpath parity, prepack build hook (H7-A-04), and strict raw .ohge + JS byte budgets', () => {
     const indexJs = readFileSync(path.join(DIST_DIR, 'index.js'), 'utf8');
     for (const mod of ['ohgeCrypto', 'ohgeDecode', 'm64Manifest', 'm64Citations', 'm64Loader']) {
       assert.equal(indexJs.includes(mod), false, `dist/index.js must not eagerly import ${mod}`);
@@ -140,8 +140,10 @@ describe('v2.4.0 Lazy .ohge v1 Architecture, 0 B Eager Root FLJS, Pure ESM, & By
     assert.ok(m64RuntimeJsBytes <= 110_000, `M64 lazy runtime JS (${m64RuntimeJsBytes} B) exceeds 110,000 B ceiling`);
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '2.4.0');
+    assert.equal(pkg.version, '2.4.1');
     assert.deepEqual(pkg.dependencies, {});
+    assert.equal(pkg.scripts.prepack, 'npm run build', 'H7-A-04: prepack must run npm run build');
+    assert.ok(pkg.files.includes('dist'));
     assert.ok(pkg.files.includes('shards'));
     for (const sp of [
       './ohge-decode',
@@ -162,7 +164,7 @@ describe('v2.4.0 Lazy .ohge v1 Architecture, 0 B Eager Root FLJS, Pure ESM, & By
     }
     assert.equal(pkg.exports['./m64-shards/*'], './shards/m64/*');
 
-    // Tier 1B raw .ohge shard total strictly <= 950 KB (804,354 B actual)
+    // Tier 1B raw .ohge shard total strictly <= 950 KB (793,403 B actual)
     let rawOhgeTotal = 0;
     for (const entry of m64Manifest.M64_SHARD_MANIFEST.shards) {
       const sz = statSync(path.join(SHARDS_DIR, ...entry.shardPath.split('/'))).size;
@@ -186,12 +188,33 @@ describe('v2.4.0 .ohge v1 Binary Codec: 16+ Adversarial Fail-Closed Tests & Sync
       assert.equal(ohgeCrypto.verifyOhgeFileSha256Sync(buf, expSha), true);
       assert.equal(await ohgeCrypto.verifyOhgeFileSha256(buf, expSha), true);
     }
-    // Verify pure-TS fallback when crypto.subtle is unavailable (non-HTTPS LAN / file://)
+    // Verify pure-TS fallback when crypto.subtle is unavailable (non-HTTPS LAN / file://),
+    // when input is backed by a SharedArrayBuffer, or when subtle.digest rejects (H7-A-03)
     const sample = new Uint8Array([1, 2, 3, 4, 5]);
     const expHex = createHash('sha256').update(sample).digest('hex');
+    const sab = new SharedArrayBuffer(64);
+    const sabView = new Uint8Array(sab);
+    for (let i = 0; i < 64; i++) sabView[i] = i;
+    const sabExpHex = createHash('sha256').update(new Uint8Array(sabView)).digest('hex');
+    assert.equal(ohgeCrypto.verifyOhgeFileSha256Sync(sabView, sabExpHex), true);
+    assert.equal(await ohgeCrypto.verifyOhgeFileSha256(sabView, sabExpHex), true);
+    assert.equal(await ohgeCrypto.verifyOhgeFileSha256(sabView, '0'.repeat(64)), false);
+
     const origCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
     try {
       Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+      assert.equal(await ohgeCrypto.verifyOhgeFileSha256(sample, expHex), true);
+      assert.equal(await ohgeCrypto.verifyOhgeFileSha256(sample, '0'.repeat(64)), false);
+      Object.defineProperty(globalThis, 'crypto', {
+        value: {
+          subtle: {
+            async digest() {
+              throw new DOMException('NotSupportedError', 'NotSupportedError');
+            },
+          },
+        },
+        configurable: true,
+      });
       assert.equal(await ohgeCrypto.verifyOhgeFileSha256(sample, expHex), true);
       assert.equal(await ohgeCrypto.verifyOhgeFileSha256(sample, '0'.repeat(64)), false);
     } finally {
@@ -621,11 +644,145 @@ describe('v2.4.0 .ohge v1 Binary Codec: 16+ Adversarial Fail-Closed Tests & Sync
         ),
       /Invalid g25Label/,
     );
+    // H7-A-06: rowFlags bounds, individual weight bounds (1..100), duplicate row.id rejection, and expanded M60_GUARD_RE
+    for (const badPoolFlags of [8, 65528, 4294967296]) {
+      assert.throws(
+        () =>
+          ohge.decodeOhgeShard(
+            buildSyntheticOhge({
+              tsvLines: [`r0\t\t0\t0\t0\t45000\t12000\t1\t\t-500\t\t\t${badPoolFlags}\t0\t\t0\t\t\t\t`],
+            }),
+          ),
+        /Out-of-range pooled rowFlags/,
+      );
+    }
+    for (const badIndFlags of [128, 4294967296]) {
+      assert.throws(
+        () =>
+          ohge.decodeOhgeShard(
+            buildSyntheticOhge({
+              headerFlags:
+                ohge.OHGE_FLAG_GRANULARITY_INDIVIDUAL |
+                ohge.OHGE_FLAG_HAS_VECTOR_PLANE |
+                ohge.OHGE_FLAG_AXIS_TRANSPOSED_ZIGZAG,
+              tablesObj: {
+                s: ['A'], c: ['Italy'], g: ['G'], d: ['10.7910/DVN/FFIDCW'], l: ['CC0-1.0'], a: ['AADR_v66.p1'],
+                gs: ['Eurogenes_Davidski_Official'],
+              },
+              tsvLines: [`i0\tM0\tM0\t\t0\t0\t0\t45000\t12000\t-500\t\t\t${badIndFlags}\t500000\t100\t\t100\t\t\t\t0\t0\t0\t\t\t0\tG`],
+            }),
+          ),
+        /Out-of-range individual rowFlags/,
+      );
+    }
+    for (const [q100, k100, expRe] of [
+      [0, 100, /Out-of-range qualityWeight100/],
+      [101, 100, /Out-of-range qualityWeight100/],
+      [99999, 100, /Out-of-range qualityWeight100/],
+      [100, 0, /Out-of-range kinshipWeight100/],
+      [100, 101, /Out-of-range kinshipWeight100/],
+    ]) {
+      assert.throws(
+        () =>
+          ohge.decodeOhgeShard(
+            buildSyntheticOhge({
+              headerFlags:
+                ohge.OHGE_FLAG_GRANULARITY_INDIVIDUAL |
+                ohge.OHGE_FLAG_HAS_VECTOR_PLANE |
+                ohge.OHGE_FLAG_AXIS_TRANSPOSED_ZIGZAG,
+              tablesObj: {
+                s: ['A'], c: ['Italy'], g: ['G'], d: ['10.7910/DVN/FFIDCW'], l: ['CC0-1.0'], a: ['AADR_v66.p1'],
+                gs: ['Eurogenes_Davidski_Official'],
+              },
+              tsvLines: [`i0\tM0\tM0\t\t0\t0\t0\t45000\t12000\t-500\t\t\t0\t500000\t${q100}\t\t${k100}\t\t\t\t0\t0\t0\t\t\t0\tG`],
+            }),
+          ),
+        expRe,
+      );
+    }
+    // Duplicate row.id rejection in pooled & individual shards
+    assert.throws(
+      () =>
+        ohge.decodeOhgeShard(
+          buildSyntheticOhge({
+            rowCount: 2,
+            tsvLines: [
+              'same_id\t\t0\t0\t0\t45000\t12000\t1\t\t-500\t\t\t0\t0\t\t0\t\t\t\t',
+              'same_id\t\t0\t0\t0\t45000\t12000\t1\t\t-500\t\t\t0\t0\t\t0\t\t\t\t',
+            ],
+            vectors: [new Array(25).fill(0.01), new Array(25).fill(0.02)],
+          }),
+        ),
+      /Duplicate pooled row id/,
+    );
+    assert.throws(
+      () =>
+        ohge.decodeOhgeShard(
+          buildSyntheticOhge({
+            headerFlags:
+              ohge.OHGE_FLAG_GRANULARITY_INDIVIDUAL |
+              ohge.OHGE_FLAG_HAS_VECTOR_PLANE |
+              ohge.OHGE_FLAG_AXIS_TRANSPOSED_ZIGZAG,
+            rowCount: 2,
+            tablesObj: {
+              s: ['A'], c: ['Italy'], g: ['G'], d: ['10.7910/DVN/FFIDCW'], l: ['CC0-1.0'], a: ['AADR_v66.p1'],
+              gs: ['Eurogenes_Davidski_Official'],
+            },
+            tsvLines: [
+              'dup_ind\tM0\tM0\t\t0\t0\t0\t45000\t12000\t-500\t\t\t0\t500000\t100\t\t100\t\t\t\t0\t0\t0\t\t\t0\tG',
+              'dup_ind\tM1\tM1\t\t0\t0\t0\t45000\t12000\t-500\t\t\t0\t500000\t100\t\t100\t\t\t\t0\t0\t0\t\t\t0\tG',
+            ],
+            vectors: [new Array(25).fill(0.01), new Array(25).fill(0.02)],
+          }),
+        ),
+      /Duplicate individual row id/,
+    );
+    // Expanded M60_GUARD_RE tokens in tables.s and in row.id
+    const m60Tokens = [
+      ['Cap', 'oidGroup'].join(''),
+      ['Congo', 'loidType'].join(''),
+      ['Lapp', 'ishSite'].join(''),
+      ['Pure', 'Blooded'].join(''),
+      ['Vedd', 'oidSample'].join(''),
+      ['Sub', 'Sah.Group'].join(''),
+      ['Sub', 'SahGroup'].join(''),
+    ];
+    for (const tok of m60Tokens) {
+      assert.throws(
+        () =>
+          ohge.decodeOhgeShard(
+            buildSyntheticOhge({
+              tablesObj: { s: [tok], c: ['Italy'], g: ['G'], d: ['10.7910/DVN/FFIDCW'], l: ['CC0-1.0'] },
+            }),
+          ),
+        /M60 banned term/,
+        `tables.s must reject ${tok}`,
+      );
+      assert.throws(
+        () =>
+          ohge.decodeOhgeShard(
+            buildSyntheticOhge({
+              tsvLines: [`id_${tok}\t\t0\t0\t0\t45000\t12000\t1\t\t-500\t\t\t0\t0\t\t0\t\t\t\t`],
+            }),
+          ),
+        /M60 banned term in row id/,
+        `pooled row.id must reject ${tok}`,
+      );
+    }
+
+    // Negative false-positive guard: legitimate Roman province name Mauretania_Tingitana must pass
+    const romanSite = ohge.decodeOhgeShard(
+      buildSyntheticOhge({
+        tablesObj: { s: ['Mauretania_Tingitana'], c: ['Morocco'], g: ['Morocco_Roman'], d: ['10.7910/DVN/FFIDCW'], l: ['CC0-1.0'] },
+      }),
+    );
+    assert.equal(romanSite.pooledRows[0].site, 'Mauretania_Tingitana');
+
     // Manifest prototype-pollution rejection, array rejection on trackA/trackB, & deep immutability
     const badManifestZ64 = deflateRawSync(Buffer.from('{"__proto__":{},"shards":[]}', 'utf8')).toString('base64');
     assert.throws(() => m64Manifest.decodeM64ManifestPayload(badManifestZ64), /Prototype pollution/);
     const arrTrackZ64 = deflateRawSync(
-      Buffer.from('{"schemaVersion":"x","version":"2.4.0","deliveryTier":"tier1b_pooled","trackA":[],"trackB":{},"shards":[]}', 'utf8'),
+      Buffer.from('{"schemaVersion":"x","version":"2.4.1","deliveryTier":"tier1b_pooled","trackA":[],"trackB":{},"shards":[]}', 'utf8'),
     ).toString('base64');
     assert.throws(() => m64Manifest.decodeM64ManifestPayload(arrTrackZ64), /Malformed M64 manifest/);
     assert.equal(Object.isFrozen(m64Manifest.M64_SHARD_MANIFEST.shards), true);
@@ -633,63 +790,91 @@ describe('v2.4.0 .ohge v1 Binary Codec: 16+ Adversarial Fail-Closed Tests & Sync
   });
 });
 
-describe('v2.4.0 M64 Full 94-Shard Corpus Cross-Check, H6-A-10, H6-A-14, & CLI/MCP Integration', () => {
+describe('v2.4.1 M64 Full 94-Shard Corpus Cross-Check, H7-A-01..07 Gates, H6-A-10, H6-A-14, & CLI/MCP Integration', () => {
   const readDiskShard = async shardPath => new Uint8Array(readFileSync(path.join(SHARDS_DIR, ...shardPath.split('/'))));
 
-  it('decodes and SHA-256-verifies all 94 committed .ohge shards with 0 M60 leaks, 0 QC leaks, 0 Roopkund/diaspora hijacks, 0 license downgrades, and 0 legacy ID overlap', async () => {
+  it('decodes and SHA-256-verifies all 94 committed .ohge shards with H7-A-01 25D dedup, H7-A-02 diaspora quarantine, H7-A-05 zero preprints, and H7-A-07 exact effectiveN + whitespace', async () => {
     m64Loader.clearM64ShardCache();
     const manifest = m64Manifest.M64_SHARD_MANIFEST;
+    assert.equal(manifest.version, '2.4.1');
     assert.equal(manifest.totalShards, 94);
     assert.equal(manifest.trackA.shardCount, 46);
-    assert.equal(manifest.trackA.totalRows, 3141);
-    assert.equal(manifest.trackA.totalIndividuals, 8022);
+    assert.equal(manifest.trackA.totalRows, 3029);
+    assert.equal(manifest.trackA.totalIndividuals, 7363);
+    assert.equal(manifest.trackA.totalEffectiveN, 6775.96);
     assert.equal(manifest.trackB.shardCount, 48);
-    assert.equal(manifest.trackB.totalRows, 7393);
-    assert.equal(manifest.trackB.totalIndividuals, 24447);
-    assert.equal(manifest.combinedUniqueDois, 348);
+    assert.equal(manifest.trackB.totalRows, 7391);
+    assert.equal(manifest.trackB.totalIndividuals, 24446);
+    assert.equal(manifest.trackB.totalEffectiveN, 22631.13);
+    assert.equal(manifest.combinedUniqueDois, 344);
 
     // Null-prototype hardening on integrity manifest and M64_CITATIONS
     assert.equal(Object.getPrototypeOf(m64Manifest.OHGE_SHARD_INTEGRITY_MANIFEST), null);
     assert.equal(Object.getPrototypeOf(m64Citations.M64_CITATIONS), null);
-    assert.equal(Object.keys(m64Citations.M64_CITATIONS).length, 348);
-    assert.equal(m64Citations.M64_CITATION_COUNT, 348);
-    assert.equal(m64Citations.M64_NET_NEW_DOI_COUNT, 62);
+    assert.equal(Object.keys(m64Citations.M64_CITATIONS).length, 344);
+    assert.equal(m64Citations.M64_CITATION_COUNT, 344);
+    assert.equal(m64Citations.M64_NET_NEW_DOI_COUNT, 60);
     assert.equal(m64Citations.resolveM64CitationByDoi('10.1038/s41586-026-10358-1'), undefined);
     assert.ok(m64Citations.resolveM64CitationByDoi('10.1016/j.cell.2021.03.039'));
     assert.ok(m64Citations.resolveM64CitationByDoi('10.1016/J.CELL.2021.03.039'));
+    // H7-A-05: Upgraded published peer-reviewed DOIs present & zero preprint DOIs
+    assert.ok(m64Citations.resolveM64CitationByDoi('10.1038/s41586-021-03336-2'));
+    assert.ok(m64Citations.resolveM64CitationByDoi('10.1126/sciadv.adq5864'));
+    assert.equal(m64Citations.resolveM64CitationByDoi('10.1101/2020.03.25.004606'), undefined);
+    assert.equal(m64Citations.resolveM64CitationByDoi('10.1101/2024.05.29.596386'), undefined);
+    assert.equal(m64Citations.resolveM64CitationByDoi('10.64898/2026.03.24.713889'), undefined);
+    assert.equal(m64Citations.resolveM64CitationByDoi('10.21203/rs.3.rs-1993191/v1'), undefined);
     assert.equal(m64Citations.resolveM64CitationByDoi(''), undefined);
 
+    const preprintDoiRe =
+      /^(?:10\.1101\/(?:\d{4}\.\d{2}\.\d{2}\.\d+|\d{6,})|10\.64898\/|10\.21203\/rs\.|10\.48550\/arXiv|10\.31219\/|10\.2139\/ssrn)/i;
+    const preprintJournalRe = /\b(?:bioRxiv|medRxiv|preprint|Research\s+Square|arXiv)\b/i;
     for (const [doi, rec] of Object.entries(m64Citations.M64_CITATIONS)) {
       assert.equal(rec.doi, doi);
+      assert.equal(preprintDoiRe.test(doi), false, `H7-A-05: preprint DOI forbidden in M64_CITATIONS: ${doi}`);
+      assert.equal(preprintJournalRe.test(rec.journal), false, `H7-A-05: preprint journal forbidden: ${rec.journal}`);
       assert.ok(rec.authors.length > 0 && rec.title.length > 0 && rec.journal.length > 0 && rec.year >= 1950);
       assert.equal(rec.url, `https://doi.org/${doi}`);
     }
 
-    // Collect all legacy v2.3.2 cohort IDs to enforce 0 ID overlap
-    const legacyIds = new Set([
-      ...g25.ANCIENT_COHORTS.map(c => c.id),
-      ...g25.MODERN_POPULATIONS.map(m => m.id),
-      ...extCorpus.EXTENDED_ANCIENT_COHORTS.map(c => c.id),
-      ...extCorpus.EXTENDED_MODERN_POPULATIONS.map(m => m.id),
-      ...prehistoricShard.getPrehistoricAtlasCohorts().map(p => p.id),
-    ]);
+    // Collect all legacy v2.3.2 cohort IDs & 13,304 25D vectors for H7-A-01 coordinate deduplication gate
+    const v232All = [
+      ...g25.ANCIENT_COHORTS,
+      ...g25.MODERN_POPULATIONS,
+      ...extCorpus.EXTENDED_ANCIENT_COHORTS,
+      ...extCorpus.EXTENDED_MODERN_POPULATIONS,
+      ...prehistoricShard.getPrehistoricAtlasCohorts(),
+    ];
+    const legacyIds = new Set(v232All.map(c => c.id));
+    const v232Coords = v232All.map(c => c.coords);
+    assert.equal(v232Coords.length, 13304);
 
     const m60CompoundRe = new RegExp(
       [
-        '(?:sub[-\\s]?sah', 'ar[a-z]*|SSA-Mix', 'ed|cauca', 'soid|mongo', 'loid|neg', 'roid|austra',
-        'loid|pyg', 'm(?:y|ies)|bush', 'm[ae]n|hotten', 'tot|gyp', 's(?:y|ies)|eski',
-        'mo|negri', 'to|master\\s+race|racial\\s+purity)',
+        '(?:sub[-\\s_]?s', 'ah|SSA-Mix',
+        'ed|cauca', 'soid|mongo', 'loid|neg', 'roid|austra', 'loid|cap', 'oid|congo', 'loid|vedd', 'oid',
+        '|pyg', 'm(?:y|ies)|bush', 'm[ae]n|hotten', 'tot|gyp', 's(?:y|ies)|eski',
+        'mo|negri', 'to|lapp', 'ish|pure[-\\s_]?bl', 'ood(?:ed)?|master\\s+race|racial\\s+purity)',
       ].join(''),
       'i',
     );
     const qcBypassRe = /(?:[-_]QCremove\b|^Ignore_|contam(?:inated)?|fail\.due\.to\.|preQC|(?:^|[-_.])dup(?:\.|[-_]|$))/i;
+    const badWsRe = /\s{2,}|^\s|\s$|\s\)|,\)/;
+    const diasporaMustQuarantineRe =
+      /(?:^|[\s_-])(?:CEU|ASW|ACB|MXL)(?:$|[._\s-])|^GenomeAsia_USA_|^GenomeAsia_Singapore_(?:Indian|Burmese|Igorot)$|(?:^|_)Colonial_(?:African|European)(?:$|_)/i;
 
     const seenTrackAIds = new Set();
     const seenTrackBIds = new Set();
     const usedDois = new Set();
     let taRows = 0;
     let tbRows = 0;
+    let taEff100Total = 0;
+    let tbEff100Total = 0;
     let roopkundFound = 0;
+    let dunganTashkentChecked = 0;
+    let hawaiianChecked = 0;
+    let saintMartinChecked = 0;
+    let singaporeDiasporaChecked = 0;
 
     for (const entry of manifest.shards) {
       const resolvedPath = m64Loader.resolveM64ShardPath(entry.track, entry.epoch, entry.worldScope);
@@ -697,12 +882,38 @@ describe('v2.4.0 M64 Full 94-Shard Corpus Cross-Check, H6-A-10, H6-A-14, & CLI/M
       const decoded = await m64Loader.loadM64ShardWithReader(entry.track, entry.epoch, entry.worldScope, readDiskShard);
       assert.equal(decoded.pooledRows.length, entry.rows);
 
+      let shardEff100 = 0;
       for (const row of decoded.pooledRows) {
         assert.equal(legacyIds.has(row.id), false, `M64 cohort ${row.id} overlaps legacy v2.3.2 ID`);
+        shardEff100 += Math.round(row.effectiveN * 100);
+
+        // H7-A-07: Zero repeated/leading/trailing/pre-paren whitespace in site, country, or display
+        assert.equal(badWsRe.test(row.site), false, `H7-A-07 whitespace defect in site on ${row.id}: "${row.site}"`);
+        assert.equal(badWsRe.test(row.country), false, `H7-A-07 whitespace defect in country on ${row.id}: "${row.country}"`);
+        assert.equal(badWsRe.test(row.display), false, `H7-A-07 whitespace defect in display on ${row.id}: "${row.display}"`);
+
         if (entry.track === 'track_a') {
           assert.equal(seenTrackAIds.has(row.id), false, `Duplicate Track A ID ${row.id}`);
           seenTrackAIds.add(row.id);
           assert.equal(row.coords.length, 25);
+          // H7-A-01: Permanent 25D coordinate deduplication gate vs all 13,304 v2.3.2 vectors
+          const rc = row.coords;
+          for (let vi = 0; vi < v232Coords.length; vi++) {
+            const ref = v232Coords[vi];
+            const d0 = Math.abs(rc[0] - ref[0]);
+            if (d0 > 0.002) continue;
+            const d1 = Math.abs(rc[1] - ref[1]);
+            if (d1 > 0.002) continue;
+            let maxAxis = d0 > d1 ? d0 : d1;
+            let sq = d0 * d0 + d1 * d1;
+            for (let k = 2; k < 25; k++) {
+              const df = Math.abs(rc[k] - ref[k]);
+              if (df > maxAxis) maxAxis = df;
+              sq += df * df;
+            }
+            assert.ok(maxAxis > 1e-4, `H7-A-01 exact half-LSB 25D duplicate on ${row.id} (maxAxis=${maxAxis})`);
+            assert.ok(sq > 0.002 * 0.002, `H7-A-01 partial-overlap 25D duplicate on ${row.id} (d=${Math.sqrt(sq)})`);
+          }
           taRows++;
         } else {
           assert.equal(seenTrackBIds.has(row.id), false, `Duplicate Track B ID ${row.id}`);
@@ -711,7 +922,7 @@ describe('v2.4.0 M64 Full 94-Shard Corpus Cross-Check, H6-A-10, H6-A-14, & CLI/M
           tbRows++;
         }
 
-        const textBlob = `${row.display} ${row.site} ${row.country} ${row.groupId} ${row.m68Subgroup ?? ''}`;
+        const textBlob = `${row.id} ${row.display} ${row.site} ${row.country} ${row.groupId} ${row.m68Subgroup ?? ''}`;
         assert.equal(m60CompoundRe.test(textBlob), false, `M60 leak on ${row.id}: ${textBlob}`);
         assert.equal(qcBypassRe.test(row.groupId), false, `QC leak on ${row.id}: ${row.groupId}`);
         assert.equal(licenseMeta.isCommercialSafeSpdx(row.spdx), true, `Unsafe SPDX ${row.spdx} on ${row.id}`);
@@ -725,17 +936,136 @@ describe('v2.4.0 M64 Full 94-Shard Corpus Cross-Check, H6-A-10, H6-A-14, & CLI/M
         if (/Greenland_.*Norse/i.test(row.groupId)) {
           assert.equal(row.excludeFromKde, true, `Greenland Norse ${row.id} must be quarantined from KDE`);
         }
+        // H7-A-02: Unified diaspora enclave quarantine & Honolulu re-geocoding
+        if (diasporaMustQuarantineRe.test(row.groupId)) {
+          assert.equal(row.isMinorityDiasporaEnclave, true, `H7-A-02 diaspora flag required on ${row.id} (${row.groupId})`);
+          assert.equal(row.excludeFromKde, true, `H7-A-02 excludeFromKde required on ${row.id} (${row.groupId})`);
+        }
+        if (row.groupId === 'Dungan' && row.country === 'Uzbekistan') {
+          dunganTashkentChecked++;
+          assert.equal(row.isMinorityDiasporaEnclave, true);
+          assert.equal(row.excludeFromKde, true);
+        }
+        if (row.groupId === 'GenomeAsia_USA_Hawaiian') {
+          hawaiianChecked++;
+          assert.ok(Math.abs(row.lat - 21.307) < 0.05 && Math.abs(row.lon - (-157.858)) < 0.05, 'H7-A-02 Hawaiian must be geocoded to Honolulu, not Kansas');
+          assert.equal(row.isMinorityDiasporaEnclave, true);
+          assert.equal(row.excludeFromKde, true);
+        }
+        if (row.groupId === 'SaintMartin_Colonial_African' && entry.track === 'track_b') {
+          saintMartinChecked++;
+          assert.equal(row.n, 3, 'H7-A-02 SaintMartin_Colonial_African must unify into single quarantined n=3 cohort');
+          assert.equal(row.isMinorityDiasporaEnclave, true);
+          assert.equal(row.excludeFromKde, true);
+        }
+        if (/^GenomeAsia_Singapore_(?:Indian|Burmese|Igorot)$/.test(row.groupId)) {
+          singaporeDiasporaChecked++;
+          assert.equal(row.isMinorityDiasporaEnclave, true);
+          assert.equal(row.excludeFromKde, true);
+        }
+        if (Math.abs(row.lat - 39.83) < 0.05 && Math.abs(row.lon - (-98.58)) < 0.05) {
+          assert.equal(row.excludeFromKde, true, `H7-A-02 Kansas US centroid panel ${row.id} must be quarantined from KDE`);
+        }
         for (const d of row.dois) {
           assert.ok(m64Citations.M64_CITATIONS[d], `Missing M64 citation ${d} for ${row.id}`);
           usedDois.add(d);
         }
       }
+
+      // H7-A-07: Exact 0.00 parity between decoded effectiveN sum and manifest entry
+      assert.equal(
+        shardEff100 / 100,
+        entry.effectiveN,
+        `H7-A-07 effectiveN mismatch on ${entry.shardPath}: decoded=${shardEff100 / 100} vs manifest=${entry.effectiveN}`,
+      );
+      if (entry.track === 'track_a') taEff100Total += shardEff100;
+      else tbEff100Total += shardEff100;
     }
 
-    assert.equal(taRows, 3141);
-    assert.equal(tbRows, 7393);
+    assert.equal(taRows, 3029);
+    assert.equal(tbRows, 7391);
+    assert.equal(taEff100Total / 100, manifest.trackA.totalEffectiveN);
+    assert.equal(tbEff100Total / 100, manifest.trackB.totalEffectiveN);
     assert.ok(roopkundFound >= 1, 'Expected Roopkund-B cohorts present and quarantined');
-    assert.equal(usedDois.size, 348, 'All 348 M64 citations must be actively referenced across the 94 shards (0 orphans)');
+    assert.equal(dunganTashkentChecked, 1, 'Expected Uzbekistan Tashkent Dungan quarantined');
+    assert.equal(hawaiianChecked, 1, 'Expected GenomeAsia_USA_Hawaiian re-geocoded and quarantined');
+    assert.equal(saintMartinChecked, 1, 'Expected unified SaintMartin_Colonial_African quarantined');
+    assert.equal(singaporeDiasporaChecked, 3, 'Expected all 3 Singapore diaspora panels quarantined');
+    assert.equal(usedDois.size, 344, 'All 344 M64 citations must be actively referenced across the 94 shards (0 orphans)');
+
+    // H7-A-03: Per-caller AbortSignal isolation on loadM64ShardWithReader (both signal option and independent abortable readers)
+    m64Loader.clearM64ShardCache();
+    const realPreEur = readFileSync(path.join(SHARDS_DIR, 'track-a-g25-pooled', 'prehistoric', 'europe.ohge'));
+    let sharedReadCalls = 0;
+    const delayedSharedReader = async () => {
+      sharedReadCalls++;
+      await new Promise(resolve => setTimeout(resolve, 35));
+      return new Uint8Array(realPreEur);
+    };
+    const acSharedA = new AbortController();
+    const acSharedB = new AbortController();
+    const pSharedA = m64Loader.loadM64ShardWithReader('track_a', 'prehistoric', 'europe', delayedSharedReader, { signal: acSharedA.signal });
+    const pSharedB = m64Loader.loadM64ShardWithReader('track_a', 'prehistoric', 'europe', delayedSharedReader, { signal: acSharedB.signal });
+    acSharedA.abort();
+    const [resSharedA, resSharedB] = await Promise.allSettled([pSharedA, pSharedB]);
+    assert.equal(resSharedA.status, 'rejected');
+    assert.equal(resSharedB.status, 'fulfilled');
+    assert.equal(sharedReadCalls, 1, 'Shared cache must invoke readBytes once while isolating Caller A abort');
+
+    // Pre-aborted signal rejects immediately without calling reader
+    const preAborted = new AbortController();
+    preAborted.abort();
+    let preAbortedCalls = 0;
+    await assert.rejects(
+      () =>
+        m64Loader.loadM64ShardWithReader(
+          'track_a',
+          'prehistoric',
+          'europe',
+          async () => {
+            preAbortedCalls++;
+            return new Uint8Array(realPreEur);
+          },
+          { cache: false, signal: preAborted.signal },
+        ),
+      err => err && err.name === 'AbortError',
+    );
+    assert.equal(preAbortedCalls, 0);
+    await assert.rejects(
+      () => m64Loader.loadM64MultiShardPane([], readDiskShard, { signal: preAborted.signal }),
+      err => err && err.name === 'AbortError',
+    );
+
+    // Independent abortable reader closures: Caller A aborting its reader must not poison Callers B & C (coalesced retry)
+    m64Loader.clearM64ShardCache();
+    const acIndA = new AbortController();
+    const acIndB = new AbortController();
+    const acIndC = new AbortController();
+    let indRetryCalls = 0;
+    const mkAbortableReader = (sig, trackRetry = false) => async () => {
+      if (trackRetry) indRetryCalls++;
+      await new Promise((resolve, reject) => {
+        const t = setTimeout(resolve, 35);
+        sig.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(t);
+            reject(new DOMException('Aborted', 'AbortError'));
+          },
+          { once: true },
+        );
+      });
+      return new Uint8Array(realPreEur);
+    };
+    const pIndA = m64Loader.loadM64ShardWithReader('track_a', 'prehistoric', 'europe', mkAbortableReader(acIndA.signal));
+    const pIndB = m64Loader.loadM64ShardWithReader('track_a', 'prehistoric', 'europe', mkAbortableReader(acIndB.signal, true));
+    const pIndC = m64Loader.loadM64ShardWithReader('track_a', 'prehistoric', 'europe', mkAbortableReader(acIndC.signal, true));
+    acIndA.abort();
+    const [resIndA, resIndB, resIndC] = await Promise.allSettled([pIndA, pIndB, pIndC]);
+    assert.equal(resIndA.status, 'rejected');
+    assert.equal(resIndB.status, 'fulfilled');
+    assert.equal(resIndC.status, 'fulfilled');
+    assert.equal(indRetryCalls, 1, 'Peer waiters B and C must coalesce onto one retry after Caller A aborts');
 
     // Multi-shard pane helper & fail-closed SRI mismatch on loader
     const multiRes = await m64Loader.loadM64MultiShardPane(
@@ -823,6 +1153,23 @@ describe('v2.4.0 M64 Full 94-Shard Corpus Cross-Check, H6-A-10, H6-A-14, & CLI/M
       licenseMeta.getDatasetLicenseMetaBySubpath('./shards/m64/track-b-pane-pooled-meta/medieval/europe.ohge')?.datasetId,
       'm64TrackBPoseidonAndPrimaryCcBy',
     );
+    // H7-A-07: m64TrackBAadrCore subpaths must align with shipped shards/m64/ directories (zero dead track-b-aadr-core/*)
+    const aadrCoreMeta = licenseMeta.getDatasetLicenseMeta('m64TrackBAadrCore');
+    assert.deepEqual(aadrCoreMeta.subpaths, [
+      './m64-shards/track-b-pane-pooled-meta/*',
+      './shards/m64/track-b-pane-pooled-meta/*',
+    ]);
+    for (const entry of licenseMeta.M64_LICENSE_ENTRIES) {
+      for (const sp of entry.subpaths) {
+        if (sp.endsWith('/*')) {
+          const relDir = sp.replace(/^\.\/(?:m64-shards|shards\/m64)\//, '').replace(/\/\*$/, '');
+          assert.ok(
+            statSync(path.join(SHARDS_DIR, ...relDir.split('/'))).isDirectory(),
+            `H7-A-07 dead shard wildcard subpath on ${entry.datasetId}: ${sp}`,
+          );
+        }
+      }
+    }
     assert.equal(
       licenseMeta.getDatasetLicenseMetaBySubpath('./m64-shards/track-a-g25-pooled/../secret'),
       undefined,
@@ -845,7 +1192,7 @@ describe('v2.4.0 M64 Full 94-Shard Corpus Cross-Check, H6-A-10, H6-A-14, & CLI/M
 
     const cliCit = await runCli(['m64-shards', '--mode', 'citations', '--query', '10.1016/j.cell.2021.03.039', '--json']);
     assert.equal(cliCit.exitCode, 0, cliCit.stderr);
-    assert.equal(cliCit.data.totalCitations, 348);
+    assert.equal(cliCit.data.totalCitations, 344);
     assert.ok(cliCit.data.matchedCount >= 1);
 
     const cliCat = await runCli(['catalog', '--kind', 'm64-shards', '--json']);
@@ -872,7 +1219,7 @@ describe('v2.4.0 M64 Full 94-Shard Corpus Cross-Check, H6-A-10, H6-A-14, & CLI/M
       jsonrpc: '2.0', id: 303, method: 'tools/call',
       params: { name: 'ohge_m64_shards', arguments: { mode: 'citations', query: '10.1016/j.cell.2021.03.039' } },
     });
-    assert.equal(JSON.parse(mcpCit.result.content[0].text).totalCitations, 348);
+    assert.equal(JSON.parse(mcpCit.result.content[0].text).totalCitations, 344);
     assert.ok(JSON.parse(mcpCit.result.content[0].text).matchedCount >= 1);
 
     const mcpCat = await handleMcpMessage({
