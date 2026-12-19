@@ -61,6 +61,7 @@ import {
   filterIndigenousModernPopulations,
   filterModernByScope,
   isExcludedNonMenaCohort,
+  isMinorityDiasporaEnclave,
   MODERN_SUBGROUP_TO_PARENT,
 } from './worldScopes.js';
 
@@ -663,11 +664,6 @@ function maskLandGridOutsideMena(
   }
 }
 
-/**
- * Bound in-viewport extra shard targets for NNLS pie fitting so full regional shards stay
- * responsive, while keeping 100% of core records intact and declustering strictly within
- * the active chronological epoch.
- */
 function capExtraTargetsForViewport<
   T extends { readonly id: string; readonly lat: number; readonly lon: number; readonly n?: number },
 >(
@@ -767,8 +763,6 @@ function computePiesWithSparseFallback(
       filteredBaseMod = options.populations.filter(m => keptIds.has(m.id));
       cappedExtraMod = options.extraModern?.filter(m => keptIds.has(m.id));
     }
-    // Pre-filter non-MENA targets before viewport declustering so combined shards
-    // (ALL_MODERN_POPULATIONS) never evict legitimate MENA populations from the 720-site budget.
     if (strictMenaOnly) {
       filteredBaseMod = filteredBaseMod.filter(isMenaTargetItem);
       cappedExtraMod = cappedExtraMod?.filter(isMenaTargetItem);
@@ -786,9 +780,6 @@ function computePiesWithSparseFallback(
       bounds,
       safeRegion,
     );
-    // Preserve MENA source populations outside the geographic display mask (e.g., Pamir,
-    // Ashkenazi) and explicitly opted-in addedGroups strictly for buildGroupCentroids,
-    // tracking every appended ID in centroidOnlyIds so none re-enter target map points.
     const needAdmixed = Boolean(
       sourceBasis === 'modern' && addedGroupSet?.has('Americas Post-1492 Admixed'),
     );
@@ -840,9 +831,6 @@ function computePiesWithSparseFallback(
   let filteredBaseAnc: readonly AncientCohort[] = options.cohorts;
   let cappedExtraAnc: readonly AncientCohort[] | undefined = options.extraAncient;
   if (epoch !== 'modern') {
-    // Filter both core cohorts and extraAncient by the active epoch (and strict MENA scope when
-    // worldScope === 'mena' && !includePeriphery) BEFORE computing inBoundsCoreCount and spatial
-    // bucketing so epochs or European cohorts in combined shards never evict MENA sites.
     if (strictMenaOnly) {
       filteredBaseAnc = options.cohorts.filter(isMenaTargetItem);
     }
@@ -876,8 +864,6 @@ function computePiesWithSparseFallback(
         ? [...options.cohorts, ...options.extraAncient]
         : options.cohorts;
     if (sourceBasis !== 'modern' && sourceBasis !== epoch) {
-      // Preserve disjoint sourceBasis cohorts strictly for group-centroid synthesis in
-      // computeMapAncestryPies without adding target sites to the active epoch.
       for (let i = 0; i < sourcePool.length; i++) {
         const c = sourcePool[i];
         if (seenAncIds.has(c.id)) continue;
@@ -894,10 +880,6 @@ function computePiesWithSparseFallback(
       }
     }
     if (strictMenaOnly && sourceBasis !== 'modern') {
-      // Preserve same-epoch MENA source cohorts masked only by isEuropeanLandOutsideMena
-      // (such as North Caucasus Maykop/Khazar > 43.8N) and explicitly requested addedGroups
-      // across core epochs (matching buildCustomPresetSources's epoch-agnostic lookup) strictly
-      // for centroid synthesis; centroidOnlyIds strips them from returned target pies.
       for (let i = 0; i < sourcePool.length; i++) {
         const c = sourcePool[i];
         if (seenAncIds.has(c.id)) continue;
@@ -1014,12 +996,6 @@ function buildParentGroupMap(
   return map;
 }
 
-/**
- * Shared-LU multi-channel Net Greater (max) declustered Ordinary Kriging helper for
- * positive [0, 1] ancestry and Y-DNA surfaces over Natural Earth 1:50m land polygons.
- * Ocean cells are set to 0 so all typed arrays remain strictly finite with zero NaNs.
- * Falls back to single-pass IDW inside `solveMultiChannelKrigingGrids` only when N < 4 or singular.
- */
 function interpolateChannelsSharedKriging<
   T extends {
     readonly id?: string;
@@ -1039,6 +1015,7 @@ function interpolateChannelsSharedKriging<
   linearWeight = false,
   settlementEpoch: SettlementEpochId = 'modern',
   nuggetOverride?: number,
+  maxAnchors?: number,
 ): {
   readonly channelGrids: readonly Float32Array[];
   readonly landMask: Uint8Array;
@@ -1071,6 +1048,7 @@ function interpolateChannelsSharedKriging<
     clusterRadiusDeg,
     farFieldIdw: true,
     ...(nuggetOverride !== undefined ? { nuggetOverride } : {}),
+    ...(maxAnchors !== undefined ? { maxAnchors } : {}),
   });
   return {
     channelGrids: solved.channelGrids,
@@ -1081,11 +1059,6 @@ function interpolateChannelsSharedKriging<
   };
 }
 
-/**
- * Extract area-weighted contiguous cluster centroid label anchors via 4-neighbor BFS,
- * guaranteeing every anchor lands inside its own contiguous land component and sorting
- * largest-first for greedy collision-free frontend haloed typography.
- */
 function extractContiguousClusterLabels(params: {
   readonly primaryIdx: Int16Array;
   readonly secondaryIdx: Int16Array;
@@ -1184,6 +1157,8 @@ function extractContiguousClusterLabels(params: {
     let sumShare = 0;
     let sumShareA = 0;
     let sumShareB = 0;
+    let countLeadA = 0;
+    let countLeadB = 0;
 
     while (qHead < qTail) {
       const cell = queue[qHead++];
@@ -1201,9 +1176,11 @@ function extractContiguousClusterLabels(params: {
 
       if (isHybrid) {
         if (primaryIdx[cell] === idxA) {
+          countLeadA += 1;
           sumShareA += pShare;
           sumShareB += sShare;
         } else {
+          countLeadB += 1;
           sumShareB += pShare;
           sumShareA += sShare;
         }
@@ -1243,7 +1220,6 @@ function extractContiguousClusterLabels(params: {
     let finalLon = sumW > 0 ? sumLonW / sumW : colLons[start % cols];
     let finalLat = sumW > 0 ? sumLatW / sumW : rowLats[Math.floor(start / cols)];
 
-    // Verify centroid sits inside this connected component; if concave or coastal, snap to best interior cell.
     const cEst = Math.max(
       0,
       Math.min(cols - 1, Math.round(((finalLon - bounds.minLon) / Math.max(1e-6, bounds.maxLon - bounds.minLon)) * (cols - 1))),
@@ -1272,8 +1248,9 @@ function extractContiguousClusterLabels(params: {
       finalLat = rowLats[br];
     }
 
-    const leadIdx = isHybrid ? (sumShareA >= sumShareB ? idxA : idxB) : idxA;
-    const followIdx = isHybrid ? (sumShareA >= sumShareB ? idxB : idxA) : -1;
+    const aLeads = countLeadA > countLeadB || (countLeadA === countLeadB && sumShareA >= sumShareB);
+    const leadIdx = isHybrid ? (aLeads ? idxA : idxB) : idxA;
+    const followIdx = isHybrid ? (aLeads ? idxB : idxA) : -1;
 
     const cluster: RawCluster = {
       sig,
@@ -1381,8 +1358,6 @@ export function computeRgbBlendMap(
   const settlementEpoch = resolveSettlementEpoch(epoch, rawAllModern);
   const allModern = filterIndigenousModernPopulations(rawAllModern);
 
-  // Deduplicate and allow 1, 2, 3, or 4 flexible ancestry channels (m12-17);
-  // auto-fill 3 default channels from sourceBasis only when no keys are provided.
   const uniqueRequested: string[] = [];
   for (let i = 0; i < groupKeys.length; i++) {
     const k = typeof groupKeys[i] === 'string' ? groupKeys[i].trim() : '';
@@ -1430,8 +1405,6 @@ export function computeRgbBlendMap(
   }>;
 
   if (metric === 'affinity') {
-    // Resolve exact 25D centroids for every requested channel (checking active scope, global,
-    // and direct cohort/modern fallback so cross-epoch groups like Funnelbeaker (TRB) work cleanly).
     const centroidByKey = new Map<string, readonly number[]>();
     const scopedCentroids = buildGroupCentroids(
       sourceBasis,
@@ -1466,7 +1439,6 @@ export function computeRgbBlendMap(
           centroidByKey.set(globalCentroids[i].group, globalCentroids[i].coords);
         }
       }
-      // Cross-epoch direct cohort/modern fallback (e.g. Neolithic TRB selected while viewing Bronze Age)
       for (const mk of missingKeys) {
         if (centroidByKey.has(mk)) continue;
         const hits: Array<readonly number[]> = [];
@@ -1604,7 +1576,6 @@ export function computeRgbBlendMap(
       }
     }
 
-    // Cap anchor count deterministically while preserving full spatial coverage
     if (sites.length > MAX_INBOUNDS_NNLS_SITES) {
       const step = sites.length / MAX_INBOUNDS_NNLS_SITES;
       const sampled: AffinitySite[] = [];
@@ -1614,7 +1585,6 @@ export function computeRgbBlendMap(
       sites = sampled;
     }
 
-    // Compute exact 25D Euclidean distances per site x channel and derive per-channel p05..p95 contrast bounds
     const siteDists: number[][] = new Array(sites.length);
     const perChannelDists: number[][] = activeKeys.map(() => []);
     for (let i = 0; i < sites.length; i++) {
@@ -1754,7 +1724,6 @@ export function computeRgbBlendMap(
       continue;
     }
     if (metric === 'affinity') {
-      // Preserve independent [0, 1] per-channel affinities for rich RGB mixing without simplex division
       let maxVal = 0;
       for (let k = 0; k < channelGrids.length; k++) {
         const v = clamp01(channelGrids[k][i]);
@@ -1863,86 +1832,61 @@ export function computeHybridTerritoryMap(
     options.addedGroups?.includes('Americas Post-1492 Admixed') ? rawAllModern : allModern,
   );
 
-  const isUrbanDiasporaPop = (m: ModernPopulation): boolean => {
-    const rec = m as { readonly isDemographicComposite?: boolean };
-    if (rec.isDemographicComposite) return false;
-    return (
-      m.subgroup === 'Jewish Diaspora' ||
-      m.subgroup === 'Romani (European Diaspora)'
+  const addedGroupSet = new Set(options.addedGroups ?? []);
+  const keepAnchor = (item: AncientCohort | ModernPopulation): boolean =>
+    (item.subgroup !== undefined && addedGroupSet.has(item.subgroup)) || !isMinorityDiasporaEnclave(item);
+  const filterAncient = epoch !== 'modern' || sourceBasis !== 'modern';
+  const hybridBaseCohorts = filterAncient ? baseCohorts.filter(keepAnchor) : baseCohorts;
+  const hybridExtraAncient =
+    filterAncient && options.extraAncient ? options.extraAncient.filter(keepAnchor) : options.extraAncient;
+  const filterModern = epoch === 'modern' || sourceBasis === 'modern';
+  let hybridBaseModern = filterModern ? baseModern.filter(keepAnchor) : baseModern;
+  let hybridExtraModern =
+    filterModern && options.extraModern ? options.extraModern.filter(keepAnchor) : options.extraModern;
+  if (epoch === 'modern' && hasModern2026Composites) {
+    const comps2026 = rawAllModern.filter(
+      m =>
+        isAlternativeModernComposite(m) &&
+        (m as { readonly alternativeEra?: string }).alternativeEra === 'modern_2026',
     );
-  };
-  let hybridBaseModern: readonly ModernPopulation[] = baseModern;
-  let hybridExtraModern: readonly ModernPopulation[] | undefined = options.extraModern;
-  if (epoch === 'modern') {
-    const combinedForDiaspora =
-      options.extraModern && options.extraModern.length > 0
-        ? [...baseModern, ...options.extraModern]
-        : baseModern;
-    const nonDiaspora = combinedForDiaspora.filter(m => !isUrbanDiasporaPop(m));
-    if (nonDiaspora.length > 0 && nonDiaspora.length < combinedForDiaspora.length) {
-      const suppressedIds = new Set<string>();
-      for (let i = 0; i < combinedForDiaspora.length; i++) {
-        const m = combinedForDiaspora[i];
-        if (!isUrbanDiasporaPop(m)) continue;
-        for (let j = 0; j < nonDiaspora.length; j++) {
-          const o = nonDiaspora[j];
-          if (o.macroGroup === m.macroGroup) continue;
-          if (Math.hypot(o.lon - m.lon, o.lat - m.lat) <= 2.5) {
-            suppressedIds.add(m.id);
-            break;
-          }
-        }
+    const coveredCountries2026 = new Set(comps2026.map(c => c.country.toLowerCase()));
+    const isSuppressedBy2026 = (m: ModernPopulation, isExtra: boolean): boolean => {
+      if (isAlternativeModernComposite(m)) return false;
+      const mRec = m as { readonly isConstituentStratum?: boolean };
+      if (mRec.isConstituentStratum) return false;
+      const mCountry = m.country.toLowerCase();
+      const normCountry =
+        mCountry === 'england' ||
+        mCountry === 'scotland' ||
+        mCountry === 'wales' ||
+        mCountry === 'northern ireland' ||
+        mCountry === 'uk'
+          ? 'united kingdom'
+          : mCountry;
+      if (isExtra && normCountry.length > 0 && coveredCountries2026.has(normCountry)) {
+        return true;
       }
-      if (suppressedIds.size > 0) {
-        hybridBaseModern = baseModern.filter(m => !suppressedIds.has(m.id));
-        hybridExtraModern = options.extraModern?.filter(m => !suppressedIds.has(m.id));
-      }
-    }
-    if (hasModern2026Composites) {
-      const comps2026 = rawAllModern.filter(
-        m =>
-          isAlternativeModernComposite(m) &&
-          (m as { readonly alternativeEra?: string }).alternativeEra === 'modern_2026',
-      );
-      const coveredCountries2026 = new Set(comps2026.map(c => c.country.toLowerCase()));
-      const isSuppressedBy2026 = (m: ModernPopulation, isExtra: boolean): boolean => {
-        if (isAlternativeModernComposite(m)) return false;
-        const mRec = m as { readonly isConstituentStratum?: boolean };
-        if (mRec.isConstituentStratum) return false;
-        const mCountry = m.country.toLowerCase();
-        const normCountry =
-          mCountry === 'england' ||
-          mCountry === 'scotland' ||
-          mCountry === 'wales' ||
-          mCountry === 'northern ireland' ||
-          mCountry === 'uk'
-            ? 'united kingdom'
-            : mCountry;
-        if (isExtra && normCountry.length > 0 && coveredCountries2026.has(normCountry)) {
+      for (let j = 0; j < comps2026.length; j++) {
+        const comp = comps2026[j];
+        const dLon = shortestLonDeltaDeg(comp.lon, m.lon);
+        const dLat = m.lat - comp.lat;
+        const dSq = dLon * dLon + dLat * dLat;
+        if (dSq <= 0.45 * 0.45) return true;
+        if (isExtra && dSq <= 2.2 * 2.2) return true;
+        const cCountry = comp.country.toLowerCase();
+        if (
+          normCountry.length > 0 &&
+          (normCountry === cCountry || cCountry.includes(normCountry)) &&
+          dSq <= 2.2 * 2.2
+        ) {
           return true;
         }
-        for (let j = 0; j < comps2026.length; j++) {
-          const comp = comps2026[j];
-          const dLon = shortestLonDeltaDeg(comp.lon, m.lon);
-          const dLat = m.lat - comp.lat;
-          const dSq = dLon * dLon + dLat * dLat;
-          if (dSq <= 0.45 * 0.45) return true;
-          if (isExtra && dSq <= 2.2 * 2.2) return true;
-          const cCountry = comp.country.toLowerCase();
-          if (
-            normCountry.length > 0 &&
-            (normCountry === cCountry || cCountry.includes(normCountry)) &&
-            dSq <= 2.2 * 2.2
-          ) {
-            return true;
-          }
-        }
-        return false;
-      };
-      hybridBaseModern = hybridBaseModern.filter(m => !isSuppressedBy2026(m, false));
-      if (hybridExtraModern) {
-        hybridExtraModern = hybridExtraModern.filter(m => !isSuppressedBy2026(m, true));
       }
+      return false;
+    };
+    hybridBaseModern = hybridBaseModern.filter(m => !isSuppressedBy2026(m, false));
+    if (hybridExtraModern) {
+      hybridExtraModern = hybridExtraModern.filter(m => !isSuppressedBy2026(m, true));
     }
   }
 
@@ -1958,9 +1902,9 @@ export function computeHybridTerritoryMap(
     addedGroups: options.addedGroups,
     adcPenalty,
     knownGroupPinning: options.knownGroupPinning,
-    cohorts: baseCohorts,
+    cohorts: hybridBaseCohorts,
     populations: hybridBaseModern,
-    extraAncient: options.extraAncient,
+    extraAncient: hybridExtraAncient,
     extraModern: hybridExtraModern,
   });
 
@@ -2092,9 +2036,6 @@ export function computeHybridTerritoryMap(
     return arr;
   });
 
-  // Use convex weighted 'mean' aggregation across declustered anchor buckets so simplex shares
-  // stay normalized (sum = 1) and high-purity neighboring anchors (e.g. 90% Gallic Geneva next to
-  // 50% Germanic Zurich) cannot distort primary territory dominance via per-channel 'max' pooling.
   const solvedMulti = interpolateChannelsSharedKriging(
     pies,
     activeKeys.length,
@@ -2106,14 +2047,16 @@ export function computeHybridTerritoryMap(
     'mean',
     false,
     settlementEpoch,
-    hasModern2026Composites ? 0.004 : undefined,
+    hasModern2026Composites
+      ? 0.004
+      : epoch === 'modern' || safeRegion !== 'world'
+        ? 0.015
+        : undefined,
+    safeRegion === 'world' && epoch !== 'modern' ? undefined : 240,
   );
   const channelGrids: readonly Float32Array[] = solvedMulti.channelGrids;
   const landMask: Uint8Array = solvedMulti.landMask;
 
-  // Mask non-European Mediterranean southern/eastern shore cells when Europe scope excludes periphery,
-  // mask European and northern Eurasian steppe landmass when MENA scope excludes periphery,
-  // and mask unsampled far-field ancient voids beyond calibrated barrier-aware support radius.
   const applyAncientSupportMask = epoch !== 'modern';
   if (maskNonEuropeanMed || maskEuropeanOutsideMena || applyAncientSupportMask) {
     const supportRadiusKm = safeRegion === 'world' ? 1450 : 950;
@@ -2169,6 +2112,23 @@ export function computeHybridTerritoryMap(
   }
 
   const gCount = activeKeys.length;
+  const parentIdList: string[] = [];
+  const parentNameToId = new Map<string, number>();
+  const parentIdxByGroup = new Int32Array(gCount);
+  for (let k = 0; k < gCount; k++) {
+    const pName = parentMap.get(activeKeys[k]) ?? activeKeys[k];
+    let pid = parentNameToId.get(pName);
+    if (pid === undefined) {
+      pid = parentIdList.length;
+      parentNameToId.set(pName, pid);
+      parentIdList.push(pName);
+    }
+    parentIdxByGroup[k] = pid;
+  }
+  const useParentGuard = granularity === 'subgroup' && parentIdList.length < gCount;
+  const parentTotals = useParentGuard ? new Float64Array(parentIdList.length) : null;
+  const parentBestIdx = useParentGuard ? new Int32Array(parentIdList.length) : null;
+  const parentBestVal = useParentGuard ? new Float64Array(parentIdList.length) : null;
   const solidCounts = new Int32Array(gCount);
   const hybridCounts = new Int32Array(gCount);
   const shareSums = new Float64Array(gCount);
@@ -2179,6 +2139,8 @@ export function computeHybridTerritoryMap(
       aIdx: number;
       bIdx: number;
       cellCount: number;
+      countLeadA: number;
+      countLeadB: number;
       sumA: number;
       sumB: number;
     }
@@ -2201,10 +2163,23 @@ export function computeHybridTerritoryMap(
     let top1Val = -1;
     let top2Idx = -1;
     let top2Val = -1;
+    if (parentTotals && parentBestIdx && parentBestVal) {
+      parentTotals.fill(0);
+      parentBestIdx.fill(-1);
+      parentBestVal.fill(-1);
+    }
 
     for (let k = 0; k < gCount; k++) {
       const v = clamp01(channelGrids[k][i] * inv);
       channelGrids[k][i] = v;
+      if (parentTotals && parentBestIdx && parentBestVal) {
+        const pid = parentIdxByGroup[k];
+        parentTotals[pid] += v;
+        if (v > parentBestVal[pid]) {
+          parentBestVal[pid] = v;
+          parentBestIdx[pid] = k;
+        }
+      }
       if (v > top1Val) {
         top2Val = top1Val;
         top2Idx = top1Idx;
@@ -2217,8 +2192,62 @@ export function computeHybridTerritoryMap(
     }
 
     if (top1Idx < 0) continue;
+    let forceParentHybrid = false;
+    let parentPromoted = false;
+    let parentLeadGap = top1Val - (top2Idx >= 0 ? Math.max(0, top2Val) : 0);
+    if (parentTotals && parentBestIdx && parentBestVal) {
+      let bestP = -1;
+      let bestPSum = -1;
+      let secondP = -1;
+      let secondPSum = -1;
+      for (let p = 0; p < parentTotals.length; p++) {
+        const ps = parentTotals[p];
+        if (ps > bestPSum) {
+          secondPSum = bestPSum;
+          secondP = bestP;
+          bestPSum = ps;
+          bestP = p;
+        } else if (ps > secondPSum) {
+          secondPSum = ps;
+          secondP = p;
+        }
+      }
+      if (bestP >= 0 && parentIdxByGroup[top1Idx] !== bestP) {
+        const leadIdx = parentBestIdx[bestP];
+        const leadVal = parentBestVal[bestP];
+        if (leadIdx >= 0 && leadVal >= 0.14 && (bestPSum >= top1Val + 0.03 || leadVal >= top1Val - 0.1)) {
+          const prevIdx = top1Idx;
+          const prevVal = top1Val;
+          top1Idx = leadIdx;
+          top1Val = leadVal;
+          top2Idx = prevIdx;
+          top2Val = prevVal;
+          parentPromoted = true;
+          parentLeadGap = bestPSum - parentTotals[parentIdxByGroup[prevIdx]];
+          if (prevVal >= minSecondaryShare && parentLeadGap < maxLeadGap) {
+            forceParentHybrid = true;
+          }
+        }
+      } else if (
+        secondP >= 0 &&
+        secondP !== parentIdxByGroup[top1Idx] &&
+        secondPSum >= minSecondaryShare &&
+        bestPSum - secondPSum < maxLeadGap
+      ) {
+        const altIdx = parentBestIdx[secondP];
+        const altVal = parentBestVal[secondP];
+        if (altIdx >= 0 && altVal >= minSecondaryShare && parentIdxByGroup[top2Idx] === parentIdxByGroup[top1Idx]) {
+          top2Idx = altIdx;
+          top2Val = altVal;
+          forceParentHybrid = true;
+        }
+      }
+    }
+
     const s2 = top2Idx >= 0 ? Math.max(0, top2Val) : 0;
-    const classicHybrid = s2 >= minSecondaryShare && top1Val - s2 < maxLeadGap;
+    const classicHybrid =
+      forceParentHybrid ||
+      (s2 >= minSecondaryShare && (parentPromoted ? parentLeadGap : top1Val - s2) < maxLeadGap);
     const pluralityHybrid =
       pluralityMaxPrimaryShare > 0 &&
       ((top1Val < pluralityMaxPrimaryShare && s2 >= pluralityMinSecondaryShare) ||
@@ -2245,14 +2274,16 @@ export function computeHybridTerritoryMap(
       const pairKey = `${aIdx}:${bIdx}`;
       let rec = hybridZoneAcc.get(pairKey);
       if (!rec) {
-        rec = { aIdx, bIdx, cellCount: 0, sumA: 0, sumB: 0 };
+        rec = { aIdx, bIdx, cellCount: 0, countLeadA: 0, countLeadB: 0, sumA: 0, sumB: 0 };
         hybridZoneAcc.set(pairKey, rec);
       }
       rec.cellCount += 1;
       if (top1Idx === aIdx) {
+        rec.countLeadA += 1;
         rec.sumA += top1Val;
         rec.sumB += s2;
       } else {
+        rec.countLeadB += 1;
         rec.sumB += top1Val;
         rec.sumA += s2;
       }
@@ -2282,8 +2313,11 @@ export function computeHybridTerritoryMap(
   const hybridZones: HybridZoneSummary[] = Array.from(hybridZoneAcc.values())
     .sort((a, b) => b.cellCount - a.cellCount)
     .map(rec => {
-      const leadIdx = rec.sumA >= rec.sumB ? rec.aIdx : rec.bIdx;
-      const followIdx = rec.sumA >= rec.sumB ? rec.bIdx : rec.aIdx;
+      const aFirst =
+        rec.countLeadA > rec.countLeadB ||
+        (rec.countLeadA === rec.countLeadB && rec.sumA >= rec.sumB);
+      const leadIdx = aFirst ? rec.aIdx : rec.bIdx;
+      const followIdx = aFirst ? rec.bIdx : rec.aIdx;
       const pKey = activeKeys[leadIdx];
       const sKey = activeKeys[followIdx];
       const hybridLabel = formatHybridLabel(pKey, sKey);
@@ -2360,11 +2394,6 @@ export function computeHybridTerritoryMap(
   };
 }
 
-/**
- * Compute a Predominant Y-DNA Haplogroup and Striped Transition Map across macro (11+ clades)
- * or deep subclade (25+ clades) granularity, all 5 epochs, and all 7 regions plus Global,
- * using per-clade Net Greater (max frequency) Ordinary Kriging over Natural Earth 1:50m land.
- */
 function computePredominantUniparentalMap(
   lineage: 'ydna' | 'mtdna',
   epoch: MapEpoch,
@@ -2427,9 +2456,6 @@ function computePredominantUniparentalMap(
     options.cohorts ?? ANCIENT_COHORTS,
     options.extraAncient,
   );
-  // Always retain adjacent-periphery anchors that fall inside the geographic viewport + padding
-  // (e.g. Anatolian Turkish and Maghrebi cohorts visible inside Europe's map bounds)
-  // so regional borderlands never inherit extrapolated neighbor clades.
   const scopedModern =
     resolvedScope === 'global'
       ? combinedModern
@@ -2490,9 +2516,6 @@ function computePredominantUniparentalMap(
         );
   const activePoints = padded.length >= 2 ? padded : allPoints;
 
-  // Exclude non-territorial diaspora cohorts and statistically noisy tiny/individual modern Y-DNA
-  // records (n < 8 or individual m17_/xmod_ outliers) from geographic Kriging interpolation while
-  // keeping them inspectable as pins, preventing n=1..2 spikes (e.g. Bohemia J1 or Poland R1b-Z2103).
   const YDNA_DIASPORA_RE = /\b(?:ashkenazi|sephardic|mizrahi|jew(?:ish|s)?|romani|sinti|kalderash)\b/i;
   const krigingPoints =
     epoch === 'modern'
@@ -2619,8 +2642,6 @@ function computePredominantUniparentalMap(
     return arr;
   });
 
-  // Use sample-size weighted empirical frequency ('mean' with capped linear n) across Y-DNA anchors
-  // so a single n=1 burial in a 15-male cemetery cannot inflate to 50% parity.
   const solvedMulti = interpolateChannelsSharedKriging(
     krigingPoints,
     cladeKeys.length,
@@ -3054,7 +3075,6 @@ function inferSourceBasisForAutosomalKey(
     const groups = listEpochGroups(ep, granularity, cohorts, modern, worldScope, includePeriphery);
     if (groups.some(g => g.group === key)) return ep;
   }
-  // Cross-scope fallback if user selected an external lineage explicitly.
   for (let i = 0; i < searchOrder.length; i++) {
     const ep = searchOrder[i];
     const groups = listEpochGroups(ep, granularity, cohorts, modern, 'global', false);
@@ -3331,7 +3351,6 @@ export function computeMultiEpochMigrationAtlas(
       activeKeys = ranked.slice(0, cap).map(c => c.group);
     }
 
-    // Group keys by their inferred sourceBasis epoch to avoid duplicate NNLS solves.
     const keysByBasis = new Map<MapEpoch, string[]>();
     for (let ki = 0; ki < activeKeys.length; ki++) {
       const key = activeKeys[ki];
@@ -3401,7 +3420,6 @@ export function computeMultiEpochMigrationAtlas(
   const sparseDecayStartDeg = safeRegion === 'world' ? 24 : 11;
   const sparseDecaySpanDeg = safeRegion === 'world' ? 20 : 10;
 
-  // Shared-LU multi-channel Ordinary Kriging once per epoch across all activeKeys.
   const preSolvedGridsByKeyEpoch = new Map<string, Map<MapEpoch, Float32Array>>();
   for (let ki = 0; ki < activeKeys.length; ki++) {
     preSolvedGridsByKeyEpoch.set(activeKeys[ki], new Map());
@@ -3450,7 +3468,6 @@ export function computeMultiEpochMigrationAtlas(
       );
       epochSolved = solved.channelGrids;
     } else {
-      // Align heterogeneous site sets by ID before a single shared-LU multi-channel solve.
       const siteById = new Map<string, { lon: number; lat: number; n: number; vals: Float32Array }>();
       for (let ki = 0; ki < activeKeys.length; ki++) {
         const arr = perKeySamples[ki];
@@ -3514,7 +3531,6 @@ export function computeMultiEpochMigrationAtlas(
       coresByEpoch.set(ep, cores);
     }
 
-    // Verified earliest-epoch homeland origin directly from dated cohorts (preferring peakShare >= 0.22).
     let homelandEpoch: MapEpoch | null = null;
     let homelandCore: AtlasEpochCore | null = null;
     for (const minPeakFloor of [0.22, 0.08]) {
@@ -3535,7 +3551,6 @@ export function computeMultiEpochMigrationAtlas(
       if (homelandCore) break;
     }
     if (!homelandCore) {
-      // Fallback: pick highest positive-share single site across active epochs (never fabricate 0% homelands).
       let bestSite: AtlasSiteSample | null = null;
       let bestEp: MapEpoch = activeEpochs[0];
       for (let ei = 0; ei < activeEpochs.length; ei++) {
@@ -3586,7 +3601,6 @@ export function computeMultiEpochMigrationAtlas(
       });
     }
 
-    // Build chronological multi-hop (or single-step) curved Bezier expansion arrows.
     let upstreamCores: AtlasEpochCore[] = [];
     let prevPopulatedEpoch: MapEpoch | null = null;
     const minArrowDistKm = 120;
@@ -3613,7 +3627,6 @@ export function computeMultiEpochMigrationAtlas(
             ? sampleGridAtCoord(fromGrid, landMask, cols, rows, bounds, dest.lon, dest.lat)
             : 0;
 
-          // Damp extrapolated prior values when the previous epoch had sparse coverage far from dest.
           if (fromSamples.length < 8) {
             let nearestDeg = Infinity;
             for (let si = 0; si < fromSamples.length; si++) {
@@ -3635,7 +3648,6 @@ export function computeMultiEpochMigrationAtlas(
           const destShare = clamp01(Math.max(dest.meanShare, toGridVal));
           const deltaGain = destShare - fromVal;
 
-          // Pair with strongest nearby upstream source hub (skip zero-length self-loops).
           let bestSrc: AtlasEpochCore | null = null;
           let bestSrcDistKm = 0;
           let bestSrcScore = -Infinity;
@@ -3707,7 +3719,6 @@ export function computeMultiEpochMigrationAtlas(
         }
       }
 
-      // Advance active upstream hubs by combining newly settled hubs with persistent strong hubs.
       const merged: AtlasEpochCore[] = [...toCores];
       const hubMergeKm = safeRegion === 'world' ? 700 : 240;
       for (let ui = 0; ui < upstreamCores.length && merged.length < 6; ui++) {

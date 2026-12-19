@@ -33,6 +33,46 @@ export const GROUP_DUAL_AFFINITIES: Readonly<Record<string, DualAffinityMeta>> =
   'Gallic & Gallo-Roman': GALLO_ROMAN_DUAL_AFFINITY,
 } as const;
 
+export const EARLY_SLAVIC_SUBGROUP_METHODOLOGY_NOTE =
+  'Unadmixed 6th-century Early Slavic founders across the Venethi (Vistula-Elbe), Antes (Dnieper-Dniester / Middle Volga), and Sclaveni (Danube-Carpathian-Balkan) horizons were genetically close (pairwise G25 d ~ 0.021 to 0.042) and diverge primarily by regional geography, archaeological horizon, and local substrate absorption. Parent group Slavic sums all three subgroups cleanly.';
+
+export const NON_TERRITORIAL_DIASPORA_SUBGROUPS: ReadonlySet<string> = new Set([
+  'Jewish Diaspora',
+  'Levantine & Jewish Diaspora', // m60-allow: legacy fallback alias
+  'Romani (European Diaspora)',
+  'Medieval Ashkenazi & Sephardic',
+]);
+
+const DIASPORA_DISPLAY_RE =
+  /\b(?:ashkenazi|sephard(?:ic|im)?|tzarfati|romaniote|italki|karaite|sabbatean|donme|bukharian[_ ]?jew|cochin[_ ]?jew|mountain[_ ]?jew|bene[_ ]?ephraim|jewish|romani|sinti|kalderash|parsi|christianorjewish|pogrom)\b|\bxmod_roma_/i;
+
+const EXOTIC_OUTLIER_IDS: ReadonlySet<string> = new Set([
+  'a17_iro_eu_964',
+  'a17_cop_eu_1435',
+  'x_cop_italy_sardinia_ca_north_african_profile',
+  'x_iro_spain_andalusia_ia_punic_roman_republic_2',
+  'x_mig_germany_late_antiquity_early_medieval_t_8',
+  'x_mig_croatia_late_antiquity_sisak_east_med_wester',
+]);
+
+export function isMinorityDiasporaEnclave(item: {
+  readonly id: string;
+  readonly display: string;
+  readonly subgroup?: string;
+  readonly country?: string;
+  readonly lon: number;
+  readonly lat: number;
+  readonly isDemographicComposite?: boolean;
+}): boolean {
+  if (item.isDemographicComposite) return false;
+  if (item.subgroup && NON_TERRITORIAL_DIASPORA_SUBGROUPS.has(item.subgroup)) return true;
+  if (EXOTIC_OUTLIER_IDS.has(item.id) || DIASPORA_DISPLAY_RE.test(`${item.id} ${item.display}`)) return true;
+  if (item.subgroup === 'Sino-Muslim (Hui & Dungan)' && (item.lon < 101 || item.lon > 107.5 || item.lat < 34.8 || item.lat > 39.5)) {
+    return true;
+  }
+  return (item.id === 'xmod_afrikaner' && item.lat < 0) || (item.country === 'Turkey' && item.subgroup === 'Hellenic (Greek & Aegean)');
+}
+
 /** Canonical ordered list of all strict closed-union modern parent groups. */
 export const MODERN_PARENT_GROUP_ORDER: readonly ModernParentGroup[] = [
   // Europe (8)
@@ -555,11 +595,6 @@ export function getScopeWithPeriphery(
   return [scope, ...getPeripheryScopes(scope)];
 }
 
-/**
- * Known modern AADR cohorts tagged under Indigenous Americas groups whose published
- * individuals carry > 20% post-1492 European colonial admixture (unmixed shard cohorts
- * `xmod_greenlander_east` and `xmod_greenlander_west` remain active in Indigenous mode).
- */
 const ADMIXED_AADR_AMERICAS_IDS: ReadonlySet<string> = new Set([
   'm17_united_states_am_114',
   'm17_united_states_am_115',
@@ -570,13 +605,8 @@ const ADMIXED_AADR_AMERICAS_IDS: ReadonlySet<string> = new Set([
   'm17_greenland_am_101',
 ]);
 
-/** ID-index-independent guard for European-admixed AADR modern Americas panels (`m17_*` only; preserves unmixed `xmod_greenlander_*`). */
 const ADMIXED_AADR_AMERICAS_RAWKEY_RE = /^(?:Greenlander_(?:East|West)|Tlingit)(?:$|_)/i;
 
-/**
- * Post-1492 settler, colonial, and diaspora population tokens across Americas, Oceania,
- * and Southern Africa that do not represent pre-colonial Indigenous baselines.
- */
 const POST_1492_COLONIAL_NAME_RE = new RegExp(
   [
     '\\b(?:',
@@ -595,11 +625,9 @@ const POST_1492_COLONIAL_NAME_RE = new RegExp(
   'i',
 );
 
-/** Explicit post-colonial admixture suffixes on Americas, Oceania, and Southern African cohorts. */
 const NEW_WORLD_POST1492_MIXED_RE =
   /\((?:[^)]*(?:european|ssa|latin[-_ ]?american|coloured|metis|amarelo)[^)]*mixed)\)|(?:european|latin[-_ ]?american|coloured|metis)[-_ ]mixed/i;
 
-/** Post-colonial East Asian / Japanese diaspora admixture suffixes specifically inside Oceanian & Papuan cohorts. */
 const OCEANIAN_POST1492_MIXED_RE =
   /\((?:[^)]*(?:east[-_ ]?asian|japanese)[^)]*mixed)\)|(?:east[-_ ]?asian|japanese)[-_ ]mixed/i;
 

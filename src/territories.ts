@@ -42,6 +42,7 @@ import {
   filterIndigenousModernPopulations,
   filterModernByScope,
   isExcludedNonMenaCohort,
+  isMinorityDiasporaEnclave,
 } from './worldScopes.js';
 
 function nowMs(): number {
@@ -62,14 +63,12 @@ interface TerritorySwatch {
  * territory palette shared across `territories.ts`, `advancedMaps.ts`, and downstream UI consumers.
  */
 export const CANONICAL_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>> = {
-  // Germanic subgroups (distinct cool-blue / indigo / steel / teal palette)
   Germanic: { color: '#1d4ed8', ink: '#ffffff' },
   'North Germanic': { color: '#1e40af', ink: '#ffffff' },
   'West Germanic (North Sea)': { color: '#075985', ink: '#ffffff' },
   'West Germanic (Weser-Rhine)': { color: '#0f766e', ink: '#ffffff' },
   'West Germanic (Elbe)': { color: '#4338ca', ink: '#ffffff' },
   'East Germanic': { color: '#0369a1', ink: '#ffffff' },
-  // Celtic subgroups (emerald / forest / olive with >= 20 Delta-E2000 between Gaelic and Brittonic)
   Celtic: { color: '#15803d', ink: '#ffffff' },
   'Continental Celtic': { color: '#15803d', ink: '#ffffff' },
   'Insular Celtic': { color: '#047857', ink: '#ffffff' },
@@ -82,11 +81,13 @@ export const CANONICAL_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>>
   Gaelic: { color: '#065f46', ink: '#ffffff' },
   'Gaelic (Irish & Scottish)': { color: '#065f46', ink: '#ffffff' },
   'Gaelic & Pictish (Scotland & Ireland)': { color: '#065f46', ink: '#ffffff' },
-  Celtiberian: { color: '#3f6212', ink: '#ffffff' },
+  Celtiberian: { color: '#907000', ink: '#ffffff' },
   'Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
   'Northern Gallic & Gallo-Roman': { color: '#a21caf', ink: '#ffffff' },
   'Southern Gallo-Romance (Narbonensis / Aquitania)': { color: '#c026d3', ink: '#ffffff' },
   'Italic Roman': { color: '#b45309', ink: '#ffffff' },
+  'Northern Italic (Cisalpine / Annonaria)': { color: '#381828', ink: '#ffffff' },
+  'Southern & Imperial Italic (Suburbicaria)': { color: '#787800', ink: '#ffffff' },
   'Alpine Roman': { color: '#92400e', ink: '#ffffff' },
   'Balkan & Daco-Roman': { color: '#7e22ce', ink: '#ffffff' },
   'Balkan Roman': { color: '#7e22ce', ink: '#ffffff' },
@@ -97,7 +98,6 @@ export const CANONICAL_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>>
   'Anatolian IA': { color: '#9f1239', ink: '#ffffff' },
   'Anatolian IA & Hellenistic': { color: '#9f1239', ink: '#ffffff' },
   'Late Antique Greek': { color: '#be123c', ink: '#ffffff' },
-  // Italic / Roman / Med (terracotta / amber / burgundy)
   Italic: { color: '#b45309', ink: '#ffffff' },
   'Latin & Italic': { color: '#b45309', ink: '#ffffff' },
   Etruscan: { color: '#92400e', ink: '#ffffff' },
@@ -109,12 +109,17 @@ export const CANONICAL_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>>
   Thracian: { color: '#9333ea', ink: '#ffffff' },
   'Dacian / North Paleo-Balkan': { color: '#6b21a8', ink: '#ffffff' },
   Iberian: { color: '#a16207', ink: '#ffffff' },
+  'Aquitanian (Vasconic)': { color: '#a000f8', ink: '#ffffff' },
+  'Turdetani (Tartessian)': { color: '#9f1239', ink: '#ffffff' },
+  'Mediterranean Iberian': { color: '#706870', ink: '#ffffff' },
   'Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)': { color: '#854d0e', ink: '#ffffff' },
   'Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)': { color: '#a16207', ink: '#ffffff' },
   'Southern & Atlantic Hispano-Roman (Baetica / Lusitania)': { color: '#9a3412', ink: '#ffffff' },
-  // Slavic / Baltic / Finnic / Steppe (high-contrast crimson vs purple vs teal for W/E/S Slavic)
   Slavic: { color: '#b91c1c', ink: '#ffffff' },
   'Early Slavic': { color: '#b91c1c', ink: '#ffffff' },
+  'Western Early Slavic (Venethi)': { color: '#303000', ink: '#ffffff' },
+  'Eastern Early Slavic (Antes)': { color: '#d80098', ink: '#ffffff' },
+  'Southern Early Slavic (Sclaveni)': { color: '#806878', ink: '#ffffff' },
   'West Slavic': { color: '#b91c1c', ink: '#ffffff' },
   'East Slavic': { color: '#7e22ce', ink: '#ffffff' },
   'South Slavic': { color: '#0f766e', ink: '#ffffff' },
@@ -148,6 +153,10 @@ export const CANONICAL_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>>
   'Medieval Slavic & Rus': { color: '#b91c1c', ink: '#ffffff' },
   'Medieval Iberian & Med': { color: '#b45309', ink: '#ffffff' },
   'Medieval Balkan Romance & Albanian': { color: '#7e22ce', ink: '#ffffff' },
+  'Punic & Levantine': { color: '#484000', ink: '#ffffff' },
+  'Punic & Amazigh North Africa IA': { color: '#401038', ink: '#ffffff' },
+  'Byzantine Levant': { color: '#384028', ink: '#ffffff' },
+  'Medieval Balkan Romance & Illyrian-Descended': { color: '#403000', ink: '#ffffff' },
   'Medieval Italic': { color: '#c2410c', ink: '#ffffff' },
   'Medieval Balkan & Byzantine': { color: '#7e22ce', ink: '#ffffff' },
   'Medieval Byzantine & Greek': { color: '#be123c', ink: '#ffffff' },
@@ -162,7 +171,6 @@ export const CANONICAL_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>>
   'West-Central African Atlantic (Congo Basin)': { color: '#166534', ink: '#ffffff' },
   'Medieval Southern African Forager (Late LSA)': { color: '#713f12', ink: '#ffffff' },
   'South American Lowland & Cone': { color: '#c2410c', ink: '#ffffff' },
-  // Modern closed-union parent groups & key bordering subgroups (all WCAG AA >= 4.5:1 & Delta-E2000 >= 20)
   'Celtic & Insular': { color: '#15803d', ink: '#ffffff' },
   Romance: { color: '#b45309', ink: '#ffffff' },
   'Finno-Ugric & Uralic': { color: '#0e7490', ink: '#ffffff' },
@@ -209,7 +217,6 @@ export const CANONICAL_GROUP_SWATCHES: Readonly<Record<string, TerritorySwatch>>
   'Andean Ancient': { color: '#9f1239', ink: '#ffffff' },
   'Americas Post-1492 Admixed': { color: '#7c2d12', ink: '#ffffff' },
   Vasconic: { color: '#854d0e', ink: '#ffffff' },
-  // Global macro-groups (regional ancient presets & cosmopolitan diaspora fallback)
   'East & Central Asian': { color: '#0369a1', ink: '#ffffff' },
   'South Asian': { color: '#b45309', ink: '#ffffff' },
   'North & Pan-African': { color: '#15803d', ink: '#ffffff' },
@@ -365,9 +372,10 @@ export function computePeopleGroupTerritories(
     resolvedScope && resolvedScope !== 'global'
       ? filterAncientByScope(combinedCohorts, resolvedScope, Boolean(options.includePeriphery))
       : combinedCohorts;
-  const cohorts = maskEuropeanOutsideMena
+  const cohortsUnscreened = maskEuropeanOutsideMena
     ? scopedCohortsRaw.filter(c => !isExcludedNonMenaCohort(c))
     : scopedCohortsRaw;
+  const cohorts = cohortsUnscreened.filter(c => !isMinorityDiasporaEnclave(c));
   const baseModern = options.populations ?? MODERN_POPULATIONS;
   const rawCombinedModern =
     options.extraModern && options.extraModern.length > 0
@@ -385,8 +393,6 @@ export function computePeopleGroupTerritories(
   const scopedModernRaw = maskEuropeanOutsideMena
     ? scopedModernUnchecked.filter(m => !isExcludedNonMenaCohort(m))
     : scopedModernUnchecked;
-  // Retain in-viewport Anatolian Turkish cohorts (Turkey sits inside MAP_REGION_BOUNDS.europe)
-  // and exclude urban non-territorial diaspora minority pins from hijacking regional majority KDE.
   const modernWithAnatolia =
     epoch === 'modern' &&
     safeRegion === 'europe' &&
@@ -401,7 +407,12 @@ export function computePeopleGroupTerritories(
               !seen.has(m.id) &&
               (m.macroGroup === 'Anatolian & Turkic' ||
                 m.country === 'Turkey' ||
-                m.id.startsWith('m1900_eu_'))
+                m.id.startsWith('m1900_eu_') ||
+                (m.lon >= 26 &&
+                  m.lon <= 46 &&
+                  m.lat >= 35.5 &&
+                  m.lat <= 42.5 &&
+                  (m.macroGroup === 'Iranic & Pamir' || m.macroGroup === 'Caucasian')))
             ) {
               seen.add(m.id);
               merged.push(m);
@@ -410,48 +421,10 @@ export function computePeopleGroupTerritories(
           return merged;
         })()
       : scopedModernRaw;
-  const isUrbanDiaspora = (m: ModernPopulation): boolean =>
-    m.subgroup === 'Jewish Diaspora' ||
-    m.subgroup === 'Levantine & Jewish Diaspora' || // m60-allow: legacy fallback alias
-    m.subgroup === 'Romani (European Diaspora)';
-  const nonDiasporaModern = modernWithAnatolia.filter(m => !isUrbanDiaspora(m));
-  let modernUnscreened: readonly ModernPopulation[] = modernWithAnatolia;
-  if (epoch === 'modern' && nonDiasporaModern.length > 0) {
-    const DIASPORA_RADIUS = 2.5;
-    const DIASPORA_RADIUS_SQ = DIASPORA_RADIUS * DIASPORA_RADIUS;
-    const nonDiasporaGrid = new Map<number, ModernPopulation[]>();
-    const cellKey = (gx: number, gy: number): number => (gx + 512) * 1024 + (gy + 512);
-    for (let j = 0; j < nonDiasporaModern.length; j++) {
-      const o = nonDiasporaModern[j];
-      const gx = Math.floor(o.lon / DIASPORA_RADIUS);
-      const gy = Math.floor(o.lat / DIASPORA_RADIUS);
-      const k = cellKey(gx, gy);
-      let bucket = nonDiasporaGrid.get(k);
-      if (!bucket) {
-        bucket = [];
-        nonDiasporaGrid.set(k, bucket);
-      }
-      bucket.push(o);
-    }
-    modernUnscreened = modernWithAnatolia.filter(m => {
-      if (!isUrbanDiaspora(m)) return true;
-      const gx = Math.floor(m.lon / DIASPORA_RADIUS);
-      const gy = Math.floor(m.lat / DIASPORA_RADIUS);
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          const bucket = nonDiasporaGrid.get(cellKey(gx + dx, gy + dy));
-          if (!bucket) continue;
-          for (let j = 0; j < bucket.length; j++) {
-            const o = bucket[j];
-            const dLon = o.lon - m.lon;
-            const dLat = o.lat - m.lat;
-            if (dLon * dLon + dLat * dLat <= DIASPORA_RADIUS_SQ) return false;
-          }
-        }
-      }
-      return true;
-    });
-  }
+  const modernUnscreened =
+    epoch === 'modern'
+      ? modernWithAnatolia.filter(m => !isMinorityDiasporaEnclave(m))
+      : modernWithAnatolia;
   const modernSurfaceRaw = epoch === 'modern' ? filterModernSurfaceAnchors(modernUnscreened) : modernUnscreened;
   const modern2026Anchors =
     epoch === 'modern'
@@ -527,7 +500,6 @@ export function computePeopleGroupTerritories(
       ? boundedPts.filter(p => !isEuropeanLandOutsideMena(p.lon, p.lat))
       : boundedPts;
 
-  // Build ordered group map across all primary and fractional demographic constituent channels
   const groupKeys: string[] = [];
   const groupIndexByKey = new Map<string, number>();
   const sitesByGroup: PeopleGroupSiteRef[][] = [];
@@ -604,14 +576,12 @@ export function computePeopleGroupTerritories(
   const midLatRad = (((bounds.minLat + bounds.maxLat) * 0.5) * Math.PI) / 180;
   const cosMidLat = Math.max(0.35, Math.cos(midLatRad));
 
-  // Spatially decluster co-located sites per (groupKey, grid cell, metro tier) BEFORE KDE so dense urban/regional
-  // sampling never swamps adjacent groups and 2026 metro hubs remain separate from rural hinterlands.
   const declusterDeg = hasModern2026
     ? safeRegion === 'world'
       ? 1.0
       : 0.28
     : safeRegion === 'world'
-      ? 1.2
+      ? 0.65
       : 0.5;
   const bucketMap = new Map<
     string,
@@ -702,7 +672,6 @@ export function computePeopleGroupTerritories(
     ptLon[i] = b.lonSum / b.nSum;
     ptLat[i] = b.latSum / b.nSum;
     ptGroupIdx[i] = b.gIdx;
-    // Bounded weak log-n weight [1.0, 1.45] multiplied by exact fractional demographic share.
     if (hasModern2026) {
       const cellN = cellNSums.get(b.cellKey) ?? b.nSum;
       const shareMean = cellN > 0 ? b.shareWeightedSum / cellN : 1;
@@ -735,15 +704,14 @@ export function computePeopleGroupTerritories(
   }
   const useAtlBarrier = checkAtlBarrier && hasAtlPos && hasAtlNeg;
 
-  // Tight local kernel bandwidth & maximum influence radius (degrees) scaled cleanly to map region.
-  // On modern_2026, use compact Nadaraya-Watson bandwidth so multi-origin cosmopolitan hubs
-  // recover their exact local census plurality rather than losing to adjacent single-group neighbors.
   const sigmaDeg = hasModern2026
     ? safeRegion === 'world'
       ? 1.4
       : 0.25
     : safeRegion === 'world'
-      ? 3.8
+      ? granularity === 'subgroup'
+        ? 2.6
+        : 3.8
       : granularity === 'subgroup'
         ? 1.55
         : 1.95;
@@ -771,9 +739,6 @@ export function computePeopleGroupTerritories(
   const candIndices: number[] = [];
   const candDistSq: number[] = [];
 
-  // Coarse spatial grid index (cell size >= maxReachDeg in latitude and >= maxReachDeg / cosMidLat
-  // in longitude with antimeridian wraparound for global maps) visits strictly the 3x3 neighbor cells
-  // around each land pixel for exact KDE parity in O(1) amortized anchor checks per pixel.
   const wrapAntimeridian = safeRegion === 'world';
   const minLonCellDeg = maxReachDeg / cosMidLat;
   const nLonBuckets = Math.max(1, Math.floor(360 / minLonCellDeg));
@@ -916,8 +881,6 @@ export function computePeopleGroupTerritories(
       let bestScore = 0;
       let totalScore = 0;
       if (hasModern2026) {
-        // Shifted-Gaussian Nadaraya-Watson kernel regression over fractional anchor shares:
-        // sum_i K(x, x_i) * share_{i,g} / sum_i K(x, x_i), immune to underflow and single-group swamping.
         for (let ci = 0; ci < candIndices.length; ci++) {
           const i = candIndices[ci];
           const shifted = candDistSq[ci] - minDistSq;
@@ -937,8 +900,6 @@ export function computePeopleGroupTerritories(
       } else {
         for (let g = 0; g < gCount; g++) {
           if (groupMax[g] <= 0) continue;
-          // O(1) sample-size-invariant local score: peak nearest-anchor affinity plus capped mean local KDE.
-          // Immune to O(sqrt(N)) swamping so dense neighbors cannot erase adjacent groups on top of their own sites.
           const localMean = groupSum[g] / Math.max(1, groupLocalCount[g]);
           const cappedSupport = Math.min(groupMax[g] * 1.35, localMean * 1.15);
           const s = groupMax[g] * 0.72 + cappedSupport * 0.28;
@@ -966,9 +927,6 @@ export function computePeopleGroupTerritories(
     }
   }
 
-  // Extract largest-connected-component interior centroids via 4-neighbor BFS so disconnected
-  // hemispheres (e.g. Northern Europe + South Africa Afrikaners) never average labels into the Sahara
-  // and never let an isolated 1-site diaspora circle outrank the primary multi-site homeland.
   const cellSiteHits = new Int32Array(totalCells);
   for (let i = 0; i < ptCount; i++) {
     const sc = Math.max(
@@ -1080,7 +1038,6 @@ export function computePeopleGroupTerritories(
       bestCompWeight[gIdx] = compScore;
       const meanLon = lonSum / wSum;
       const meanLat = latSum / wSum;
-      // Verify whether arithmetic mean lands inside this component; otherwise snap to best interior cell.
       const meanC = Math.round(((meanLon - bounds.minLon) / Math.max(1e-9, bounds.maxLon - bounds.minLon)) * (cols - 1));
       const meanR = Math.round(((bounds.maxLat - meanLat) / Math.max(1e-9, bounds.maxLat - bounds.minLat)) * (rows - 1));
       const inBoundsMean =
@@ -1102,7 +1059,6 @@ export function computePeopleGroupTerritories(
           const lat = bounds.maxLat - latFrac * (bounds.maxLat - bounds.minLat);
           const lon = bounds.minLon + lonFrac * (bounds.maxLon - bounds.minLon);
           const dSq = ((lon - meanLon) * cosMidLat) ** 2 + (lat - meanLat) ** 2;
-          // Prefer cells fully surrounded by same-group interior neighbors when snapping.
           const isInterior =
             c > 0 &&
             c + 1 < cols &&
@@ -1126,7 +1082,6 @@ export function computePeopleGroupTerritories(
     }
   }
 
-  // Extract clean inter-group boundary segments on the cell dual grid
   const boundaries: PeopleGroupBoundarySegment[] = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -1134,7 +1089,6 @@ export function computePeopleGroupTerritories(
       const gHere = groupIndexGrid[idx];
       if (gHere < 0) continue;
 
-      // Vertical boundary between (c, r) and (c+1, r)
       if (c + 1 < cols) {
         const gRight = groupIndexGrid[idx + 1];
         if (gRight >= 0 && gRight !== gHere) {
@@ -1145,7 +1099,6 @@ export function computePeopleGroupTerritories(
         }
       }
 
-      // Horizontal boundary between (c, r) and (c, r+1)
       if (r + 1 < rows) {
         const gDown = groupIndexGrid[idx + cols];
         if (gDown >= 0 && gDown !== gHere) {

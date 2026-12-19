@@ -45,8 +45,8 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
     assert.equal(pkg.name, 'open-human-genetics-engine');
-    assert.equal(g25.G25_ENGINE_MANIFEST.version, '2.2.0');
-    assert.equal(pkg.version, '2.2.0');
+    assert.equal(g25.G25_ENGINE_MANIFEST.version, '2.3.0');
+    assert.equal(pkg.version, '2.3.0');
     assert.equal(pkg.license, 'Apache-2.0');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.doi, '10.7910/DVN/FFIDCW');
     assert.equal(g25.G25_ENGINE_MANIFEST.aadrProvenance.md5, '548b011b4adbcd46f0ff66b957c59c3f');
@@ -255,9 +255,9 @@ describe('Contract & schema invariants (manifest, corpus, citations, exports)', 
     assert.ok((migTerr.groups.find(g => g.key === 'Avar & Steppe')?.cellCount ?? 0) > 0, 'Avar & Steppe must not be erased');
     assert.ok((migTerr.groups.find(g => g.key === 'Insular Celtic')?.cellCount ?? 0) > 0, 'Sub-Roman Insular Celtic must not be erased');
     assert.ok((migTerr.groups.find(g => g.key === 'Gallic & Gallo-Roman')?.cellCount ?? 0) > 0, 'Gallic & Gallo-Roman must not be erased');
-    // Centroid hygiene regressions: med_cen_hu_magyar separated from Medieval Central Euro & fin_ru_semiluk_ia in Slavic
+    // Centroid hygiene regressions: med_cen_hu_magyar separated from Medieval Central Euro & fin_ru_semiluk_ia in Finnic (P0-8)
     assert.equal(g25.ANCIENT_COHORTS.find(c => c.id === 'med_cen_hu_magyar')?.parentGroup, 'Medieval Steppe / Magyar');
-    assert.equal(g25.ANCIENT_COHORTS.find(c => c.id === 'fin_ru_semiluk_ia')?.parentGroup, 'Slavic');
+    assert.equal(g25.ANCIENT_COHORTS.find(c => c.id === 'fin_ru_semiluk_ia')?.parentGroup, 'Finnic');
 
     // Every cohort in every model preset must appear in that preset's parentOrder and subgroupOrder
     for (const preset of g25.G25_MODEL_PRESETS) {
@@ -807,6 +807,12 @@ describe('25D Jacobi PCA, Ordinary Kriging, Natural Earth land mask, and latency
       const subCentroids = g25.buildGroupCentroids(epoch, 'subgroup');
       if (epoch === 'copper_bronze') {
         assert.ok(subCentroids.length >= 19, `copper_bronze subgroup centroids must keep >= 19 true Copper/Bronze subgroups (excluding pure Neolithic TRB/GAC), got ${subCentroids.length}`);
+      } else if (epoch === 'medieval') {
+        assert.equal(
+          subCentroids.length,
+          subGroups.filter(g => !g25.NON_TERRITORIAL_DIASPORA_SUBGROUPS.has(g.group)).length,
+          'medieval subgroup centroids must exclude only NON_TERRITORIAL_DIASPORA_SUBGROUPS',
+        );
       } else {
         assert.equal(subCentroids.length, subGroups.length, `subgroup centroids dropped groups in ${epoch}`);
       }
@@ -1324,7 +1330,7 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     const cliVer = await runCli(['--version', '--json']);
     assert.equal(cliVer.exitCode, 0);
     assert.equal(cliVer.data.name, 'open-human-genetics-engine');
-    assert.equal(cliVer.data.version, '2.2.0');
+    assert.equal(cliVer.data.version, '2.3.0');
 
     for (const v2Argv of [
       ['ydna', '--granularity', 'ancestral', '--region', 'europe', '--json'],
@@ -1378,7 +1384,7 @@ describe('v1.3.0 Kriging cache, First-Derivative Migration Flows, GEDmatch, Loca
     // MCP JSON-RPC 2.0 protocol + all 21 tools
     const initResp = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     assert.equal(initResp.result.serverInfo.name, 'open-human-genetics-engine');
-    assert.equal(initResp.result.serverInfo.version, '2.2.0');
+    assert.equal(initResp.result.serverInfo.version, '2.3.0');
     assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
     assert.deepEqual((await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' })).result, {});
 
@@ -2504,7 +2510,7 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     assert.ok(totalGzipBytes <= 1_310_720, `Combined gzipped dist/shard*.js is ${totalGzipBytes} bytes (ceiling 1,310,720 / 1.25 MiB)`);
 
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '2.2.0');
+    assert.equal(manifest.version, '2.3.0');
     assert.equal(manifest.totalCoreCount, 701);
     assert.equal(manifest.totalShardCount, 11_280);
     assert.equal(manifest.totalCombinedCount, extCorpus.EXTENDED_CORPUS_STATS.totalCombinedCount);
@@ -2678,7 +2684,7 @@ describe('v1.7.0 AADR v66.p1 7-Region Int16 Base64 Sharded Corpus, Real Ancient 
     // Scope-targeted shard loading in CLI and MCP
     const cliStats = await runCli(['catalog', '--kind', 'stats', '--json']);
     assert.equal(cliStats.exitCode, 0);
-    assert.equal(cliStats.data.manifest.version, '2.2.0');
+    assert.equal(cliStats.data.manifest.version, '2.3.0');
     assert.equal(cliStats.data.stats.totalCombinedCount, 11_981);
 
     const cliScopesExt = await runCli(['catalog', '--kind', 'scopes', '--extended', '--json']);
@@ -3247,10 +3253,14 @@ describe('v1.8.0 180 Traits, 15 Trait Maps, Migration & Iron Age Refinements, Ne
     const modById = new Map(g25.MODERN_POPULATIONS.map(p => [p.id, p]));
     const shareOf = (fit, group) => fit.shares.find(s => s.group === group)?.share ?? 0;
 
-    // Migration Period (ADC 0.25x, subgroup)
+    // Migration Period (ADC 0.25x, subgroup; m68-1 3-way Early Slavic split)
     const migSub = g25.buildPresetSources('migration_period_europe', 'subgroup');
+    const earlySlavTotal = fit =>
+      shareOf(fit, 'Western Early Slavic (Venethi)') +
+      shareOf(fit, 'Eastern Early Slavic (Antes)') +
+      shareOf(fit, 'Southern Early Slavic (Sclaveni)');
     const fitRp = g25.fitAdmixture(migSub.sources, modById.get('mod_de_rp').coords, 'mod_de_rp', 0.25, migSub.groupOrder);
-    assert.ok(shareOf(fitRp, 'Early Slavic') <= 0.07, `mod_de_rp Early Slavic must be <= 7%, got ${(shareOf(fitRp, 'Early Slavic') * 100).toFixed(2)}%`);
+    assert.ok(earlySlavTotal(fitRp) <= 0.07, `mod_de_rp Early Slavic must be <= 7%, got ${(earlySlavTotal(fitRp) * 100).toFixed(2)}%`);
 
     const fitFr = g25.fitAdmixture(migSub.sources, modById.get('mod_fr_idf').coords, 'mod_fr_idf', 0.25, migSub.groupOrder);
     const frGalloTotal =
@@ -3269,7 +3279,7 @@ describe('v1.8.0 180 Traits, 15 Trait Maps, Migration & Iron Age Refinements, Ne
     assert.ok(shareOf(fitGrPinned, 'Late Antique Greek') >= 0.45, `mod_gr_pel pinned Late Antique Greek must be >= 45%, got ${(shareOf(fitGrPinned, 'Late Antique Greek') * 100).toFixed(2)}%`);
 
     const fitPl = g25.fitAdmixture(migSub.sources, modById.get('mod_polish').coords, 'mod_polish', 0.25, migSub.groupOrder);
-    assert.ok(shareOf(fitPl, 'Early Slavic') >= 0.70, `mod_polish Early Slavic must be >= 70%, got ${(shareOf(fitPl, 'Early Slavic') * 100).toFixed(2)}%`);
+    assert.ok(earlySlavTotal(fitPl) >= 0.70, `mod_polish Early Slavic must be >= 70%, got ${(earlySlavTotal(fitPl) * 100).toFixed(2)}%`);
 
     // Iron Age benchmarks
     const iaSub = g25.buildPresetSources('european_iron_age', 'subgroup');
@@ -3357,9 +3367,9 @@ describe('v1.8.0 180 Traits, 15 Trait Maps, Migration & Iron Age Refinements, Ne
     assert.equal(yJ1.points.find(p => p.id === 'mod_polish')?.isClusterWinner, false);
   });
 
-  it('verifies v2.2.0 Wave 5A+5B+5C & m35-2 folded corpus across all 35 cells with zero orphans and < 900 KiB combined RFC 1951 deflate ceiling', () => {
+  it('verifies v2.3.0 Wave 5A+5B+5C & m35-2 folded corpus across all 35 cells with zero orphans and < 900 KiB combined RFC 1951 deflate ceiling', () => {
     const manifest = corpusShards.CORPUS_SHARD_MANIFEST;
-    assert.equal(manifest.version, '2.2.0');
+    assert.equal(manifest.version, '2.3.0');
     assert.equal(manifest.totalCombinedCount, 11_981, `expected 11,981 combined folded cohorts, got ${manifest.totalCombinedCount}`);
     assert.equal(manifest.totalIndividuals, 70_396, `expected 70,396 individuals, got ${manifest.totalIndividuals}`);
     assert.ok(manifest.regions.europe.totalByEpoch.copper_bronze >= 1_600);
@@ -3547,7 +3557,7 @@ describe('v1.8.0 180 Traits, 15 Trait Maps, Migration & Iron Age Refinements, Ne
       assert.equal(moved.epoch, 'medieval');
       assert.ok(moved.models.includes('medieval_europe'));
     }
-    for (const c of g25.ANCIENT_COHORTS.filter(x => x.epoch === 'migration' && x.subgroup === 'Early Slavic')) {
+    for (const c of g25.ANCIENT_COHORTS.filter(x => x.epoch === 'migration' && x.parentGroup === 'Slavic')) {
       const ceMatches = [...c.dateRange.matchAll(/(\d+)\s*CE/g)].map(m => Number(m[1]));
       assert.ok(ceMatches.length > 0 && Math.max(...ceMatches) <= 800, `Core migration Early Slavic ${c.id} must be <= 800 CE (got "${c.dateRange}")`);
     }
@@ -6602,10 +6612,10 @@ describe('v1.11.0 Cartographic Truth, Known Group Pinning, Migration Default, Ce
     });
     const shareOf = (id, key) => piesPinned.find(p => p.id === id)?.slices.find(s => s.key === key)?.share ?? 0;
 
-    assert.ok(shareOf('mod_polish', 'Early Slavic') >= 0.59, 'Polish pinned Early Slavic >= 59%');
+    assert.ok(shareOf('mod_polish', 'Western Early Slavic (Venethi)') >= 0.59, 'Polish pinned Western Early Slavic >= 59%');
     assert.ok(shareOf('mod_welsh', 'Brythonic (Britain & Wales)') >= 0.54, 'Welsh pinned Brythonic >= 54%');
     assert.ok(shareOf('mod_irish', 'Gaelic & Pictish (Scotland & Ireland)') >= 0.64, 'Irish pinned Gaelic & Pictish >= 64%');
-    assert.ok(shareOf('mod_it_laz', 'Italic Roman') >= 0.54, 'Italian Lazio pinned Italic Roman >= 54%');
+    assert.ok(shareOf('mod_it_laz', 'Southern & Imperial Italic (Suburbicaria)') >= 0.54, 'Italian Lazio pinned Southern & Imperial Italic >= 54%');
     assert.ok(shareOf('mod_swedish', 'North Germanic') >= 0.69, 'Swedish pinned North Germanic >= 69%');
     assert.ok(shareOf('mod_de_by', 'West Germanic (Elbe)') >= 0.39, 'Bavaria pinned Elbe Germanic >= 39%');
     assert.ok(shareOf('mod_dutch', 'West Germanic (Weser-Rhine)') >= 0.44, 'Dutch pinned Weser-Rhine >= 44%');
@@ -7072,10 +7082,10 @@ describe('v1.12.0 Wave 4 Peer-Reviewed Sample Expansion & RFC 1951 Raw-DEFLATE B
       ['Luxembourg', 6.13, 49.61, 'Germanic', 'West Germanic (Weser-Rhine)'],
       ['London', -1.5, 52.4, 'Germanic', 'West Germanic (North Sea)'],
       ['Paris', 2.35, 48.86, 'Gallic & Gallo-Roman', 'Northern Gallic & Gallo-Roman'],
-      ['Rome', 12.5, 41.9, 'Italic Roman', 'Italic Roman'],
+      ['Rome', 12.5, 41.9, 'Italic Roman', 'Southern & Imperial Italic (Suburbicaria)'],
       ['Tirana', 19.82, 41.33, 'Balkan & Daco-Roman', 'Balkan Roman'],
       ['Bucharest', 26.1, 44.43, 'Balkan & Daco-Roman', 'Daco-Roman & Paleo-Balkan'],
-      ['Belgrade', 20.46, 44.82, 'Slavic', 'Early Slavic'],
+      ['Belgrade', 20.46, 44.82, 'Slavic', 'Southern Early Slavic (Sclaveni)'],
       ['Bilbao', -2.93, 43.26, 'Iberian', 'Northern & Vasconic Iberia (Cantabria / Navarre / Meseta)'],
       ['Barcelona', 2.17, 41.39, 'Iberian', 'Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)'],
       ['Valencia', -0.38, 39.47, 'Iberian', 'Mediterranean & Visigothic NE Iberia (Tarraconensis / Catalonia / Balearics)'],
@@ -7092,7 +7102,7 @@ describe('v1.12.0 Wave 4 Peer-Reviewed Sample Expansion & RFC 1951 Raw-DEFLATE B
       const m = g25.averageVectors(arr.map(c => c.coords));
       return arr.reduce((s, c) => s + g25.euclideanDistance(c.coords, m), 0) / arr.length;
     };
-    const earlySlavCohorts = migCohorts.filter(c => c.subgroup === 'Early Slavic');
+    const earlySlavCohorts = migCohorts.filter(c => c.parentGroup === 'Slavic');
     const earlySlavIndivs = earlySlavCohorts.reduce((s, c) => s + c.n, 0);
     assert.ok(
       earlySlavCohorts.length >= 50 && earlySlavIndivs >= 120,
@@ -7107,6 +7117,7 @@ describe('v1.12.0 Wave 4 Peer-Reviewed Sample Expansion & RFC 1951 Raw-DEFLATE B
       false,
       'Volga-Uralic cohorts must never remain inside Early Slavic',
     );
+    assert.equal(migCohorts.some(c => c.subgroup === 'Early Slavic'), false, 'Unsplit Migration Early Slavic must be replaced by 3 m68-1 subgroups');
     const avarCohorts = migCohorts.filter(c => c.subgroup === 'Avar Steppe');
     assert.equal(
       avarCohorts.some(c => /Nevolino/i.test(c.rawKey)),
@@ -7192,8 +7203,8 @@ describe('v1.12.0 Wave 4 Peer-Reviewed Sample Expansion & RFC 1951 Raw-DEFLATE B
     assert.ok((g25.resolveKnownGroupPins(getMod('mod_fr_bret'), 'medieval', 'subgroup', euMedS).lowerBounds['Medieval Welsh & Breton'] ?? 0) >= 0.45);
     assert.ok((g25.resolveKnownGroupPins(getMod('mod_fr_idf'), 'medieval', 'subgroup', euMedS).lowerBounds['Medieval French'] ?? 0) >= 0.45);
     assert.ok((g25.resolveKnownGroupPins(getMod('mod_gr_pel'), 'medieval', 'parent', euMedP).lowerBounds['Medieval Byzantine & Greek'] ?? 0) >= 0.45);
-    assert.ok((g25.resolveKnownGroupPins(getMod('mod_albanian'), 'medieval', 'subgroup', euMedS).lowerBounds['Medieval Balkan Romance & Albanian'] ?? 0) >= 0.40);
-    assert.ok((g25.resolveKnownGroupPins(getMod('mod_romanian'), 'medieval', 'subgroup', euMedS).lowerBounds['Medieval Balkan Romance & Albanian'] ?? 0) >= 0.40);
+    assert.ok((g25.resolveKnownGroupPins(getMod('mod_albanian'), 'medieval', 'subgroup', euMedS).lowerBounds['Medieval Balkan Romance & Illyrian-Descended'] ?? 0) >= 0.40);
+    assert.ok((g25.resolveKnownGroupPins(getMod('mod_romanian'), 'medieval', 'subgroup', euMedS).lowerBounds['Medieval Balkan Romance & Illyrian-Descended'] ?? 0) >= 0.40);
 
     const ashkEu = g25.resolveKnownGroupPins(getMod('mod_ashkenazi_poland'), 'migration', 'parent', euMigP);
     assert.ok((ashkEu.lowerBounds['Italic Roman'] ?? 0) >= 0.35 && (ashkEu.lowerBounds['Late Antique Anatolia'] ?? 0) >= 0.20);
