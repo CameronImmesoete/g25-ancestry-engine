@@ -1,12 +1,4 @@
-/**
- * Strictly non-clinical / FDA-safe allowlisted rsID Explorer subpath (`./rsid-explorer/non-clinical`, `m59-3`).
- *
- * Strictly lazy (0 B eager root First-Load JS), zero runtime dependencies, zero clinical/PGx leakage.
- * Exposes a deterministic allowlist and pure predicate (`isNonClinicalRsidEntry`) covering traits,
- * ancestry/evolutionary markers, sensory/appearance/athletic/circadian/nutrition markers, and array QC
- * sentinels while hard-excluding consent-gated clinical, pathogenic, ClinVar, CPIC, pharmacogenomics,
- * disease-risk, and immune/HLA clinical awareness loci.
- */
+/** Non-clinical / FDA-safe allowlisted rsID Explorer subpath (`./rsid-explorer/non-clinical`). */
 
 import {
   ADDITIONAL_HAPLOTYPE_METAS,
@@ -79,20 +71,12 @@ export const CLINICAL_EXCLUDED_SUBGROUPS: readonly string[] = Object.freeze([
   'Alpha-1, Ocular & Blood Group Awareness',
 ]);
 
-/**
- * Specific disease-susceptibility or pathogen-clinical rsIDs inside nutrigenomics / ancient_selection
- * that are excluded to maintain a strict FDA non-clinical wellness/traits boundary.
- */
 export const CLINICAL_EXCLUDED_RSIDS: readonly string[] = Object.freeze([
-  'rs7903146', // TCF7L2 Type 2 Diabetes susceptibility
-  'rs1801282', // PPARG insulin sensitivity / Type 2 Diabetes
-  'rs738409', // PNPLA3 MASLD / hepatic steatosis risk
-  'rs13266634', // SLC30A8 Type 2 Diabetes susceptibility
-  'rs855791', // TMPRSS6 iron homeostasis / anemia
-  'rs10490770', // LZTFL1 chr3p21.31 severe respiratory viral risk
-  'rs10774671', // OAS1 severe COVID-19 and West Nile viral risk
-  'rs113010081', // CCR5-Delta32 HIV-1 infection susceptibility
-  'rs13342232', // SLC16A11 hepatic lipid / Type 2 Diabetes risk haplotype
+  'rs7903146', 'rs1801282', 'rs738409', 'rs13266634', 'rs855791',
+  'rs10490770', 'rs10774671', 'rs113010081', 'rs13342232', 'rs671',
+  'rs662799', 'rs10830963', 'rs1801133', 'rs1801131', 'rs762551',
+  'rs16969968', 'rs2814778', 'rs601338', 'rs2549794', 'rs1050152',
+  'rs6746030', 'rs8065080', 'rs12722', 'rs1800012', 'rs80356779',
 ]);
 
 const ALLOWED_DOMAIN_SET: ReadonlySet<string> = new Set(NON_CLINICAL_ALLOWED_DOMAINS);
@@ -100,18 +84,17 @@ const EXCLUDED_DOMAIN_SET: ReadonlySet<string> = new Set(CLINICAL_EXCLUDED_DOMAI
 const EXCLUDED_SUBGROUP_SET: ReadonlySet<string> = new Set(CLINICAL_EXCLUDED_SUBGROUPS);
 const EXCLUDED_RSID_SET: ReadonlySet<string> = new Set(CLINICAL_EXCLUDED_RSIDS);
 
-/** Haplotype interpreters strictly cleared for non-clinical flows (excludes APOE, HFE, Celiac HLA-DQ, ABO clinical proxy). */
+/** Haplotype interpreters strictly cleared for non-clinical flows (excludes APOE, HFE, Celiac HLA-DQ, ABO, MTHFR clinical proxies). */
 export const NON_CLINICAL_HAPLOTYPE_IDS: readonly string[] = Object.freeze([
   'tas2r38_bitter',
   'lct_lactase',
-  'mthfr_folate',
 ]);
 
 const ALLOWED_HAPLOTYPE_SET: ReadonlySet<string> = new Set(NON_CLINICAL_HAPLOTYPE_IDS);
 
-// Defense-in-depth fail-closed text guard preventing clinical/PGx markers from ever leaking into non-clinical flows.
+// Defense-in-depth fail-closed text guard preventing clinical/disease/PGx markers from ever leaking into non-clinical flows.
 const CLINICAL_TEXT_GUARD_RE =
-  /\b(?:cpic|clinvar|pathogenic|pharmacogenomic|pgx|hemochromatosis|thrombosis|alzheimer|type\s+2\s+diabetes|celiac|masld|hiv-?1|oncology|toxicity|hypersensitivity|hereditary\s+blind-spot|consent-gated)\b/i;
+  /\b(?:cpic|clinvar|pathogenic|pharmacogenomic|pgx|hemochromatosis|thrombosis|alzheimer|type\s+2\s+diabetes|celiac|masld|hiv-?1|oncology|toxicity|hypersensitivity|hereditary\s+blind-spot|consent-gated|esophageal|cancer|triglyceride|homocysteine|fasting\s+glucose|glucose\s+tolerance|autoimmune|ibd|osteoarthritis|tendinopathy|neutropenia|neutrophil|malaria|norovirus|cigarette|smoking|smokers|bone\s+mineral|bmd|ketogenesis|hypoglyc\w*|clinical\s+pain|surgical|cruciate\s+ligament\s+rupture|severe\s+aldh2\s+deficiency|mthfr|abo\s+secretor)\b/i;
 
 export interface NonClinicalRsidCatalog {
   readonly contractVersion: typeof NON_CLINICAL_CONTRACT_VERSION;
@@ -169,9 +152,22 @@ export function isNonClinicalRsidEntry(entry: RsidMarkerRecord): boolean {
   if (
     CLINICAL_TEXT_GUARD_RE.test(entry.title ?? '') ||
     CLINICAL_TEXT_GUARD_RE.test(entry.subgroup ?? '') ||
-    CLINICAL_TEXT_GUARD_RE.test(entry.mechanism ?? '')
+    CLINICAL_TEXT_GUARD_RE.test(entry.mechanism ?? '') ||
+    CLINICAL_TEXT_GUARD_RE.test(entry.selectionContext ?? '')
   ) {
     return false;
+  }
+  if (entry.genotypes && typeof entry.genotypes === 'object') {
+    for (const ann of Object.values(entry.genotypes)) {
+      if (!ann || typeof ann !== 'object') continue;
+      if (ann.impact === 'elevated') return false;
+      if (
+        CLINICAL_TEXT_GUARD_RE.test(ann.label ?? '') ||
+        CLINICAL_TEXT_GUARD_RE.test(ann.summary ?? '')
+      ) {
+        return false;
+      }
+    }
   }
   return true;
 }

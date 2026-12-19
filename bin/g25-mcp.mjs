@@ -15,9 +15,12 @@ import { CORPUS_SHARD_MANIFEST, SHARD_COMBINED_STATS } from '../dist/corpusShard
 import { PathJailError, readLocalFileJailed } from './path-jail.mjs';
 import {
   ensureMtDnaBaselinesLoaded,
+  foldOpenBasisSourcesByGroup,
   loadExtendedCorpus,
   loadExtendedCorpusForRegion,
   loadFrameMigrationModule,
+  loadLicenseMetaModule,
+  loadNonClinicalRsidModule,
   loadOpenBasisPaneModule,
   loadPhylotreeAuditorModule,
   loadPrehistoricAtlasOnce,
@@ -178,7 +181,7 @@ export const MCP_TOOLS = Object.freeze([
   {
     name: 'g25_catalog',
     description:
-      'List engine reference catalogs: world scopes, epochs, ancient/modern comparison groups, Y-DNA haplogroups (macro or deep subclades), 180 verified traits, 15 geographic/temporal Trait Maps, modern anchor populations, or verified historical figures.',
+      'List engine reference catalogs: world scopes, epochs, ancient/modern comparison groups, Y-DNA haplogroups (macro or deep subclades), 180 verified traits, 15 geographic/temporal Trait Maps, modern anchor populations, verified historical figures, or commercial-safe SPDX license metadata.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -186,7 +189,7 @@ export const MCP_TOOLS = Object.freeze([
       properties: {
         kind: {
           type: 'string',
-          enum: ['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'trait_maps', 'modern_populations', 'historical_figures'],
+          enum: ['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'trait_maps', 'modern_populations', 'historical_figures', 'license_meta', 'license-meta'],
           description: 'Catalog type to query.',
         },
         scope: {
@@ -1207,6 +1210,10 @@ export const MCP_TOOLS = Object.freeze([
           type: 'boolean',
           description: 'When true, browse/search the 194-SNP reference catalog without a loaded genome.',
         },
+        nonClinicalOnly: {
+          type: 'boolean',
+          description: 'When true, run strictly through the FDA-safe non-clinical allowlist (./rsid-explorer/non-clinical), excluding all clinical, consent-gated, and PGx loci.',
+        },
         unlockSensitive: {
           type: 'boolean',
           description: 'Explicit opt-in to reveal the 50 consent-gated sensitive genotypes (default: false).',
@@ -1365,6 +1372,37 @@ function requireEngineExport(name) {
   return val;
 }
 
+const MAX_INLINE_TEXT_BYTES = 2 * 1024 * 1024;
+const MAX_INLINE_GENOTYPE_KEYS = 2_000;
+const MAX_INLINE_GENOTYPE_BYTES = 256 * 1024;
+const FORBIDDEN_GENOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function validateInlineGenotypes(raw) {
+  const obj = assertObject(raw, 'genotypes');
+  const entries = Object.entries(obj);
+  if (entries.length > MAX_INLINE_GENOTYPE_KEYS) {
+    throw new Error(`Inline genotypes exceeds ${MAX_INLINE_GENOTYPE_KEYS} marker cap.`);
+  }
+  const map = new Map();
+  let approxBytes = 2;
+  for (let i = 0; i < entries.length; i++) {
+    const [k, v] = entries[i];
+    const key = k.trim();
+    if (!key || key.length > 64 || FORBIDDEN_GENOTYPE_KEYS.has(key)) {
+      throw new Error(`Invalid genotype marker key "${key.slice(0, 32)}".`);
+    }
+    if (typeof v !== 'string' || v.length === 0 || v.length > 4) {
+      throw new Error(`Invalid genotype value for "${key}": expected 1..4 character genotype string.`);
+    }
+    approxBytes += Buffer.byteLength(key, 'utf8') + Buffer.byteLength(v, 'utf8') + 6;
+    if (approxBytes > MAX_INLINE_GENOTYPE_BYTES) {
+      throw new Error('Inline genotypes exceeds 256 KB cap.');
+    }
+    map.set(key.toLowerCase(), v);
+  }
+  return map;
+}
+
 function assertObject(val, label) {
   if (!val || typeof val !== 'object' || Array.isArray(val)) {
     throw new Error(`${label} must be a JSON object.`);
@@ -1386,7 +1424,20 @@ function validateStringArray(value, fieldName) {
   if (!Array.isArray(value) || !value.every(item => typeof item === 'string')) {
     throw new Error(`"${fieldName}" must be an array of strings.`);
   }
-  return value.map(s => s.trim()).filter(s => s.length > 0);
+  if (value.length > MAX_INLINE_GENOTYPE_KEYS) {
+    throw new Error(`"${fieldName}" exceeds ${MAX_INLINE_GENOTYPE_KEYS} items cap.`);
+  }
+  let totalBytes = 0;
+  const out = [];
+  for (let i = 0; i < value.length; i++) {
+    const s = value[i].trim();
+    totalBytes += Buffer.byteLength(s, 'utf8');
+    if (totalBytes > MAX_INLINE_GENOTYPE_BYTES) {
+      throw new Error(`"${fieldName}" exceeds 256 KB cap.`);
+    }
+    if (s.length > 0) out.push(s);
+  }
+  return out;
 }
 
 function validateOptionalBoolean(value, fieldName) {
@@ -1401,6 +1452,9 @@ function validateOptionalString(value, fieldName) {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string') {
     throw new Error(`Invalid "${fieldName}": expected a string.`);
+  }
+  if (Buffer.byteLength(value, 'utf8') > MAX_INLINE_TEXT_BYTES) {
+    throw new Error(`Inline ${fieldName} exceeds 2 MB cap.`);
   }
   return value;
 }
@@ -1439,6 +1493,9 @@ function validatePreset(value, scope = null) {
 function resolveTarget(rawTarget, extendedCorpus = null) {
   if (typeof rawTarget !== 'string' || !rawTarget.trim()) {
     throw new Error('Required "target" must be a non-empty population ID or 25D G25 CSV line.');
+  }
+  if (Buffer.byteLength(rawTarget, 'utf8') > MAX_INLINE_TEXT_BYTES) {
+    throw new Error('Inline target exceeds 2 MB cap.');
   }
   const needle = rawTarget.trim();
   const lower = needle.toLowerCase();
@@ -1668,15 +1725,34 @@ async function executeTool(rawName, rawArgs) {
         `Unknown argument "${key}" for tool "${name}". Allowed properties: ${Object.keys(allowedProps).join(', ')}.`,
       );
     }
+    const val = args[key];
+    if (typeof val === 'string' && Buffer.byteLength(val, 'utf8') > MAX_INLINE_TEXT_BYTES) {
+      throw new Error(`Inline ${key} exceeds 2 MB cap.`);
+    }
   }
 
   switch (name) {
     case 'g25_catalog': {
       const kind = validateEnum(
         args.kind,
-        new Set(['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'trait_maps', 'modern_populations', 'historical_figures']),
+        new Set(['scopes', 'epochs', 'groups', 'haplogroups', 'traits', 'trait_maps', 'modern_populations', 'historical_figures', 'license_meta', 'license-meta']),
         'kind',
       );
+      if (kind === 'license_meta' || kind === 'license-meta') {
+        const lm = await loadLicenseMetaModule();
+        const rawQ = validateOptionalString(args.query, 'query')?.trim().toLowerCase() ?? '';
+        const list = rawQ
+          ? lm.DATASET_LICENSE_LIST.filter(m =>
+              `${m.datasetId} ${m.title} ${m.spdx} ${m.subpaths.join(' ')}`.toLowerCase().includes(rawQ),
+            )
+          : lm.DATASET_LICENSE_LIST;
+        return {
+          kind: 'license_meta',
+          commercialSafeSpdxIds: lm.COMMERCIAL_SAFE_SPDX_IDS,
+          count: list.length,
+          datasets: list,
+        };
+      }
       const extended = validateOptionalBoolean(args.extended, 'extended');
       const includePeriphery = validateOptionalBoolean(args.includePeriphery, 'includePeriphery');
       const scope = validateOptionalScope(args.scope);
@@ -2465,6 +2541,9 @@ async function executeTool(rawName, rawArgs) {
       if (typeof args.text !== 'string' || !args.text.trim()) {
         throw new Error('Required "text" must contain Eurogenes K13, K15, or K36 output.');
       }
+      if (Buffer.byteLength(args.text, 'utf8') > MAX_INLINE_TEXT_BYTES) {
+        throw new Error('Inline text exceeds 2 MB cap.');
+      }
       const kitNumber = validateOptionalString(args.kitNumber, 'kitNumber');
       const parsed = parseGedmatchAdmixture(args.text, kitNumber);
       if (!parsed.ok) {
@@ -2489,6 +2568,9 @@ async function executeTool(rawName, rawArgs) {
       const estimateG25FromAncestryText = requireEngineExport('estimateG25FromAncestryText');
       if (typeof args.text !== 'string' || !args.text.trim()) {
         throw new Error('Required "text" must be a non-empty ancestry description.');
+      }
+      if (Buffer.byteLength(args.text, 'utf8') > MAX_INLINE_TEXT_BYTES) {
+        throw new Error('Inline text exceeds 2 MB cap.');
       }
       const extended = validateOptionalBoolean(args.extended, 'extended');
       const ext = extended ? await loadExtendedCorpus() : null;
@@ -3534,8 +3616,12 @@ async function executeTool(rawName, rawArgs) {
     case 'ohge_rsid_explorer': {
       const explorer = await loadRsidExplorerModule();
       const catalogOnly = validateOptionalBoolean(args.catalogOnly, 'catalogOnly');
+      const nonClinicalOnly = validateOptionalBoolean(args.nonClinicalOnly, 'nonClinicalOnly');
       const unlockSensitive = validateOptionalBoolean(args.unlockSensitive, 'unlockSensitive');
       const unlockedRsids = validateStringArray(args.unlockedRsids, 'unlockedRsids');
+      if (nonClinicalOnly && (unlockSensitive || unlockedRsids.length > 0)) {
+        throw new Error('nonClinicalOnly cannot be combined with unlockSensitive or unlockedRsids.');
+      }
       const domain = validateEnum(args.domain ?? 'all', VALID_RSID_DOMAINS, 'domain');
       const evidenceTier = validateEnum(args.evidenceTier ?? 'all', VALID_RSID_TIERS, 'evidenceTier');
       const query = validateOptionalString(args.query, 'query') ?? '';
@@ -3566,9 +3652,62 @@ async function executeTool(rawName, rawArgs) {
           genotypeInput = g25.toGenotypeMap(parsed);
           sourceKind = `demo:${profile}`;
         } else if (args.genotypes !== undefined && args.genotypes !== null) {
-          genotypeInput = assertObject(args.genotypes, 'genotypes');
+          genotypeInput = validateInlineGenotypes(args.genotypes);
           sourceKind = 'inline_genotypes';
         }
+      }
+
+      if (nonClinicalOnly) {
+        const nc = await loadNonClinicalRsidModule();
+        const res = nc.analyzeNonClinicalRsids(genotypeInput, {
+          filter: {
+            query,
+            domain,
+            evidenceTier,
+            matchedOnly,
+            rareOrNotableOnly,
+            palindromicOnly,
+            ancientMapOnly,
+            sortBy,
+          },
+        });
+        return {
+          sourceKind,
+          nonClinicalOnly: true,
+          contractVersion: res.contractVersion,
+          genomeBuild: res.genomeBuild,
+          totalAllowlistCount: res.totalAllowlistCount,
+          excludedClinicalCount: res.excludedClinicalCount,
+          matchedCount: res.matchedCount,
+          notableCount: res.notableCount,
+          palindromicMatchedCount: res.palindromicMatchedCount,
+          ancientMapLinkedCount: res.ancientMapLinkedCount,
+          domainSummaries: res.domainSummaries,
+          strandQc: res.strandQc,
+          haplotypes: res.haplotypes,
+          totalFilteredCalls: res.filteredCalls.length,
+          returnedCalls: Math.min(res.filteredCalls.length, limit),
+          calls: res.filteredCalls.slice(0, limit).map(c => ({
+            rsid: c.marker.rsid,
+            gene: c.marker.gene,
+            chrom: c.marker.chrom,
+            posHg19: c.marker.posHg19,
+            domain: c.marker.domain,
+            evidenceTier: c.marker.evidenceTier,
+            title: c.marker.title,
+            isMatched: c.isMatched,
+            isGatedHidden: false,
+            genotype: c.genotype,
+            impact: c.annotation?.impact ?? null,
+            label: c.annotation?.label ?? null,
+            palindromicCaution: c.palindromicCaution,
+            strandNormalized: c.strandNormalized,
+            ancientMapId: c.ancientMapId,
+            ancientMapHash: c.ancientMapHash,
+            doiIds: c.marker.doiIds,
+          })),
+          policyNotice: res.policyNotice,
+        };
       }
 
       const res = explorer.analyzeRsidExplorer(genotypeInput, {
@@ -3667,7 +3806,10 @@ async function executeTool(rawName, rawArgs) {
         if (!tSamp) throw new Error(`Target "${explicitTarget}" not found in smartpca .evec samples.`);
         targetCoords = tSamp.coords;
         targetLabel = tSamp.id;
-        sources = bundle.samples.filter(s => s !== tSamp);
+        sources = foldOpenBasisSourcesByGroup(
+          bundle.samples.filter(s => s !== tSamp),
+          pane.OPEN_BASIS_PANE_CONSTANTS.maxOpenPaneSources,
+        ).sources;
         basisKind = 'open_smartpca';
       } else {
         const scope = validateOptionalScope(args.scope);
@@ -3719,7 +3861,7 @@ async function executeTool(rawName, rawArgs) {
       const groupBy = validateEnum(args.groupBy ?? defaultGroupBy, VALID_FRAME_GROUP_BY, 'groupBy');
       const demes = frame.buildFrameDemesFromCohorts(cohorts, { groupBy, maxDemes });
       if (demes.length < 2) throw new Error(`Insufficient demes (${demes.length}) for FRAME-Lite.`);
-      return frame.estimateFrameMigration(demes, { smoothnessPenalty, bootstrapReplicates, ...(args.enforceChronology !== undefined ? { enforceChronology } : {}) });
+      return frame.estimateFrameMigration(demes, { smoothnessPenalty, bootstrapReplicates, ...(typeof args.enforceChronology === 'boolean' ? { enforceChronology } : {}) });
     }
 
     case 'ohge_sex_biased_mobility': {
@@ -4037,10 +4179,10 @@ export function attachStdioLoop(
         const sep = findHeaderSeparator(buffer.subarray(0, Math.min(MAX_HEADER_BYTES + 4, buffer.length)));
 
         // Recognize RFC multi-header framing (e.g. X-Trace: 1\r\nContent-Length: 42\r\n\r\n)
-        // or an incomplete ASCII header prefix before the first line break arrives.
+        // or any incomplete/oversized colonless non-JSON prefix before the first line break arrives.
         const isHeaderBlock =
           /^[A-Za-z0-9-]+\s*:/.test(probe) ||
-          (sep === null && !probe.includes('\n') && /^[A-Za-z0-9-\s]*$/.test(probe) && buffer.length < MAX_HEADER_BYTES);
+          (sep === null && !probe.includes('\n') && !/^\s*[\[{]/.test(probe));
 
         if (isHeaderBlock) {
           if (sep === null) {

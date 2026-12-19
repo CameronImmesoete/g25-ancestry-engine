@@ -59,7 +59,7 @@ describe('v2.1.0 Studio 11 Lazy Architecture, 0 B Eager Root FLJS, & Byte Budget
     assert.ok(phyloShard.PHYLOTREE_SHARD_B64.length <= 37_500);
 
     const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '2.3.0');
+    assert.equal(pkg.version, '2.3.1');
     assert.deepEqual(pkg.dependencies, {});
     assert.deepEqual(pkg.sideEffects, ['./dist/mtdnaBaselines.js', './src/mtdnaBaselines.ts']);
     for (const sp of [
@@ -328,7 +328,8 @@ describe('N11-GEN-01 (./frame-migration): FRAME-Lite (2 <= d <= 12) Directed Str
 
     assert.ok(resA.rSquaredDirected > 0.99, `Expected R^2_directed > 0.99, got ${resA.rSquaredDirected}`);
     assert.ok(resA.asymmetryR2Gain > 0.35, `Expected asymmetry gain > 0.35, got ${resA.asymmetryR2Gain}`);
-    assert.equal(resA.identifiabilityStatus, 'well_identified');
+    assert.equal(resA.identifiabilityStatus, 'partially_identified');
+    assert.equal(resA.underdeterminedNullspaceDim, 21);
     assert.ok(resA.asymmetryMatrix[0][1] > 0.5 && resA.asymmetryMatrix[1][2] > 0.5 && resA.asymmetryMatrix[4][5] > 0.5);
     assert.equal(resA.demeFlux[0].role, 'source');
     assert.equal(resA.demeFlux[3].role, 'sink');
@@ -815,10 +816,214 @@ describe('v2.1.0 Studio 11 CLI (31 commands) & MCP (25 tools + g25_* aliases) Pa
       assert.ok(oversizeVarMcp.result?.isError === true || oversizeVarMcp.error !== undefined);
       const oversizeVarCli = await runCli(['phylotree-audit', '--variants', 'BADTOK '.repeat(320_000), '--json']);
       assert.equal(oversizeVarCli.exitCode, 1);
+
+      // H4-A-07: 1,050-sample / 5-group .evec runs cleanly via both CLI and MCP via per-group centroid folding
+      const evec1050Path = path.join(tmp, 'big1050.evec');
+      const evec1050Text = Array.from(
+        { length: 1050 },
+        (_, i) => `S${i} ${((i % 5) * 0.02 + (i % 7) * 0.001).toFixed(5)} ${((i % 3) * 0.015).toFixed(5)} ${((i % 4) * 0.01).toFixed(5)} Pop${i % 5}`,
+      ).join('\n');
+      writeFileSync(evec1050Path, evec1050Text, 'utf8');
+      const cli1050 = await runCli(['open-basis-pane', '--evec-file', evec1050Path, '--max-rank', '3', '--allowed-root', tmp, '--json']);
+      assert.equal(cli1050.exitCode, 0, cli1050.stderr);
+      assert.equal(cli1050.data.basisKind, 'open_smartpca');
+      const mcp1050 = await callTool('ohge_open_basis_pane', { evecText: evec1050Text, maxRank: 3 });
+      assert.equal(mcp1050.basisKind, 'open_smartpca');
+
+      // H4-A-17: CLI --enforce-chronology=false disables chronology; MCP enforceChronology: null retains default
+      const cliNoChrono = await runCli(['frame-migration', '--source', 'prehistoric', '--max-demes', '3', '--bootstraps', '0', '--enforce-chronology=false', '--json']);
+      assert.equal(cliNoChrono.exitCode, 0, cliNoChrono.stderr);
+      assert.equal(cliNoChrono.data.directedEdges.every(e => e.chronologicallyConsistent === true), true);
+      const mcpDefChrono = await callTool('ohge_frame_migration', { source: 'prehistoric', maxDemes: 3, bootstrapReplicates: 0 });
+      const mcpNullChrono = await callTool('ohge_frame_migration', { source: 'prehistoric', maxDemes: 3, bootstrapReplicates: 0, enforceChronology: null });
+      assert.equal(
+        mcpNullChrono.directedEdges.filter(e => !e.chronologicallyConsistent).length,
+        mcpDefChrono.directedEdges.filter(e => !e.chronologicallyConsistent).length,
+      );
     } finally {
       if (prevAllowed === undefined) delete process.env.OHGE_ALLOWED_ROOT;
       else process.env.OHGE_ALLOWED_ROOT = prevAllowed;
       rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('v2.3.1 Cycle 4 Probe Alpha Studio 11 Regressions (H4-A-05..14)', () => {
+  it('H4-A-05..06: enforces scale-invariant Jacobi/condition floor and hardened .evec/.eval parsing', () => {
+    const zeroSw = pane.computeRankTruncationSweep(
+      [0, 0, 0, 0],
+      [{ group: 'G1', coords: [0, 0, 0, 0] }, { group: 'G2', coords: [0, 0, 0, 0] }, { group: 'G3', coords: [0, 0, 0, 0] }],
+      { minRank: 2, maxRank: 4 },
+    );
+    assert.equal(zeroSw.points[0].conditionNumber, 1e6);
+    assert.equal(zeroSw.stabilityClass, 'high_pc_overfit');
+
+    const refCond = pane.computeRankTruncationSweep(
+      [1, 1], [{ group: 'G1', coords: [1, 1] }, { group: 'G2', coords: [1, 1.001] }], { minRank: 2, maxRank: 2 },
+    ).points[0].conditionNumber;
+    for (const s of [1e-7, 1e-2, 1e2]) {
+      const sw = pane.computeRankTruncationSweep(
+        [s, s * 1.0005], [{ group: 'G1', coords: [s, s] }, { group: 'G2', coords: [s, s * 1.001] }], { minRank: 2, maxRank: 2 },
+      );
+      assert.ok(Math.abs(sw.points[0].conditionNumber - refCond) < 1e-2, `Scale ${s} drifted: ${sw.points[0].conditionNumber} vs ${refCond}`);
+      assert.equal(sw.stabilityClass, 'high_pc_overfit');
+      assert.ok(Math.abs(sw.points[0].shares[0].share - 0.5) < 1e-3, `Scale ${s} interior QP weight corrupted: ${sw.points[0].shares[0].share}`);
+      const qpS = pane.solveSimplexQpArbitraryDim([s, s * 1.0005], [{ group: 'G1', coords: [s, s] }, { group: 'G2', coords: [s, s * 1.001] }], { dim: 2 });
+      assert.ok(Math.abs(qpS.weights[0] - 0.5) < 1e-3 && Math.abs(qpS.weights[1] - 0.5) < 1e-3);
+    }
+
+    // H4-A-06: reject trailing Infinity/NaN, disambiguate numeric pop IDs via #eigvals, guard sqrt_eval=[0,0], overflow, and -1e-15 roundoff
+    assert.throws(() => pane.parseSmartpcaEvec('S1 0.1 0.2 Infinity\nS2 0.2 0.1 NaN\n'), RangeError);
+    const numPops = pane.parseSmartpcaEvec('#eigvals: 10.0 5.0\nS1 0.1 0.2 1\nS2 0.2 0.1 Control\n');
+    assert.equal(numPops.dimensions, 2);
+    assert.deepEqual(numPops.groups, ['1', 'Control']);
+    assert.throws(() => pane.parseSmartpcaEvec('S1 0.1 0.2 A\nS2 0.2 0.1 B\n', { eigenvalues: [0, 0], scaleMode: 'sqrt_eval' }), RangeError);
+    assert.throws(() => pane.parseSmartpcaEval('1e308\n1e308\n'), RangeError);
+    const roundoffEv = pane.parseSmartpcaEval('10.0\n5.0\n-1.2e-15\n');
+    assert.equal(roundoffEv.eigenvalues[2], 0);
+  });
+
+  it('H4-A-08..09: guards FRAME extreme rates, tiny coalescenceRate, scale-invariant seeds, and underdetermined d >= 4 models', () => {
+    assert.throws(() => frame.solveStructuredCoalescentTimes([[0, 1e308], [1e308, 0]]), RangeError);
+    const tinyGamma = frame.estimateFrameMigration([
+      { id: 'A', coords: [0, 0, 0], withinVariance: 0.02, coalescenceRate: 1e-16 },
+      { id: 'B', coords: [0.2, 0.1, 0], withinVariance: 0.015, coalescenceRate: 1e-16 },
+    ], { bootstrapReplicates: 6 });
+    assert.ok(tinyGamma.rSquaredDirected > 0.9);
+
+    // Distinct small-scale geometries (< 5e-7) must not collide onto a constant zero default seed
+    const smA = frame.estimateFrameMigration([
+      { id: 'A', coords: [0, 0, 0], withinVariance: 1e-8 },
+      { id: 'B', coords: [1e-4, 0, 0], withinVariance: 2e-8 },
+      { id: 'C', coords: [0, 1.5e-4, 0], withinVariance: 3e-8 },
+    ], { bootstrapReplicates: 10 });
+    const smB = frame.estimateFrameMigration([
+      { id: 'A', coords: [0, 0, 0], withinVariance: 1e-8 },
+      { id: 'B', coords: [2e-4, 0, 0], withinVariance: 1e-8 },
+      { id: 'C', coords: [0, 0.8e-4, 0], withinVariance: 4e-8 },
+    ], { bootstrapReplicates: 10 });
+    assert.notDeepEqual(smA.directedEdges[0].asymmetryCi95, smB.directedEdges[0].asymmetryCi95);
+
+    // Well-conditioned d = 2 model with empirical withinVariance + yearCe attains well_identified (nullDim === 0)
+    const well2 = frame.estimateFrameMigration([
+      { id: 'A', coords: [0, 0, 0], withinVariance: 0.02, yearCe: -3000 },
+      { id: 'B', coords: [0.2, 0, 0], withinVariance: 0.02, yearCe: -1000 },
+    ], { bootstrapReplicates: 0 });
+    assert.equal(well2.underdeterminedNullspaceDim, 0);
+    assert.equal(well2.identifiabilityStatus, 'well_identified');
+
+    // Unconstrained d = 4..6 models (3..10 nullspace dims) must never be certified well_identified
+    for (const d of [4, 5, 6]) {
+      const demes = Array.from({ length: d }, (_, i) => ({
+        id: `D${i}`,
+        coords: Array.from({ length: d }, (_, k) => (k === i ? 0.2 : 0.02 * ((i + k) % 3))),
+        withinVariance: 0.02 + 0.005 * i,
+        yearCe: -3000 + i * 500,
+      }));
+      const r = frame.estimateFrameMigration(demes, { bootstrapReplicates: 0 });
+      assert.notEqual(r.identifiabilityStatus, 'well_identified', `d=${d} must not be certified well_identified`);
+      assert.equal(r.underdeterminedNullspaceDim, d * (d - 1) - ((d * (d + 1)) / 2 - 1));
+    }
+  });
+
+  it('H4-A-10..12: removes bootstrap +1/n F_ST bias across all 6 Prehistoric Atlas slices, joins Iron Age UK, tightens Y macros, and resamples in O(K)', async () => {
+    const pre = await g25.loadPrehistoricAtlasShard();
+    const allSlices = mob.analyzePrehistoricAtlasResidence(pre.cohorts, { permutations: 200 });
+    assert.equal(allSlices.length, 6);
+    for (const h of allSlices) {
+      assert.ok(h.fstYCi95[0] <= h.fstY + 1e-9 && h.fstY <= h.fstYCi95[1] + 1e-9, `${h.horizonId} fstY outside CI`);
+      assert.ok(h.fstMtCi95[0] <= h.fstMt + 1e-9 && h.fstMt <= h.fstMtCi95[1] + 1e-9, `${h.horizonId} fstMt outside CI`);
+      assert.ok(h.mfOverMmCi95[0] <= h.mfOverMm + 1e-9 && h.mfOverMm <= h.mfOverMmCi95[1] + 1e-9, `${h.horizonId} mfOverMm outside CI`);
+    }
+
+    // Identical-frequency unbalanced H0 sites (yN=5, mtN=50) must still contain point estimates inside their 95% CIs
+    const h0 = mob.analyzeHorizonSexBiasedMobility('h0_unbal', 'Unbalanced H0', [
+      { id: 'A', yN: 5, ySharesOrCounts: { R1b: 3, I2: 2 }, mtN: 50, mtSharesOrCounts: { H: 25, U: 25 } },
+      { id: 'B', yN: 5, ySharesOrCounts: { R1b: 3, I2: 2 }, mtN: 50, mtSharesOrCounts: { H: 25, U: 25 } },
+    ], { permutations: 150, minTotalN: 10, seed: 19 });
+    assert.ok(h0.fstYCi95[0] <= h0.fstY + 1e-9 && h0.fstY <= h0.fstYCi95[1] + 1e-9);
+    assert.ok(h0.fstMtCi95[0] <= h0.fstMt + 1e-9 && h0.fstMt <= h0.fstMtCi95[1] + 1e-9);
+
+    // H4-A-11: Iron Age UK join + Y_MACRO_RULES disambiguation
+    await g25.loadMtDnaBaselines();
+    const ia = mob.analyzeCorpusEpochResidence(g25.ANCIENT_COHORTS, g25.getAadrAncientMtDnaSites(), { epoch: 'iron_age', permutations: 40 })[0];
+    assert.ok(ia.sites.some(s => s.label === 'United Kingdom'), 'Iron Age United Kingdom must join across England/Scotland/Wales');
+    const ym = mob.analyzeHorizonSexBiasedMobility('ym_fix', 'Y Macro Disambiguation', [
+      { id: 'S1', yN: 6, ySharesOrCounts: { 'E-M33': 6 }, mtN: 6, mtSharesOrCounts: { H: 6 } },
+      { id: 'S2', yN: 6, ySharesOrCounts: { 'E-M75': 6 }, mtN: 6, mtSharesOrCounts: { H: 6 } },
+      { id: 'S3', yN: 6, ySharesOrCounts: { 'G2b-M3115': 6 }, mtN: 6, mtSharesOrCounts: { H: 6 } },
+      { id: 'S4', yN: 6, ySharesOrCounts: { N1a: 6 }, mtN: 6, mtSharesOrCounts: { H: 6 } },
+      { id: 'S5', yN: 6, ySharesOrCounts: { 'K*': 6 }, mtN: 6, mtSharesOrCounts: { H: 6 } },
+      { id: 'S6', yN: 6, ySharesOrCounts: { P: 6 }, mtN: 6, mtSharesOrCounts: { H: 6 } },
+      { id: 'S7', yN: 6, ySharesOrCounts: { 'NO*': 6 }, mtN: 6, mtSharesOrCounts: { H: 6 } },
+    ], { permutations: 0 });
+    assert.deepEqual(ym.sites.map(s => s.topYMacro), ['E1a', 'E2', 'G2b', 'N', 'K', 'P', 'NO']);
+
+    // H4-A-12: O(K) count resampling handles n = 1,000,000 in < 50 ms and fails closed on adversarial n > 1e9
+    const t0 = performance.now();
+    mob.analyzeHorizonSexBiasedMobility('big_n', 'Large N', [
+      { id: 'A', yN: 1_000_000, ySharesOrCounts: { R1b: 0.6, I2: 0.4 }, mtN: 1_000_000, mtSharesOrCounts: { H: 0.5, U: 0.5 } },
+      { id: 'B', yN: 1_000_000, ySharesOrCounts: { R1b: 0.4, I2: 0.6 }, mtN: 1_000_000, mtSharesOrCounts: { H: 0.5, U: 0.5 } },
+    ], { permutations: 50, seed: 5 });
+    assert.ok(performance.now() - t0 < 50, 'O(K) resampling should finish n=1e6 in < 50 ms');
+    assert.throws(
+      () => mob.analyzeHorizonSexBiasedMobility('dos_n', 'DoS N', [
+        { id: 'A', yN: 2e16, ySharesOrCounts: { I2: 1, R1b: 2e16 }, mtN: 10, mtSharesOrCounts: { H: 10 } },
+        { id: 'B', yN: 2e16, ySharesOrCounts: { R1b: 2e16 }, mtN: 10, mtSharesOrCounts: { H: 10 } },
+      ], { permutations: 1 }),
+      RangeError,
+    );
+  });
+
+  it('H4-A-13..14: parses VCF FORMAT GT index + insertions, flags terminal 3010A deamination jump, honors HSD Range, and resolves masked empty HVR1 to basal H', () => {
+    const vcfDpGt = [
+      '##fileformat=VCFv4.2',
+      '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS0',
+      'chrMT\t3010\t.\tG\tA\t99\tPASS\t.\tDP:GT\t1:0',
+      'chrMT\t263\t.\tA\tG\t99\tPASS\t.\tDP:GT\t50:1',
+      'chrMT\t750\t.\tA\tG\t99\tPASS\t.\tDP:GT\t0:1',
+      'chrMT\t315\t.\tC\tCC\t99\tPASS\t.\tGT\t1',
+      'chrMT\t573\t.\tC\tCC\t99\tPASS\t.\tGT\t1',
+    ].join('\n');
+    const ext = phylo.extractMtVariantsFromRawGenomeText(vcfDpGt);
+    assert.equal(ext.variants.includes('3010A'), false, 'DP=1 with GT=0 must not fabricate 3010A');
+    assert.ok(ext.variants.includes('263G'));
+    assert.ok(ext.variants.includes('750G'));
+    assert.ok(ext.variants.includes('315.1C'));
+    assert.ok(ext.variants.includes('573.1C'));
+
+    // Single G->A 3010A terminal jump (and incomplete H1 + private deamination) must flag unstable masked call monotonically
+    const d3010 = phylo.auditPhylotreeVariants('3010A');
+    assert.equal(d3010.topHit.haplogroup, 'H1');
+    assert.equal(d3010.adnaDamageAudit.riskLevel, 'moderate');
+    assert.equal(d3010.adnaDamageAudit.callStableAfterDamageMask, false);
+    assert.equal(d3010.adnaDamageAudit.damageMaskedTopHaplogroup, 'H2a2a1');
+    const incH1 = phylo.auditPhylotreeVariants('263G 750G 1438G 4769G 8860G 3010A');
+    const incH1Priv = phylo.auditPhylotreeVariants('263G 750G 1438G 4769G 8860G 3010A 150T');
+    assert.equal(incH1.topHit.haplogroup, 'H1');
+    assert.equal(incH1Priv.topHit.haplogroup, 'H1');
+    assert.equal(incH1.adnaDamageAudit.callStableAfterDamageMask, false);
+    assert.equal(incH1Priv.adnaDamageAudit.callStableAfterDamageMask, false);
+    assert.equal(incH1Priv.adnaDamageAudit.damageMaskedTopHaplogroup, 'H');
+    const cleanFullH1 = phylo.auditPhylotreeVariants('263G 750G 1438G 4769G 8860G 15326G 3010A');
+    const fullH1Priv = phylo.auditPhylotreeVariants('263G 750G 1438G 4769G 8860G 15326G 3010A 150T');
+    assert.equal(cleanFullH1.adnaDamageAudit.riskLevel, 'low');
+    assert.equal(cleanFullH1.adnaDamageAudit.callStableAfterDamageMask, true);
+    assert.equal(fullH1Priv.adnaDamageAudit.callStableAfterDamageMask, true);
+    assert.equal(fullH1Priv.adnaDamageAudit.damageMaskedTopHaplogroup, 'H1');
+
+    // HSD Range auto-masking (16024-16569 -> HVR1 Q=1.0)
+    const hsdHvr1 = phylo.auditPhylotreeVariants('SampleID\tRange\tHaplogroup\tPolymorphisms\nS_HVR1\t16024-16569\t?\t16224C\t16311C\n');
+    assert.equal(hsdHvr1.rangeMode, 'hvr1');
+    assert.equal(hsdHvr1.assayedPositionCount, 546);
+    assert.equal(hsdHvr1.topHit.haplogroup, 'K');
+    assert.equal(hsdHvr1.topHit.kulczynskiQuality, 1);
+
+    // Empty / masked HVR1 resolves to basal H instead of leaf H2a2a1, and shard node names have no stray double spaces
+    assert.equal(phylo.auditPhylotreeVariants('', { rangePreset: 'hvr1' }).topHit.haplogroup, 'H');
+    assert.equal(phylo.auditPhylotreeVariants('100T', { assayedPositions: new Set([100, 200, 300, 400, 500]) }).topHit.haplogroup, 'H');
+    for (const nd of phylo.loadPhylotreeBackbone().nodes) {
+      assert.equal(nd.name.includes('  '), false, `Double space in PhyloTree node name: "${nd.name}"`);
     }
   });
 });

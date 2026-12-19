@@ -18,6 +18,8 @@ export const REGIONAL_SCOPE_SET = new Set([
 
 let cachedShardsModule = null;
 let cachedRsidExplorerModule = null;
+let cachedNonClinicalRsidModule = null;
+let cachedLicenseMetaModule = null;
 let cachedOpenBasisPaneModule = null;
 let cachedFrameMigrationModule = null;
 let cachedSexBiasedMobilityModule = null;
@@ -52,6 +54,50 @@ export async function loadRsidExplorerModule() {
     cachedRsidExplorerModule = await import('../dist/rsidExplorer.js');
   }
   return cachedRsidExplorerModule;
+}
+
+export async function loadNonClinicalRsidModule() {
+  if (!cachedNonClinicalRsidModule) {
+    cachedNonClinicalRsidModule = await import('../dist/rsidExplorerNonClinical.js');
+  }
+  return cachedNonClinicalRsidModule;
+}
+
+export async function loadLicenseMetaModule() {
+  if (!cachedLicenseMetaModule) {
+    cachedLicenseMetaModule = await import('../dist/licenseMeta.js');
+  }
+  return cachedLicenseMetaModule;
+}
+
+/**
+ * When an open smartpca .evec exceeds maxSources (1,000), fold non-target samples into
+ * exact per-group arithmetic mean centroids so large multi-thousand-sample .evec files
+ * run cleanly within the open-basis QP cap.
+ */
+export function foldOpenBasisSourcesByGroup(samples, maxSources = 1_000) {
+  if (!Array.isArray(samples) || samples.length <= maxSources) {
+    return { sources: samples, foldedByGroup: false };
+  }
+  const byGroup = new Map();
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    const bucket = byGroup.get(s.group);
+    if (bucket) {
+      bucket.count += 1;
+      for (let k = 0; k < bucket.sum.length; k++) {
+        bucket.sum[k] += s.coords[k];
+      }
+    } else {
+      byGroup.set(s.group, { group: s.group, count: 1, sum: Array.from(s.coords) });
+    }
+  }
+  const centroids = [];
+  for (const b of byGroup.values()) {
+    const coords = b.sum.map(v => v / b.count);
+    centroids.push({ id: b.group, label: `${b.group} (n=${b.count})`, group: b.group, coords });
+  }
+  return { sources: centroids, foldedByGroup: true };
 }
 
 export async function loadOpenBasisPaneModule() {

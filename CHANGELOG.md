@@ -2,6 +2,37 @@
 
 All notable changes to `open-human-genetics-engine` (formerly `g25-ancestry-engine`) are documented in this file.
 
+## [2.3.1] - 2026-12-18
+
+### Fixed
+
+- **Streaming Microarray & VCF Parser Hardening (`src/parsers.ts`, `./parsers`, `H4-A-01..04`):**
+  - Let structural column headers (`rsid\tchromosome\tposition\tallele1\tallele2`, `RSID,CHROMOSOME,POSITION,RESULT`, `#CHROM\tPOS\tID\tref\talt`) and 5-column split-allele rows override vendor comment guesses so dual-vendor comments mentioning `23andMe` never lock 5-column AncestryDNA exports into 4-column mode or truncate diploid SNPs to haploid.
+  - Added bare `\r` line-ending support with chunk-boundary `\r\n` carry, normalized `XY` / `25` pseudoautosomal and unplaced `0` chromosomes, stripped leading zeros on `rs000...` identifiers while rejecting `rs0`, classified half-calls (`A-`) as no-calls, filtered non-`PASS`/`.` VCF `FILTER` records by default (`acceptFilteredVcf` opt-in), and supported raw `ArrayBuffer` and `ArrayBufferView` inputs.
+  - Hardened `panelGenotypes` with `Object.create(null)`, expanded `FORBIDDEN_KEYS` across `Object.prototype` property names, and sanitized VCF `coordFallback` hits through `canonicalizeRsid`.
+  - Switched monolithic `Uint8Array`/`ArrayBuffer` streaming to `64 KiB` slices with host `TextDecoder({ stream: true })` fast path (pure-TS RFC 3629 fallback preserved) and added a zero-allocation TSV hot path with numeric `rsidFilter` bloom filtering, closing the `6.6x` to `9.0x` latency gap against `src/genome.ts` down to `< 2.0x`.
+- **Open-Basis PANE Scale Invariance, `.evec`/`.eval` Parsing, & Large-Panel Handling (`src/openBasisPane.ts`, `bin/shard-loader.mjs`, `bin/g25-cli.mjs`, `bin/g25-mcp.mjs`, `H4-A-05..07`):**
+  - Normalized Gram matrices by maximum diagonal scale inside `jacobiEvalsDesc` and applied relative floor `lMax * 1e-12` so condition numbers and effective ranks remain invariant across coordinate scales (`1e-7` to `1e2`) and all-zero singular centroids report `conditionNumber = 1e6` (`high_pc_overfit`).
+  - Rejected trailing `Infinity`/`NaN` tokens as group labels, used `#eigvals`/`.eval` dimension counts to disambiguate numeric EIGENSOFT population IDs, required positive eigenvalue mass under `sqrt_eval`, clamped tiny negative smartpca roundoff (`[-1e-9, 0)`) to `0`, and rejected `totalVariance` overflow.
+  - Hoisted `Math.sqrt(distSq)` out of `applyAdcPenalty`, skipped `workH` copies when `adc === 0`, replaced ICU `localeCompare` tie-breaks with code-unit ordering in `aggShares`, and added per-group centroid folding in CLI and MCP when `.evec` sample counts exceed `maxOpenPaneSources` (`1,000`).
+- **FRAME-Lite Numerical Guards & Identifiability Honesty (`src/frameMigration.ts`, `H4-A-08..09`):**
+  - Rejected non-finite LU pivots, capped forward rates and coalescence rates at `1e12`, validated positive finite solved coalescent times, rescaled per-deme `gamma` by `mean(gamma)` inside `estimateFrameMigration` so small coalescence rates (`<= 1e-14`) fit cleanly, and normalized `yObs` by `mean(yObs)` before hashing default bootstrap seeds.
+  - Added `underdeterminedNullspaceDim = max(0, nP - (nU - 1))` and full-`rMax` scale-invariant Gram condition evaluation in `identAudit`, preventing underdetermined `d >= 4` models (`3` to `10+` nullspace dimensions) from reporting `well_identified`.
+- **Sex-Biased Mobility Bootstrap CIs, Country Join, Y Macros, & `O(K)` Resampling (`src/sexBiasedMobility.ts`, `H4-A-10..12`):**
+  - Removed the `+1/n` finite-sample upward bias from within-site bootstrap `F_ST*` replicates and `log2(m_f / m_m)` intervals (and centered `pValueSexAsymmetry`), restoring 95% CI containment for `fstY`, `fstMt`, and `mfOverMm` across all 6 Prehistoric Atlas slices and unbalanced `H_0` panels.
+  - Added canonical country normalization (`England`/`Scotland`/`Wales` to `United Kingdom`, `United States` to `USA`, `Russia (...)` to `Russia`, `Tibet`/`Xinjiang` to `China`), realistic male `yN` scaling (`round(n * 0.5)`) in `analyzeCorpusEpochResidence`, and tightened `Y_MACRO_RULES` (`E-M33` to `E1a`, `E-M75` to `E2`, `E-M96` to `E`, `G2b` to `G2b`, `N1a`/`N1b`/`N2` to `N`, plus basal `F`/`K`/`P`/`BT`/`CT`/`IJ`/`LT`/`NO`).
+  - Replaced `O(sum(n))` individual string pools in `permuteSites` and `bootstrapSites` with exact `O(K)` multivariate hypergeometric and sequential binomial count resampling.
+- **PhyloTree 17.3 VCF `FORMAT` Parsing, Insertions, Damage Audit, & HSD Ranges (`src/phylotreeAuditor.ts`, `H4-A-13..14`):**
+  - Parsed the VCF `FORMAT` column to resolve the exact `GT` field index (filtering non-`PASS`/`.` rows) and decoded VCF insertions (`${bp}.1${alt.slice(1)}`) cleanly.
+  - Added terminal branch-defining `C->T`/`G->A` deamination stability checks (flagging single `3010A` shifts as `moderate` risk with `callStableAfterDamageMask: false`), automatic HSD `Range` column masking (`16024-16569` to `hvr1`), conservative basal `H` tie-breaking on empty/masked HVR1 calls, and whitespace normalization on decoded node names.
+- **FDA Non-Clinical Firewall & SPDX License Provenance Hardening (`src/rsidExplorerNonClinical.ts`, `src/licenseMeta.ts`, `H4-A-15..16`):**
+  - Extended `isNonClinicalRsidEntry` to scan every genotype annotation (`label`, `summary`, `impact === 'elevated'`) and `selectionContext`, excluded all `16` clinical/disease/PGx loci (`rs671`, `rs662799`, `rs10830963`, `rs1801133`, `rs1801131`, `rs762551`, `rs16969968`, `rs2814778`, `rs601338`, `rs2549794`, `rs1050152`, `rs6746030`, `rs8065080`, `rs12722`, `rs1800012`, `rs80356779`), and removed `mthfr_folate` from `NON_CLINICAL_HAPLOTYPE_IDS`.
+  - Registered all `6` omitted subpaths (`./knownGroupPinning`, `./haplogroups`, `./gedmatch`, `./worldScopes`, `./parsers`, `./license-meta`/`./licenseMeta`) in `DATASET_LICENSE_REGISTRY`, tightened `isForbiddenLicenseSpdx` for spaced/copyleft/unlicensed identifiers (`CC BY-NC 4.0`, `CC-BY-SA-4.0`, `MPL-2.0`, `UNLICENSED`), and hardened HTTPS `sourceUrl` validation.
+- **CLI, MCP, & Windows Path-Jail Hardening (`bin/g25-mcp.mjs`, `bin/g25-cli.mjs`, `bin/path-jail.mjs`, `H4-A-17..18`):**
+  - Capped inline `ohge_rsid_explorer.genotypes` (`<= 2,000` keys, `<= 256 KB` UTF-8, strict 1 to 4 char string values) and enforced `2 MB` UTF-8 inline text caps uniformly across MCP tools.
+  - Failed closed (`-32600`) on colonless non-JSON headers exceeding `MAX_HEADER_BYTES` in `attachStdioLoop`, honored CLI `--enforce-chronology=false` via `Object.hasOwn`, preserved default chronology when MCP receives `enforceChronology: null`, and rejected Windows `\\.\` device prefixes and NTFS Alternate Data Streams (`::$DATA`) consistently across `isPathWithinRoot` and `readLocalFileJailed`.
+  - Exposed `--non-clinical` / `nonClinicalOnly` on `rsid-explorer` / `ohge_rsid_explorer` and `license-meta` / `license_meta` on `catalog` / `g25_catalog`.
+
 ## [2.3.0] - 2026-12-18
 
 ### Fixed

@@ -22,12 +22,31 @@ export class PathJailError extends Error {
   }
 }
 
+function isWin32DevicePath(rawPath) {
+  return process.platform === 'win32' && /^[\\/]{2}\.[\\/]/.test(rawPath);
+}
+
+function hasNtfsAlternateDataStream(rawPath) {
+  if (process.platform !== 'win32') return false;
+  let cleaned = rawPath;
+  if (/^[\\/]{2}\?[\\/]UNC[\\/]/i.test(cleaned)) {
+    cleaned = `\\\\${cleaned.slice(8)}`;
+  } else if (/^[\\/]{2}[?.][\\/]/.test(cleaned)) {
+    cleaned = cleaned.slice(4);
+  }
+  const hasDrivePrefix = /^[A-Za-z]:/.test(cleaned);
+  const firstColon = cleaned.indexOf(':');
+  if (firstColon === -1) return false;
+  if (!hasDrivePrefix) return true;
+  return cleaned.indexOf(':', 2) !== -1;
+}
+
 function normalizeForComparison(absPath) {
   if (process.platform === 'win32') {
     let cleaned = absPath;
-    if (cleaned.startsWith('\\\\?\\UNC\\') || cleaned.startsWith('\\\\?\\unc\\')) {
+    if (/^[\\/]{2}\?[\\/]UNC[\\/]/i.test(cleaned)) {
       cleaned = `\\\\${cleaned.slice(8)}`;
-    } else if (cleaned.startsWith('\\\\?\\')) {
+    } else if (/^[\\/]{2}\?[\\/]/.test(cleaned)) {
       cleaned = cleaned.slice(4);
     }
     return cleaned.toLowerCase();
@@ -37,9 +56,13 @@ function normalizeForComparison(absPath) {
 
 /**
  * Return true iff canonical candidatePath sits equal to or strictly inside canonicalRoot.
- * Rejects prefix-sibling paths (e.g. /jail-evil vs /jail) and cross-drive paths on Windows.
+ * Rejects prefix-sibling paths (e.g. /jail-evil vs /jail), Win32 device prefixes, NTFS ADS,
+ * and cross-drive paths on Windows.
  */
 export function isPathWithinRoot(candidatePath, canonicalRoot) {
+  if (isWin32DevicePath(candidatePath) || hasNtfsAlternateDataStream(candidatePath)) {
+    return false;
+  }
   const normRoot = normalizeForComparison(canonicalRoot);
   const normCand = normalizeForComparison(candidatePath);
   const rel = path.relative(normRoot, normCand);
@@ -131,6 +154,9 @@ export function readLocalFileJailed(filePath, maxBytes, label, options = {}) {
   }
   if (filePath.includes('\0')) {
     throw new PathJailError('File path must not contain NUL bytes.', 'INVALID_PATH');
+  }
+  if (isWin32DevicePath(filePath) || hasNtfsAlternateDataStream(filePath)) {
+    throw new PathJailError(GENERIC_OUTSIDE_MESSAGE, PATH_OUTSIDE_ALLOWED_ROOT);
   }
 
   const rootCfg = getEffectiveAllowedRoot(options);
